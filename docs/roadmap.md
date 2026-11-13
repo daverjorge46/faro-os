@@ -15,7 +15,7 @@ Faro OS is at the very beginning. This is the intended order of work, not a sche
 - **The agent's activity.** Show which tools the agent is using while it works.
 - **The agent's name in the engine.** Write the chosen name into the engine's identity so the agent knows it.
 
-- **Voice, further.** Interrupting by speaking instead of tapping, server-side speech recognition for browsers without it (Firefox) and for privacy, and paid real-time voice as an option.
+- **Voice, further.** Interrupting by speaking instead of tapping, server-side speech recognition for browsers without it (Firefox) and for privacy, higher-quality voices, and paid real-time voice as an option.
 
 ## Later
 

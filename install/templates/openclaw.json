@@ -30,21 +30,5 @@
         }
       }
     }
-  },
-  "tts": {
-    "provider": "microsoft",
-    "providers": {
-      "microsoft": {
-        "enabled": true
-      }
-    }
-  },
-  "talk": {
-    "provider": "microsoft",
-    "providers": {
-      "microsoft": {
-        "voiceId": "es-ES-ElviraNeural"
-      }
-    }
   }
 }

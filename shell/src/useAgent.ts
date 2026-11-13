@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Gateway, messageText } from './gateway.ts';
 import type { ChatEvent, ConnectionStatus } from './gateway.ts';
 import { fill, t } from './i18n.ts';
+import { stripVoiceNote, withVoiceNote } from './speech.ts';
 
 export interface ChatMessage {
   id: string;
@@ -22,7 +23,8 @@ function fromHistory(raw: unknown[]): ChatMessage[] {
   raw.forEach((entry, index) => {
     const role = (entry as { role?: string } | null)?.role;
     if (role !== 'user' && role !== 'assistant') return;
-    const text = messageText(entry).trim();
+    // A spoken message carries a note for the agent; the owner only said the words before it.
+    const text = (role === 'user' ? stripVoiceNote(messageText(entry)) : messageText(entry)).trim();
     if (text) out.push({ id: `h${index}`, role, text });
   });
   return out;
@@ -114,14 +116,14 @@ export function useAgent(onSignedOut: () => void) {
     return () => gw.stop();
   }, []);
 
-  const send = useCallback((text: string) => {
+  const send = useCallback((text: string, options: { voice?: boolean } = {}) => {
     const trimmed = text.trim();
     const gw = gateway.current;
     if (!trimmed || !gw) return;
     const key = crypto.randomUUID();
     setMessages((list) => [...list, { id: `u${key}`, role: 'user', text: trimmed }]);
     setPhase('preparing');
-    gw.request('chat.send', { sessionKey: SESSION_KEY, message: trimmed, deliver: false, idempotencyKey: key }).catch(
+    gw.request('chat.send', { sessionKey: SESSION_KEY, message: options.voice ? withVoiceNote(trimmed) : trimmed, deliver: false, idempotencyKey: key }).catch(
       (error: Error) => {
         setPhase('idle');
         setMessages((list) => [

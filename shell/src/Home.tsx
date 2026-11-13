@@ -52,11 +52,11 @@ export function Home({
 }) {
   const { status, messages, phase, send, stop, reset, request } = useAgent(onSignedOut);
   const [modelsOpen, setModelsOpen] = useState(false);
-  const voice = useVoice({ messages, phase, send, stop, request });
-  const talking = voice.state !== 'off';
   const [hasModel, setHasModel] = useState(true);
   const { root, setRoot, refresh: refreshRoot } = useRoot();
   const [draft, setDraft] = useState('');
+  const voice = useVoice({ messages, phase, send, stop, setDraft });
+  const talking = voice.state !== 'off';
   const [panelOpen, setPanelOpen] = useState<PanelSection | null>(null);
   const { update, setUpdate } = useUpdate();
   const [updateDismissed, setUpdateDismissed] = useState(false);
@@ -195,17 +195,24 @@ export function Home({
             className="voice-orb"
             onClick={voice.interrupt}
             disabled={voice.state === 'listening'}
-            aria-label={voice.state === 'listening' ? t.voiceListening : t.voiceSpeaking}
+            aria-label={voice.state === 'listening' ? t.voiceListening : fill(t.voiceSpeaking, { agent: state.agentName })}
           >
             <Beacon phase={voice.state === 'listening' ? 'listening' : voice.state === 'speaking' ? 'answering' : phase === 'idle' ? 'preparing' : phase} />
           </button>
           <p className="voice-label" role="status">
-            {voice.state === 'listening' ? t.voiceListening : voice.state === 'speaking' ? t.voiceSpeaking : t.voiceThinking}
+            {voice.state === 'listening'
+              ? t.voiceListening
+              : fill(voice.state === 'speaking' ? t.voiceSpeaking : t.voiceThinking, { agent: state.agentName })}
           </p>
           <p className="voice-interim">{voice.interim}</p>
-          <button className="button" onClick={voice.end}>
-            {t.voiceEnd}
-          </button>
+          <div className="voice-controls">
+            <button className="lang-chip" onClick={voice.toggleLanguage} disabled={voice.state !== 'listening'} aria-label={t.voiceLanguage} title={t.voiceLanguage}>
+              {voice.language.slice(0, 2).toUpperCase()}
+            </button>
+            <button className="button" onClick={voice.end}>
+              {t.voiceEnd}
+            </button>
+          </div>
         </div>
       ) : (
         <form className="composer" onSubmit={onSubmit}>
@@ -218,10 +225,22 @@ export function Home({
             placeholder={fill(t.composer, { agent: state.agentName })}
             aria-label={fill(t.composer, { agent: state.agentName })}
           />
-          {voice.supported && !busy && !draft.trim() && (
-            <button type="button" className="send mic" onClick={voice.start} disabled={!online} aria-label={fill(t.voiceStart, { agent: state.agentName })} title={fill(t.voiceStart, { agent: state.agentName })}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
-            </button>
+          {voice.canListen && !busy && (
+            <>
+              {!draft.trim() && (
+                <button type="button" className="lang-chip" onClick={voice.toggleLanguage} aria-label={t.voiceLanguage} title={t.voiceLanguage}>
+                  {voice.language.slice(0, 2).toUpperCase()}
+                </button>
+              )}
+              <button type="button" className={`send mic${voice.dictating ? ' live' : ''}`} onClick={voice.dictate} aria-label={t.voiceDictate} title={t.voiceDictate} aria-pressed={voice.dictating}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+              </button>
+              {!draft.trim() && (
+                <button type="button" className="send mic" onClick={voice.start} disabled={!online} aria-label={fill(t.voiceStart, { agent: state.agentName })} title={fill(t.voiceStart, { agent: state.agentName })}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4" /></svg>
+                </button>
+              )}
+            </>
           )}
           {busy ? (
             <button type="button" className="send stop" onClick={stop} aria-label={t.stop} title={t.stop}>

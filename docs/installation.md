@@ -88,6 +88,7 @@ journalctl -u faro-core -u faro-engine -u faro-root -n 100 --no-pager
 
 - **The page does not load over HTTPS.** Check that the DNS record points at the server and that ports 80 and 443 are open; Caddy issues the certificate once the name resolves (`journalctl -u caddy`).
 - **"Reconnecting" in the interface.** `faro-engine` is not running or still starting; it takes around 20 seconds after boot.
+- **`npm warn install-scripts … esbuild` during install.** Harmless: the interface still builds.
 - **The agent answers with an authentication error.** No model account is connected: Menu → Models and accounts.
 
 ## Uninstall

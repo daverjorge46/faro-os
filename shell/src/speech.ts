@@ -3,12 +3,13 @@
  * Pure functions with no browser APIs, so they can be tested directly.
  */
 
-/** Markdown reads badly aloud; keep the words, drop the notation. */
-export function speakable(markdown: string, codeNotice: string): string {
+/** Plain spoken text: keep the words, drop tables, code, links and notation. */
+export function speakable(markdown: string): string {
   return (
     markdown
-      // A fenced block is something to look at, not listen to.
-      .replace(/```[\s\S]*?(```|$)/g, ` ${codeNotice} `)
+      // Code and tables are things to look at, not listen to.
+      .replace(/```[\s\S]*?(```|$)/g, ' ')
+      .replace(/^\s*\|.*\|\s*$/gm, '')
       .replace(/`([^`]+)`/g, '$1')
       .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -16,73 +17,36 @@ export function speakable(markdown: string, codeNotice: string): string {
       .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
       // Emphasis only where the marks hug a word, so snake_case and "2 * 3" survive.
       .replace(/(?<!\w)(\*\*|__|\*|_|~~)(?=\S)(.+?)(?<=\S)\1(?!\w)/g, '$2')
-      .replace(/^\s*\|?[-:| ]{3,}\|?\s*$/gm, '')
-      .replace(/\|/g, ', ')
-      .replace(/[ \t]+/g, ' ')
+      .replace(/\s+/g, ' ')
       .trim()
   );
 }
 
-const SENTENCE_END = /([.!?…]+["')\]]*|\n+)(\s+|$)/g;
-/** Very short fragments sound choppy and waste a synthesis call, so they wait for company. */
-const MIN_CHARS = 24;
+/**
+ * A long answer is not read to the end: cut at the last sentence that fits and
+ * say that the rest is on screen.
+ */
+export function clip(text: string, restNotice: string, max = 700): string {
+  if (text.length <= max) return text;
+  const head = text.slice(0, max);
+  const end = Math.max(head.lastIndexOf('. '), head.lastIndexOf('? '), head.lastIndexOf('! '));
+  const cut = end > max * 0.4 ? head.slice(0, end + 1) : head.slice(0, head.lastIndexOf(' ')) + '…';
+  return `${cut} ${restNotice}`;
+}
 
 /**
- * Cuts a stream of text into sentences as it arrives, so speech can start
- * while the model is still writing.
+ * Sent with a spoken message, and only then, so the agent answers the way a
+ * person talks. It rides at the end of the message and is hidden in the
+ * conversation; `stripVoiceNote` removes it when history is shown.
  */
-export class SentenceStream {
-  private buffer = '';
+export const VOICE_NOTE_MARK = '[Faro voice mode]';
+export const VOICE_NOTE = `${VOICE_NOTE_MARK} The person is talking to you by voice and your answer will be read aloud. Answer in 1 to 3 short, natural spoken sentences in the language they used. No tables, lists, Markdown, emojis, ids or URLs. Say amounts and dates the way a person says them. If the full detail matters, give the key point and say the rest is on screen. If you need to ask something, ask one short question. If you request administrator access, say briefly what you prepared and that it is waiting for approval on screen.`;
 
-  /** Add newly streamed text; returns the sentences that are now complete. */
-  push(delta: string): string[] {
-    this.buffer += delta;
-    // An unterminated code fence would be cut mid-block; wait until it closes.
-    if ((this.buffer.match(/```/g)?.length ?? 0) % 2 === 1) return [];
-    const out: string[] = [];
-    let start = 0;
-    let match: RegExpExecArray | null;
-    SENTENCE_END.lastIndex = 0;
-    while ((match = SENTENCE_END.exec(this.buffer))) {
-      const end = match.index + match[1]!.length;
-      // "3." in a list or "v2.1" is not the end of a sentence: a boundary at the very
-      // end of the buffer may still grow, so only cut where whitespace already follows.
-      if (match[2] === '') break;
-      if (end - start < MIN_CHARS) continue;
-      out.push(this.buffer.slice(start, end));
-      start = match.index + match[0].length;
-    }
-    this.buffer = this.buffer.slice(start);
-    return out.map((s) => s.trim()).filter(Boolean);
-  }
-
-  /** The answer is complete: whatever is left is the last sentence. */
-  flush(): string[] {
-    const rest = this.buffer.trim();
-    this.buffer = '';
-    return rest ? [rest] : [];
-  }
+export function withVoiceNote(message: string): string {
+  return `${message}\n\n${VOICE_NOTE}`;
 }
 
-export interface Voice {
-  id: string;
-  /** BCP 47 tag used for both speech recognition and synthesis. */
-  locale: string;
-  label: string;
-}
-
-/** Microsoft neural voices, available without a key through the engine's Microsoft speech provider. */
-export const VOICES: Voice[] = [
-  { id: 'es-ES-ElviraNeural', locale: 'es-ES', label: 'Español (España) · Elvira' },
-  { id: 'es-ES-AlvaroNeural', locale: 'es-ES', label: 'Español (España) · Álvaro' },
-  { id: 'es-MX-DaliaNeural', locale: 'es-MX', label: 'Español (México) · Dalia' },
-  { id: 'es-MX-JorgeNeural', locale: 'es-MX', label: 'Español (México) · Jorge' },
-  { id: 'es-US-PalomaNeural', locale: 'es-US', label: 'Español (EE. UU.) · Paloma' },
-  { id: 'en-US-AriaNeural', locale: 'en-US', label: 'English (US) · Aria' },
-  { id: 'en-US-GuyNeural', locale: 'en-US', label: 'English (US) · Guy' },
-  { id: 'en-GB-SoniaNeural', locale: 'en-GB', label: 'English (UK) · Sonia' },
-];
-
-export function defaultVoice(language: 'es' | 'en'): Voice {
-  return VOICES.find((v) => v.locale.startsWith(language))!;
+export function stripVoiceNote(message: string): string {
+  const at = message.indexOf(VOICE_NOTE_MARK);
+  return at === -1 ? message : message.slice(0, at).trimEnd();
 }

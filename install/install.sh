@@ -168,11 +168,23 @@ fi
 
 # After the engine configuration exists: the plugin installer adds its entries to that file.
 log "Installing provider plugins (Groq, Meta)"
-# Official engine plugins that are not bundled. Installed into the agent's own state.
-for plugin in @openclaw/groq-provider @openclaw/meta-provider; do
+# Official engine plugins that are not bundled, installed into the agent's own state.
+plugin_present() {
+  "$NODE_DIR/bin/node" -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.exit(c.plugins?.entries?.[process.argv[2]]?0:1)' \
+    "$ENGINE_CONFIG" "$1" 2>/dev/null
+}
+for entry in groq:@openclaw/groq-provider meta:@openclaw/meta-provider; do
+  plugin_id="${entry%%:*}" plugin_pkg="${entry#*:}"
+  if plugin_present "$plugin_id"; then
+    echo "$plugin_pkg is already installed"
+    continue
+  fi
+  # With the engine running, its CLI tries to apply the plugin live and is refused,
+  # because the engine only accepts connections vouched for by faro-core. Install offline.
+  systemctl stop faro-engine 2>/dev/null || true
   runuser -u faro-agent -- env HOME=/var/lib/faro-agent OPENCLAW_STATE_DIR=/var/lib/faro-agent/state \
-    PATH="$NODE_DIR/bin:$PATH" "$PREFIX/engine/node_modules/.bin/openclaw" plugins install "$plugin" >/dev/null \
-    || echo "WARNING: could not install $plugin; that provider will be missing until you re-run the installer."
+    PATH="$NODE_DIR/bin:$PATH" "$PREFIX/engine/node_modules/.bin/openclaw" plugins install "$plugin_pkg" >/dev/null \
+    || echo "WARNING: could not install $plugin_pkg; that provider will be missing until you re-run the installer."
 done
 
 sed "s|__DOMAIN__|$DOMAIN|g" "$TEMPLATES/Caddyfile" > /etc/caddy/Caddyfile
@@ -227,8 +239,12 @@ elif ! grep -q 'faro-os:system-notes' "$AGENT_NOTES"; then
 fi
 
 server_ip="$(curl -fsS4 --max-time 5 https://api.ipify.org 2>/dev/null || true)"
-domain_ip="$(getent ahostsv4 "$DOMAIN" | awk 'NR==1{print $1}')"
-if [[ -n "$server_ip" && "$server_ip" != "$domain_ip" ]]; then
+# Ask public DNS, not the local resolver: a server whose hostname is the domain
+# answers itself from /etc/hosts with a loopback address.
+domain_ips="$(curl -fsS --max-time 5 -H 'accept: application/dns-json' "https://cloudflare-dns.com/dns-query?name=$DOMAIN&type=A" 2>/dev/null \
+  | grep -oE '"data":"[0-9.]+"' | cut -d'"' -f4 | tr '\n' ' ' || true)"
+domain_ip="${domain_ips%% *}"
+if [[ -n "$server_ip" && -n "$domain_ips" && " $domain_ips" != *" $server_ip "* ]]; then
   echo
   echo "WARNING: $DOMAIN resolves to '${domain_ip:-nothing}', but this server is $server_ip."
   echo "         Point a DNS A record at $server_ip; the HTTPS certificate is issued once it resolves."

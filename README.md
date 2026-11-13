@@ -26,7 +26,7 @@ It is not a new Linux distribution. It is a small layer on top of Ubuntu and the
 - **An agent with the whole machine.** It runs as its own unprivileged account and does everything that does not need root by itself.
 - **Root, with your say.** When the agent needs root it asks. You see the exact command on your device and allow it once, always allow that exact command, or deny it. You can also open a trust window, and every request is logged.
 - **Your accounts, your order.** Connect a ChatGPT account, a Claude subscription, free tiers (Google AI Studio, Groq, OpenRouter) or pay-as-you-go API keys, and set the order in which models take over from each other.
-- **Talk to it.** A voice conversation in Spanish or English: it listens, answers aloud while it is still writing, and stops when you tap. Free by default, using the browser's speech recognition and Microsoft's keyless neural voices.
+- **Talk to it.** Dictate a message, or hold a hands-free conversation in Spanish or English: it listens, answers briefly and aloud, and listens again. Free, using the browser's own speech recognition and voice.
 - **Installable web app.** Works on phones and desktops, in Spanish and English.
 
 ## How it works
@@ -76,7 +76,7 @@ Full guide, including what the installer changes on the machine: [docs/installat
 | Installer for a VPS | Written, pieces exercised separately. **Not yet run end to end on a real server.** |
 | Notifications when the app is closed | Not built. A root request only reaches you while the interface is open. |
 | Approval for the agent's ordinary (non-root) commands | Not built. They run without asking. |
-| Voice conversation (Spanish and English) | Working in a browser test with stand-in speech services: listen, answer spoken sentence by sentence while it streams, tap to interrupt. **Not yet tried with a real microphone and real voices.** Needs Chrome, Edge or Safari. |
+| Voice (Spanish and English): dictation and hands-free conversation | Rebuilt on the browser's own speech services. Working in a browser test with stand-in speech services: dictation fills the box, conversation listens, asks the agent for a short spoken answer, reads it aloud and listens again, never listening while speaking. **Not yet confirmed with a real microphone.** Best in Chrome and Edge; partial in Safari. |
 | Cost-aware model routing | Not built. Models follow a fixed priority chain with failover. |
 | Files and workspaces, connectors, cloud storage | Not built. |
 
