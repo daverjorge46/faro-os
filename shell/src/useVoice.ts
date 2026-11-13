@@ -51,7 +51,7 @@ export function useVoice(input: {
   const end = useCallback(() => {
     talk.current = false;
     awaiting.current = false;
-    Voice.stopListening();
+    Voice.cancelListening();
     Voice.stopSpeaking();
     setInterim('');
     setState('off');
@@ -119,10 +119,8 @@ export function useVoice(input: {
   /** Dictation: one utterance into the message box. Nothing is sent. */
   const dictate = useCallback(() => {
     if (!Voice.canListen) return setError(t.voiceUnsupported);
-    if (dictating) {
-      Voice.stopListening();
-      return setDictating(false);
-    }
+    // Second tap: stop and keep what was heard; the listener's end handler clears the state.
+    if (dictating) return Voice.stopListening();
     setError('');
     setDictating(true);
     Voice.listen(

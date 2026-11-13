@@ -12,10 +12,12 @@ interface Recognition {
   lang: string;
   interimResults: boolean;
   continuous: boolean;
-  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+  maxAlternatives: number;
+  onresult: ((event: { resultIndex?: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
   start(): void;
+  stop(): void;
   abort(): void;
 }
 type RecognitionCtor = new () => Recognition;
@@ -55,19 +57,32 @@ if (canSpeak) {
 
 function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
   const voices = window.speechSynthesis.getVoices();
-  const family = lang.slice(0, 2);
-  const exact = voices.filter((v) => v.lang.replace('_', '-') === lang);
-  const related = voices.filter((v) => v.lang.slice(0, 2) === family);
-  // On-device voices first: Chrome's network voices can stop mid-sentence on long text.
-  return exact.find((v) => v.localService) ?? exact[0] ?? related.find((v) => v.localService) ?? related[0];
+  // Android reports "es_US"; everything else "es-US".
+  const tag = (voice: SpeechSynthesisVoice) => voice.lang.replace('_', '-');
+  // The first voice of the exact language, else the first of the same family, in the browser's own order.
+  return voices.find((v) => tag(v) === lang) ?? voices.find((v) => tag(v).startsWith(lang.slice(0, 2)));
 }
 
 let current: Recognition | null = null;
 
+/** Stop listening and keep what was heard: the listener's `onEnd` still runs with the text so far. */
 export function stopListening(): void {
+  try {
+    current?.stop();
+  } catch {
+    /* not started yet */
+  }
+}
+
+/** Drop the listener without reporting anything. */
+export function cancelListening(): void {
   const rec = current;
   current = null;
-  rec?.abort();
+  try {
+    rec?.abort();
+  } catch {
+    /* not started yet */
+  }
 }
 
 export function stopSpeaking(): void {
@@ -81,23 +96,25 @@ export function stopSpeaking(): void {
 export function listen(lang: string, onText: (text: string) => void, onEnd: (finalText: string) => void, onError: (error: string) => void): void {
   if (!Ctor) return onError('unsupported');
   stopSpeaking(); // the microphone must not pick up our own voice
-  stopListening();
+  cancelListening();
   const rec = new Ctor();
   current = rec;
   rec.lang = lang;
   rec.interimResults = true;
   rec.continuous = false;
+  rec.maxAlternatives = 1;
   let finalText = '';
   let failed = false;
   rec.onresult = (event) => {
-    let text = '';
-    let final = true;
-    for (let i = 0; i < event.results.length; i++) {
-      text += event.results[i]![0]!.transcript;
-      final = final && event.results[i]!.isFinal;
+    // Finished pieces accumulate; the piece still being heard is shown but not kept,
+    // so an utterance that ends mid-word is not lost.
+    let interim = '';
+    for (let i = event.resultIndex ?? 0; i < event.results.length; i++) {
+      const piece = event.results[i]!;
+      if (piece.isFinal) finalText += piece[0]!.transcript;
+      else interim += piece[0]!.transcript;
     }
-    onText(text);
-    if (final) finalText = text.trim();
+    onText(`${finalText} ${interim}`.trim());
   };
   rec.onerror = (event) => {
     // "no-speech" and "aborted" are ordinary endings, reported through onEnd.
@@ -109,7 +126,7 @@ export function listen(lang: string, onText: (text: string) => void, onEnd: (fin
   rec.onend = () => {
     if (current !== rec) return; // stopped on purpose, or already reported as an error
     current = null;
-    if (!failed) onEnd(finalText);
+    if (!failed) onEnd(finalText.trim());
   };
   try {
     rec.start();
