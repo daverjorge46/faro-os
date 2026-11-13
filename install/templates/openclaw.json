@@ -1,0 +1,20 @@
+{
+  "gateway": {
+    "mode": "local",
+    "port": 18789,
+    "bind": "loopback",
+    "publicOrigin": "https://__DOMAIN__",
+    "trustedProxies": ["127.0.0.1", "::1"],
+    "auth": {
+      "mode": "trusted-proxy",
+      "identityScopes": { "owner@faro.local": ["operator.admin"] },
+      "trustedProxy": {
+        "userHeader": "x-forwarded-user",
+        "requiredHeaders": ["x-forwarded-proto", "x-forwarded-host"],
+        "allowUsers": ["owner@faro.local"],
+        "allowLoopback": true,
+        "deviceAutoApprove": { "enabled": true }
+      }
+    }
+  }
+}

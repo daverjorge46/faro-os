@@ -1,0 +1,56 @@
+import path from 'node:path';
+
+export interface Config {
+  /** Address faro-core listens on. Loopback only: Caddy is the public face. */
+  host: string;
+  port: number;
+  /** Public origin the shell is served from, e.g. https://faro.example.com */
+  origin: string;
+  /** WebAuthn relying-party id: the hostname of `origin`. */
+  rpId: string;
+  dataDir: string;
+  /** Built shell (PWA) directory served as static files. */
+  shellDir: string;
+  /** Loopback WebSocket URL of the agent engine gateway. */
+  engineUrl: string;
+  /** Identity presented to the engine's trusted-proxy auth. */
+  engineUser: string;
+  /** Defaults used until the owner changes them during enrollment. */
+  defaultSystemName: string;
+  defaultAgentName: string;
+  /** Unix socket where the faro-root daemon asks for decisions; null disables root access. */
+  rootSocket: string | null;
+  /** Local development: plain http on localhost, relaxed cookie prefix. */
+  dev: boolean;
+}
+
+function required(env: NodeJS.ProcessEnv, key: string): string {
+  const value = env[key]?.trim();
+  if (!value) throw new Error(`Missing required setting ${key}`);
+  return value;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const origin = required(env, 'FARO_ORIGIN').replace(/\/+$/, '');
+  const url = new URL(origin);
+  const dev = env.FARO_DEV === '1';
+  if (url.protocol !== 'https:' && !dev) {
+    throw new Error('FARO_ORIGIN must be https (set FARO_DEV=1 only for local development)');
+  }
+  const port = Number(env.FARO_PORT ?? 8787);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('FARO_PORT is not a valid port');
+  return {
+    host: env.FARO_HOST ?? '127.0.0.1',
+    port,
+    origin,
+    rpId: url.hostname,
+    dataDir: path.resolve(env.FARO_DATA_DIR ?? '/var/lib/faro'),
+    shellDir: path.resolve(env.FARO_SHELL_DIR ?? '/opt/faro/shell'),
+    engineUrl: env.FARO_ENGINE_URL ?? 'ws://127.0.0.1:18789',
+    engineUser: env.FARO_ENGINE_USER ?? 'owner@faro.local',
+    defaultSystemName: env.FARO_SYSTEM_NAME?.trim() || 'Faro OS',
+    defaultAgentName: env.FARO_AGENT_NAME?.trim() || 'Norton',
+    rootSocket: env.FARO_ROOT_SOCKET?.trim() || (dev ? null : '/run/faro/core.sock'),
+    dev,
+  };
+}

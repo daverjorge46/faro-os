@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Local administration for Faro OS. Runs as the faro service account.
+set -euo pipefail
+[[ $EUID -eq 0 ]] || exec sudo "$0" "$@"
+set -a
+. /etc/faro/faro.env
+set +a
+cd /opt/faro/core
+exec runuser -u faro -- /opt/faro/node/bin/node --disable-warning=ExperimentalWarning src/cli.ts "$@"

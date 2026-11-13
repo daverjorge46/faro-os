@@ -1,0 +1,143 @@
+import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
+
+export interface Device {
+  id: string;
+  name: string;
+  createdAt: number;
+  lastUsedAt: number | null;
+  current: boolean;
+}
+
+export interface SystemState {
+  systemName: string;
+  agentName: string;
+  claimed: boolean;
+  authenticated: boolean;
+  device: Device | null;
+}
+
+export interface Invite {
+  code: string;
+  url: string;
+  expiresAt: number;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await fetch(path, {
+    method,
+    credentials: 'same-origin',
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = (await response.json().catch(() => ({}))) as { error?: string };
+  if (!response.ok) throw new ApiError(response.status, data.error ?? `Request failed (${response.status})`);
+  return data as T;
+}
+
+export const getState = () => call<SystemState>('GET', '/api/state');
+export const logout = () => call<{ ok: true }>('POST', '/api/logout', {});
+export const listDevices = () => call<{ devices: Device[] }>('GET', '/api/devices').then((r) => r.devices);
+export const removeDevice = (id: string) => call<{ ok: true }>('DELETE', `/api/devices/${encodeURIComponent(id)}`);
+export const createInvite = () => call<Invite>('POST', '/api/devices/invite', {});
+export const saveNames = (names: { systemName?: string; agentName?: string }) =>
+  call<{ systemName: string; agentName: string }>('PATCH', '/api/settings', names);
+
+type RegistrationOptions = Parameters<typeof startRegistration>[0]['optionsJSON'];
+type AuthenticationOptions = Parameters<typeof startAuthentication>[0]['optionsJSON'];
+
+export async function enroll(input: {
+  code: string;
+  deviceName: string;
+  systemName?: string;
+  agentName?: string;
+}): Promise<void> {
+  const { flowId, options } = await call<{ flowId: string; options: RegistrationOptions }>(
+    'POST',
+    '/api/enroll/options',
+    { code: input.code, deviceName: input.deviceName },
+  );
+  const response = await startRegistration({ optionsJSON: options });
+  await call('POST', '/api/enroll/verify', {
+    flowId,
+    response,
+    systemName: input.systemName,
+    agentName: input.agentName,
+  });
+}
+
+export async function signIn(): Promise<void> {
+  const { flowId, options } = await call<{ flowId: string; options: AuthenticationOptions }>(
+    'POST',
+    '/api/login/options',
+    {},
+  );
+  const response = await startAuthentication({ optionsJSON: options });
+  await call('POST', '/api/login/verify', { flowId, response });
+}
+
+/** A readable default so the device list is useful without typing anything. */
+export function guessDeviceName(): string {
+  const ua = navigator.userAgent;
+  const browser = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const device = /iPhone/.test(ua)
+    ? 'iPhone'
+    : /iPad/.test(ua)
+      ? 'iPad'
+      : /Android/.test(ua)
+        ? /Mobile/.test(ua)
+          ? 'Android phone'
+          : 'Android tablet'
+        : /Mac OS X/.test(ua)
+          ? 'Mac'
+          : /Windows/.test(ua)
+            ? 'Windows PC'
+            : /Linux/.test(ua)
+              ? 'Linux PC'
+              : 'Device';
+  return `${device} · ${browser}`;
+}
+
+export interface RootRequest {
+  id: string;
+  argv: string[];
+  cwd: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface RootAudit {
+  id: number;
+  argv: string[];
+  cwd: string;
+  decision: 'approved' | 'denied' | 'expired' | 'rule' | 'trusted';
+  decidedBy: string | null;
+  createdAt: number;
+  exitCode: number | null;
+}
+
+export interface RootState {
+  /** 0 = ask every time, -1 = always trusted, otherwise the epoch-ms the trust window closes. */
+  trustUntil: number;
+  pending: RootRequest[];
+  rules: string[][];
+  audit: RootAudit[];
+}
+
+export const getRoot = () => call<RootState>('GET', '/api/root');
+export const answerRoot = (id: string, approve: boolean, remember = false) =>
+  call<{ ok: true }>('POST', `/api/root/requests/${encodeURIComponent(id)}`, { approve, remember });
+export const setRootTrust = (minutes: number | 'always' | null) => call<RootState>('PATCH', '/api/root/trust', { minutes });
+export const removeRootRule = (argv: string[]) => call<RootState>('POST', '/api/root/rules/remove', { argv });
+
+/** Shell-style rendering of an argv, for display only. */
+export function formatCommand(argv: string[]): string {
+  return argv.map((part) => (/^[\w@%+=:,./-]+$/.test(part) ? part : `'${part.replaceAll("'", "'\\''")}'`)).join(' ');
+}

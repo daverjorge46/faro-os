@@ -1,0 +1,457 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomBytes } from 'node:crypto';
+import {
+  generateAuthenticationOptions,
+  generateRegistrationOptions,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse,
+} from '@simplewebauthn/server';
+import type { AuthenticatorTransport } from '@simplewebauthn/server';
+import type { Config } from './config.ts';
+import { Store } from './store.ts';
+import { RateLimiter } from './ratelimit.ts';
+import { attachEngineBridge } from './bridge.ts';
+import { RootAccess, isValidArgv, startRootSocket } from './root.ts';
+
+const FLOW_TTL_MS = 5 * 60 * 1000;
+const INVITE_TTL_MS = 5 * 60 * 1000;
+const MAX_BODY_BYTES = 64 * 1024;
+const MAX_NAME_LENGTH = 40;
+
+interface Flow {
+  kind: 'enroll' | 'login';
+  challenge: string;
+  expiresAt: number;
+  code?: string;
+  deviceName?: string;
+}
+
+class HttpError extends Error {
+  readonly status: number;
+  readonly headers: Record<string, string>;
+  constructor(status: number, message: string, headers: Record<string, string> = {}) {
+    super(message);
+    this.status = status;
+    this.headers = headers;
+  }
+}
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm',
+  '.map': 'application/json; charset=utf-8',
+};
+
+function cleanName(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback;
+  // Printable text only: these names end up in page titles and the agent prompt.
+  const cleaned = value.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, MAX_NAME_LENGTH);
+  return cleaned || fallback;
+}
+
+export interface FaroApp {
+  server: http.Server;
+  store: Store;
+  root: RootAccess;
+  close(): Promise<void>;
+}
+
+export function createApp(config: Config, store = new Store(config.dataDir)): FaroApp {
+  const flows = new Map<string, Flow>();
+  const root = new RootAccess(store);
+  const rootSocket = config.rootSocket ? startRootSocket(root, config.rootSocket) : null;
+  const cookieName = config.dev ? 'faro_dev_session' : '__Host-faro_session';
+  // Guessing an 80-bit code or forging an assertion is hopeless at these rates.
+  const secretLimiter = new RateLimiter(10, 10 * 60 * 1000);
+  const globalLimiter = new RateLimiter(300, 10 * 60 * 1000);
+  const wsUrl = new URL(config.origin);
+  wsUrl.protocol = wsUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+  const csp = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
+    "font-src 'self'",
+    `connect-src 'self' ${wsUrl.origin}`,
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+  ].join('; ');
+
+  const systemName = () => store.getMeta('system_name') ?? config.defaultSystemName;
+  const agentName = () => store.getMeta('agent_name') ?? config.defaultAgentName;
+  const isClaimed = () => store.countCredentials() > 0;
+
+  function clientIp(req: http.IncomingMessage): string {
+    // Caddy overwrites X-Forwarded-For with the real peer; faro-core itself
+    // only listens on loopback, so the last hop is the one to believe.
+    const forwarded = req.headers['x-forwarded-for'];
+    const value = Array.isArray(forwarded) ? forwarded[forwarded.length - 1] : forwarded;
+    const last = value?.split(',').pop()?.trim();
+    return last || req.socket.remoteAddress || 'unknown';
+  }
+
+  function sessionToken(req: http.IncomingMessage): string {
+    for (const part of (req.headers.cookie ?? '').split(';')) {
+      const index = part.indexOf('=');
+      if (index > 0 && part.slice(0, index).trim() === cookieName) return part.slice(index + 1).trim();
+    }
+    return '';
+  }
+
+  function authenticate(req: http.IncomingMessage) {
+    const session = store.getSession(sessionToken(req));
+    if (!session) return undefined;
+    const credential = store.getCredential(session.credentialId);
+    return credential ? { session, credential } : undefined;
+  }
+
+  function sessionCookie(token: string, maxAgeSeconds: number): string {
+    const attrs = [`${cookieName}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Strict', `Max-Age=${maxAgeSeconds}`];
+    if (!config.dev) attrs.push('Secure');
+    return attrs.join('; ');
+  }
+
+  function startSession(res: http.ServerResponse, credentialId: string): void {
+    const { token, expiresAt } = store.createSession(credentialId);
+    res.setHeader('Set-Cookie', sessionCookie(token, Math.floor((expiresAt - Date.now()) / 1000)));
+  }
+
+  function newFlow(flow: Omit<Flow, 'expiresAt'>): string {
+    const now = Date.now();
+    for (const [id, entry] of flows) if (entry.expiresAt <= now) flows.delete(id);
+    if (flows.size > 1000) throw new HttpError(503, 'Too many pending sign-ins, try again shortly');
+    const id = randomBytes(18).toString('base64url');
+    flows.set(id, { ...flow, expiresAt: now + FLOW_TTL_MS });
+    return id;
+  }
+
+  function takeFlow(id: unknown, kind: Flow['kind']): Flow {
+    const flow = typeof id === 'string' ? flows.get(id) : undefined;
+    if (typeof id === 'string') flows.delete(id);
+    if (!flow || flow.kind !== kind || flow.expiresAt <= Date.now()) {
+      throw new HttpError(400, 'This sign-in attempt expired, start again');
+    }
+    return flow;
+  }
+
+  function limitSecret(req: http.IncomingMessage): void {
+    const key = clientIp(req);
+    if (!secretLimiter.take(key)) {
+      throw new HttpError(429, 'Too many attempts, wait before trying again', {
+        'Retry-After': String(secretLimiter.retryAfterSeconds(key)),
+      });
+    }
+  }
+
+  async function readJson(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+    if (!(req.headers['content-type'] ?? '').startsWith('application/json')) {
+      throw new HttpError(415, 'Expected application/json');
+    }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += (chunk as Buffer).length;
+      if (size > MAX_BODY_BYTES) throw new HttpError(413, 'Request body too large');
+      chunks.push(chunk as Buffer);
+    }
+    try {
+      const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object');
+      return parsed as Record<string, unknown>;
+    } catch {
+      throw new HttpError(400, 'Malformed JSON body');
+    }
+  }
+
+  function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(body));
+  }
+
+  function deviceView(c: { id: string; deviceName: string; createdAt: number; lastUsedAt: number | null }, currentId?: string) {
+    return { id: c.id, name: c.deviceName, createdAt: c.createdAt, lastUsedAt: c.lastUsedAt, current: c.id === currentId };
+  }
+
+  async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, pathname: string): Promise<void> {
+    const method = req.method ?? 'GET';
+    if (!globalLimiter.take(clientIp(req))) throw new HttpError(429, 'Too many requests');
+    // Every state-changing call must come from our own pages.
+    if (method !== 'GET' && method !== 'HEAD' && req.headers.origin !== config.origin) {
+      throw new HttpError(403, 'Cross-origin request refused');
+    }
+    const route = `${method} ${pathname}`;
+
+    if (route === 'GET /api/state') {
+      const auth = authenticate(req);
+      return sendJson(res, 200, {
+        systemName: systemName(),
+        agentName: agentName(),
+        claimed: isClaimed(),
+        authenticated: !!auth,
+        device: auth ? deviceView(auth.credential, auth.credential.id) : null,
+      });
+    }
+
+    if (route === 'POST /api/enroll/options') {
+      limitSecret(req);
+      const body = await readJson(req);
+      const code = typeof body.code === 'string' ? body.code : '';
+      if (!store.isEnrollmentValid(code)) throw new HttpError(403, 'That code is not valid or has expired');
+      const deviceName = cleanName(body.deviceName, 'Device');
+      const options = await generateRegistrationOptions({
+        rpName: systemName(),
+        rpID: config.rpId,
+        userName: 'owner',
+        userDisplayName: `${systemName()} owner`,
+        userID: store.ownerHandle(),
+        attestationType: 'none',
+        excludeCredentials: store.listCredentials().map((c) => ({
+          id: c.id,
+          transports: c.transports as AuthenticatorTransport[],
+        })),
+        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+      });
+      const flowId = newFlow({ kind: 'enroll', challenge: options.challenge, code, deviceName });
+      return sendJson(res, 200, { flowId, options, claimed: isClaimed() });
+    }
+
+    if (route === 'POST /api/enroll/verify') {
+      limitSecret(req);
+      const body = await readJson(req);
+      const flow = takeFlow(body.flowId, 'enroll');
+      let verification;
+      try {
+        verification = await verifyRegistrationResponse({
+          response: body.response as Parameters<typeof verifyRegistrationResponse>[0]['response'],
+          expectedChallenge: flow.challenge,
+          expectedOrigin: config.origin,
+          expectedRPID: config.rpId,
+          requireUserVerification: true,
+        });
+      } catch {
+        throw new HttpError(400, 'The passkey could not be verified');
+      }
+      if (!verification.verified || !verification.registrationInfo) {
+        throw new HttpError(400, 'The passkey could not be verified');
+      }
+      // Consume last, so a failed passkey prompt does not burn the code.
+      if (!store.consumeEnrollment(flow.code ?? '')) throw new HttpError(403, 'That code was already used');
+      const firstDevice = !isClaimed();
+      const { credential } = verification.registrationInfo;
+      store.addCredential({
+        id: credential.id,
+        publicKey: credential.publicKey,
+        counter: credential.counter,
+        transports: credential.transports ?? [],
+        deviceName: flow.deviceName ?? 'Device',
+      });
+      if (firstDevice) {
+        store.setMeta('system_name', cleanName(body.systemName, config.defaultSystemName));
+        store.setMeta('agent_name', cleanName(body.agentName, config.defaultAgentName));
+      }
+      startSession(res, credential.id);
+      return sendJson(res, 200, { ok: true, firstDevice });
+    }
+
+    if (route === 'POST /api/login/options') {
+      if (!isClaimed()) throw new HttpError(409, 'This system has not been set up yet');
+      const options = await generateAuthenticationOptions({ rpID: config.rpId, userVerification: 'required' });
+      const flowId = newFlow({ kind: 'login', challenge: options.challenge });
+      return sendJson(res, 200, { flowId, options });
+    }
+
+    if (route === 'POST /api/login/verify') {
+      limitSecret(req);
+      const body = await readJson(req);
+      const flow = takeFlow(body.flowId, 'login');
+      const response = body.response as Parameters<typeof verifyAuthenticationResponse>[0]['response'];
+      const credential = typeof response?.id === 'string' ? store.getCredential(response.id) : undefined;
+      if (!credential) throw new HttpError(401, 'This passkey is not registered here');
+      let verification;
+      try {
+        verification = await verifyAuthenticationResponse({
+          response,
+          expectedChallenge: flow.challenge,
+          expectedOrigin: config.origin,
+          expectedRPID: config.rpId,
+          requireUserVerification: true,
+          credential: {
+            id: credential.id,
+            publicKey: new Uint8Array(credential.publicKey),
+            counter: credential.counter,
+            transports: credential.transports as AuthenticatorTransport[],
+          },
+        });
+      } catch {
+        throw new HttpError(401, 'Sign-in failed');
+      }
+      if (!verification.verified) throw new HttpError(401, 'Sign-in failed');
+      store.touchCredential(credential.id, verification.authenticationInfo.newCounter);
+      startSession(res, credential.id);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (route === 'POST /api/logout') {
+      const token = sessionToken(req);
+      if (token) store.deleteSession(token);
+      res.setHeader('Set-Cookie', sessionCookie('', 0));
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // ---- everything below requires a signed-in device ---------------------
+    const auth = authenticate(req);
+    if (!auth) throw new HttpError(401, 'Sign in first');
+
+    if (route === 'POST /api/devices/invite') {
+      const { code, expiresAt } = store.createEnrollment(INVITE_TTL_MS);
+      return sendJson(res, 200, { code, expiresAt, url: `${config.origin}/#enroll=${code}` });
+    }
+
+    if (route === 'GET /api/devices') {
+      return sendJson(res, 200, { devices: store.listCredentials().map((c) => deviceView(c, auth.credential.id)) });
+    }
+
+    if (method === 'DELETE' && pathname.startsWith('/api/devices/')) {
+      const id = decodeURIComponent(pathname.slice('/api/devices/'.length));
+      if (store.countCredentials() <= 1) throw new HttpError(409, 'Add another device before removing the last one');
+      if (!store.deleteCredential(id)) throw new HttpError(404, 'Device not found');
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (route === 'PATCH /api/settings') {
+      const body = await readJson(req);
+      if (body.systemName !== undefined) store.setMeta('system_name', cleanName(body.systemName, systemName()));
+      if (body.agentName !== undefined) store.setMeta('agent_name', cleanName(body.agentName, agentName()));
+      return sendJson(res, 200, { systemName: systemName(), agentName: agentName() });
+    }
+
+    // ---- root access: the owner answers the agent's requests for root -----
+    if (route === 'GET /api/root') return sendJson(res, 200, root.snapshot());
+
+    if (route === 'GET /api/root/stream') {
+      // The stream only says "something changed"; the client then re-reads /api/root.
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+      res.write('data: ready\n\n');
+      const unsubscribe = root.subscribe(() => res.write('data: changed\n\n'));
+      const heartbeat = setInterval(() => res.write(': keep-alive\n\n'), 25_000);
+      req.on('close', () => {
+        unsubscribe();
+        clearInterval(heartbeat);
+      });
+      return;
+    }
+
+    if (method === 'POST' && pathname.startsWith('/api/root/requests/')) {
+      const body = await readJson(req);
+      const id = decodeURIComponent(pathname.slice('/api/root/requests/'.length));
+      const done = root.decide(id, body.approve === true, body.remember === true, auth.credential.deviceName);
+      if (!done) throw new HttpError(404, 'That request is no longer waiting');
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (route === 'PATCH /api/root/trust') {
+      const { minutes } = await readJson(req);
+      if (minutes === 'always' || minutes === null) root.setTrust(minutes);
+      else if (typeof minutes === 'number' && Number.isInteger(minutes) && minutes > 0 && minutes <= 24 * 60) root.setTrust(minutes);
+      else throw new HttpError(400, 'minutes must be a whole number up to 1440, "always" or null');
+      return sendJson(res, 200, root.snapshot());
+    }
+
+    if (route === 'POST /api/root/rules/remove') {
+      const { argv } = await readJson(req);
+      if (!isValidArgv(argv)) throw new HttpError(400, 'argv must be an array of strings');
+      root.removeRule(argv);
+      return sendJson(res, 200, root.snapshot());
+    }
+
+    throw new HttpError(404, 'Not found');
+  }
+
+  function serveStatic(req: http.IncomingMessage, res: http.ServerResponse, pathname: string): void {
+    if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
+    let relative: string;
+    try {
+      relative = decodeURIComponent(pathname);
+    } catch {
+      throw new HttpError(400, 'Bad path');
+    }
+    let file = path.join(config.shellDir, path.normalize(relative));
+    // path.join already collapses "..", this is the belt to that pair of braces.
+    if (file !== config.shellDir && !file.startsWith(config.shellDir + path.sep)) throw new HttpError(403, 'Forbidden');
+    const hasExtension = path.extname(file) !== '';
+    if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      if (hasExtension) throw new HttpError(404, 'Not found');
+      file = path.join(config.shellDir, 'index.html'); // client-side routes
+    }
+    if (!fs.existsSync(file)) throw new HttpError(503, 'The interface has not been installed yet');
+    const immutable = relative.startsWith('/assets/');
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream',
+      'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+    });
+    if (req.method === 'HEAD') return void res.end();
+    fs.createReadStream(file).pipe(res);
+  }
+
+  const server = http.createServer((req, res) => {
+    res.setHeader('Content-Security-Policy', csp);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'microphone=(self), camera=(self), geolocation=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    if (!config.dev) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+
+    const pathname = new URL(req.url ?? '/', 'http://faro.invalid').pathname;
+    const run = pathname.startsWith('/api/')
+      ? handleApi(req, res, pathname)
+      : Promise.resolve().then(() => serveStatic(req, res, pathname));
+    run.catch((error: unknown) => {
+      if (res.headersSent) return void res.destroy();
+      if (error instanceof HttpError) {
+        for (const [key, value] of Object.entries(error.headers)) res.setHeader(key, value);
+        return sendJson(res, error.status, { error: error.message });
+      }
+      console.error('[faro-core] unhandled error', error);
+      sendJson(res, 500, { error: 'Internal error' });
+    });
+  });
+
+  const bridge = attachEngineBridge({
+    server,
+    config,
+    clientIp,
+    isAuthorized: (req) => !!authenticate(req),
+  });
+
+  return {
+    server,
+    store,
+    root,
+    async close() {
+      bridge.close();
+      root.close();
+      if (rootSocket) {
+        rootSocket.closeAllConnections();
+        await new Promise<void>((resolve) => rootSocket.close(() => resolve()));
+      }
+      const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+      server.closeAllConnections();
+      await closed;
+      store.close();
+    },
+  };
+}

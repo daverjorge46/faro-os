@@ -1,0 +1,19 @@
+[Unit]
+Description=Faro OS root service (runs owner-approved commands for the agent)
+After=faro-core.service
+Wants=faro-core.service
+
+[Service]
+# Root on purpose: this is the one privileged process. It executes a command
+# only after faro-core reports that the owner allowed it.
+User=root
+Group=faro-agent
+UMask=0007
+RuntimeDirectory=faro-root
+RuntimeDirectoryMode=0750
+ExecStart=/opt/faro/node/bin/node /opt/faro/root/faro-root.mjs
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

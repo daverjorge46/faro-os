@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Run a command as root on Faro OS, after the owner approves it.
+exec /opt/faro/node/bin/node /opt/faro/root/faro-sudo.mjs "$@"

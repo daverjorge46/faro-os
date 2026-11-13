@@ -1,0 +1,87 @@
+# Installation
+
+> The installer has not yet been run end to end on a real server. Its parts were exercised separately. Expect rough edges, and please [open an issue](https://github.com/daverjorge46/faro-os/issues) with the output if something fails.
+
+## Requirements
+
+- A fresh **Ubuntu Server 24.04 or newer**, x86-64 or ARM64. A VPS is the reference target.
+- **4 vCPU and 8 GB RAM** recommended. The engine, a browser for the agent and (later) speech recognition do not fit comfortably in less.
+- A **hostname** you control with a DNS A record pointing at the server. HTTPS is required: browsers only allow passkeys and the microphone on secure origins.
+- **SSH access with a key.** The installer turns off SSH password login when it finds an authorized key.
+- Ports **80 and 443** reachable from the internet.
+
+## Install
+
+```bash
+ssh root@your-server
+apt-get update && apt-get install -y git
+git clone https://github.com/daverjorge46/faro-os.git
+cd faro-os
+sudo ./install/install.sh --domain faro.example.com
+```
+
+Options:
+
+| Option | Meaning |
+|---|---|
+| `--domain <host>` | Public hostname. Required. |
+| `--system-name <name>` | Default system name, editable later. Default `Faro OS`. |
+| `--agent-name <name>` | Default agent name, editable later. Default `Norton`. |
+| `--skip-firewall` | Leave `ufw` alone, for servers whose firewall is managed elsewhere. |
+
+## First use
+
+1. The installer ends by printing a one-time link and code, valid for 30 minutes. Open the link on your phone or computer.
+2. Choose the system name and the agent's name, and create your passkey.
+3. Open **Menu → Models and accounts** and connect at least one account. Until you do, the agent has nothing to think with and answers with an error.
+4. Set the model priority in the same screen. "Recommended order" puts subscriptions first, then free tiers.
+
+To add another device: **Menu → Add a device** on a signed-in device and scan the QR code, or run `sudo faro enroll` on the server.
+
+## What the installer changes
+
+- Installs `caddy`, `ufw`, `fail2ban` and `unattended-upgrades` from apt (Caddy from its official repository).
+- Installs Node.js under `/opt/faro/node` from nodejs.org, verified against the published SHA-256 checksum.
+- Installs the agent engine under `/opt/faro/engine`, pinned to a version, plus its official Groq and Meta provider plugins.
+- Creates two system accounts with no password, shell or sudo: `faro` and `faro-agent`.
+- Installs `faro-core`, the shell and `faro-root` under `/opt/faro`, and the commands `faro` and `faro-sudo` in `/usr/local/bin`.
+- Writes `/etc/faro/faro.env`, the engine configuration and `/etc/caddy/Caddyfile` (**replacing** any existing Caddyfile).
+- Installs and starts the services `faro-core`, `faro-engine` and `faro-root`.
+- Configures `ufw` to allow only SSH, 80 and 443, enables `fail2ban` and unattended security upgrades, and disables SSH password login if an authorized key exists.
+- Appends a short section to the agent's `AGENTS.md` explaining the machine and how to use `faro-sudo`.
+
+Running the installer again upgrades the code and keeps your settings, enrolled devices and the agent's state.
+
+## Administration
+
+```bash
+sudo faro status            # names, origin, number of devices
+sudo faro enroll            # one-time code for a new device or for recovery
+sudo faro devices           # list enrolled devices
+sudo faro revoke <id>       # remove a device and sign it out everywhere
+```
+
+If you lose every device, SSH into the server and run `sudo faro enroll`.
+
+## Troubleshooting
+
+```bash
+systemctl status faro-core faro-engine faro-root caddy --no-pager
+journalctl -u faro-core -u faro-engine -u faro-root -n 100 --no-pager
+```
+
+- **The page does not load over HTTPS.** Check that the DNS record points at the server and that ports 80 and 443 are open; Caddy issues the certificate once the name resolves (`journalctl -u caddy`).
+- **"Reconnecting" in the interface.** `faro-engine` is not running or still starting; it takes around 20 seconds after boot.
+- **The agent answers with an authentication error.** No model account is connected: Menu → Models and accounts.
+
+## Uninstall
+
+```bash
+sudo systemctl disable --now faro-core faro-engine faro-root
+sudo rm -rf /opt/faro /etc/faro /var/lib/faro /var/lib/faro-agent
+sudo rm -f /etc/systemd/system/faro-*.service /usr/local/bin/faro /usr/local/bin/faro-sudo /etc/ssh/sshd_config.d/60-faro.conf
+sudo userdel faro; sudo userdel faro-agent
+sudo systemctl daemon-reload
+```
+
+This deletes the agent's state and your enrolled devices. Caddy, ufw and fail2ban are left installed.

@@ -1,0 +1,110 @@
+import type http from 'node:http';
+import type { Duplex } from 'node:stream';
+import { WebSocket, WebSocketServer } from 'ws';
+import type { RawData } from 'ws';
+import type { Config } from './config.ts';
+
+const MAX_FRAME_BYTES = 16 * 1024 * 1024;
+const MAX_QUEUED_FRAMES = 64;
+const REVALIDATE_MS = 30_000;
+/** RFC 5737 documentation address, used only in dev where the browser is on loopback. */
+const DEV_CLIENT_IP = '192.0.2.1';
+
+export interface BridgeOptions {
+  server: http.Server;
+  config: Config;
+  clientIp(req: http.IncomingMessage): string;
+  isAuthorized(req: http.IncomingMessage): boolean;
+}
+
+function isLoopback(ip: string): boolean {
+  return ip === '::1' || ip.startsWith('127.') || ip.startsWith('::ffff:127.');
+}
+
+function refuse(socket: Duplex, status: number, reason: string): void {
+  socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+}
+
+/**
+ * The authenticated bridge between a signed-in browser and the agent engine.
+ *
+ * The engine listens on loopback in trusted-proxy mode and never sees the
+ * internet. faro-core is that trusted proxy: it checks the passkey session on
+ * the WebSocket upgrade and only then opens the upstream connection, stating
+ * the owner identity in headers the browser cannot set. No engine credential
+ * ever reaches the browser.
+ */
+export function attachEngineBridge(options: BridgeOptions): { close(): void } {
+  const { server, config } = options;
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES });
+  const publicHost = new URL(config.origin).host;
+  const publicProto = new URL(config.origin).protocol === 'https:' ? 'https' : 'http';
+
+  server.on('upgrade', (req, socket, head) => {
+    const pathname = new URL(req.url ?? '/', 'http://faro.invalid').pathname;
+    if (pathname !== '/gateway') return refuse(socket, 404, 'Not Found');
+    // Browsers always send Origin on WebSocket upgrades; this blocks cross-site hijacking.
+    if (req.headers.origin !== config.origin) return refuse(socket, 403, 'Forbidden');
+    if (!options.isAuthorized(req)) return refuse(socket, 401, 'Unauthorized');
+
+    wss.handleUpgrade(req, socket, head, (client) => {
+      let ip = options.clientIp(req);
+      if (config.dev && isLoopback(ip)) ip = DEV_CLIENT_IP;
+      const upstream = new WebSocket(config.engineUrl, {
+        maxPayload: MAX_FRAME_BYTES,
+        headers: {
+          origin: config.origin,
+          'x-forwarded-user': config.engineUser,
+          'x-forwarded-proto': publicProto,
+          'x-forwarded-host': publicHost,
+          'x-forwarded-for': ip,
+        },
+      });
+
+      const queued: Array<{ data: RawData; binary: boolean }> = [];
+      let closed = false;
+      const shutdown = (code: number, reason: string) => {
+        if (closed) return;
+        closed = true;
+        clearInterval(revalidate);
+        for (const peer of [client, upstream]) {
+          if (peer.readyState === WebSocket.OPEN) peer.close(code, reason);
+          else peer.terminate();
+        }
+      };
+      // A revoked device must lose its live connection, not just its next one.
+      const revalidate = setInterval(() => {
+        if (!options.isAuthorized(req)) shutdown(4401, 'session ended');
+      }, REVALIDATE_MS);
+
+      client.on('message', (data, binary) => {
+        if (upstream.readyState === WebSocket.OPEN) return upstream.send(data, { binary });
+        if (queued.length >= MAX_QUEUED_FRAMES) return shutdown(1013, 'engine not ready');
+        queued.push({ data, binary });
+      });
+      upstream.on('open', () => {
+        for (const frame of queued.splice(0)) upstream.send(frame.data, { binary: frame.binary });
+      });
+      upstream.on('message', (data, binary) => {
+        if (client.readyState === WebSocket.OPEN) client.send(data, { binary });
+      });
+
+      const relayClose = (code: number, reason: Buffer) => {
+        // 1005/1006/1015 are reserved and may not be sent in a close frame.
+        const safe = code >= 1000 && code <= 4999 && ![1005, 1006, 1015].includes(code) ? code : 1011;
+        shutdown(safe, reason.toString('utf8').slice(0, 120));
+      };
+      client.on('close', relayClose);
+      upstream.on('close', relayClose);
+      client.on('error', () => shutdown(1011, 'client error'));
+      upstream.on('error', () => shutdown(1013, 'agent engine unavailable'));
+    });
+  });
+
+  return {
+    close() {
+      for (const client of wss.clients) client.terminate();
+      wss.close();
+    },
+  };
+}

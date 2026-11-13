@@ -1,0 +1,54 @@
+# Security model
+
+Faro OS gives an AI agent a path to root on a machine that is reachable from the internet. This page says what protects that, and what does not.
+
+No part of Faro OS has had an independent security audit. The code is written by an AI model under human direction (see the README). Treat the claims below as the design intent plus the tests listed, not as guarantees.
+
+## What an attacker on the internet sees
+
+Only Caddy on ports 80 and 443, and SSH. `faro-core`, the agent engine and `faro-root` listen on loopback or Unix sockets.
+
+- **Sign-in** is passkey only, with user verification. There is no password to guess or phish.
+- **Enrollment codes** carry 80 bits, are single use and expire (30 minutes from the console, 5 minutes from a device).
+- **Rate limiting**: endpoints that check a code or a passkey allow 10 attempts per client per 10 minutes.
+- **Cross-site requests**: every state-changing request and every WebSocket upgrade must carry the system's own `Origin`; the session cookie is `SameSite=Strict`.
+- **Headers**: a Content-Security-Policy that allows scripts only from the system itself, `frame-ancestors 'none'`, HSTS.
+- **SSH**: key only once the installer finds an authorized key; `fail2ban` watches it.
+
+## What the agent can and cannot do
+
+The agent is the part of the system you should trust least, because it reads untrusted content (web pages, files, messages) that can try to steer it. This is prompt injection, and no model is immune to it.
+
+| | |
+|---|---|
+| Runs as | `faro-agent`, an account with no sudo, password or shell |
+| Can do freely | Anything that account can: its own files, network access, user-level tools, running code |
+| Can do with your approval | Anything at all, as root, through `faro-sudo` |
+| Cannot do | Approve its own root requests; read `faro-core`'s database or settings; change the code that runs as root |
+
+How the last row is enforced:
+
+- `faro-root` executes only after `faro-core` says yes, and asks over `/run/faro/core.sock`, which is mode `0600` inside a directory the agent's account cannot enter.
+- The only way to say yes is the web API, which requires a passkey session.
+- `/opt/faro` is owned by root and not writable by the agent. `/var/lib/faro` and `/etc/faro` are hidden from the engine's service.
+- `faro-root` runs the argument vector directly, with no shell and a fixed environment, so the command executed is the command shown.
+
+## Limits you should know
+
+- **Approved commands are fully trusted.** If you approve `faro-sudo bash -c '...'`, that script runs as root. Read what you approve. The approval dialog arms its buttons after a short pause so that a second tap cannot approve a command you have not seen.
+- **"Always trust" is unattended root.** With it, anything that manages to steer the agent gets root without you seeing a request. Prefer the one-hour window.
+- **An always-allowed command is matched exactly**, argument for argument. That is safe against variations, but a rule such as `bash /home/.../script.sh` is only as safe as the file it names, which the agent can edit.
+- **Non-root commands run without asking.** The agent can read and send anything its own account can reach, including the model credentials the engine stores for it. An agent that has been steered can leak those or misuse your connected accounts without ever needing root.
+- **The engine trusts the local machine.** Any process on the server that can open a loopback connection can talk to the engine as the owner. Faro OS assumes a single-purpose server with no other users or untrusted services.
+- **Root requests need the interface open.** There are no push notifications yet; a request you do not see expires after 5 minutes and is refused.
+- **A stolen unlocked device is a signed-in device** until you remove it (`Menu → Devices`, or `sudo faro revoke` over SSH).
+- **The installer trusts** the Ubuntu, Caddy and npm package sources and nodejs.org (checksum verified, signature not verified).
+- **Model providers see your conversations.** Whatever you connect in Models and accounts receives the prompts and the content the agent reads.
+
+## Tests
+
+`npm test` in `core/` covers: enrollment codes (single use, expiry), session lifetime and revocation, rate limiting, origin checks, authentication gates, static file traversal, the bridge (unauthenticated and cross-site upgrades are refused, the owner identity is set by the core and not the browser), and the root flow end to end (a denied command does not run, an approved one runs and its exit status is recorded).
+
+## Reporting a vulnerability
+
+See [SECURITY.md](../SECURITY.md).

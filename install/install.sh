@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+# Faro OS installer: turns a fresh Ubuntu Server (24.04 or newer) into an
+# agent host with one public door, HTTPS on your own domain.
+#
+#   sudo ./install/install.sh --domain faro.example.com
+#
+# Safe to re-run: it upgrades the code in place and never overwrites your
+# settings, your enrolled devices or the agent's state.
+set -euo pipefail
+
+NODE_VERSION="24.22.3"
+ENGINE_VERSION="2026.11.3"
+
+DOMAIN=""
+SYSTEM_NAME="Faro OS"
+AGENT_NAME="Norton"
+SKIP_FIREWALL=0
+
+usage() {
+  cat <<USAGE
+Usage: sudo $0 --domain <host> [options]
+
+  --domain <host>        Public hostname that already points at this server (required)
+  --system-name <name>   Default system name   (default: "Faro OS", editable later)
+  --agent-name <name>    Default agent name    (default: "Norton", editable later)
+  --skip-firewall        Do not configure ufw (use if your provider firewall is managed elsewhere)
+USAGE
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --domain) DOMAIN="${2:-}"; shift 2 ;;
+    --system-name) SYSTEM_NAME="${2:-}"; shift 2 ;;
+    --agent-name) AGENT_NAME="${2:-}"; shift 2 ;;
+    --skip-firewall) SKIP_FIREWALL=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
+  esac
+done
+
+log() { printf '\n\033[1;33m==>\033[0m %s\n' "$*"; }
+die() { printf '\033[1;31mError:\033[0m %s\n' "$*" >&2; exit 1; }
+
+[[ $EUID -eq 0 ]] || die "Run as root (sudo)."
+[[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] \
+  || die "--domain must be a lowercase hostname such as faro.example.com"
+for value in "$SYSTEM_NAME" "$AGENT_NAME"; do
+  [[ "$value" =~ ^[^\"\'\\\$\`]{1,40}$ ]] || die "Names must be 1-40 characters without quotes, backslashes, \$ or backticks."
+done
+. /etc/os-release
+[[ "${ID:-}" == "ubuntu" ]] || die "This installer supports Ubuntu Server. Found: ${PRETTY_NAME:-unknown}"
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TEMPLATES="$REPO_DIR/install/templates"
+PREFIX=/opt/faro
+NODE_DIR="$PREFIX/node"
+export DEBIAN_FRONTEND=noninteractive
+
+case "$(dpkg --print-architecture)" in
+  amd64) NODE_ARCH=x64 ;;
+  arm64) NODE_ARCH=arm64 ;;
+  *) die "Unsupported CPU architecture: $(dpkg --print-architecture)" ;;
+esac
+
+log "Installing system packages"
+apt-get update -qq
+apt-get install -y -qq ca-certificates curl gnupg xz-utils ufw fail2ban unattended-upgrades \
+  debian-keyring debian-archive-keyring apt-transport-https >/dev/null
+
+if ! command -v caddy >/dev/null; then
+  log "Installing Caddy from its official repository"
+  curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+  curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt -o /etc/apt/sources.list.d/caddy-stable.list
+  chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
+  apt-get update -qq
+  apt-get install -y -qq caddy >/dev/null
+fi
+
+if [[ "$("$NODE_DIR/bin/node" --version 2>/dev/null || true)" != "v$NODE_VERSION" ]]; then
+  log "Installing Node.js $NODE_VERSION (checksum verified)"
+  tmp="$(mktemp -d)"
+  tarball="node-v$NODE_VERSION-linux-$NODE_ARCH.tar.xz"
+  curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/$tarball" -o "$tmp/$tarball"
+  curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt" -o "$tmp/SHASUMS256.txt"
+  (cd "$tmp" && grep " $tarball\$" SHASUMS256.txt | sha256sum -c --quiet -) || die "Node.js download failed its checksum."
+  rm -rf "$NODE_DIR" && mkdir -p "$NODE_DIR"
+  tar -xJf "$tmp/$tarball" -C "$NODE_DIR" --strip-components=1
+  rm -rf "$tmp"
+fi
+export PATH="$NODE_DIR/bin:$PATH"
+
+log "Creating service accounts"
+# faro runs the public-facing core; faro-agent runs the engine and everything the agent does.
+# Neither has sudo, a password or a login shell.
+id faro >/dev/null 2>&1 || useradd --system --home-dir /var/lib/faro --shell /usr/sbin/nologin faro
+id faro-agent >/dev/null 2>&1 || useradd --system --create-home --home-dir /var/lib/faro-agent --shell /usr/sbin/nologin faro-agent
+install -d -o faro -g faro -m 0700 /var/lib/faro
+install -d -o faro-agent -g faro-agent -m 0700 /var/lib/faro-agent /var/lib/faro-agent/state
+install -d -o root -g root -m 0755 "$PREFIX" /etc/faro
+
+log "Installing the agent engine (OpenClaw $ENGINE_VERSION)"
+if [[ "$(cat "$PREFIX/engine/.faro-version" 2>/dev/null || true)" != "$ENGINE_VERSION" ]]; then
+  rm -rf "$PREFIX/engine" && mkdir -p "$PREFIX/engine"
+  (cd "$PREFIX/engine" && npm init -y >/dev/null && npm install --no-audit --no-fund --omit=dev "openclaw@$ENGINE_VERSION" >/dev/null)
+  echo "$ENGINE_VERSION" > "$PREFIX/engine/.faro-version"
+fi
+
+log "Installing faro-core and building the shell"
+rm -rf "$PREFIX/core" "$PREFIX/shell" "$PREFIX/root" "$PREFIX/.shell-build"
+mkdir -p "$PREFIX/core" "$PREFIX/root" "$PREFIX/.shell-build"
+# Root-owned and read-only to the agent: it must not be able to edit what runs as root.
+install -o root -g root -m 0644 "$REPO_DIR/root/faro-root.mjs" "$REPO_DIR/root/faro-sudo.mjs" "$PREFIX/root/"
+cp -r "$REPO_DIR/core/src" "$REPO_DIR/core/package.json" "$REPO_DIR/core/package-lock.json" "$PREFIX/core/"
+(cd "$PREFIX/core" && npm ci --no-audit --no-fund --omit=dev >/dev/null)
+cp -r "$REPO_DIR/shell/." "$PREFIX/.shell-build/"
+rm -rf "$PREFIX/.shell-build/node_modules" "$PREFIX/.shell-build/dist"
+(cd "$PREFIX/.shell-build" && npm ci --no-audit --no-fund >/dev/null && npm run build >/dev/null)
+mv "$PREFIX/.shell-build/dist" "$PREFIX/shell"
+rm -rf "$PREFIX/.shell-build"
+
+log "Writing configuration"
+if [[ ! -f /etc/faro/faro.env ]]; then
+  cat > /etc/faro/faro.env <<ENV
+FARO_ORIGIN=https://$DOMAIN
+FARO_HOST=127.0.0.1
+FARO_PORT=8787
+FARO_DATA_DIR=/var/lib/faro
+FARO_SHELL_DIR=$PREFIX/shell
+FARO_ENGINE_URL=ws://127.0.0.1:18789
+FARO_ENGINE_USER=owner@faro.local
+FARO_SYSTEM_NAME="$SYSTEM_NAME"
+FARO_AGENT_NAME="$AGENT_NAME"
+ENV
+  chmod 0644 /etc/faro/faro.env
+else
+  echo "Keeping existing /etc/faro/faro.env"
+fi
+
+ENGINE_CONFIG=/var/lib/faro-agent/state/openclaw.json
+if [[ ! -f "$ENGINE_CONFIG" ]]; then
+  sed "s|__DOMAIN__|$DOMAIN|g" "$TEMPLATES/openclaw.json" > "$ENGINE_CONFIG"
+  chown faro-agent:faro-agent "$ENGINE_CONFIG" && chmod 0600 "$ENGINE_CONFIG"
+else
+  echo "Keeping existing engine configuration"
+fi
+
+# After the engine configuration exists: the plugin installer adds its entries to that file.
+log "Installing provider plugins (Groq, Meta)"
+# Official engine plugins that are not bundled. Installed into the agent's own state.
+for plugin in @openclaw/groq-provider @openclaw/meta-provider; do
+  runuser -u faro-agent -- env HOME=/var/lib/faro-agent OPENCLAW_STATE_DIR=/var/lib/faro-agent/state \
+    PATH="$NODE_DIR/bin:$PATH" "$PREFIX/engine/node_modules/.bin/openclaw" plugins install "$plugin" >/dev/null \
+    || echo "WARNING: could not install $plugin; that provider will be missing until you re-run the installer."
+done
+
+sed "s|__DOMAIN__|$DOMAIN|g" "$TEMPLATES/Caddyfile" > /etc/caddy/Caddyfile
+install -m 0644 "$TEMPLATES/faro-core.service" "$TEMPLATES/faro-engine.service" "$TEMPLATES/faro-root.service" /etc/systemd/system/
+install -m 0755 "$TEMPLATES/faro" /usr/local/bin/faro
+install -m 0755 "$TEMPLATES/faro-sudo" /usr/local/bin/faro-sudo
+
+log "Hardening the host"
+cat > /etc/ssh/sshd_config.d/60-faro.conf <<'SSH'
+# Faro OS: the web door uses passkeys; the SSH door uses keys only.
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+SSH
+if ! compgen -G "/root/.ssh/authorized_keys" >/dev/null && ! compgen -G "/home/*/.ssh/authorized_keys" >/dev/null; then
+  rm -f /etc/ssh/sshd_config.d/60-faro.conf
+  echo "WARNING: no SSH authorized_keys found, so password login was left enabled."
+  echo "         Add an SSH key and re-run this installer to turn passwords off."
+else
+  sshd -t && systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+fi
+systemctl enable --now fail2ban >/dev/null 2>&1 || true
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<'APT'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT
+if [[ $SKIP_FIREWALL -eq 0 ]]; then
+  ufw default deny incoming >/dev/null
+  ufw default allow outgoing >/dev/null
+  ufw allow OpenSSH >/dev/null
+  ufw allow 80/tcp >/dev/null    # ACME challenge and redirect to HTTPS
+  ufw allow 443 >/dev/null       # HTTPS (tcp) and HTTP/3 (udp)
+  ufw --force enable >/dev/null
+fi
+
+log "Starting services"
+systemctl daemon-reload
+systemctl enable faro-engine faro-core faro-root caddy >/dev/null
+systemctl restart faro-core faro-root faro-engine
+systemctl reload caddy 2>/dev/null || systemctl restart caddy
+
+# Tell the agent how this machine works. The engine creates its workspace on first start.
+AGENT_NOTES=/var/lib/faro-agent/state/workspace/AGENTS.md
+for _ in $(seq 1 60); do [[ -f "$AGENT_NOTES" ]] && break; sleep 1; done
+if [[ ! -f "$AGENT_NOTES" ]]; then
+  echo "WARNING: the agent workspace did not appear; re-run the installer later to add the Faro OS notes."
+elif ! grep -q 'faro-os:system-notes' "$AGENT_NOTES"; then
+  cat "$TEMPLATES/agent-notes.md" >> "$AGENT_NOTES"
+fi
+
+server_ip="$(curl -fsS4 --max-time 5 https://api.ipify.org 2>/dev/null || true)"
+domain_ip="$(getent ahostsv4 "$DOMAIN" | awk 'NR==1{print $1}')"
+if [[ -n "$server_ip" && "$server_ip" != "$domain_ip" ]]; then
+  echo
+  echo "WARNING: $DOMAIN resolves to '${domain_ip:-nothing}', but this server is $server_ip."
+  echo "         Point a DNS A record at $server_ip; the HTTPS certificate is issued once it resolves."
+fi
+
+log "Faro OS is installed"
+if [[ "$(faro status | awk '/^Devices:/{print $2}')" == "0" ]]; then
+  echo "Enroll your first device:"
+  faro enroll
+else
+  echo "Open https://$DOMAIN  (run 'faro enroll' if you need to add or recover a device)"
+fi

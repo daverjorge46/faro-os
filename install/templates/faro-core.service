@@ -1,0 +1,36 @@
+[Unit]
+Description=Faro OS core (sign-in and agent bridge)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=faro
+Group=faro
+EnvironmentFile=/etc/faro/faro.env
+WorkingDirectory=/opt/faro/core
+ExecStart=/opt/faro/node/bin/node --disable-warning=ExperimentalWarning src/main.ts
+Restart=always
+RestartSec=2
+
+# The public-facing process gets the narrowest sandbox systemd offers.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/faro
+# Holds the private socket where faro-root asks for the owner's decision.
+RuntimeDirectory=faro
+RuntimeDirectoryMode=0750
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

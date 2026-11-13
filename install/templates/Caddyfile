@@ -1,0 +1,6 @@
+# Managed by the Faro OS installer. Caddy obtains and renews the certificate.
+__DOMAIN__ {
+	encode zstd gzip
+	# Caddy replaces any client-supplied X-Forwarded-* headers with the real peer.
+	reverse_proxy 127.0.0.1:8787
+}
