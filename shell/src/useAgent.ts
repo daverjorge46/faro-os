@@ -11,7 +11,8 @@ export interface ChatMessage {
   error?: boolean;
 }
 
-export type RunPhase = 'idle' | 'preparing' | 'model' | 'answering';
+/** `listening` is only used for the voice stage's presence indicator. */
+export type RunPhase = 'idle' | 'preparing' | 'model' | 'answering' | 'listening';
 
 /** One continuous conversation with the main agent; "new conversation" resets it. */
 const SESSION_KEY = 'agent:main:faro';

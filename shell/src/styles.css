@@ -894,6 +894,68 @@ a.button {
   font-weight: 600;
 }
 
+/* ---- voice ------------------------------------------------------------- */
+
+.send.mic {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+
+.voice-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px max(16px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: radial-gradient(ellipse 70% 100% at 50% 100%, color-mix(in srgb, var(--lamp) 10%, transparent), transparent);
+  text-align: center;
+}
+
+.voice-orb {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+.voice-orb:disabled {
+  opacity: 1;
+}
+
+.voice-label {
+  font-weight: 600;
+}
+
+.voice-interim {
+  min-height: 1.6em;
+  max-width: 640px;
+  color: var(--muted);
+}
+
+/* Listening: the lamp holds steady and a ring opens outward, like a signal being received. */
+.beacon-listening .beacon-halo {
+  animation: receive 1.6s ease-out infinite;
+  background: none;
+  border: 2px solid color-mix(in srgb, var(--ok) 70%, transparent);
+}
+
+.beacon-listening .beacon-core {
+  box-shadow: 0 0 22px 2px color-mix(in srgb, var(--ok) 55%, transparent);
+}
+
+@keyframes receive {
+  from {
+    transform: scale(0.45);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.15);
+    opacity: 0;
+  }
+}
+
 @keyframes fade {
   from {
     opacity: 0;

@@ -4,16 +4,46 @@
     "port": 18789,
     "bind": "loopback",
     "publicOrigin": "https://__DOMAIN__",
-    "trustedProxies": ["127.0.0.1", "::1"],
+    "trustedProxies": [
+      "127.0.0.1",
+      "::1"
+    ],
     "auth": {
       "mode": "trusted-proxy",
-      "identityScopes": { "owner@faro.local": ["operator.admin"] },
+      "identityScopes": {
+        "owner@faro.local": [
+          "operator.admin"
+        ]
+      },
       "trustedProxy": {
         "userHeader": "x-forwarded-user",
-        "requiredHeaders": ["x-forwarded-proto", "x-forwarded-host"],
-        "allowUsers": ["owner@faro.local"],
+        "requiredHeaders": [
+          "x-forwarded-proto",
+          "x-forwarded-host"
+        ],
+        "allowUsers": [
+          "owner@faro.local"
+        ],
         "allowLoopback": true,
-        "deviceAutoApprove": { "enabled": true }
+        "deviceAutoApprove": {
+          "enabled": true
+        }
+      }
+    }
+  },
+  "tts": {
+    "provider": "microsoft",
+    "providers": {
+      "microsoft": {
+        "enabled": true
+      }
+    }
+  },
+  "talk": {
+    "provider": "microsoft",
+    "providers": {
+      "microsoft": {
+        "voiceId": "es-ES-ElviraNeural"
       }
     }
   }

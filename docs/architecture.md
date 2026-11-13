@@ -39,6 +39,8 @@ A React PWA. It talks to `faro-core` over a small JSON API for sign-in, devices,
 
 The browser never holds an engine credential.
 
+**Voice.** The browser listens with the Web Speech API and sends the transcript as an ordinary message. As the answer streams back, the shell cuts it into sentences, strips the markdown, and asks the engine to synthesize each one (`talk.speak`, Microsoft provider), playing them in order. Tapping stops playback and the run. If the engine cannot synthesize, the device's own voice is used.
+
 ### The agent engine
 
 [OpenClaw](https://github.com/openclaw/openclaw), pinned to a version by the installer. It runs as the unprivileged account `faro-agent`, binds to loopback, and is configured in *trusted-proxy* mode: it accepts a connection only when it comes from the local proxy and states the owner's identity in headers. A direct connection without those headers is refused.

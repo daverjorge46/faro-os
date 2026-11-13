@@ -5,7 +5,7 @@ Faro OS is at the very beginning. This is the intended order of work, not a sche
 ## Now
 
 - **First real install.** Run the installer end to end on a VPS, fix what breaks, and complete a real account sign-in.
-- **Voice, in Spanish and English.** Talk to the agent and hear it answer, with streaming speech in both directions and interruption. A free pipeline by default (local or free-tier speech recognition and synthesis), with paid real-time voice as an option.
+- **Voice with real devices.** The voice conversation exists; try it with a real microphone on phones and desktops and tune it.
 
 ## Next
 
@@ -14,6 +14,8 @@ Faro OS is at the very beginning. This is the intended order of work, not a sche
 - **Files and workspaces.** Browse, preview, upload and download what the agent works on; separate workspaces with their own permissions.
 - **The agent's activity.** Show which tools the agent is using while it works.
 - **The agent's name in the engine.** Write the chosen name into the engine's identity so the agent knows it.
+
+- **Voice, further.** Interrupting by speaking instead of tapping, server-side speech recognition for browsers without it (Firefox) and for privacy, and paid real-time voice as an option.
 
 ## Later
 

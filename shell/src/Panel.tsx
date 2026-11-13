@@ -5,6 +5,8 @@ import { createInvite, formatCommand, listDevices, removeDevice, removeRootRule,
 import type { Device, Invite, RootState, SystemState } from './api.ts';
 import { fill, formatDate, languageChoice, setLanguageChoice, t } from './i18n.ts';
 import type { LanguageChoice } from './i18n.ts';
+import { VOICES } from './speech.ts';
+import { storeVoice, storedVoice } from './useVoice.ts';
 
 function InviteCard({ invite }: { invite: Invite }) {
   const [copied, setCopied] = useState(false);
@@ -214,6 +216,16 @@ export function Panel({
               {saved ? t.saved : t.save}
             </button>
           </form>
+          <label>
+            <span>{t.voice}</span>
+            <select defaultValue={storedVoice().id} onChange={(e) => storeVoice(e.target.value)}>
+              {VOICES.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <label>
             <span>{t.language}</span>
             {/* Language names are shown in their own language so they are readable from either one. */}

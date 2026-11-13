@@ -22,6 +22,7 @@ No es una distribución Linux nueva. Es una capa pequeña sobre Ubuntu y sobre e
 - **Un agente con toda la máquina.** Corre con su propia cuenta sin privilegios y hace por sí mismo todo lo que no necesita root.
 - **Root, con tu permiso.** Cuando el agente necesita root, lo pide. Ves el comando exacto en tu dispositivo y lo permites una vez, permites siempre ese comando exacto, o lo deniegas. También puedes abrir una ventana de confianza, y cada petición queda registrada.
 - **Tus cuentas, en tu orden.** Conecta una cuenta de ChatGPT, una suscripción de Claude, una cuenta de Grok, niveles gratuitos (Google AI Studio, Groq, OpenRouter) o claves de API de pago por uso, y define en qué orden se relevan los modelos.
+- **Háblale.** Conversación por voz en español o inglés: escucha, responde en voz alta mientras aún escribe y se calla cuando tocas. Gratis por defecto, con el reconocimiento de voz del navegador y las voces neuronales de Microsoft que no requieren clave.
 - **Aplicación web instalable.** Funciona en móviles y ordenadores, en español e inglés.
 
 ## Cómo funciona
@@ -70,7 +71,7 @@ Guía completa, con todo lo que el instalador cambia en la máquina: [docs/insta
 | Instalador para VPS | Escrito y probado por piezas. **Todavía no ejecutado de principio a fin en un servidor real.** |
 | Notificaciones con la aplicación cerrada | Sin hacer. Una petición de root solo te llega con la interfaz abierta. |
 | Aprobación de los comandos normales (sin root) del agente | Sin hacer. Se ejecutan sin preguntar. |
-| Voz (español e inglés) | Sin hacer. Es lo siguiente. |
+| Conversación por voz (español e inglés) | Funciona en una prueba de navegador con servicios de voz simulados: escucha, responde en voz alta frase a frase mientras escribe, y se interrumpe al tocar. **Aún sin probar con micrófono y voces reales.** Requiere Chrome, Edge o Safari. |
 | Elección de modelo según coste | Sin hacer. Los modelos siguen una cadena de prioridad fija con relevo ante fallos. |
 | Archivos y espacios de trabajo, conectores, almacenamiento en la nube | Sin hacer. |
 

@@ -43,6 +43,7 @@ How the last row is enforced:
 - **Root requests need the interface open.** There are no push notifications yet; a request you do not see expires after 5 minutes and is refused.
 - **A stolen unlocked device is a signed-in device** until you remove it (`Menu → Devices`, or `sudo faro revoke` over SSH).
 - **The installer trusts** the Ubuntu, Caddy and npm package sources and nodejs.org (checksum verified, signature not verified).
+- **Voice uses outside services.** Speech recognition is the browser's own, which in Chrome, Edge and Safari normally sends audio to the browser vendor. Spoken answers are synthesized by Microsoft's public Edge speech service, which receives the text of each answer and has no published terms for this use. If that fails, the device's own voice is used.
 - **Model providers see your conversations.** Whatever you connect in Models and accounts receives the prompts and the content the agent reads.
 
 ## Tests

@@ -10,6 +10,7 @@ import { Models } from './Models.tsx';
 import { Panel } from './Panel.tsx';
 import { RootApproval } from './RootApproval.tsx';
 import { useRoot } from './useRoot.ts';
+import { useVoice } from './useVoice.ts';
 import { useAgent } from './useAgent.ts';
 import type { ChatMessage, RunPhase } from './useAgent.ts';
 
@@ -49,6 +50,8 @@ export function Home({
 }) {
   const { status, messages, phase, send, stop, reset, request } = useAgent(onSignedOut);
   const [modelsOpen, setModelsOpen] = useState(false);
+  const voice = useVoice({ messages, phase, send, stop, request });
+  const talking = voice.state !== 'off';
   const [hasModel, setHasModel] = useState(true);
   const { root, setRoot, refresh: refreshRoot } = useRoot();
   const [draft, setDraft] = useState('');
@@ -165,26 +168,52 @@ export function Home({
         )}
       </div>
 
-      <form className="composer" onSubmit={onSubmit}>
-        <textarea
-          ref={input}
-          rows={1}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder={fill(t.composer, { agent: state.agentName })}
-          aria-label={fill(t.composer, { agent: state.agentName })}
-        />
-        {busy ? (
-          <button type="button" className="send stop" onClick={stop} aria-label={t.stop} title={t.stop}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
+      {talking ? (
+        <div className="voice-stage">
+          <button
+            className="voice-orb"
+            onClick={voice.interrupt}
+            disabled={voice.state === 'listening'}
+            aria-label={voice.state === 'listening' ? t.voiceListening : t.voiceSpeaking}
+          >
+            <Beacon phase={voice.state === 'listening' ? 'listening' : voice.state === 'speaking' ? 'answering' : phase === 'idle' ? 'preparing' : phase} />
           </button>
-        ) : (
-          <button type="submit" className="send" disabled={!online || !draft.trim()} aria-label={t.send} title={t.send}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+          <p className="voice-label" role="status">
+            {voice.state === 'listening' ? t.voiceListening : voice.state === 'speaking' ? t.voiceSpeaking : t.voiceThinking}
+          </p>
+          <p className="voice-interim">{voice.interim}</p>
+          <button className="button" onClick={voice.end}>
+            {t.voiceEnd}
           </button>
-        )}
-      </form>
+        </div>
+      ) : (
+        <form className="composer" onSubmit={onSubmit}>
+          <textarea
+            ref={input}
+            rows={1}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={onKeyDown}
+            placeholder={fill(t.composer, { agent: state.agentName })}
+            aria-label={fill(t.composer, { agent: state.agentName })}
+          />
+          {voice.supported && !busy && !draft.trim() && (
+            <button type="button" className="send mic" onClick={voice.start} disabled={!online} aria-label={fill(t.voiceStart, { agent: state.agentName })} title={fill(t.voiceStart, { agent: state.agentName })}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+            </button>
+          )}
+          {busy ? (
+            <button type="button" className="send stop" onClick={stop} aria-label={t.stop} title={t.stop}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
+            </button>
+          ) : (
+            <button type="submit" className="send" disabled={!online || !draft.trim()} aria-label={t.send} title={t.send}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+            </button>
+          )}
+        </form>
+      )}
+      {voice.error && !talking && <p className="form-error" role="alert">{voice.error}</p>}
 
       {panelOpen && (
         <Panel
