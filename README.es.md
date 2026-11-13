@@ -21,7 +21,7 @@ No es una distribución Linux nueva. Es una capa pequeña sobre Ubuntu y sobre e
 - **Una sola puerta, que se abre con passkey.** HTTPS en tu propio dominio, sin contraseñas y sin servicios de login de terceros. Los dispositivos se dan de alta con un código de un solo uso o con un código QR.
 - **Un agente con toda la máquina.** Corre con su propia cuenta sin privilegios y hace por sí mismo todo lo que no necesita root.
 - **Root, con tu permiso.** Cuando el agente necesita root, lo pide. Ves el comando exacto en tu dispositivo y lo permites una vez, permites siempre ese comando exacto, o lo deniegas. También puedes abrir una ventana de confianza, y cada petición queda registrada.
-- **Tus cuentas, en tu orden.** Conecta una cuenta de ChatGPT, una suscripción de Claude, una cuenta de Grok, niveles gratuitos (Google AI Studio, Groq, OpenRouter) o claves de API de pago por uso, y define en qué orden se relevan los modelos.
+- **Tus cuentas, en tu orden.** Conecta una cuenta de ChatGPT, una suscripción de Claude, niveles gratuitos (Google AI Studio, Groq, OpenRouter) o claves de API de pago por uso, y define en qué orden se relevan los modelos.
 - **Háblale.** Conversación por voz en español o inglés: escucha, responde en voz alta mientras aún escribe y se calla cuando tocas. Gratis por defecto, con el reconocimiento de voz del navegador y las voces neuronales de Microsoft que no requieren clave.
 - **Aplicación web instalable.** Funciona en móviles y ordenadores, en español e inglés.
 
@@ -67,7 +67,8 @@ Guía completa, con todo lo que el instalador cambia en la máquina: [docs/insta
 | Inicio de sesión con passkey, alta y baja de dispositivos | Funciona. Pruebas automáticas y una ejecución en navegador real con autenticador virtual. |
 | Conversación con el agente (streaming, historial) | Funciona. Verificado en navegador contra OpenClaw 2026.11.3 con un modelo de pruebas. |
 | Aprobación de root, reglas de "permitir siempre", ventanas de confianza, registro | Funciona. Verificado en navegador con ejecución real como root. |
-| Modelos y cuentas (conectar, desconectar, prioridad) | Funciona contra el motor con credenciales de prueba. Aún no se ha completado un inicio de sesión real de ChatGPT, Claude o Grok. |
+| Modelos y cuentas (conectar, desconectar, prioridad) | Funciona: conectar, desconectar, arrastrar para ordenar y orientación por modelo. Probado contra el motor con credenciales de prueba; los inicios de sesión reales se están probando en la primera instalación en vivo. |
+| Actualizaciones desde la interfaz (aviso y botón) | La comprobación y el disparo están probados, también en navegador contra un sustituto de GitHub. **La unidad con root que descarga y reinstala aún no se ha ejecutado en un servidor real.** |
 | Instalador para VPS | Escrito y probado por piezas. **Todavía no ejecutado de principio a fin en un servidor real.** |
 | Notificaciones con la aplicación cerrada | Sin hacer. Una petición de root solo te llega con la interfaz abierta. |
 | Aprobación de los comandos normales (sin root) del agente | Sin hacer. Se ejecutan sin preguntar. |

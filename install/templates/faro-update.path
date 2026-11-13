@@ -1,0 +1,9 @@
+[Unit]
+Description=Faro OS update request (set from the interface by a signed-in owner)
+
+[Path]
+# faro-core creates this file; only its own account and root can write there.
+PathExists=/run/faro/update-requested
+
+[Install]
+WantedBy=multi-user.target

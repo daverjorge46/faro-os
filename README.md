@@ -25,7 +25,7 @@ It is not a new Linux distribution. It is a small layer on top of Ubuntu and the
 - **One door, opened by a passkey.** HTTPS on your own domain, no passwords, no third-party login service. Devices are enrolled with a single-use code or a QR code.
 - **An agent with the whole machine.** It runs as its own unprivileged account and does everything that does not need root by itself.
 - **Root, with your say.** When the agent needs root it asks. You see the exact command on your device and allow it once, always allow that exact command, or deny it. You can also open a trust window, and every request is logged.
-- **Your accounts, your order.** Connect a ChatGPT account, a Claude subscription, a Grok account, free tiers (Google AI Studio, Groq, OpenRouter) or pay-as-you-go API keys, and set the order in which models take over from each other.
+- **Your accounts, your order.** Connect a ChatGPT account, a Claude subscription, free tiers (Google AI Studio, Groq, OpenRouter) or pay-as-you-go API keys, and set the order in which models take over from each other.
 - **Talk to it.** A voice conversation in Spanish or English: it listens, answers aloud while it is still writing, and stops when you tap. Free by default, using the browser's speech recognition and Microsoft's keyless neural voices.
 - **Installable web app.** Works on phones and desktops, in Spanish and English.
 
@@ -71,7 +71,8 @@ Full guide, including what the installer changes on the machine: [docs/installat
 | Passkey sign-in, device enrollment and removal | Working. Automated tests and a real-browser run with a virtual authenticator. |
 | Conversation with the agent (streaming, history) | Working. Verified in a browser against OpenClaw 2026.11.3 with a stand-in model. |
 | Root approval, always-allow rules, trust windows, audit log | Working. Verified in a browser with real root execution. |
-| Models and accounts (connect, disconnect, priority) | Working against the engine with stand-in credentials. No real ChatGPT, Claude or Grok sign-in has been completed end to end yet. |
+| Models and accounts (connect, disconnect, priority) | Working: connect, disconnect, drag to reorder, per-model guidance. Tested against the engine with stand-in credentials; real sign-ins are being tried on the first live install. |
+| Updates from the interface (notice, button) | Checking and triggering are tested, including in a browser against a stand-in for GitHub. **The root-side unit that pulls and reinstalls has not yet been run on a real server.** |
 | Installer for a VPS | Written, pieces exercised separately. **Not yet run end to end on a real server.** |
 | Notifications when the app is closed | Not built. A root request only reaches you while the interface is open. |
 | Approval for the agent's ordinary (non-root) commands | Not built. They run without asking. |

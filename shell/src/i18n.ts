@@ -45,6 +45,43 @@ const en = {
   confirmRemove: 'Remove "{name}"? It will be signed out everywhere.',
   addDevice: 'Add a device',
   inviteBody: 'Scan this with the new device, or open {origin} there and type the code. It works once and expires in {minutes} minutes.',
+  back: 'Back',
+  menuDevicesHint: '{count} enrolled',
+  menuRootAsk: 'Asks you every time',
+  menuRootTrusted: 'Trust is on',
+  menuRootPending: '{count} waiting',
+  menuSettingsHint: 'Names, voice, language',
+  updates: 'Updates',
+  updateAvailable: 'Update available',
+  updateUpToDate: 'Up to date',
+  updateBanner: 'A new version of {system} is available.',
+  updateView: 'View',
+  updateInstalled: 'Installed version',
+  updateLatest: 'Newest version',
+  updateUnknown: 'Unknown',
+  updateCheck: 'Check now',
+  updateNow: 'Update now',
+  updateConfirm: 'Update now? The system restarts for a minute or two and the conversation reconnects by itself.',
+  updating: 'Updating… This takes a few minutes. The page reloads by itself when it is done.',
+  updateManual: 'This server was installed before updates from the interface existed. Run this once on the server; after that the button works:',
+  updateCheckFailed: 'Could not check for updates: {error}',
+  accounts: 'Accounts',
+  tierFast: 'Fast and light: quick questions, voice, simple tasks.',
+  tierBalanced: 'Balanced: a good default for everyday work.',
+  tierMax: 'Most capable: hard problems, long tasks, complex code.',
+  tierCode: 'Tuned for writing and editing code.',
+  tierGeneric: 'General-purpose model.',
+  guidanceNote: 'Descriptions are a guide based on each model\'s family; real results vary.',
+  chipContext: '{size} context',
+  chipReasoning: 'Reasoning',
+  chipVision: 'Reads images',
+  chipRecommended: 'Recommended',
+  chipFreeTier: 'Free tier',
+  chipFree: 'Free',
+  chipPaid: 'Pay per use',
+  dragHint: 'Drag to reorder',
+  modelCount: '{count} models',
+  savedWithWarning: 'Account saved.',
   voiceStart: 'Talk to {agent}',
   voiceEnd: 'End voice conversation',
   voiceListening: 'Listening…',
@@ -174,6 +211,43 @@ const es: typeof en = {
   confirmRemove: '¿Quitar "{name}"? Se cerrará su sesión en todas partes.',
   addDevice: 'Añadir un dispositivo',
   inviteBody: 'Escanéalo con el dispositivo nuevo, o abre {origin} allí y escribe el código. Sirve una sola vez y caduca en {minutes} minutos.',
+  back: 'Volver',
+  menuDevicesHint: '{count} registrados',
+  menuRootAsk: 'Te pregunta siempre',
+  menuRootTrusted: 'Confianza activada',
+  menuRootPending: '{count} en espera',
+  menuSettingsHint: 'Nombres, voz, idioma',
+  updates: 'Actualizaciones',
+  updateAvailable: 'Actualización disponible',
+  updateUpToDate: 'Al día',
+  updateBanner: 'Hay una versión nueva de {system}.',
+  updateView: 'Ver',
+  updateInstalled: 'Versión instalada',
+  updateLatest: 'Versión más reciente',
+  updateUnknown: 'Desconocida',
+  updateCheck: 'Buscar ahora',
+  updateNow: 'Actualizar ahora',
+  updateConfirm: '¿Actualizar ahora? El sistema se reinicia durante uno o dos minutos y la conversación se reconecta sola.',
+  updating: 'Actualizando… Tarda unos minutos. La página se recarga sola al terminar.',
+  updateManual: 'Este servidor se instaló antes de que existieran las actualizaciones desde la interfaz. Ejecuta esto una vez en el servidor; después el botón ya funciona:',
+  updateCheckFailed: 'No se pudo comprobar si hay actualizaciones: {error}',
+  accounts: 'Cuentas',
+  tierFast: 'Rápido y ligero: preguntas rápidas, voz, tareas sencillas.',
+  tierBalanced: 'Equilibrado: buena opción por defecto para el día a día.',
+  tierMax: 'El más capaz: problemas difíciles, tareas largas, código complejo.',
+  tierCode: 'Afinado para escribir y editar código.',
+  tierGeneric: 'Modelo de uso general.',
+  guidanceNote: 'Las descripciones son orientativas, según la familia de cada modelo; el resultado real varía.',
+  chipContext: 'Contexto {size}',
+  chipReasoning: 'Razonamiento',
+  chipVision: 'Lee imágenes',
+  chipRecommended: 'Recomendado',
+  chipFreeTier: 'Nivel gratuito',
+  chipFree: 'Gratis',
+  chipPaid: 'Pago por uso',
+  dragHint: 'Arrastra para ordenar',
+  modelCount: '{count} modelos',
+  savedWithWarning: 'Cuenta guardada.',
   voiceStart: 'Hablar con {agent}',
   voiceEnd: 'Terminar la conversación por voz',
   voiceListening: 'Te escucho…',
@@ -318,6 +392,8 @@ const ENGINE_ES: [RegExp, string][] = [
   [/⚠️ Couldn't sign in to the AI service\..*$/gs, 'Pero no se pudo iniciar sesión en el servicio con esa credencial. Revísala y vuelve a conectarla.'],
   [/Testing your AI connection…/g, 'Probando la conexión con el servicio…'],
   [/Meta provides Responses API inference\./g, 'Meta ofrece sus modelos Muse mediante su API.'],
+  [/(\S+) \((.+?)\) returned a billing error — check your account's balance and usage limits before trying again\./g, '$1 ($2) devolvió un error de facturación: revisa el saldo y los límites de tu cuenta antes de volver a intentarlo.'],
+  [/Couldn't sign in to the AI service\./g, 'No se pudo iniciar sesión en el servicio con esa credencial.'],
   [/^cancelled$/g, 'Cancelado'],
   [/Not connected/g, 'Sin conexión con el agente'],
 ];
@@ -325,4 +401,20 @@ const ENGINE_ES: [RegExp, string][] = [
 export function localizeEngine(text: string | undefined): string | undefined {
   if (!text || lang !== 'es') return text;
   return ENGINE_ES.reduce((out, [pattern, replacement]) => out.replace(pattern, replacement), text);
+}
+
+/**
+ * The engine reports "saved, but the test call failed" as an error. For the
+ * owner those are two different facts: the account is stored, and something
+ * about it needs attention. Engine hints that point at its own interface are dropped.
+ */
+export function splitEngineOutcome(message: string): { saved: boolean; detail: string } {
+  const saved = /^Credentials saved/i.test(message);
+  const detail = message
+    .replace(/^Credentials saved(; default unchanged)?\.\s*/i, '')
+    .replace(/⚠️\s*/g, '')
+    .replace(/\s*Choose the saved sign-in in Model Setup to retry without signing in again\./i, '')
+    .replace(/\s*Sign in again under Models in the Control UI or run `openclaw configure`\./i, '')
+    .trim();
+  return { saved, detail };
 }

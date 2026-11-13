@@ -65,6 +65,10 @@ faro-sudo apt-get install -y ffmpeg
 
 Both programs are plain JavaScript with no dependencies, so the privileged surface is short enough to read in one sitting.
 
+### Updates
+
+`faro-core` compares the commit recorded in `/opt/faro/VERSION` with the newest commit on GitHub (cached for 30 minutes). When the owner presses **Update now**, it writes `/run/faro/update-requested`. A root-owned systemd path unit watches that file and starts `faro-update.service`, which pulls `/opt/faro/src` and re-runs the installer. `faro-core` gains no privileges for this: it can only raise the flag.
+
 ## Data
 
 | Path | Owner | Contents |

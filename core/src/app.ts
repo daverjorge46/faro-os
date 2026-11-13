@@ -14,6 +14,8 @@ import { Store } from './store.ts';
 import { RateLimiter } from './ratelimit.ts';
 import { attachEngineBridge } from './bridge.ts';
 import { RootAccess, isValidArgv, startRootSocket } from './root.ts';
+import { Updater, fetchLatestFromGitHub } from './update.ts';
+import type { FetchLatest } from './update.ts';
 
 const FLOW_TTL_MS = 5 * 60 * 1000;
 const INVITE_TTL_MS = 5 * 60 * 1000;
@@ -66,10 +68,11 @@ export interface FaroApp {
   close(): Promise<void>;
 }
 
-export function createApp(config: Config, store = new Store(config.dataDir)): FaroApp {
+export function createApp(config: Config, store = new Store(config.dataDir), options: { fetchLatest?: FetchLatest } = {}): FaroApp {
   const flows = new Map<string, Flow>();
   const root = new RootAccess(store);
   const rootSocket = config.rootSocket ? startRootSocket(root, config.rootSocket) : null;
+  const updater = new Updater({ versionFile: config.versionFile, flagFile: config.updateFlag, fetchLatest: options.fetchLatest ?? fetchLatestFromGitHub(config.updateApi) });
   const cookieName = config.dev ? 'faro_dev_session' : '__Host-faro_session';
   // Guessing an 80-bit code or forging an assertion is hopeless at these rates.
   const secretLimiter = new RateLimiter(10, 10 * 60 * 1000);
@@ -337,6 +340,14 @@ export function createApp(config: Config, store = new Store(config.dataDir)): Fa
       if (body.systemName !== undefined) store.setMeta('system_name', cleanName(body.systemName, systemName()));
       if (body.agentName !== undefined) store.setMeta('agent_name', cleanName(body.agentName, agentName()));
       return sendJson(res, 200, { systemName: systemName(), agentName: agentName() });
+    }
+
+    // ---- updates -------------------------------------------------------------
+    if (route === 'GET /api/update') return sendJson(res, 200, await updater.status());
+    if (route === 'POST /api/update/check') return sendJson(res, 200, await updater.status(true));
+    if (route === 'POST /api/update/apply') {
+      if (!updater.request()) throw new HttpError(409, 'This installation cannot update itself. Update it from the server console.');
+      return sendJson(res, 202, await updater.status());
     }
 
     // ---- root access: the owner answers the agent's requests for root -----

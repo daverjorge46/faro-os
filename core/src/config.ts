@@ -20,6 +20,12 @@ export interface Config {
   defaultAgentName: string;
   /** Unix socket where the faro-root daemon asks for decisions; null disables root access. */
   rootSocket: string | null;
+  /** Written by the installer: which commit of which repository is installed. Null when unknown. */
+  versionFile: string | null;
+  /** Base URL of the GitHub API used to look for a newer commit. */
+  updateApi: string;
+  /** Flag file the root-owned update unit watches. Null when this install cannot update itself. */
+  updateFlag: string | null;
   /** Local development: plain http on localhost, relaxed cookie prefix. */
   dev: boolean;
 }
@@ -51,6 +57,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     defaultSystemName: env.FARO_SYSTEM_NAME?.trim() || 'Faro OS',
     defaultAgentName: env.FARO_AGENT_NAME?.trim() || 'Norton',
     rootSocket: env.FARO_ROOT_SOCKET?.trim() || (dev ? null : '/run/faro/core.sock'),
+    versionFile: env.FARO_VERSION_FILE?.trim() || (dev ? null : '/opt/faro/VERSION'),
+    updateApi: env.FARO_UPDATE_API?.trim().replace(/\/+$/, '') || 'https://api.github.com',
+    updateFlag: env.FARO_UPDATE_FLAG?.trim() || (dev ? null : '/run/faro/update-requested'),
     dev,
   };
 }

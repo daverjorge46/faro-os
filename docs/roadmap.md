@@ -4,7 +4,7 @@ Faro OS is at the very beginning. This is the intended order of work, not a sche
 
 ## Now
 
-- **First real install.** Run the installer end to end on a VPS, fix what breaks, and complete a real account sign-in.
+- **First real install.** A first server is running; fix what real use turns up, including the update unit's first real run.
 - **Voice with real devices.** The voice conversation exists; try it with a real microphone on phones and desktops and tune it.
 
 ## Next

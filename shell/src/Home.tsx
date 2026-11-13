@@ -8,8 +8,10 @@ import { Beacon } from './Beacon.tsx';
 import { fill, t } from './i18n.ts';
 import { Models } from './Models.tsx';
 import { Panel } from './Panel.tsx';
+import type { PanelSection } from './Panel.tsx';
 import { RootApproval } from './RootApproval.tsx';
 import { useRoot } from './useRoot.ts';
+import { useUpdate } from './useUpdate.ts';
 import { useVoice } from './useVoice.ts';
 import { useAgent } from './useAgent.ts';
 import type { ChatMessage, RunPhase } from './useAgent.ts';
@@ -55,7 +57,9 @@ export function Home({
   const [hasModel, setHasModel] = useState(true);
   const { root, setRoot, refresh: refreshRoot } = useRoot();
   const [draft, setDraft] = useState('');
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState<PanelSection | null>(null);
+  const { update, setUpdate } = useUpdate();
+  const [updateDismissed, setUpdateDismissed] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const pinned = useRef(true);
@@ -121,11 +125,28 @@ export function Home({
           <button className="icon-button" onClick={reset} disabled={!online || busy || messages.length === 0} title={t.newConversation} aria-label={t.newConversation}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
           </button>
-          <button className="icon-button" onClick={() => setPanelOpen(true)} title={t.menu} aria-label={t.menu}>
+          <button className="icon-button" onClick={() => setPanelOpen('menu')} title={t.menu} aria-label={t.menu}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
           </button>
         </div>
       </header>
+
+      {update?.available && !update.updating && !updateDismissed && (
+        <div className="banner" role="status">
+          <span>{fill(t.updateBanner, { system: state.systemName })}</span>
+          <button className="link" onClick={() => setPanelOpen('update')}>
+            {t.updateView}
+          </button>
+          <button className="icon-button" onClick={() => setUpdateDismissed(true)} aria-label={t.close} title={t.close}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+      )}
+      {update?.updating && (
+        <div className="banner" role="status">
+          <span>{t.updating}</span>
+        </div>
+      )}
 
       <div
         className="conversation"
@@ -217,12 +238,20 @@ export function Home({
 
       {panelOpen && (
         <Panel
+          initialSection={panelOpen}
+          state={state}
+          root={root}
+          update={update}
+          onRootChange={setRoot}
+          onUpdateChange={setUpdate}
+          onStateChange={onStateChange}
           onOpenModels={() => {
-            setPanelOpen(false);
+            setPanelOpen(null);
             setModelsOpen(true);
           }}
-          state={state}
-          root={root} onRootChange={setRoot} onStateChange={onStateChange} onClose={() => setPanelOpen(false)} onSignOut={signOut} />
+          onClose={() => setPanelOpen(null)}
+          onSignOut={signOut}
+        />
       )}
       {modelsOpen && <Models agentName={state.agentName} request={request} onClose={() => setModelsOpen(false)} />}
       <RootApproval requests={root?.pending ?? []} agentName={state.agentName} onAnswered={refreshRoot} />

@@ -1,0 +1,11 @@
+[Unit]
+Description=Faro OS update (pull the repository and re-run the installer)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/faro/src/install/update.sh
+# The installer restarts the Faro services; it must not be killed with them.
+KillMode=process
+TimeoutStartSec=30min

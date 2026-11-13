@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import qrcode from 'qrcode-generator';
-import { createInvite, formatCommand, listDevices, removeDevice, removeRootRule, saveNames, setRootTrust } from './api.ts';
-import type { Device, Invite, RootState, SystemState } from './api.ts';
+import { applyUpdate, checkUpdate, createInvite, formatCommand, listDevices, removeDevice, removeRootRule, saveNames, setRootTrust } from './api.ts';
+import type { Device, Invite, RootState, SystemState, UpdateStatus } from './api.ts';
 import { fill, formatDate, languageChoice, setLanguageChoice, t } from './i18n.ts';
 import type { LanguageChoice } from './i18n.ts';
 import { VOICES } from './speech.ts';
@@ -45,7 +45,6 @@ function RootSection({ root, agentName, onChange, onError }: { root: RootState; 
   };
   return (
     <section>
-      <h3>{t.rootSection}</h3>
       <p className="muted small">{fill(t.rootIntro, { agent: agentName })}</p>
       <div className="segmented" role="radiogroup" aria-label={t.rootSection}>
         <button role="radio" aria-checked={mode === 'ask'} onClick={() => choose(null)}>
@@ -100,10 +99,92 @@ function RootSection({ root, agentName, onChange, onError }: { root: RootState; 
   );
 }
 
+export type PanelSection = 'menu' | 'devices' | 'root' | 'settings' | 'update';
+
+function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | null; onChange: (next: UpdateStatus) => void; onError: (cause: unknown) => void }) {
+  const [busy, setBusy] = useState(false);
+  const run = (action: () => Promise<UpdateStatus>) => {
+    setBusy(true);
+    action()
+      .then(onChange)
+      .catch(onError)
+      .finally(() => setBusy(false));
+  };
+  const short = (commit: string | undefined) => (commit ? commit.slice(0, 7) : t.updateUnknown);
+  const when = (date: string | undefined) => (date ? ` · ${formatDate(Date.parse(date))}` : '');
+
+  if (!update) return <p className="muted">{t.loading}</p>;
+  if (update.updating) return <p className="notice-amber">{t.updating}</p>;
+  return (
+    <section>
+      <dl className="facts">
+        <dt>{t.updateInstalled}</dt>
+        <dd>
+          <code>{short(update.installed?.commit)}</code>
+          {when(update.installed?.date)}
+        </dd>
+        {update.latest && (
+          <>
+            <dt>{t.updateLatest}</dt>
+            <dd>
+              <code>{short(update.latest.commit)}</code>
+              {when(update.latest.date)}
+              <p className="muted small">{update.latest.summary}</p>
+            </dd>
+          </>
+        )}
+      </dl>
+      {update.error && <p className="muted small">{fill(t.updateCheckFailed, { error: update.error })}</p>}
+      {update.installed && !update.available && update.latest && <p className="wizard-ok">{t.updateUpToDate}</p>}
+      {!update.canUpdate && (
+        <>
+          <p className="muted small">{t.updateManual}</p>
+          <pre className="command">{`cd faro-os && git pull\nsudo ./install/install.sh --domain ${location.hostname}`}</pre>
+        </>
+      )}
+      <div className="approval-actions">
+        <button className="button" disabled={busy || !update.installed} onClick={() => run(checkUpdate)}>
+          {t.updateCheck}
+        </button>
+        <button className="button primary" disabled={busy || !update.available || !update.canUpdate} onClick={() => confirm(t.updateConfirm) && run(applyUpdate)}>
+          {t.updateNow}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+const ICONS: Record<string, string> = {
+  models: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12v9M12 12L4 7.5',
+  devices: 'M4 6h11v9H4zM2 18h15M18 9h3v9h-3z',
+  root: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.500-7-10V6l7-3zM9.500 12l2 2 3.500-4',
+  settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
+  update: 'M20 12a8 8 0 1 1-2.300-5.600M20 4v4h-4',
+};
+
+function NavItem({ icon, title, hint, badge, onClick }: { icon: string; title: string; hint?: string; badge?: string; onClick: () => void }) {
+  return (
+    <button className="nav-item" onClick={onClick}>
+      <span className="nav-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d={ICONS[icon]} /></svg>
+      </span>
+      <span className="nav-text">
+        <strong>{title}</strong>
+        {hint && <span className="muted small">{hint}</span>}
+      </span>
+      {badge && <span className="badge">{badge}</span>}
+      <svg className="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+    </button>
+  );
+}
+
 export function Panel({
   state,
   root,
+  update,
+  initialSection = 'menu',
   onRootChange,
+  onUpdateChange,
   onStateChange,
   onOpenModels,
   onClose,
@@ -111,12 +192,16 @@ export function Panel({
 }: {
   state: SystemState;
   root: RootState | null;
+  update: UpdateStatus | null;
+  initialSection?: PanelSection;
   onRootChange: (next: RootState) => void;
+  onUpdateChange: (next: UpdateStatus) => void;
   onStateChange: (next: SystemState) => void;
   onOpenModels: () => void;
   onClose: () => void;
   onSignOut: () => void;
 }) {
+  const [section, setSection] = useState<PanelSection>(initialSection);
   const [devices, setDevices] = useState<Device[]>([]);
   const [invite, setInvite] = useState<Invite | null>(null);
   const [systemName, setSystemName] = useState(state.systemName);
@@ -136,6 +221,11 @@ export function Panel({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  const open = (next: PanelSection) => {
+    setError('');
+    setSection(next);
+  };
+
   const remove = (device: Device) => {
     if (!confirm(fill(t.confirmRemove, { name: device.name }))) return;
     setError('');
@@ -154,95 +244,133 @@ export function Panel({
       .catch(report);
   };
 
+  const titles: Record<PanelSection, string> = {
+    menu: state.systemName,
+    devices: t.devices,
+    root: t.rootSection,
+    settings: t.settings,
+    update: t.updates,
+  };
+  const pending = root?.pending.length ?? 0;
+  const trusted = !!root && root.trustUntil !== 0;
+
   return (
     <div className="scrim" onClick={onClose}>
       <aside className="panel" role="dialog" aria-modal="true" aria-label={t.menu} onClick={(e) => e.stopPropagation()}>
         <div className="panel-head">
-          <h2>{state.systemName}</h2>
+          {section !== 'menu' && (
+            <button className="icon-button" onClick={() => open('menu')} aria-label={t.back} title={t.back}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+            </button>
+          )}
+          <h2>{titles[section]}</h2>
           <button className="icon-button" onClick={onClose} aria-label={t.close} title={t.close}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
 
-        <button className="button nav-button" onClick={onOpenModels}>
-          {t.models}
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-        </button>
-
-        <section>
-          <h3>{t.devices}</h3>
-          <ul className="devices">
-            {devices.map((device) => (
-              <li key={device.id}>
-                <div>
-                  <strong>{device.name}</strong>
-                  {device.current && <span className="badge">{t.thisDevice}</span>}
-                  <p className="muted small">
-                    {fill(t.added, { date: formatDate(device.createdAt) })} ·{' '}
-                    {fill(t.lastUsed, { date: device.lastUsedAt ? formatDate(device.lastUsedAt) : t.never })}
-                  </p>
-                </div>
-                {!device.current && devices.length > 1 && (
-                  <button className="link danger" onClick={() => remove(device)}>
-                    {t.remove}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-          {invite ? (
-            <InviteCard invite={invite} />
-          ) : (
-            <button className="button" onClick={() => createInvite().then(setInvite).catch(report)}>
-              {t.addDevice}
+        {section === 'menu' && (
+          <>
+            <nav className="nav">
+              <NavItem icon="models" title={t.models} hint={t.priority} onClick={onOpenModels} />
+              <NavItem icon="devices" title={t.devices} hint={fill(t.menuDevicesHint, { count: devices.length })} onClick={() => open('devices')} />
+              <NavItem
+                icon="root"
+                title={t.rootSection}
+                hint={trusted ? t.menuRootTrusted : t.menuRootAsk}
+                badge={pending ? fill(t.menuRootPending, { count: pending }) : undefined}
+                onClick={() => open('root')}
+              />
+              <NavItem icon="settings" title={t.settings} hint={t.menuSettingsHint} onClick={() => open('settings')} />
+              <NavItem
+                icon="update"
+                title={t.updates}
+                hint={update?.installed ? update.installed.commit.slice(0, 7) : undefined}
+                badge={update?.available ? t.updateAvailable : undefined}
+                onClick={() => open('update')}
+              />
+            </nav>
+            <button className="button quiet push-down" onClick={onSignOut}>
+              {t.signOut}
             </button>
-          )}
-        </section>
+          </>
+        )}
 
-        {root && <RootSection root={root} agentName={state.agentName} onChange={onRootChange} onError={report} />}
-
-        <section>
-          <h3>{t.settings}</h3>
-          <form className="settings" onSubmit={save}>
-            <label>
-              <span>{t.agentName}</span>
-              <input value={agentName} onChange={(e) => setAgentName(e.target.value)} maxLength={40} required />
-            </label>
-            <label>
-              <span>{t.systemName}</span>
-              <input value={systemName} onChange={(e) => setSystemName(e.target.value)} maxLength={40} required />
-            </label>
-            <button className="button" type="submit">
-              {saved ? t.saved : t.save}
-            </button>
-          </form>
-          <label>
-            <span>{t.voice}</span>
-            <select defaultValue={storedVoice().id} onChange={(e) => storeVoice(e.target.value)}>
-              {VOICES.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.label}
-                </option>
+        {section === 'devices' && (
+          <section>
+            <ul className="devices">
+              {devices.map((device) => (
+                <li key={device.id}>
+                  <div>
+                    <strong>{device.name}</strong>
+                    {device.current && <span className="badge">{t.thisDevice}</span>}
+                    <p className="muted small">
+                      {fill(t.added, { date: formatDate(device.createdAt) })} ·{' '}
+                      {fill(t.lastUsed, { date: device.lastUsedAt ? formatDate(device.lastUsedAt) : t.never })}
+                    </p>
+                  </div>
+                  {!device.current && devices.length > 1 && (
+                    <button className="link danger" onClick={() => remove(device)}>
+                      {t.remove}
+                    </button>
+                  )}
+                </li>
               ))}
-            </select>
-          </label>
-          <label>
-            <span>{t.language}</span>
-            {/* Language names are shown in their own language so they are readable from either one. */}
-            <select value={languageChoice()} onChange={(e) => setLanguageChoice(e.target.value as LanguageChoice)}>
-              <option value="auto">{t.languageAuto}</option>
-              <option value="es">Español</option>
-              <option value="en">English</option>
-            </select>
-          </label>
-        </section>
+            </ul>
+            {invite ? (
+              <InviteCard invite={invite} />
+            ) : (
+              <button className="button" onClick={() => createInvite().then(setInvite).catch(report)}>
+                {t.addDevice}
+              </button>
+            )}
+          </section>
+        )}
+
+        {section === 'root' && root && <RootSection root={root} agentName={state.agentName} onChange={onRootChange} onError={report} />}
+
+        {section === 'settings' && (
+          <section>
+            <form className="settings" onSubmit={save}>
+              <label>
+                <span>{t.agentName}</span>
+                <input value={agentName} onChange={(e) => setAgentName(e.target.value)} maxLength={40} required />
+              </label>
+              <label>
+                <span>{t.systemName}</span>
+                <input value={systemName} onChange={(e) => setSystemName(e.target.value)} maxLength={40} required />
+              </label>
+              <button className="button" type="submit">
+                {saved ? t.saved : t.save}
+              </button>
+            </form>
+            <label>
+              <span>{t.voice}</span>
+              <select defaultValue={storedVoice().id} onChange={(e) => storeVoice(e.target.value)}>
+                {VOICES.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>{t.language}</span>
+              {/* Language names are shown in their own language so they are readable from either one. */}
+              <select value={languageChoice()} onChange={(e) => setLanguageChoice(e.target.value as LanguageChoice)}>
+                <option value="auto">{t.languageAuto}</option>
+                <option value="es">Español</option>
+                <option value="en">English</option>
+              </select>
+            </label>
+          </section>
+        )}
+
+        {section === 'update' && <UpdateSection update={update} onChange={onUpdateChange} onError={report} />}
 
         <p className="form-error" role="alert">
           {error}
         </p>
-        <button className="button quiet" onClick={onSignOut}>
-          {t.signOut}
-        </button>
       </aside>
     </div>
   );

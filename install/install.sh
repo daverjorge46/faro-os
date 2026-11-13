@@ -64,7 +64,7 @@ esac
 
 log "Installing system packages"
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl gnupg xz-utils ufw fail2ban unattended-upgrades \
+apt-get install -y -qq ca-certificates curl git gnupg xz-utils ufw fail2ban unattended-upgrades \
   debian-keyring debian-archive-keyring apt-transport-https >/dev/null
 
 if ! command -v caddy >/dev/null; then
@@ -103,6 +103,28 @@ if [[ "$(cat "$PREFIX/engine/.faro-version" 2>/dev/null || true)" != "$ENGINE_VE
   rm -rf "$PREFIX/engine" && mkdir -p "$PREFIX/engine"
   (cd "$PREFIX/engine" && npm init -y >/dev/null && npm install --no-audit --no-fund --omit=dev "openclaw@$ENGINE_VERSION" >/dev/null)
   echo "$ENGINE_VERSION" > "$PREFIX/engine/.faro-version"
+fi
+
+log "Recording the installed version"
+# A checkout under /opt/faro/src is what "Update" in the interface pulls into.
+SRC_DIR="$PREFIX/src"
+GIT=(git -c safe.directory='*')
+if "${GIT[@]}" -C "$REPO_DIR" rev-parse --git-dir >/dev/null 2>&1; then
+  if [[ "$REPO_DIR" != "$SRC_DIR" ]]; then
+    origin_url="$("${GIT[@]}" -C "$REPO_DIR" remote get-url origin 2>/dev/null || true)"
+    rm -rf "$SRC_DIR"
+    "${GIT[@]}" clone --quiet "$REPO_DIR" "$SRC_DIR"
+    [[ -n "$origin_url" ]] && "${GIT[@]}" -C "$SRC_DIR" remote set-url origin "$origin_url"
+  fi
+  origin_url="$("${GIT[@]}" -C "$SRC_DIR" remote get-url origin 2>/dev/null || true)"
+  repo_slug="$(sed -E 's#^(https://github\.com/|git@github\.com:)##; s#\.git$##' <<<"$origin_url")"
+  printf '{"commit":"%s","date":"%s","repo":"%s"}\n' \
+    "$("${GIT[@]}" -C "$SRC_DIR" rev-parse HEAD)" "$("${GIT[@]}" -C "$SRC_DIR" log -1 --format=%cI)" "$repo_slug" > "$PREFIX/VERSION"
+  CAN_UPDATE=1
+else
+  echo "Not a git checkout: updates from the interface will not be available."
+  rm -f "$PREFIX/VERSION"
+  CAN_UPDATE=0
 fi
 
 log "Installing faro-core and building the shell"
@@ -157,6 +179,9 @@ sed "s|__DOMAIN__|$DOMAIN|g" "$TEMPLATES/Caddyfile" > /etc/caddy/Caddyfile
 install -m 0644 "$TEMPLATES/faro-core.service" "$TEMPLATES/faro-engine.service" "$TEMPLATES/faro-root.service" /etc/systemd/system/
 install -m 0755 "$TEMPLATES/faro" /usr/local/bin/faro
 install -m 0755 "$TEMPLATES/faro-sudo" /usr/local/bin/faro-sudo
+if [[ $CAN_UPDATE -eq 1 ]]; then
+  install -m 0644 "$TEMPLATES/faro-update.path" "$TEMPLATES/faro-update.service" /etc/systemd/system/
+fi
 
 log "Hardening the host"
 cat > /etc/ssh/sshd_config.d/60-faro.conf <<'SSH'
@@ -190,6 +215,7 @@ systemctl daemon-reload
 systemctl enable faro-engine faro-core faro-root caddy >/dev/null
 systemctl restart faro-core faro-root faro-engine
 systemctl reload caddy 2>/dev/null || systemctl restart caddy
+[[ $CAN_UPDATE -eq 1 ]] && systemctl enable --now faro-update.path >/dev/null
 
 # Tell the agent how this machine works. The engine creates its workspace on first start.
 AGENT_NOTES=/var/lib/faro-agent/state/workspace/AGENTS.md

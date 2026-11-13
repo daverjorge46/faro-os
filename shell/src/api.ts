@@ -141,3 +141,18 @@ export const removeRootRule = (argv: string[]) => call<RootState>('POST', '/api/
 export function formatCommand(argv: string[]): string {
   return argv.map((part) => (/^[\w@%+=:,./-]+$/.test(part) ? part : `'${part.replaceAll("'", "'\\''")}'`)).join(' ');
 }
+
+export interface UpdateStatus {
+  installed: { commit: string; date: string; repo: string } | null;
+  latest: { commit: string; date: string; summary: string } | null;
+  available: boolean;
+  updating: boolean;
+  /** False when this install has no update unit: it must be updated from the server console. */
+  canUpdate: boolean;
+  checkedAt: number | null;
+  error: string | null;
+}
+
+export const getUpdate = () => call<UpdateStatus>('GET', '/api/update');
+export const checkUpdate = () => call<UpdateStatus>('POST', '/api/update/check', {});
+export const applyUpdate = () => call<UpdateStatus>('POST', '/api/update/apply', {});

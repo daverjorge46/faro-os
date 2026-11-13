@@ -12,6 +12,7 @@ import { loadConfig } from '../src/config.ts';
 import { RateLimiter } from '../src/ratelimit.ts';
 import { RootAccess, TRUST_FOREVER } from '../src/root.ts';
 import { Store, normalizeEnrollmentCode } from '../src/store.ts';
+import { Updater } from '../src/update.ts';
 
 const ORIGIN = 'http://localhost:8787';
 
@@ -309,4 +310,64 @@ test('root access end to end: faro-sudo waits for the owner, then faro-root runs
   await new Promise((r) => setTimeout(r, 100));
   const audit = app.root.audit();
   assert.deepEqual(audit.map((e) => [e.decision, e.exitCode]), [['denied', null], ['approved', 3]]);
+});
+
+test('updates: compares the installed commit with the newest, and only signals root when asked', async () => {
+  const dir = tempDir();
+  const versionFile = path.join(dir, 'VERSION');
+  const flagFile = path.join(dir, 'update-requested');
+  let calls = 0;
+  let newest = 'aaa111';
+  const fetchLatest = async (repo: string) => {
+    calls++;
+    assert.equal(repo, 'someone/faro-os');
+    return { commit: newest, date: '2026-11-13T00:00:00Z', summary: 'Newer' };
+  };
+
+  const unknown = new Updater({ versionFile, flagFile, fetchLatest });
+  assert.equal((await unknown.status()).canUpdate, false, 'no VERSION file: nothing to compare, nothing to trigger');
+  assert.equal(unknown.request(), false);
+  assert.equal(calls, 0);
+
+  fs.writeFileSync(versionFile, JSON.stringify({ commit: 'aaa111', date: '2026-11-12T00:00:00Z', repo: 'someone/faro-os' }));
+  const updater = new Updater({ versionFile, flagFile, fetchLatest });
+  let status = await updater.status(false, 1_700_000_000_000);
+  assert.deepEqual([status.available, status.canUpdate, status.updating], [false, true, false]);
+
+  newest = 'bbb222';
+  status = await updater.status(false, 1_700_000_000_000 + 60_000);
+  assert.equal(status.available, false, 'the check is cached, GitHub is not asked on every page load');
+  assert.equal(calls, 1);
+  status = await updater.status(true, 1_700_000_000_000 + 60_000);
+  assert.equal(status.available, true);
+  assert.equal(status.latest?.summary, 'Newer');
+
+  assert.equal(fs.existsSync(flagFile), false, 'checking never triggers an update');
+  assert.equal(updater.request(), true);
+  assert.equal((await updater.status()).updating, true);
+
+  // The update landed: the installer rewrote VERSION and the flag is gone.
+  fs.writeFileSync(versionFile, JSON.stringify({ commit: 'bbb222', date: '', repo: 'someone/faro-os' }));
+  fs.rmSync(flagFile);
+  status = await updater.status();
+  assert.deepEqual([status.available, status.updating], [false, false]);
+
+  fs.writeFileSync(versionFile, JSON.stringify({ commit: 'x', repo: 'https://evil.example/x; rm -rf /' }));
+  assert.equal(updater.installed(), null, 'a malformed repository name is never used to build a URL');
+
+  const failing = new Updater({ versionFile, flagFile: null, fetchLatest: async () => Promise.reject(new Error('offline')) });
+  fs.writeFileSync(versionFile, JSON.stringify({ commit: 'aaa111', repo: 'someone/faro-os' }));
+  const offline = await failing.status();
+  assert.deepEqual([offline.available, offline.error, offline.canUpdate], [false, 'offline', false]);
+});
+
+test('updates over http: only a signed-in device can check or start one', async (t) => {
+  const { app, base } = await startApp();
+  t.after(() => app.close());
+  assert.equal((await fetch(`${base}/api/update`)).status, 401);
+  assert.equal((await post(base, '/api/update/apply', {})).status, 401);
+  const cookie = signIn(app.store);
+  const status = await (await fetch(`${base}/api/update`, { headers: { cookie } })).json();
+  assert.equal(status.canUpdate, false);
+  assert.equal((await post(base, '/api/update/apply', {}, { cookie })).status, 409, 'a development install has no update unit');
 });

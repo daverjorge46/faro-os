@@ -46,7 +46,8 @@ To add another device: **Menu → Add a device** on a signed-in device and scan 
 - Creates two system accounts with no password, shell or sudo: `faro` and `faro-agent`.
 - Installs `faro-core`, the shell and `faro-root` under `/opt/faro`, and the commands `faro` and `faro-sudo` in `/usr/local/bin`.
 - Writes `/etc/faro/faro.env`, the engine configuration and `/etc/caddy/Caddyfile` (**replacing** any existing Caddyfile).
-- Installs and starts the services `faro-core`, `faro-engine` and `faro-root`.
+- Installs and starts the services `faro-core`, `faro-engine` and `faro-root`, and the `faro-update` path unit.
+- Keeps a checkout of the repository in `/opt/faro/src` and records the installed commit in `/opt/faro/VERSION`.
 - Configures `ufw` to allow only SSH, 80 and 443, enables `fail2ban` and unattended security upgrades, and disables SSH password login if an authorized key exists.
 - Appends a short section to the agent's `AGENTS.md` explaining the machine and how to use `faro-sudo`.
 
@@ -63,6 +64,21 @@ sudo faro revoke <id>       # remove a device and sign it out everywhere
 
 If you lose every device, SSH into the server and run `sudo faro enroll`.
 
+## Updating
+
+When a newer version exists, the interface shows a notice and **Menu → Updates** offers **Update now**. Pressing it asks a root-owned systemd unit to pull the repository into `/opt/faro/src` and re-run the installer; your settings, devices and the agent's state are kept. The system restarts for a minute or two and the page reloads by itself.
+
+Nothing updates on its own: it always takes your press, from a signed-in device.
+
+Servers installed before this feature existed need one manual update, after which the button works:
+
+```bash
+cd faro-os && git pull
+sudo ./install/install.sh --domain faro.example.com
+```
+
+To follow an update, or see why one failed: `journalctl -u faro-update -n 100 --no-pager`.
+
 ## Troubleshooting
 
 ```bash
@@ -77,7 +93,7 @@ journalctl -u faro-core -u faro-engine -u faro-root -n 100 --no-pager
 ## Uninstall
 
 ```bash
-sudo systemctl disable --now faro-core faro-engine faro-root
+sudo systemctl disable --now faro-core faro-engine faro-root faro-update.path
 sudo rm -rf /opt/faro /etc/faro /var/lib/faro /var/lib/faro-agent
 sudo rm -f /etc/systemd/system/faro-*.service /usr/local/bin/faro /usr/local/bin/faro-sudo /etc/ssh/sshd_config.d/60-faro.conf
 sudo userdel faro; sudo userdel faro-agent

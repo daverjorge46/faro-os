@@ -42,6 +42,7 @@ How the last row is enforced:
 - **The engine trusts the local machine.** Any process on the server that can open a loopback connection can talk to the engine as the owner. Faro OS assumes a single-purpose server with no other users or untrusted services.
 - **Root requests need the interface open.** There are no push notifications yet; a request you do not see expires after 5 minutes and is refused.
 - **A stolen unlocked device is a signed-in device** until you remove it (`Menu → Devices`, or `sudo faro revoke` over SSH).
+- **Updating runs the repository's code as root.** "Update now" pulls the `main` branch of the repository the server was installed from and runs its installer as root. Whoever can push to that repository can run code on servers whose owners press the button. Updates never start by themselves, and the agent cannot start one: the request needs a passkey session.
 - **The installer trusts** the Ubuntu, Caddy and npm package sources and nodejs.org (checksum verified, signature not verified).
 - **Voice uses outside services.** Speech recognition is the browser's own, which in Chrome, Edge and Safari normally sends audio to the browser vendor. Spoken answers are synthesized by Microsoft's public Edge speech service, which receives the text of each answer and has no published terms for this use. If that fails, the device's own voice is used.
 - **Model providers see your conversations.** Whatever you connect in Models and accounts receives the prompts and the content the agent reads.

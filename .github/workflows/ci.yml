@@ -48,5 +48,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: for f in install/install.sh install/templates/faro install/templates/faro-sudo; do bash -n "$f"; done
+      - run: for f in install/install.sh install/update.sh install/templates/faro install/templates/faro-sudo; do bash -n "$f"; done
       - run: node --check root/faro-root.mjs && node --check root/faro-sudo.mjs
