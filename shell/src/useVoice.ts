@@ -24,6 +24,7 @@ export function useVoice(input: {
   send: (text: string, options?: { voice?: boolean }) => void;
   stop: () => void;
   setDraft: (text: string) => void;
+  request: <T>(method: string, params?: unknown, timeoutMs?: number) => Promise<T>;
 }) {
   const [state, setState] = useState<VoiceState>('off');
   const [dictating, setDictating] = useState(false);
@@ -39,7 +40,6 @@ export function useVoice(input: {
   const talk = useRef(false);
   const awaiting = useRef(false);
   const sawBusy = useRef(false);
-  const knownIds = useRef<Set<string>>(new Set());
 
   const explain = (code: string) => {
     if (code === 'not-allowed' || code === 'service-not-allowed') return t.voiceMicDenied;
@@ -62,7 +62,7 @@ export function useVoice(input: {
     setInterim('');
     setState('listening');
     Voice.listen(
-      languageRef.current,
+      Voice.listenLang(languageRef.current),
       setInterim,
       (finalText) => {
         if (!talk.current) return;
@@ -70,7 +70,6 @@ export function useVoice(input: {
         if (!finalText) return void setTimeout(listenLoop, 300);
         setInterim('');
         setState('thinking');
-        knownIds.current = new Set(latest.current.messages.map((m) => m.id));
         sawBusy.current = false;
         awaiting.current = true;
         latest.current.send(finalText, { voice: true });
@@ -91,9 +90,14 @@ export function useVoice(input: {
       const spoken = clip(speakable(text), t.voiceRest);
       setState('speaking');
       // Listening resumes only when speaking has finished, never before.
-      Voice.speak(spoken, languageRef.current, () => {
-        if (talk.current) listenLoop();
-      });
+      Voice.speak(
+        spoken,
+        languageRef.current,
+        () => {
+          if (talk.current) listenLoop();
+        },
+        latest.current.request,
+      );
     },
     [listenLoop],
   );
@@ -124,7 +128,7 @@ export function useVoice(input: {
     setError('');
     setDictating(true);
     Voice.listen(
-      languageRef.current,
+      Voice.listenLang(languageRef.current),
       (text) => latest.current.setDraft(text),
       () => setDictating(false),
       (code) => {
@@ -147,7 +151,9 @@ export function useVoice(input: {
     if (phase !== 'idle') return void (sawBusy.current = true);
     if (!sawBusy.current) return;
     awaiting.current = false;
-    const reply = [...messages].reverse().find((m) => !knownIds.current.has(m.id) && m.role !== 'user');
+    // The answer is the last thing said after the owner's last message, never an older one.
+    const lastUser = messages.map((m) => m.role).lastIndexOf('user');
+    const reply = messages.slice(lastUser + 1).reverse().find((m) => m.role !== 'user');
     say(reply?.text || t.voiceNoAnswer);
   }, [input.messages, input.phase, say]);
 

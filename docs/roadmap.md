@@ -12,8 +12,6 @@ Faro OS is at the very beginning. This is the intended order of work, not a sche
 - **Notifications.** Web push so a root request reaches a locked phone.
 - **Approvals for ordinary commands.** Surface the engine's own per-command approvals in the interface, so the owner can choose how much the agent may do without asking even below root.
 - **Files and workspaces.** Browse, preview, upload and download what the agent works on; separate workspaces with their own permissions.
-- **The agent's activity.** Show which tools the agent is using while it works.
-- **The agent's name in the engine.** Write the chosen name into the engine's identity so the agent knows it.
 
 - **Voice, further.** Interrupting by speaking instead of tapping, server-side speech recognition for browsers without it (Firefox) and for privacy, higher-quality voices, and paid real-time voice as an option.
 

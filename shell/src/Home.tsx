@@ -50,12 +50,12 @@ export function Home({
   onStateChange: (next: SystemState) => void;
   onSignedOut: () => void;
 }) {
-  const { status, messages, phase, send, stop, reset, request } = useAgent(onSignedOut);
+  const { status, messages, phase, activity, send, stop, reset, request } = useAgent(onSignedOut, state.agentName);
   const [modelsOpen, setModelsOpen] = useState(false);
   const [hasModel, setHasModel] = useState(true);
   const { root, setRoot, refresh: refreshRoot } = useRoot();
   const [draft, setDraft] = useState('');
-  const voice = useVoice({ messages, phase, send, stop, setDraft });
+  const voice = useVoice({ messages, phase, send, stop, setDraft, request });
   const talking = voice.state !== 'off';
   const [panelOpen, setPanelOpen] = useState<PanelSection | null>(null);
   const { update, setUpdate } = useUpdate();
@@ -117,7 +117,7 @@ export function Home({
           <div>
             <strong>{state.agentName}</strong>
             <span className={`status status-${status}`}>
-              {busy ? phaseLabel(phase) : status === 'online' ? t.online : status === 'connecting' ? t.connecting : t.offline}
+              {busy ? (activity ? fill(t.usingTool, { tool: activity }) : phaseLabel(phase)) : status === 'online' ? t.online : status === 'connecting' ? t.connecting : t.offline}
             </span>
           </div>
         </div>
@@ -182,7 +182,7 @@ export function Home({
             {busy && phase !== 'answering' && (
               <div className="message assistant pending">
                 <Beacon size="small" phase={phase} />
-                <span className="muted">{phaseLabel(phase)}…</span>
+                <span className="muted">{activity ? fill(t.usingTool, { tool: activity }) : phaseLabel(phase)}…</span>
               </div>
             )}
           </div>
@@ -258,6 +258,7 @@ export function Home({
       {panelOpen && (
         <Panel
           initialSection={panelOpen}
+          request={request}
           state={state}
           root={root}
           update={update}

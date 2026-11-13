@@ -39,7 +39,7 @@ A React PWA. It talks to `faro-core` over a small JSON API for sign-in, devices,
 
 The browser never holds an engine credential.
 
-**Voice.** Voice is the same chat with a flag, not a separate system. The browser listens with the Web Speech API. A spoken message is sent as an ordinary message with a short note appended that asks the agent for one to three spoken sentences without lists, markdown or URLs; the note is hidden in the conversation. When the run ends, the shell takes the last answer, strips tables, code and notation, cuts it at about 700 characters, and reads it with the browser's `speechSynthesis`. Listening resumes only after speaking has finished, so the agent never hears itself. Dictation is the same listener writing into the message box without sending.
+**Voice.** Voice is the same chat with a flag, not a separate system. The browser listens with the Web Speech API. A spoken message is sent as an ordinary message with a short note appended that asks the agent for one to three spoken sentences without lists, markdown or URLs; the note is hidden in the conversation. When the run ends, the shell takes the last answer, strips tables, code and notation, cuts it at about 700 characters, and reads it in the voice chosen for that language: a voice of the device (`speechSynthesis`) or a Microsoft neural voice synthesized by the engine (`talk.speak`), falling back to the device's. Listening resumes only after speaking has finished, so the agent never hears itself. Dictation is the same listener writing into the message box without sending.
 
 ### The agent engine
 

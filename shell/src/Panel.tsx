@@ -5,6 +5,7 @@ import { applyUpdate, checkUpdate, createInvite, formatCommand, listDevices, rem
 import type { Device, Invite, RootState, SystemState, UpdateStatus } from './api.ts';
 import { fill, formatDate, languageChoice, setLanguageChoice, t } from './i18n.ts';
 import type { LanguageChoice } from './i18n.ts';
+import * as Voice from './voice.ts';
 
 function InviteCard({ invite }: { invite: Invite }) {
   const [copied, setCopied] = useState(false);
@@ -97,6 +98,59 @@ function RootSection({ root, agentName, onChange, onError }: { root: RootState; 
   );
 }
 
+type Request = <T>(method: string, params?: unknown, timeoutMs?: number) => Promise<T>;
+
+/** One language's voice: automatic, a voice of this device, or a Microsoft neural voice from the server. */
+function VoicePicker({ family, label, sample, request }: { family: 'es' | 'en'; label: string; sample: string; request: Request }) {
+  const [choice, setChoice] = useState(() => Voice.voiceChoice(family));
+  const [device, setDevice] = useState(() => Voice.deviceVoices(family));
+  // The browser loads its voice list late; refresh when it arrives.
+  useEffect(() => {
+    const refresh = () => setDevice(Voice.deviceVoices(family));
+    refresh();
+    window.speechSynthesis?.addEventListener('voiceschanged', refresh);
+    return () => window.speechSynthesis?.removeEventListener('voiceschanged', refresh);
+  }, [family]);
+  const server = Voice.SERVER_VOICES.filter((v) => v.lang.startsWith(family));
+  const choose = (id: string) => {
+    Voice.setVoiceChoice(family, id);
+    setChoice(id);
+  };
+  const tryIt = () => {
+    Voice.unlockSpeech();
+    Voice.speak(sample, family === 'es' ? 'es-US' : 'en-US', () => undefined, request);
+  };
+  return (
+    <label>
+      <span>{label}</span>
+      <div className="voice-row">
+        <select value={choice} onChange={(e) => choose(e.target.value)}>
+          <option value="">{t.voiceAuto}</option>
+          <optgroup label={t.voiceServer}>
+            {server.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.label}
+              </option>
+            ))}
+          </optgroup>
+          {device.length > 0 && (
+            <optgroup label={t.voiceDevice}>
+              {device.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
+                </option>
+              ))}
+            </optgroup>
+          )}
+        </select>
+        <button type="button" className="button" onClick={tryIt}>
+          {t.voiceTry}
+        </button>
+      </div>
+    </label>
+  );
+}
+
 export type PanelSection = 'menu' | 'devices' | 'root' | 'settings' | 'update';
 
 function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | null; onChange: (next: UpdateStatus) => void; onError: (cause: unknown) => void }) {
@@ -181,6 +235,7 @@ export function Panel({
   root,
   update,
   initialSection = 'menu',
+  request,
   onRootChange,
   onUpdateChange,
   onStateChange,
@@ -192,6 +247,7 @@ export function Panel({
   root: RootState | null;
   update: UpdateStatus | null;
   initialSection?: PanelSection;
+  request: Request;
   onRootChange: (next: RootState) => void;
   onUpdateChange: (next: UpdateStatus) => void;
   onStateChange: (next: SystemState) => void;
@@ -342,6 +398,8 @@ export function Panel({
                 {saved ? t.saved : t.save}
               </button>
             </form>
+            <VoicePicker family="es" label={t.voiceEs} sample={fill(t.voiceSampleEs, { agent: state.agentName })} request={request} />
+            <VoicePicker family="en" label={t.voiceEn} sample={fill(t.voiceSample, { agent: state.agentName })} request={request} />
             <label>
               <span>{t.language}</span>
               {/* Language names are shown in their own language so they are readable from either one. */}

@@ -48,6 +48,8 @@ export class Gateway {
   onStatus: (status: ConnectionStatus) => void = () => {};
   onChat: (event: ChatEvent) => void = () => {};
   onReady: () => void = () => {};
+  /** Every other engine event, for callers that follow more than the chat stream. */
+  onEvent: (event: string, payload: unknown) => void = () => {};
 
   start(): void {
     this.stopped = false;
@@ -92,6 +94,7 @@ export class Gateway {
       if (frame.type === 'event') {
         if (frame.event === 'connect.challenge') void this.handshake();
         else if (frame.event === 'chat') this.onChat(frame.payload as ChatEvent);
+        else if (frame.event) this.onEvent(frame.event, frame.payload);
         return;
       }
       if (frame.type === 'res' && frame.id) {

@@ -55,11 +55,79 @@ if (canSpeak) {
   window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
 }
 
-function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
+// ---- choosing a voice ------------------------------------------------------
+
+type Request = <T>(method: string, params?: unknown, timeoutMs?: number) => Promise<T>;
+
+export interface VoiceOption {
+  /** '' = automatic, 'dev:<voiceURI>' = a voice of this device, 'ms:<name>' = a Microsoft neural voice synthesized by the server. */
+  id: string;
+  label: string;
+  lang: string;
+}
+
+/** Microsoft neural voices, synthesized by the agent engine: the same on every browser. */
+export const SERVER_VOICES: VoiceOption[] = [
+  { id: 'ms:es-ES-AlvaroNeural', lang: 'es-ES', label: 'Álvaro · España · masculina' },
+  { id: 'ms:es-ES-ElviraNeural', lang: 'es-ES', label: 'Elvira · España · femenina' },
+  { id: 'ms:es-MX-JorgeNeural', lang: 'es-MX', label: 'Jorge · México · masculina' },
+  { id: 'ms:es-MX-DaliaNeural', lang: 'es-MX', label: 'Dalia · México · femenina' },
+  { id: 'ms:es-US-AlonsoNeural', lang: 'es-US', label: 'Alonso · EE. UU. · masculina' },
+  { id: 'ms:es-US-PalomaNeural', lang: 'es-US', label: 'Paloma · EE. UU. · femenina' },
+  { id: 'ms:en-US-GuyNeural', lang: 'en-US', label: 'Guy · US · male' },
+  { id: 'ms:en-US-AriaNeural', lang: 'en-US', label: 'Aria · US · female' },
+  { id: 'ms:en-GB-RyanNeural', lang: 'en-GB', label: 'Ryan · UK · male' },
+  { id: 'ms:en-GB-SoniaNeural', lang: 'en-GB', label: 'Sonia · UK · female' },
+];
+
+// Android reports "es_US"; everything else "es-US".
+const tag = (voice: SpeechSynthesisVoice) => voice.lang.replace('_', '-');
+
+/** The voices this device offers for a language family ("es" or "en"). Empty until the browser has loaded them. */
+export function deviceVoices(family: string): VoiceOption[] {
+  if (!canSpeak) return [];
+  return window.speechSynthesis
+    .getVoices()
+    .filter((v) => tag(v).startsWith(family))
+    .map((v) => ({ id: `dev:${v.voiceURI}`, label: `${v.name} (${tag(v)})`, lang: tag(v) }));
+}
+
+const choiceKey = (family: string) => `faro.voice.${family}`;
+
+export function voiceChoice(family: string): string {
+  try {
+    return localStorage.getItem(choiceKey(family)) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function setVoiceChoice(family: string, id: string): void {
+  try {
+    if (id) localStorage.setItem(choiceKey(family), id);
+    else localStorage.removeItem(choiceKey(family));
+  } catch {
+    /* lasts for this page only */
+  }
+}
+
+/**
+ * The language to listen in: the accent of the chosen voice when it has one
+ * (a Spain voice listens for Spain Spanish), else the toggle's language.
+ */
+export function listenLang(lang: VoiceLang): string {
+  const choice = voiceChoice(lang.slice(0, 2));
+  const option = SERVER_VOICES.find((v) => v.id === choice) ?? deviceVoices(lang.slice(0, 2)).find((v) => v.id === choice);
+  return option?.lang ?? lang;
+}
+
+function pickDeviceVoice(lang: string, choice: string): SpeechSynthesisVoice | undefined {
   const voices = window.speechSynthesis.getVoices();
-  // Android reports "es_US"; everything else "es-US".
-  const tag = (voice: SpeechSynthesisVoice) => voice.lang.replace('_', '-');
-  // The first voice of the exact language, else the first of the same family, in the browser's own order.
+  if (choice.startsWith('dev:')) {
+    const chosen = voices.find((v) => v.voiceURI === choice.slice(4));
+    if (chosen) return chosen;
+  }
+  // Automatic: the first voice of the exact language, else the first of the same family, in the browser's own order.
   return voices.find((v) => tag(v) === lang) ?? voices.find((v) => tag(v).startsWith(lang.slice(0, 2)));
 }
 
@@ -86,7 +154,12 @@ export function cancelListening(): void {
 }
 
 export function stopSpeaking(): void {
+  speechGeneration += 1;
   if (canSpeak) window.speechSynthesis.cancel();
+  if (player) {
+    player.onended = player.onerror = null;
+    player.pause();
+  }
 }
 
 /**
@@ -136,8 +209,42 @@ export function listen(lang: string, onText: (text: string) => void, onEnd: (fin
   }
 }
 
-/** Speaks `text` and always calls `done` exactly once. */
-export function speak(text: string, lang: string, done: () => void): void {
+let player: HTMLAudioElement | null = null;
+/** Bumped whenever speech is stopped, so a server voice still being fetched does not start late. */
+let speechGeneration = 0;
+let triedConfigure = false;
+
+/** Server voices: the engine synthesizes with Microsoft's keyless neural voices and returns the audio. */
+async function synthesize(request: Request, text: string, voiceId: string, language: string): Promise<string> {
+  const call = () => request<{ audioBase64?: string; mimeType?: string }>('talk.speak', { text, voiceId, language }, 30_000);
+  let result;
+  try {
+    result = await call();
+  } catch (cause) {
+    if (triedConfigure || !/not configured/i.test(String(cause))) throw cause;
+    // First use on this server: point the engine's speech at the Microsoft provider.
+    triedConfigure = true;
+    const { hash } = await request<{ hash?: string }>('config.get');
+    await request('config.patch', {
+      raw: JSON.stringify({
+        talk: { provider: 'microsoft', providers: { microsoft: { voiceId } } },
+        tts: { provider: 'microsoft', providers: { microsoft: { enabled: true } } },
+      }),
+      baseHash: hash,
+      response: 'summary',
+    });
+    result = await call();
+  }
+  if (!result.audioBase64) throw new Error('No audio returned');
+  const bytes = Uint8Array.from(atob(result.audioBase64), (c) => c.charCodeAt(0));
+  return URL.createObjectURL(new Blob([bytes], { type: result.mimeType ?? 'audio/mpeg' }));
+}
+
+/**
+ * Speaks `text` in the voice chosen for that language and always calls `done`
+ * exactly once. A server voice that cannot be produced falls back to the device's.
+ */
+export function speak(text: string, lang: string, done: () => void, request?: Request): void {
   let finished = false;
   const finish = () => {
     if (finished) return;
@@ -146,20 +253,61 @@ export function speak(text: string, lang: string, done: () => void): void {
     done();
   };
   // Some browsers never fire "end" (no voice installed, tab in the background).
-  const watchdog = setTimeout(finish, 6000 + text.length * 110);
-  if (!canSpeak || !text) return finish();
+  const watchdog = setTimeout(finish, 15000 + text.length * 110);
+  if (!text) return finish();
   stopSpeaking();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = lang;
-  const voice = pickVoice(lang);
-  if (voice) utterance.voice = voice;
-  utterance.rate = 1.05;
-  utterance.onend = utterance.onerror = finish;
-  window.speechSynthesis.speak(utterance);
+  const mine = speechGeneration;
+  const choice = voiceChoice(lang.slice(0, 2));
+
+  const server = SERVER_VOICES.find((v) => v.id === choice);
+  const withDevice = () => {
+    if (!canSpeak || mine !== speechGeneration) return finish();
+    // If a server voice could not be produced, keep at least its accent.
+    const deviceLang = server?.lang ?? lang;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = deviceLang;
+    const voice = pickDeviceVoice(deviceLang, choice);
+    if (voice) {
+      utterance.voice = voice;
+      utterance.lang = tag(voice);
+    }
+    utterance.rate = 1.05;
+    utterance.onend = utterance.onerror = finish;
+    window.speechSynthesis.speak(utterance);
+  };
+
+  if (!server || !request) return withDevice();
+  synthesize(request, text, server.id.slice(3), server.lang)
+    .then((url) => {
+      if (mine !== speechGeneration || !player) {
+        URL.revokeObjectURL(url);
+        return finish();
+      }
+      const el = player;
+      const end = () => {
+        el.onended = el.onerror = null;
+        URL.revokeObjectURL(url);
+        finish();
+      };
+      el.onended = el.onerror = end;
+      el.src = url;
+      el.playbackRate = 1.05;
+      el.play().catch(() => {
+        el.onended = el.onerror = null;
+        withDevice();
+      });
+    })
+    .catch(withDevice);
 }
+
+/** One sample of silence: playing it inside a tap lets the page play server voices later. */
+const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
 
 /** Call inside the tap that starts a conversation: browsers only let a page talk after a gesture. */
 export function unlockSpeech(): void {
+  player ??= new Audio();
+  player.src = SILENCE;
+  void player.play().catch(() => undefined);
   if (!canSpeak) return;
   const silent = new SpeechSynthesisUtterance(' ');
   silent.volume = 0;
