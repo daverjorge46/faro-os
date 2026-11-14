@@ -1,19 +1,22 @@
 # Architecture
 
-Faro OS is four small parts around an existing agent engine. Each part has one job and the narrowest privileges that job allows.
+Faro OS is a small layer around an existing agent engine, [OpenClaw](https://github.com/openclaw/openclaw). The engine provides the agent and its interface; Faro provides the machine around it, the door in front of it and the parts that belong to the owner rather than to the agent. Each part has one job and the narrowest privileges that job allows.
 
 ```
 phone / tablet / desktop browser
         │  HTTPS on your domain
         ▼
      Caddy ──► faro-core (loopback :8787, user "faro")
+                  │  /faro/…  Faro's pages and API
+                  │  /…       relayed to the engine (HTTP and WebSocket), signed-in devices only
                   │        ▲
-                  │        │ /run/faro/core.sock  (decision requests)
+                  │        │ /run/faro/core.sock  (root decisions)
                   │   faro-root (user root)
                   │        ▲
                   │        │ /run/faro-root/exec.sock  (faro-sudo)
                   ▼        │
            agent engine (loopback :18789, user "faro-agent")
+              └─ managed desktop: TigerVNC + XFCE on loopback, driven by the agent's computer tool
 ```
 
 ## Parts
@@ -29,23 +32,24 @@ The only component the internet can reach. A Node 24 process that runs TypeScrip
 - **Sign-in.** WebAuthn passkeys with user verification required. There are no passwords.
 - **Enrollment.** A device is added with a single-use code (80 bits, typed or scanned). `faro enroll` on the server creates one for the first device or for recovery; a signed-in device can create one for another device.
 - **Sessions.** Random tokens stored hashed, delivered as `HttpOnly`, `SameSite=Strict`, `Secure` cookies. 30-day lifetime, 14-day idle limit. Removing a device ends its sessions.
-- **Bridge.** `/gateway` is a WebSocket that is relayed to the engine only after the session cookie and the `Origin` header check out. A live bridge is closed when its session ends.
-- **Root decisions.** Holds the policy, the pending requests, the always-allow rules and the audit log for root access, and exposes them to signed-in devices.
-- **Static files.** Serves the built shell with a strict Content-Security-Policy.
+- **Relay to the engine.** Every path outside `/faro/` is relayed to the engine, HTTP and WebSocket alike, only for a valid session and, for WebSockets, the system's own `Origin`. faro-core removes any identity headers the browser sent, states the owner's identity itself, and does not pass its own session cookie on. Pages get one script tag added: the Faro overlay. A live WebSocket is closed when its session ends. Without a session, pages redirect to `/faro/`.
+- **Root decisions.** Holds the policy, the pending requests, the always-allow rules and the audit log for root access.
+- **Updates.** Compares the installed commit with GitHub and, on the owner's request, raises a flag that a root-owned unit acts on.
 
-### The shell (`shell/`)
+### Faro's pages and overlay (`shell/`)
 
-A React PWA. It talks to `faro-core` over a small JSON API for sign-in, devices, settings and root approvals, and speaks the engine's own protocol through the bridge for everything the agent does: conversation, history, connecting model accounts, model priority.
-
-The browser never holds an engine credential.
-
-**Voice.** Voice is the same chat with a flag, not a separate system. The browser listens with the Web Speech API. A spoken message is sent as an ordinary message with a short note appended that asks the agent for one to three spoken sentences without lists, markdown or URLs; the note is hidden in the conversation. When the run ends, the shell takes the last answer, strips tables, code and notation, cuts it at about 700 characters, and reads it in the voice chosen for that language: a voice of the device (`speechSynthesis`) or a Microsoft neural voice synthesized by the engine (`talk.speak`), falling back to the device's. Listening resumes only after speaking has finished, so the agent never hears itself. Dictation is the same listener writing into the message box without sending.
+- `/faro/`: sign-in and enrollment, and the system pages: devices, administrator access, settings, updates. React, built as static files served by faro-core.
+- `overlay.js`: added to the engine's pages. A closed shadow root with a small button to Faro's pages and the dialog for root requests, so a request appears wherever the owner is. Its buttons ignore clicks that are not from a real user (`event.isTrusted`), so a script running in the page cannot approve.
 
 ### The agent engine
 
-[OpenClaw](https://github.com/openclaw/openclaw), pinned to a version by the installer. It runs as the unprivileged account `faro-agent`, binds to loopback, and is configured in *trusted-proxy* mode: it accepts a connection only when it comes from the local proxy and states the owner's identity in headers. A direct connection without those headers is refused.
+OpenClaw, pinned to a version by the installer, running as the unprivileged account `faro-agent` and bound to loopback.
 
-Faro OS does not patch or fork the engine. It configures it and talks to it over its public protocol.
+- **Interface.** The engine's own web interface (Control UI): chat with attachments, rich messages, terminal and browser panels, changes, sessions, settings, the desktop viewer.
+- **Authentication.** Trusted-proxy mode: it accepts a browser connection only when it comes from the local proxy and states the owner's identity in headers. Its own internal clients (its CLI, the agent managing itself) use a local password from `/etc/faro/engine.env` instead, since they do not pass through faro-core.
+- **Desktop.** `desktop.host.managed`: the engine starts a TigerVNC/XFCE session on loopback when it is first needed and shows it in its interface. The `cua-computer` plugin gives the agent a `computer` tool on that display: screenshots, clicks, typing, launching programs, a browser.
+
+Faro does not patch or fork the engine. It configures it and talks to it over its public protocol.
 
 ### faro-root and faro-sudo (`root/`)
 
@@ -63,7 +67,7 @@ faro-sudo apt-get install -y ffmpeg
 2. the owner has always-allowed that exact command;
 3. the owner approves the request from a signed-in device within 5 minutes.
 
-Both programs are plain JavaScript with no dependencies, so the privileged surface is short enough to read in one sitting.
+Both programs are plain JavaScript with no dependencies.
 
 ### Updates
 
@@ -74,18 +78,9 @@ Both programs are plain JavaScript with no dependencies, so the privileged surfa
 | Path | Owner | Contents |
 |---|---|---|
 | `/var/lib/faro/faro.sqlite` | `faro` | Passkey public keys, hashed sessions, enrollment codes, names, root rules and audit log |
-| `/var/lib/faro-agent/` | `faro-agent` | The engine's state: configuration, model credentials, conversations, the agent's workspace |
+| `/var/lib/faro-agent/` | `faro-agent` | The engine's state: configuration, model credentials, conversations, the agent's workspace, the desktop session |
 | `/etc/faro/faro.env` | root | Non-secret settings: origin, ports, default names |
-| `/opt/faro/` | root | Node, the engine, `faro-core`, the shell, `faro-root` |
+| `/etc/faro/engine.env` | root, 0600 | The engine's local password for its internal clients |
+| `/opt/faro/` | root | Node, the engine, `faro-core`, Faro's pages, `faro-root`, the source checkout used for updates |
 
 Passkey private keys never leave your devices. Model credentials are held by the engine, not by `faro-core`.
-
-## Names
-
-The system name and the agent's name are settings chosen at first enrollment and editable later. The defaults are "Faro OS" and "Norton".
-
-## Protocol notes
-
-- `faro-core` → engine: WebSocket to `ws://127.0.0.1:18789` with `x-forwarded-user`, `x-forwarded-proto`, `x-forwarded-host` and `x-forwarded-for`. Frames are relayed unchanged in both directions.
-- `faro-sudo` → `faro-root`: one JSON line `{argv, cwd}`; replies are JSON lines `{t:"out"|"err", d:<base64>}`, then `{t:"exit", code}` or `{t:"denied", reason}`.
-- `faro-root` → `faro-core`: HTTP over the Unix socket, `POST /request` (blocks until decided) and `POST /result`.

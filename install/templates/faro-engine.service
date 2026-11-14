@@ -8,14 +8,16 @@ User=faro-agent
 Group=faro-agent
 Environment=HOME=/var/lib/faro-agent
 Environment=OPENCLAW_STATE_DIR=/var/lib/faro-agent/state
+# OPENCLAW_GATEWAY_PASSWORD, for the engine's internal clients; read by systemd before the sandbox applies.
+EnvironmentFile=/etc/faro/engine.env
 Environment=PATH=/opt/faro/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 WorkingDirectory=/var/lib/faro-agent
 ExecStart=/opt/faro/engine/node_modules/.bin/openclaw gateway run
 Restart=always
 RestartSec=3
 
-# The agent runs commands, so it keeps a normal view of the system, but as an
-# unprivileged account that can never gain privileges and cannot touch other homes.
+# The agent runs commands and a desktop, so it keeps a normal view of the system, but as
+# an unprivileged account that can never gain privileges and cannot touch other homes.
 NoNewPrivileges=yes
 ProtectHome=tmpfs
 BindPaths=/var/lib/faro-agent

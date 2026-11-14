@@ -2,5 +2,8 @@
 __DOMAIN__ {
 	encode zstd gzip
 	# Caddy replaces any client-supplied X-Forwarded-* headers with the real peer.
-	reverse_proxy 127.0.0.1:8787
+	reverse_proxy 127.0.0.1:8787 {
+		# Live updates (approvals, the agent's stream) must not wait in a buffer.
+		flush_interval -1
+	}
 }

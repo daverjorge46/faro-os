@@ -4,16 +4,14 @@ Faro OS is at the very beginning. This is the intended order of work, not a sche
 
 ## Now
 
-- **First real install.** A first server is running; fix what real use turns up, including the update unit's first real run.
-- **Voice with real devices.** The voice conversation exists; try it with a real microphone on phones and desktops and tune it.
+- **Prove the new approach on the live server.** The agent's interface behind the passkey door, the desktop it drives and you watch, root approvals over it, the agent changing its own identity and avatar.
+- **A model that is good with tools.** The agent is only as capable as its model; measure the free options against a subscription model on real tasks and document what works.
 
 ## Next
 
 - **Notifications.** Web push so a root request reaches a locked phone.
-- **Approvals for ordinary commands.** Surface the engine's own per-command approvals in the interface, so the owner can choose how much the agent may do without asking even below root.
-- **Files and workspaces.** Browse, preview, upload and download what the agent works on; separate workspaces with their own permissions.
-
-- **Voice, further.** Interrupting by speaking instead of tapping, server-side speech recognition for browsers without it (Firefox) and for privacy, higher-quality voices, and paid real-time voice as an option.
+- **Voice that feels natural.** Use or extend the engine's own talk mode, in Spanish and English.
+- **The agent improving Faro.** A checkout the agent can change, propose and roll back, for Faro's own pages and settings.
 
 ## Later
 

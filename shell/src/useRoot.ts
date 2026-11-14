@@ -19,7 +19,7 @@ export function useRoot() {
 
   useEffect(() => {
     refresh();
-    const stream = new EventSource('/api/root/stream');
+    const stream = new EventSource('/faro/api/root/stream');
     stream.onmessage = refresh;
     // EventSource reconnects by itself; a returning tab may have missed events while suspended.
     const onVisible = () => document.visibilityState === 'visible' && refresh();

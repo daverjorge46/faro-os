@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -102,67 +103,105 @@ test('http: state, origin checks, auth gates and enrollment guards', async (t) =
   const { app, base } = await startApp();
   t.after(() => app.close());
 
-  const state = await (await fetch(`${base}/api/state`)).json();
+  const state = await (await fetch(`${base}/faro/api/state`)).json();
   assert.deepEqual(state, { systemName: 'Faro OS', agentName: 'Norton', claimed: false, authenticated: false, device: null });
 
-  assert.equal((await post(base, '/api/logout', {}, { origin: 'https://evil.example' })).status, 403);
-  assert.equal((await fetch(`${base}/api/devices`)).status, 401);
-  assert.equal((await post(base, '/api/devices/invite', {})).status, 401);
-  assert.equal((await post(base, '/api/login/options', {})).status, 409, 'nothing to sign in to before setup');
-  assert.equal((await post(base, '/api/enroll/options', { code: 'AAAA-AAAA-AAAA-AAAA' })).status, 403);
+  assert.equal((await post(base, '/faro/api/logout', {}, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await fetch(`${base}/faro/api/devices`)).status, 401);
+  assert.equal((await post(base, '/faro/api/devices/invite', {})).status, 401);
+  assert.equal((await post(base, '/faro/api/login/options', {})).status, 409, 'nothing to sign in to before setup');
+  assert.equal((await post(base, '/faro/api/enroll/options', { code: 'AAAA-AAAA-AAAA-AAAA' })).status, 403);
 
   const { code } = app.store.createEnrollment(60_000);
-  const options = await post(base, '/api/enroll/options', { code, deviceName: '<b>Pixel</b>' });
+  const options = await post(base, '/faro/api/enroll/options', { code, deviceName: '<b>Pixel</b>' });
   assert.equal(options.status, 200);
   const body = (await options.json()) as { flowId: string; options: { rp: { id: string }; challenge: string } };
   assert.equal(body.options.rp.id, 'localhost');
   // A bogus attestation must fail without burning the code.
-  assert.equal((await post(base, '/api/enroll/verify', { flowId: body.flowId, response: { id: 'x' } })).status, 400);
+  assert.equal((await post(base, '/faro/api/enroll/verify', { flowId: body.flowId, response: { id: 'x' } })).status, 400);
   assert.equal(app.store.isEnrollmentValid(code), true);
-  assert.equal((await post(base, '/api/enroll/verify', { flowId: body.flowId, response: {} })).status, 400, 'flow is single use');
+  assert.equal((await post(base, '/faro/api/enroll/verify', { flowId: body.flowId, response: {} })).status, 400, 'flow is single use');
 
   const cookie = signIn(app.store);
-  const authed = await (await fetch(`${base}/api/state`, { headers: { cookie } })).json();
+  const authed = await (await fetch(`${base}/faro/api/state`, { headers: { cookie } })).json();
   assert.equal(authed.authenticated, true);
   assert.equal(authed.device.name, 'Test phone');
 
-  const invite = await (await post(base, '/api/devices/invite', {}, { cookie })).json();
-  assert.equal(invite.url, `${ORIGIN}/#enroll=${invite.code}`);
+  const invite = await (await post(base, '/faro/api/devices/invite', {}, { cookie })).json();
+  assert.equal(invite.url, `${ORIGIN}/faro/#enroll=${invite.code}`);
 
-  const last = await fetch(`${base}/api/devices/cred-1`, { method: 'DELETE', headers: { cookie, origin: ORIGIN } });
+  const last = await fetch(`${base}/faro/api/devices/cred-1`, { method: 'DELETE', headers: { cookie, origin: ORIGIN } });
   assert.equal(last.status, 409, 'the last device cannot be removed from the web');
 
-  const renamed = await fetch(`${base}/api/settings`, {
+  const renamed = await fetch(`${base}/faro/api/settings`, {
     method: 'PATCH',
     headers: { cookie, origin: ORIGIN, 'content-type': 'application/json' },
     body: JSON.stringify({ agentName: '  Ada<script>  ' }),
   });
   assert.equal((await renamed.json()).agentName, 'Adascript');
 
-  await post(base, '/api/logout', {}, { cookie });
-  assert.equal((await fetch(`${base}/api/devices`, { headers: { cookie } })).status, 401);
+  await post(base, '/faro/api/logout', {}, { cookie });
+  assert.equal((await fetch(`${base}/faro/api/devices`, { headers: { cookie } })).status, 401);
 });
 
 test('http: secret-checking endpoints are rate limited per client', async (t) => {
   const { app, base } = await startApp();
   t.after(() => app.close());
   const statuses: number[] = [];
-  for (let i = 0; i < 12; i++) statuses.push((await post(base, '/api/enroll/options', { code: 'nope' })).status);
+  for (let i = 0; i < 12; i++) statuses.push((await post(base, '/faro/api/enroll/options', { code: 'nope' })).status);
   assert.deepEqual(statuses.slice(0, 10), Array(10).fill(403));
   assert.deepEqual(statuses.slice(10), [429, 429]);
 });
 
-test('static: serves the shell, falls back for client routes, blocks traversal', async (t) => {
+test('static: serves the shell under /faro/, falls back for client routes, blocks traversal', async (t) => {
   const { app, base, shellDir } = await startApp();
   t.after(() => app.close());
   fs.writeFileSync(path.join(path.dirname(shellDir), 'secret.txt'), 'nope');
-  const index = await fetch(`${base}/`);
+  const index = await fetch(`${base}/faro/`);
   assert.equal(index.status, 200);
   assert.match(index.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
-  assert.equal((await fetch(`${base}/settings/devices`)).status, 200);
-  assert.equal((await fetch(`${base}/missing.js`)).status, 404);
-  const traversal = await fetch(`${base}/..%2fsecret.txt`);
+  assert.equal((await fetch(`${base}/faro/settings/devices`)).status, 200);
+  assert.equal((await fetch(`${base}/faro/missing.js`)).status, 404);
+  const traversal = await fetch(`${base}/faro/..%2f..%2fsecret.txt`);
   assert.notEqual(await traversal.text(), 'nope');
+  assert.equal((await fetch(`${base}/faro`, { redirect: 'manual' })).headers.get('location'), '/faro/');
+});
+
+test('engine pages: only for signed-in devices, as the owner, with the Faro overlay', async (t) => {
+  const seen: http.IncomingHttpHeaders[] = [];
+  const engine = http.createServer((req, res) => {
+    seen.push(req.headers);
+    if (req.url === '/') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "script-src 'self'" });
+      return void res.end('<!doctype html><html><head><title>engine</title></head><body>ui</body></html>');
+    }
+    res.writeHead(200, { 'content-type': 'application/javascript' });
+    res.end('console.log(1)');
+  });
+  await new Promise<void>((resolve) => engine.listen(0, '127.0.0.1', resolve));
+  t.after(() => engine.close());
+  const { app, base } = await startApp(`ws://127.0.0.1:${(engine.address() as AddressInfo).port}`);
+  t.after(() => app.close());
+
+  const anonymous = await fetch(`${base}/`, { headers: { accept: 'text/html' }, redirect: 'manual' });
+  assert.equal(anonymous.status, 302);
+  assert.equal(anonymous.headers.get('location'), '/faro/');
+  assert.equal((await fetch(`${base}/assets/app.js`)).status, 401);
+  assert.equal(seen.length, 0, 'nothing reaches the engine without a session');
+
+  const cookie = `${signIn(app.store)}; engine_pref=dark`;
+  const page = await fetch(`${base}/`, {
+    headers: { cookie, accept: 'text/html', 'x-forwarded-user': 'attacker@evil.example', 'x-real-ip': '6.6.6.6' },
+  });
+  const html = await page.text();
+  assert.equal(page.status, 200);
+  assert.match(html, /<script src="\/faro\/overlay.js" defer><\/script><\/head>/);
+  assert.equal(page.headers.get('content-security-policy'), "script-src 'self'", "the engine's own headers are kept");
+  assert.equal(seen[0]?.['x-forwarded-user'], 'owner@faro.local');
+  assert.equal(seen[0]?.['x-real-ip'], undefined);
+  assert.equal(seen[0]?.cookie, 'engine_pref=dark', "the Faro session cookie is not passed on, the engine's are");
+  const script = await fetch(`${base}/assets/app.js`, { headers: { cookie } });
+  assert.equal(await script.text(), 'console.log(1)', 'other content passes through untouched');
 });
 
 test('bridge: only a signed-in, same-origin browser reaches the engine, as the owner', async (t) => {
@@ -170,8 +209,10 @@ test('bridge: only a signed-in, same-origin browser reaches the engine, as the o
   await new Promise<void>((resolve) => engine.on('listening', resolve));
   t.after(() => engine.close());
   const seen: Array<Record<string, string | string[] | undefined>> = [];
+  const paths: string[] = [];
   engine.on('connection', (socket, req) => {
     seen.push(req.headers);
+    paths.push(req.url ?? '');
     socket.send(JSON.stringify({ type: 'event', event: 'connect.challenge' }));
     socket.on('message', (data) => socket.send(`echo:${data.toString()}`));
   });
@@ -180,7 +221,7 @@ test('bridge: only a signed-in, same-origin browser reaches the engine, as the o
   const wsBase = base.replace('http', 'ws');
   const cookie = signIn(app.store);
 
-  const rejected = (headers: Record<string, string>, route = '/gateway') =>
+  const rejected = (headers: Record<string, string>, route = '/') =>
     new Promise<number>((resolve) => {
       const ws = new WebSocket(wsBase + route, { headers });
       ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0));
@@ -189,10 +230,10 @@ test('bridge: only a signed-in, same-origin browser reaches the engine, as the o
     });
   assert.equal(await rejected({ origin: ORIGIN }), 401, 'no session');
   assert.equal(await rejected({ origin: 'https://evil.example', cookie }), 403, 'cross-site');
-  assert.equal(await rejected({ origin: ORIGIN, cookie }, '/other'), 404);
+  assert.equal(await rejected({ origin: ORIGIN, cookie }, '/faro/api/state'), 404, 'Faro paths are never relayed');
   assert.equal(seen.length, 0, 'refused upgrades never touch the engine');
 
-  const ws = new WebSocket(`${wsBase}/gateway`, {
+  const ws = new WebSocket(`${wsBase}/any/engine/path?x=1`, {
     headers: { origin: ORIGIN, cookie, 'x-forwarded-user': 'attacker@evil.example' },
   });
   const messages: string[] = [];
@@ -203,6 +244,7 @@ test('bridge: only a signed-in, same-origin browser reaches the engine, as the o
   assert.equal(seen[0]?.['x-forwarded-user'], 'owner@faro.local', 'identity is set by the core, not the browser');
   assert.equal(seen[0]?.['x-forwarded-host'], 'localhost:8787');
   assert.equal(seen[0]?.cookie, undefined, 'the session cookie is not forwarded');
+  assert.equal(paths[0], '/any/engine/path?x=1', 'the path is relayed as is');
 
   // A revoked device cannot open a new bridge.
   app.store.deleteCredential('cred-1');
@@ -282,14 +324,14 @@ test('root access end to end: faro-sudo waits for the owner, then faro-root runs
   const cookie = signIn(app.store);
   const answer = async (approve: boolean) => {
     for (let i = 0; i < 50 && app.root.listPending().length === 0; i++) await new Promise((r) => setTimeout(r, 50));
-    const snapshot = (await (await fetch(`${base}/api/root`, { headers: { cookie } })).json()) as { pending: { id: string; argv: string[]; cwd: string }[] };
+    const snapshot = (await (await fetch(`${base}/faro/api/root`, { headers: { cookie } })).json()) as { pending: { id: string; argv: string[]; cwd: string }[] };
     const request = snapshot.pending[0]!;
-    const res = await post(base, `/api/root/requests/${request.id}`, { approve }, { cookie });
+    const res = await post(base, `/faro/api/root/requests/${request.id}`, { approve }, { cookie });
     assert.equal(res.status, 200);
     return request;
   };
 
-  assert.equal((await fetch(`${base}/api/root`)).status, 401, 'only a signed-in device can see or answer requests');
+  assert.equal((await fetch(`${base}/faro/api/root`)).status, 401, 'only a signed-in device can see or answer requests');
 
   const approved = sudo('sh', '-c', 'echo "$1 ran in $PWD"; echo warn >&2; exit 3', 'sh', 'it');
   const seen = await answer(true);
@@ -364,10 +406,10 @@ test('updates: compares the installed commit with the newest, and only signals r
 test('updates over http: only a signed-in device can check or start one', async (t) => {
   const { app, base } = await startApp();
   t.after(() => app.close());
-  assert.equal((await fetch(`${base}/api/update`)).status, 401);
-  assert.equal((await post(base, '/api/update/apply', {})).status, 401);
+  assert.equal((await fetch(`${base}/faro/api/update`)).status, 401);
+  assert.equal((await post(base, '/faro/api/update/apply', {})).status, 401);
   const cookie = signIn(app.store);
-  const status = await (await fetch(`${base}/api/update`, { headers: { cookie } })).json();
+  const status = await (await fetch(`${base}/faro/api/update`, { headers: { cookie } })).json();
   assert.equal(status.canUpdate, false);
-  assert.equal((await post(base, '/api/update/apply', {}, { cookie })).status, 409, 'a development install has no update unit');
+  assert.equal((await post(base, '/faro/api/update/apply', {}, { cookie })).status, 409, 'a development install has no update unit');
 });

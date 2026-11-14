@@ -13,7 +13,7 @@ Faro OS turns a stock Ubuntu server into a personal, agent-first system. You ope
 It is not a new Linux distribution. It is a small layer on top of Ubuntu and the [OpenClaw](https://github.com/openclaw/openclaw) agent engine that answers the question a personal agent raises once it has a whole machine: who authorizes it, with which accounts, and through which door.
 
 > [!WARNING]
-> **Early development.** Faro OS is a few days old. Chat, sign-in, device management, account connection and root approval work and are tested as described under [Status](#status). The installer has not yet been run end to end on a real server, voice is not built, and nothing here has had an independent security audit. Do not put it in front of data you cannot afford to lose.
+> **Early development.** Faro OS is a few days old and has just changed approach: it now puts the agent engine's own interface, and a desktop the agent drives, behind its passkey door. What works and how it was checked is under [Status](#status). Nothing here has had an independent security audit. Do not put it in front of data you cannot afford to lose.
 
 <p align="center">
   <img src="docs/screenshots/home.png" alt="Faro OS home screen" width="49%">
@@ -22,12 +22,13 @@ It is not a new Linux distribution. It is a small layer on top of Ubuntu and the
 
 ## What it does
 
+- **A whole Linux computer, run by the agent.** A graphical desktop (XFCE) lives on the server. The agent opens programs, browses, edits documents and shows you the result; you watch it live from your browser and can take over.
+- **A real workspace.** Faro uses the agent engine's own interface: chat with attachments and photos, images and documents in the conversation, a terminal, a browser panel, the files the agent changed, several sessions and agents.
 - **One door, opened by a passkey.** HTTPS on your own domain, no passwords, no third-party login service. Devices are enrolled with a single-use code or a QR code.
-- **An agent with the whole machine.** It runs as its own unprivileged account and does everything that does not need root by itself.
-- **Root, with your say.** When the agent needs root it asks. You see the exact command on your device and allow it once, always allow that exact command, or deny it. You can also open a trust window, and every request is logged.
-- **Your accounts, your order.** Connect a ChatGPT account, a Claude subscription, free tiers (Google AI Studio, Groq, OpenRouter) or pay-as-you-go API keys, and set the order in which models take over from each other.
-- **Talk to it.** Dictate a message, or hold a hands-free conversation in Spanish or English: it listens, answers briefly and aloud, and listens again. Free: the browser's own speech recognition, and a voice you choose per language (the device's, or Microsoft neural voices, male or female, several accents).
-- **Installable web app.** Works on phones and desktops, in Spanish and English.
+- **Root, with your say.** The agent runs as its own unprivileged account. When it needs root it asks, and the request appears on top of whatever you are looking at: allow it once, always allow that exact command, or deny it. You can also open a trust window, and every request is logged.
+- **The agent looks after itself.** It can change its own identity, avatar, configuration, skills and plugins.
+- **Your accounts.** Use a ChatGPT or Claude subscription, free tiers or API keys; the engine switches to the next model when one fails.
+- **Updates with one tap**, from Faro's system pages.
 
 ## How it works
 
@@ -35,18 +36,23 @@ It is not a new Linux distribution. It is a small layer on top of Ubuntu and the
 phone / tablet / desktop browser
         │  HTTPS on your domain (certificate obtained automatically)
         ▼
-     Caddy ──► faro-core (loopback)        passkey sign-in, device enrollment,
-                  │        ▲                sessions, the web shell
-                  │        │ "may this run as root?"
-                  │   faro-root (root)      runs a command only after you approve it
-                  │        ▲
-                  │        │ faro-sudo <command>
-                  ▼        │
+     Caddy ──► faro-core (loopback)
+                  │  /faro/…   Faro's pages: passkey sign-in, devices,
+                  │            administrator access, updates
+                  │  /…        everything else, for signed-in devices only:
+                  │            relayed to the agent engine's own interface,
+                  │            with the Faro overlay (root approvals) added
+                  ▼
            agent engine (loopback, unprivileged account)
+              │   chat, tools, the desktop it drives (XFCE over loopback VNC)
+              │ faro-sudo <command>
+              ▼
+           faro-root (root) ── asks faro-core: did the owner allow this?
 ```
 
 - The agent engine never faces the internet. `faro-core` is the only way in, and it vouches for you to the engine in headers a browser cannot set.
 - `faro-root` is the only process that runs as root. It cannot decide anything: it asks `faro-core`, over a socket the agent's account cannot open, whether you allowed the command.
+- Faro does not fork or patch the engine. It configures it, puts a door in front of it, and adds the parts that belong to the machine: devices, root, updates.
 
 More in [docs/architecture.md](docs/architecture.md) and [docs/security.md](docs/security.md).
 
@@ -69,16 +75,14 @@ Full guide, including what the installer changes on the machine: [docs/installat
 | Area | State |
 |---|---|
 | Passkey sign-in, device enrollment and removal | Working. Automated tests and a real-browser run with a virtual authenticator. |
-| Conversation with the agent (streaming, history, tool activity) | Working. A run is also waited on directly, so a lost event cannot leave the interface "thinking". Verified in a browser against OpenClaw 2026.11.3 with a stand-in model. |
-| Root approval, always-allow rules, trust windows, audit log | Working. Verified in a browser with real root execution. |
-| Models and accounts (connect, disconnect, priority) | Working: connect, disconnect, drag to reorder, per-model guidance. Tested against the engine with stand-in credentials; real sign-ins are being tried on the first live install. |
-| Updates from the interface (notice, button) | Checking and triggering are tested, including in a browser against a stand-in for GitHub. **The root-side unit that pulls and reinstalls has not yet been run on a real server.** |
-| Installer for a VPS | Written, pieces exercised separately. **Not yet run end to end on a real server.** |
+| The agent engine's interface behind the passkey door | Working. Verified in a browser: signing in lands in the engine's interface, chat answers, and nothing reaches the engine without a session. |
+| Desktop the agent controls | The engine starts the XFCE desktop and its computer control reports ready; a screenshot of it was taken through that control. **The agent driving it in a real conversation, and watching it from the browser, have not been verified yet.** |
+| Root approval over the agent's interface | Working. Verified in a browser with real root execution; a script in the page cannot approve. |
+| The agent managing itself (identity, configuration, plugins) | Unblocked: the engine's internal clients now authenticate. Verified with a direct call; not yet in a conversation. |
+| Updates from the interface | Checking and triggering are tested. **The root-side unit that pulls and reinstalls has not yet completed a run on a real server.** |
+| Installer for a VPS | Runs on the first live server. This version adds the desktop, Chrome, the engine's internal password and a configuration migration; **not yet run on a real server**. |
 | Notifications when the app is closed | Not built. A root request only reaches you while the interface is open. |
-| Approval for the agent's ordinary (non-root) commands | Not built. They run without asking. |
-| Voice (Spanish and English): dictation and hands-free conversation | Rebuilt on the browser's own speech services. Working in a browser test with stand-in speech services: dictation fills the box, conversation listens, asks the agent for a short spoken answer, reads it aloud and listens again, never listening while speaking. **Not yet confirmed with a real microphone.** Best in Chrome and Edge; partial in Safari. |
-| Cost-aware model routing | Not built. Models follow a fixed priority chain with failover. |
-| Files and workspaces, connectors, cloud storage | Not built. |
+| Cloud storage, connectors | Not built. |
 
 The plan is in [docs/roadmap.md](docs/roadmap.md).
 
@@ -87,7 +91,7 @@ The plan is in [docs/roadmap.md](docs/roadmap.md).
 | Path | What it is |
 |---|---|
 | [`core/`](core) | `faro-core`: the public door. Node 24, TypeScript run directly with no build step, two runtime dependencies. |
-| [`shell/`](shell) | The web interface, a React PWA. |
+| [`shell/`](shell) | Faro's own pages under `/faro/` (React) and `overlay.js`, the layer added to the agent's interface. |
 | [`root/`](root) | `faro-root`, the one privileged daemon, and `faro-sudo`, the command the agent uses to ask for root. No dependencies. |
 | [`install/`](install) | The installer and its systemd, Caddy and engine templates. |
 | [`docs/`](docs) | Architecture, installation, security model, roadmap. |

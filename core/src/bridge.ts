@@ -3,9 +3,10 @@ import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { RawData } from 'ws';
 import type { Config } from './config.ts';
+import { identityHeaders } from './proxy.ts';
 
-const MAX_FRAME_BYTES = 16 * 1024 * 1024;
-const MAX_QUEUED_FRAMES = 64;
+const MAX_FRAME_BYTES = 64 * 1024 * 1024;
+const MAX_QUEUED_FRAMES = 256;
 const REVALIDATE_MS = 30_000;
 /** RFC 5737 documentation address, used only in dev where the browser is on loopback. */
 const DEV_CLIENT_IP = '192.0.2.1';
@@ -25,40 +26,41 @@ function refuse(socket: Duplex, status: number, reason: string): void {
   socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 }
 
+export function clientIpFor(config: Config, ip: string): string {
+  return config.dev && isLoopback(ip) ? DEV_CLIENT_IP : ip;
+}
+
 /**
- * The authenticated bridge between a signed-in browser and the agent engine.
+ * WebSockets between a signed-in browser and the agent engine.
  *
  * The engine listens on loopback in trusted-proxy mode and never sees the
  * internet. faro-core is that trusted proxy: it checks the passkey session on
- * the WebSocket upgrade and only then opens the upstream connection, stating
- * the owner identity in headers the browser cannot set. No engine credential
- * ever reaches the browser.
+ * the upgrade and only then opens the upstream connection, stating the owner
+ * identity in headers the browser cannot set. No engine credential ever
+ * reaches the browser. Every path outside /faro/ is relayed as is.
  */
 export function attachEngineBridge(options: BridgeOptions): { close(): void } {
   const { server, config } = options;
-  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES });
-  const publicHost = new URL(config.origin).host;
-  const publicProto = new URL(config.origin).protocol === 'https:' ? 'https' : 'http';
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES, perMessageDeflate: false });
 
   server.on('upgrade', (req, socket, head) => {
-    const pathname = new URL(req.url ?? '/', 'http://faro.invalid').pathname;
-    if (pathname !== '/gateway') return refuse(socket, 404, 'Not Found');
+    const url = new URL(req.url ?? '/', 'http://faro.invalid');
+    if (url.pathname.startsWith('/faro/')) return refuse(socket, 404, 'Not Found');
     // Browsers always send Origin on WebSocket upgrades; this blocks cross-site hijacking.
     if (req.headers.origin !== config.origin) return refuse(socket, 403, 'Forbidden');
     if (!options.isAuthorized(req)) return refuse(socket, 401, 'Unauthorized');
 
+    const protocols = (req.headers['sec-websocket-protocol'] ?? '')
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean);
+
     wss.handleUpgrade(req, socket, head, (client) => {
-      let ip = options.clientIp(req);
-      if (config.dev && isLoopback(ip)) ip = DEV_CLIENT_IP;
-      const upstream = new WebSocket(config.engineUrl, {
+      const target = `${config.engineUrl.replace(/\/+$/, '')}${url.pathname}${url.search}`;
+      const upstream = new WebSocket(target, protocols, {
         maxPayload: MAX_FRAME_BYTES,
-        headers: {
-          origin: config.origin,
-          'x-forwarded-user': config.engineUser,
-          'x-forwarded-proto': publicProto,
-          'x-forwarded-host': publicHost,
-          'x-forwarded-for': ip,
-        },
+        perMessageDeflate: false,
+        headers: { origin: config.origin, ...identityHeaders(config, clientIpFor(config, options.clientIp(req))) },
       });
 
       const queued: Array<{ data: RawData; binary: boolean }> = [];

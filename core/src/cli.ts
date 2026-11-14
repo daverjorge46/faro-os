@@ -25,8 +25,8 @@ function main(argv: string[]): number {
       case 'enroll': {
         const { code, expiresAt } = store.createEnrollment(SETUP_TTL_MS);
         const minutes = Math.round((expiresAt - Date.now()) / 60000);
-        console.log(`\n  Open   ${config.origin}/#enroll=${code}`);
-        console.log(`  or go to ${config.origin} and type the code:  ${code}`);
+        console.log(`\n  Open   ${config.origin}/faro/#enroll=${code}`);
+        console.log(`  or go to ${config.origin}/faro/ and type the code:  ${code}`);
         console.log(`\n  Single use, valid for ${minutes} minutes.\n`);
         return 0;
       }

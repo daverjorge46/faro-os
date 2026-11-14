@@ -28,6 +28,7 @@ The agent is the part of the system you should trust least, because it reads unt
 
 How the last row is enforced:
 
+- The approval dialog over the agent's interface ignores clicks that are not from a real user, so a script in the page cannot approve.
 - `faro-root` executes only after `faro-core` says yes, and asks over `/run/faro/core.sock`, which is mode `0600` inside a directory the agent's account cannot enter.
 - The only way to say yes is the web API, which requires a passkey session.
 - `/opt/faro` is owned by root and not writable by the agent. `/var/lib/faro` and `/etc/faro` are hidden from the engine's service.
@@ -38,8 +39,11 @@ How the last row is enforced:
 - **Approved commands are fully trusted.** If you approve `faro-sudo bash -c '...'`, that script runs as root. Read what you approve. The approval dialog arms its buttons after a short pause so that a second tap cannot approve a command you have not seen.
 - **"Always trust" is unattended root.** With it, anything that manages to steer the agent gets root without you seeing a request. Prefer the one-hour window.
 - **An always-allowed command is matched exactly**, argument for argument. That is safe against variations, but a rule such as `bash /home/.../script.sh` is only as safe as the file it names, which the agent can edit.
+- **The agent's desktop and browser act on the internet as it.** Pages it opens can try to steer it (prompt injection). Its desktop and browser are its own, not signed in to your accounts unless you sign them in.
+- **The engine's interface is an administrator surface.** Behind Faro's door only your devices reach it, and it can change the engine's configuration, run commands and approve the engine's own tool requests.
 - **Non-root commands run without asking.** The agent can read and send anything its own account can reach, including the model credentials the engine stores for it. An agent that has been steered can leak those or misuse your connected accounts without ever needing root.
 - **The engine trusts the local machine.** Any process on the server that can open a loopback connection can talk to the engine as the owner. Faro OS assumes a single-purpose server with no other users or untrusted services.
+- **The engine's local password** (`/etc/faro/engine.env`) is inherited by the agent's own processes, so the agent can manage the engine. It gives no root: root still goes through `faro-sudo`.
 - **Root requests need the interface open.** There are no push notifications yet; a request you do not see expires after 5 minutes and is refused.
 - **A stolen unlocked device is a signed-in device** until you remove it (`Menu → Devices`, or `sudo faro revoke` over SSH).
 - **Updating runs the repository's code as root.** "Update now" pulls the `main` branch of the repository the server was installed from and runs its installer as root. Whoever can push to that repository can run code on servers whose owners press the button. Updates never start by themselves, and the agent cannot start one: the request needs a passkey session.

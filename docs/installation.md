@@ -5,7 +5,7 @@
 ## Requirements
 
 - A fresh **Ubuntu Server 24.04 or newer**, x86-64 or ARM64. A VPS is the reference target.
-- **4 vCPU and 8 GB RAM** recommended. The engine, a browser for the agent and (later) speech recognition do not fit comfortably in less.
+- **4 vCPU and 16 GB RAM** recommended (8 GB minimum). The engine, the desktop and a browser run together.
 - A **hostname** you control with a DNS A record pointing at the server. HTTPS is required: browsers only allow passkeys and the microphone on secure origins.
 - **SSH access with a key.** The installer turns off SSH password login when it finds an authorized key.
 - Ports **80 and 443** reachable from the internet.
@@ -33,19 +33,19 @@ Options:
 
 1. The installer ends by printing a one-time link and code, valid for 30 minutes. Open the link on your phone or computer.
 2. Choose the system name and the agent's name, and create your passkey.
-3. Open **Menu → Models and accounts** and connect at least one account. Until you do, the agent has nothing to think with and answers with an error.
-4. Set the model priority in the same screen. "Recommended order" puts subscriptions first, then free tiers.
+3. You land in the agent's interface. Connect at least one model account in its settings; until you do, the agent has nothing to think with. A model good at using tools (a ChatGPT or Claude subscription, or a comparable API model) makes the difference between an agent that does things and one that only talks.
+4. Faro's own pages (devices, administrator access, updates) are behind the small round button at the bottom right, or at `/faro/`.
 
-To add another device: **Menu → Add a device** on a signed-in device and scan the QR code, or run `sudo faro enroll` on the server.
+To add another device: **Faro button → Devices → Add a device** on a signed-in device and scan the QR code, or run `sudo faro enroll` on the server.
 
 ## What the installer changes
 
-- Installs `caddy`, `ufw`, `fail2ban` and `unattended-upgrades` from apt (Caddy from its official repository).
+- Installs `caddy`, `ufw`, `fail2ban` and `unattended-upgrades` from apt (Caddy from its official repository), the desktop the agent works on (TigerVNC, XFCE, a terminal, a text editor) and, on x86-64, Google Chrome.
 - Installs Node.js under `/opt/faro/node` from nodejs.org, verified against the published SHA-256 checksum.
 - Installs the agent engine under `/opt/faro/engine`, pinned to a version, plus its official Groq and Meta provider plugins.
 - Creates two system accounts with no password, shell or sudo: `faro` and `faro-agent`.
 - Installs `faro-core`, the shell and `faro-root` under `/opt/faro`, and the commands `faro` and `faro-sudo` in `/usr/local/bin`.
-- Writes `/etc/faro/faro.env`, the engine configuration and `/etc/caddy/Caddyfile` (**replacing** any existing Caddyfile).
+- Writes `/etc/faro/faro.env`, `/etc/faro/engine.env` (a random local password for the engine's internal clients), the engine configuration (or adds what this version needs to an existing one) and `/etc/caddy/Caddyfile` (**replacing** any existing Caddyfile).
 - Installs and starts the services `faro-core`, `faro-engine` and `faro-root`, and the `faro-update` path unit.
 - Keeps a checkout of the repository in `/opt/faro/src` and records the installed commit in `/opt/faro/VERSION`.
 - Configures `ufw` to allow only SSH, 80 and 443, enables `fail2ban` and unattended security upgrades, and disables SSH password login if an authorized key exists.

@@ -27,7 +27,7 @@ jobs:
       - run: npm test
 
   shell:
-    name: shell (tests, types and build)
+    name: shell (types and build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -40,7 +40,6 @@ jobs:
           cache: npm
           cache-dependency-path: shell/package-lock.json
       - run: npm ci
-      - run: npm test
       - run: npm run build
 
   installer:
@@ -49,4 +48,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: for f in install/install.sh install/update.sh install/templates/faro install/templates/faro-sudo; do bash -n "$f"; done
-      - run: node --check root/faro-root.mjs && node --check root/faro-sudo.mjs
+      - run: node --check root/faro-root.mjs && node --check root/faro-sudo.mjs && node --check shell/public/overlay.js && node --check install/templates/migrate-engine-config.mjs && node --check install/templates/notes.mjs

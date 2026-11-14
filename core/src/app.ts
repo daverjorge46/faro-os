@@ -12,7 +12,8 @@ import type { AuthenticatorTransport } from '@simplewebauthn/server';
 import type { Config } from './config.ts';
 import { Store } from './store.ts';
 import { RateLimiter } from './ratelimit.ts';
-import { attachEngineBridge } from './bridge.ts';
+import { attachEngineBridge, clientIpFor } from './bridge.ts';
+import { proxyToEngine } from './proxy.ts';
 import { RootAccess, isValidArgv, startRootSocket } from './root.ts';
 import { Updater, fetchLatestFromGitHub } from './update.ts';
 import type { FetchLatest } from './update.ts';
@@ -321,7 +322,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
 
     if (route === 'POST /api/devices/invite') {
       const { code, expiresAt } = store.createEnrollment(INVITE_TTL_MS);
-      return sendJson(res, 200, { code, expiresAt, url: `${config.origin}/#enroll=${code}` });
+      return sendJson(res, 200, { code, expiresAt, url: `${config.origin}/faro/#enroll=${code}` });
     }
 
     if (route === 'GET /api/devices') {
@@ -418,18 +419,39 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     fs.createReadStream(file).pipe(res);
   }
 
-  const server = http.createServer((req, res) => {
+  /** Faro's own pages and API carry Faro's security headers; the engine's pages keep the engine's. */
+  function setFaroHeaders(res: http.ServerResponse): void {
     res.setHeader('Content-Security-Policy', csp);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Permissions-Policy', 'microphone=(self), camera=(self), geolocation=()');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-    if (!config.dev) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
 
+  const server = http.createServer((req, res) => {
+    if (!config.dev) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     const pathname = new URL(req.url ?? '/', 'http://faro.invalid').pathname;
-    const run = pathname.startsWith('/api/')
-      ? handleApi(req, res, pathname)
-      : Promise.resolve().then(() => serveStatic(req, res, pathname));
+
+    if (pathname === '/faro') {
+      res.writeHead(308, { Location: '/faro/' });
+      return void res.end();
+    }
+
+    if (!pathname.startsWith('/faro/')) {
+      // The engine's interface, for signed-in devices only.
+      if (authenticate(req)) {
+        return proxyToEngine({ req, res, config, clientIp: clientIpFor(config, clientIp(req)), cookieName });
+      }
+      const wantsPage = req.method === 'GET' && (req.headers.accept ?? '').includes('text/html');
+      res.writeHead(wantsPage ? 302 : 401, wantsPage ? { Location: '/faro/', 'Cache-Control': 'no-store' } : { 'Cache-Control': 'no-store' });
+      return void res.end();
+    }
+
+    setFaroHeaders(res);
+    const local = pathname.slice('/faro'.length); // "/api/…" or a shell path
+    const run = local.startsWith('/api/')
+      ? handleApi(req, res, local)
+      : Promise.resolve().then(() => serveStatic(req, res, local));
     run.catch((error: unknown) => {
       if (res.headersSent) return void res.destroy();
       if (error instanceof HttpError) {

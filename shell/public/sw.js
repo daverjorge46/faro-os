@@ -1,6 +1,6 @@
 // Minimal offline shell: network first, cached copy of the app frame as fallback.
 // API calls and the agent bridge are never cached.
-const CACHE = 'faro-shell-v1';
+const CACHE = 'faro-shell-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {
@@ -11,7 +11,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== location.origin) return;
-  if (url.pathname.startsWith('/api/') || url.pathname === '/gateway') return;
+  // Only Faro's own pages; the agent's interface and every API call go to the network.
+  if (!url.pathname.startsWith('/faro/') || url.pathname.startsWith('/faro/api/')) return;
   event.respondWith(
     fetch(event.request)
       .then((response) => {
@@ -21,6 +22,6 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request).then((hit) => hit ?? caches.match('/'))),
+      .catch(() => caches.match(event.request).then((hit) => hit ?? caches.match('/faro/'))),
   );
 });

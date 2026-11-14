@@ -67,6 +67,19 @@ apt-get update -qq
 apt-get install -y -qq ca-certificates curl git gnupg xz-utils ufw fail2ban unattended-upgrades \
   debian-keyring debian-archive-keyring apt-transport-https >/dev/null
 
+log "Installing the desktop the agent works on (XFCE over VNC, loopback only)"
+apt-get install -y -qq --no-install-recommends tigervnc-standalone-server tigervnc-tools dbus-x11 \
+  xfce4-session xfwm4 xfce4-panel xfdesktop4 xfce4-terminal thunar mousepad ristretto \
+  fonts-dejavu fonts-noto-color-emoji xdg-utils >/dev/null
+if [[ "$(dpkg --print-architecture)" == "amd64" ]] && ! command -v google-chrome >/dev/null; then
+  # Ubuntu ships Chromium and Firefox as snaps, which do not run for a service account; Chrome is a plain package.
+  curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor --yes -o /usr/share/keyrings/google-chrome.gpg
+  echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main" \
+    > /etc/apt/sources.list.d/google-chrome.list
+  apt-get update -qq && apt-get install -y -qq google-chrome-stable >/dev/null \
+    || echo "WARNING: could not install Google Chrome; the desktop will have no web browser."
+fi
+
 if ! command -v caddy >/dev/null; then
   log "Installing Caddy from its official repository"
   curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
@@ -158,13 +171,22 @@ else
   echo "Keeping existing /etc/faro/faro.env"
 fi
 
-ENGINE_CONFIG=/var/lib/faro-agent/state/openclaw.json
-if [[ ! -f "$ENGINE_CONFIG" ]]; then
-  sed "s|__DOMAIN__|$DOMAIN|g" "$TEMPLATES/openclaw.json" > "$ENGINE_CONFIG"
-  chown faro-agent:faro-agent "$ENGINE_CONFIG" && chmod 0600 "$ENGINE_CONFIG"
-else
-  echo "Keeping existing engine configuration"
+# The engine's internal clients authenticate with this local secret (they do not pass through faro-core).
+if [[ ! -f /etc/faro/engine.env ]]; then
+  umask 077
+  printf 'OPENCLAW_GATEWAY_PASSWORD=%s\n' "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" > /etc/faro/engine.env
+  umask 022
 fi
+chmod 0600 /etc/faro/engine.env
+
+ENGINE_CONFIG=/var/lib/faro-agent/state/openclaw.json
+systemctl stop faro-engine 2>/dev/null || true # the engine rewrites its config while running
+if [[ ! -f "$ENGINE_CONFIG" ]]; then
+  sed "s|__DOMAIN__|$DOMAIN|g; s|__AGENT__|$AGENT_NAME|g" "$TEMPLATES/openclaw.json" > "$ENGINE_CONFIG"
+else
+  "$NODE_DIR/bin/node" "$TEMPLATES/migrate-engine-config.mjs" "$ENGINE_CONFIG"
+fi
+chown faro-agent:faro-agent "$ENGINE_CONFIG" && chmod 0600 "$ENGINE_CONFIG"
 
 # After the engine configuration exists: the plugin installer adds its entries to that file.
 log "Installing provider plugins (Groq, Meta)"
@@ -179,10 +201,8 @@ for entry in groq:@openclaw/groq-provider meta:@openclaw/meta-provider; do
     echo "$plugin_pkg is already installed"
     continue
   fi
-  # With the engine running, its CLI tries to apply the plugin live and is refused,
-  # because the engine only accepts connections vouched for by faro-core. Install offline.
-  systemctl stop faro-engine 2>/dev/null || true
   runuser -u faro-agent -- env HOME=/var/lib/faro-agent OPENCLAW_STATE_DIR=/var/lib/faro-agent/state \
+    "$(cat /etc/faro/engine.env)" \
     PATH="$NODE_DIR/bin:$PATH" "$PREFIX/engine/node_modules/.bin/openclaw" plugins install "$plugin_pkg" >/dev/null \
     || echo "WARNING: could not install $plugin_pkg; that provider will be missing until you re-run the installer."
 done
@@ -234,8 +254,10 @@ AGENT_NOTES=/var/lib/faro-agent/state/workspace/AGENTS.md
 for _ in $(seq 1 60); do [[ -f "$AGENT_NOTES" ]] && break; sleep 1; done
 if [[ ! -f "$AGENT_NOTES" ]]; then
   echo "WARNING: the agent workspace did not appear; re-run the installer later to add the Faro OS notes."
-elif ! grep -q 'faro-os:system-notes' "$AGENT_NOTES"; then
-  cat "$TEMPLATES/agent-notes.md" >> "$AGENT_NOTES"
+else
+  # As root: the repository may sit in a home the agent account cannot read.
+  "$NODE_DIR/bin/node" "$TEMPLATES/notes.mjs" "$AGENT_NOTES" "$TEMPLATES/agent-notes.md"
+  chown faro-agent:faro-agent "$AGENT_NOTES"
 fi
 
 server_ip="$(curl -fsS4 --max-time 5 https://api.ipify.org 2>/dev/null || true)"
