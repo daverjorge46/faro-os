@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import qrcode from 'qrcode-generator';
-import { applyUpdate, checkUpdate, createInvite, formatCommand, listDevices, removeDevice, removeRootRule, saveNames, setRootTrust } from './api.ts';
-import type { Device, Invite, RootState, SystemState, UpdateStatus } from './api.ts';
+import { applyUpdate, checkUpdate, createInvite, formatCommand, getHub, listDevices, removeDevice, removeRootRule, saveNames, setRootTrust } from './api.ts';
+import type { Device, HubState, Invite, RootState, SystemState, UpdateStatus } from './api.ts';
+import { AskSection, VaultSection } from './Hub.tsx';
 import { fill, formatDate, languageChoice, setLanguageChoice, t } from './i18n.ts';
 import type { LanguageChoice } from './i18n.ts';
 
@@ -97,7 +98,7 @@ function RootSection({ root, agentName, onChange, onError }: { root: RootState; 
   );
 }
 
-export type PanelSection = 'menu' | 'devices' | 'root' | 'settings' | 'update';
+export type PanelSection = 'menu' | 'ask' | 'vault' | 'devices' | 'root' | 'settings' | 'update';
 
 function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | null; onChange: (next: UpdateStatus) => void; onError: (cause: unknown) => void }) {
   const [busy, setBusy] = useState(false);
@@ -153,6 +154,8 @@ function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | n
 }
 
 const ICONS: Record<string, string> = {
+  ask: 'M4 5h16v11H9l-5 4V5zM8 9h8M8 12h5',
+  vault: 'M4 5h16v14H4zM12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 9v1.500M18 9v6',
   models: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12v9M12 12L4 7.5',
   devices: 'M4 6h11v9H4zM2 18h15M18 9h3v9h-3z',
   root: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.500-7-10V6l7-3zM9.500 12l2 2 3.500-4',
@@ -199,6 +202,7 @@ export function Panel({
 }) {
   const [section, setSection] = useState<PanelSection>(initialSection);
   const [devices, setDevices] = useState<Device[]>([]);
+  const [hub, setHub] = useState<HubState | null>(null);
   const [invite, setInvite] = useState<Invite | null>(null);
   const [systemName, setSystemName] = useState(state.systemName);
   const [saved, setSaved] = useState(false);
@@ -209,6 +213,9 @@ export function Panel({
     listDevices().then(setDevices).catch(report);
   }, []);
   useEffect(loadDevices, [loadDevices]);
+  useEffect(() => {
+    getHub().then(setHub).catch(report);
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
@@ -241,6 +248,8 @@ export function Panel({
 
   const titles: Record<PanelSection, string> = {
     menu: state.systemName,
+    ask: t.ask,
+    vault: t.vault,
     devices: t.devices,
     root: t.rootSection,
     settings: t.settings,
@@ -248,6 +257,7 @@ export function Panel({
   };
   const pending = root?.pending.length ?? 0;
   const trusted = !!root && root.trustUntil !== 0;
+  const storedKeys = hub ? hub.providers.filter((p) => p.configured).length + hub.others.length : 0;
 
   return (
     <div className="scrim" onClick={onClose}>
@@ -267,6 +277,8 @@ export function Panel({
         {section === 'menu' && (
           <>
             <nav className="nav">
+              <NavItem icon="ask" title={t.ask} hint={t.askHint} onClick={() => open('ask')} />
+              <NavItem icon="vault" title={t.vault} hint={hub ? fill(t.vaultHint, { count: storedKeys }) : undefined} onClick={() => open('vault')} />
               <NavItem icon="devices" title={t.devices} hint={fill(t.menuDevicesHint, { count: devices.length })} onClick={() => open('devices')} />
               <NavItem
                 icon="root"
@@ -289,6 +301,10 @@ export function Panel({
             </button>
           </>
         )}
+
+        {(section === 'ask' || section === 'vault') && !hub && <p className="muted">{t.loading}</p>}
+        {section === 'ask' && hub && <AskSection hub={hub} agentName={state.agentName} onChange={setHub} onError={report} />}
+        {section === 'vault' && hub && <VaultSection hub={hub} agentName={state.agentName} onChange={setHub} onError={report} />}
 
         {section === 'devices' && (
           <section>

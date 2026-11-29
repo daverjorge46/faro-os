@@ -1,0 +1,303 @@
+import type { Config } from './config.ts';
+import { identityHeaders } from './proxy.ts';
+import type { Store } from './store.ts';
+import type { Vault } from './vault.ts';
+
+/**
+ * One box, several AIs. A task goes to the resident agent (the engine, on the
+ * owner's subscriptions) unless it is plainly better served by a provider the
+ * owner has put a key in the vault for.
+ *
+ * The choice is made by rules, not by a model: it is free, instant, and the
+ * owner can always see why a task went where it did, and override it.
+ */
+
+export type Target = 'agent' | 'xai' | 'gemini';
+export type Reason = 'manual' | 'realtime' | 'video' | 'default' | 'not-configured';
+
+export const API_TARGETS = ['xai', 'gemini'] as const;
+export type ApiTarget = (typeof API_TARGETS)[number];
+
+export function isApiTarget(value: unknown): value is ApiTarget {
+  return value === 'xai' || value === 'gemini';
+}
+
+const MAX_PROMPT = 32_000;
+const API_TIMEOUT_MS = 120_000;
+/** The agent may run tools for a while before it answers. */
+const AGENT_TIMEOUT_MS = 10 * 60_000;
+const HISTORY_LIMIT = 30;
+
+/** What is happening right now, and what people are saying about it: live search on X. */
+const REALTIME =
+  /(?<![\p{L}\p{N}])(twitter|tweets?|tuits?|trending|trends?|tendencias?|viral(es)?|breaking news|última hora|ultima hora|en x|on x|what are people saying|qu[eé] dice la gente)(?![\p{L}\p{N}])/iu;
+/** A YouTube link: Gemini can watch the video itself, not just read about it. */
+const YOUTUBE = /https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?[^\s]*v=|shorts\/|live\/)|youtu\.be\/)[\w-]{6,}[^\s]*/i;
+
+export function youtubeUrl(prompt: string): string | undefined {
+  return YOUTUBE.exec(prompt)?.[0];
+}
+
+export function classify(prompt: string): { target: Target; reason: Reason } {
+  if (youtubeUrl(prompt)) return { target: 'gemini', reason: 'video' };
+  if (REALTIME.test(prompt)) return { target: 'xai', reason: 'realtime' };
+  return { target: 'agent', reason: 'default' };
+}
+
+export interface Usage {
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface TaskRecord {
+  id: number;
+  prompt: string;
+  target: Target;
+  reason: Reason;
+  model: string | null;
+  answer: string | null;
+  error: string | null;
+  usage: Usage | null;
+  createdAt: number;
+  durationMs: number;
+}
+
+export class RouterError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+type FetchLike = typeof fetch;
+
+/** Error text from a provider is shown to the owner; keep it short and never echo a key. */
+async function providerError(name: string, response: Response): Promise<RouterError> {
+  let detail = '';
+  try {
+    const body = (await response.json()) as { error?: { message?: string } | string };
+    detail = typeof body.error === 'string' ? body.error : (body.error?.message ?? '');
+  } catch {
+    // Not JSON: the status code is all we can say.
+  }
+  detail = detail.replace(/\s+/g, ' ').slice(0, 200);
+  return new RouterError(502, `${name} answered ${response.status}${detail ? `: ${detail}` : ''}`);
+}
+
+function number(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function openAiUsage(usage: unknown): Usage | null {
+  const u = usage as { prompt_tokens?: unknown; completion_tokens?: unknown } | undefined;
+  const input = number(u?.prompt_tokens);
+  const output = number(u?.completion_tokens);
+  return input === undefined || output === undefined ? null : { inputTokens: input, outputTokens: output };
+}
+
+function openAiAnswer(body: unknown): string {
+  const content = (body as { choices?: Array<{ message?: { content?: unknown } }> }).choices?.[0]?.message?.content;
+  if (typeof content !== 'string' || !content.trim()) throw new RouterError(502, 'The answer came back empty');
+  return content;
+}
+
+export class TaskRouter {
+  private readonly config: Config;
+  private readonly store: Store;
+  private readonly vault: Vault;
+  private readonly fetch: FetchLike;
+
+  constructor(options: { config: Config; store: Store; vault: Vault; fetch?: FetchLike }) {
+    this.config = options.config;
+    this.store = options.store;
+    this.vault = options.vault;
+    this.fetch = options.fetch ?? fetch;
+    this.store.db.exec(`
+      CREATE TABLE IF NOT EXISTS tasks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        prompt TEXT NOT NULL,
+        target TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        model TEXT,
+        answer TEXT,
+        error TEXT,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        created_at INTEGER NOT NULL,
+        duration_ms INTEGER NOT NULL
+      );
+    `);
+  }
+
+  // ---- models ---------------------------------------------------------------
+
+  /** The model the owner picked for a provider. There is no built-in default: model names go stale. */
+  model(target: ApiTarget): string | undefined {
+    return this.store.getMeta(`model_${target}`);
+  }
+
+  setModel(target: ApiTarget, model: string): void {
+    if (!/^[\w.:/-]{1,100}$/.test(model)) throw new RouterError(400, 'That is not a valid model name');
+    this.store.setMeta(`model_${target}`, model);
+  }
+
+  /** Ready to take tasks: a key in the vault and a model chosen. */
+  ready(target: ApiTarget): boolean {
+    return this.vault.has(target) && !!this.model(target);
+  }
+
+  /** Asks the provider which models this key can use, so the owner chooses from what exists today. */
+  async listModels(target: ApiTarget): Promise<string[]> {
+    try {
+      return await this.fetchModels(target);
+    } catch (cause) {
+      if (cause instanceof RouterError) throw cause;
+      throw new RouterError(502, this.describe(cause));
+    }
+  }
+
+  private async fetchModels(target: ApiTarget): Promise<string[]> {
+    const key = this.vault.reveal(target);
+    if (!key) throw new RouterError(409, 'Add a key for this provider first');
+    const signal = AbortSignal.timeout(20_000);
+    if (target === 'xai') {
+      const response = await this.fetch('https://api.x.ai/v1/models', { headers: { authorization: `Bearer ${key}` }, signal });
+      if (!response.ok) throw await providerError('xAI', response);
+      const body = (await response.json()) as { data?: Array<{ id?: unknown }> };
+      return (body.data ?? []).map((m) => m.id).filter((id): id is string => typeof id === 'string').sort();
+    }
+    const response = await this.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
+      headers: { 'x-goog-api-key': key },
+      signal,
+    });
+    if (!response.ok) throw await providerError('Gemini', response);
+    const body = (await response.json()) as { models?: Array<{ name?: unknown; supportedGenerationMethods?: unknown }> };
+    return (body.models ?? [])
+      .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map((m) => (typeof m.name === 'string' ? m.name.replace(/^models\//, '') : ''))
+      .filter(Boolean)
+      .sort();
+  }
+
+  // ---- routing --------------------------------------------------------------
+
+  /** Where a task would go. A provider that is not set up falls back to the agent, and says so. */
+  route(prompt: string, requested: Target | 'auto'): { target: Target; reason: Reason } {
+    if (requested !== 'auto') {
+      if (requested !== 'agent' && !this.ready(requested)) throw new RouterError(409, 'Add a key and choose a model for that provider first');
+      return { target: requested, reason: 'manual' };
+    }
+    const choice = classify(prompt);
+    if (choice.target !== 'agent' && !this.ready(choice.target)) return { target: 'agent', reason: 'not-configured' };
+    return choice;
+  }
+
+  async ask(prompt: string, requested: Target | 'auto', now = Date.now()): Promise<TaskRecord> {
+    const text = prompt.trim();
+    if (!text) throw new RouterError(400, 'Write a task first');
+    if (text.length > MAX_PROMPT) throw new RouterError(413, 'That task is too long');
+    const { target, reason } = this.route(text, requested);
+    const model = target === 'agent' ? null : (this.model(target) ?? null);
+    let answer: string | null = null;
+    let usage: Usage | null = null;
+    let error: string | null = null;
+    try {
+      const result = target === 'agent' ? await this.askAgent(text) : target === 'xai' ? await this.askXai(text, model!) : await this.askGemini(text, model!);
+      answer = result.answer;
+      usage = result.usage;
+    } catch (cause) {
+      error = this.describe(cause);
+    }
+    const durationMs = Date.now() - now;
+    const { lastInsertRowid } = this.store.db
+      .prepare(
+        'INSERT INTO tasks (prompt, target, reason, model, answer, error, input_tokens, output_tokens, created_at, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(text, target, reason, model, answer, error, usage?.inputTokens ?? null, usage?.outputTokens ?? null, now, durationMs);
+    return { id: Number(lastInsertRowid), prompt: text, target, reason, model, answer, error, usage, createdAt: now, durationMs };
+  }
+
+  history(): TaskRecord[] {
+    const rows = this.store.db.prepare('SELECT * FROM tasks ORDER BY id DESC LIMIT ?').all(HISTORY_LIMIT) as Record<string, unknown>[];
+    return rows.map((row) => ({
+      id: Number(row.id),
+      prompt: row.prompt as string,
+      target: row.target as Target,
+      reason: row.reason as Reason,
+      model: (row.model as string | null) ?? null,
+      answer: (row.answer as string | null) ?? null,
+      error: (row.error as string | null) ?? null,
+      usage: row.input_tokens == null || row.output_tokens == null ? null : { inputTokens: Number(row.input_tokens), outputTokens: Number(row.output_tokens) },
+      createdAt: Number(row.created_at),
+      durationMs: Number(row.duration_ms),
+    }));
+  }
+
+  clearHistory(): void {
+    this.store.db.exec('DELETE FROM tasks');
+  }
+
+  private describe(cause: unknown): string {
+    if (cause instanceof RouterError) return cause.message;
+    if (cause instanceof Error && (cause.name === 'TimeoutError' || cause.name === 'AbortError')) return 'No answer in time';
+    console.error('[faro-core] task failed', cause);
+    return 'Could not reach that AI';
+  }
+
+  // ---- providers ------------------------------------------------------------
+
+  /**
+   * The resident agent, through the engine's OpenAI-compatible endpoint on
+   * loopback. faro-core is the engine's trusted proxy, so it states the owner
+   * identity exactly as it does for the browser.
+   */
+  private async askAgent(prompt: string): Promise<{ answer: string; usage: Usage | null }> {
+    const base = this.config.engineUrl.replace(/^ws/, 'http').replace(/\/+$/, '');
+    const response = await this.fetch(`${base}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...identityHeaders(this.config, '127.0.0.1') },
+      body: JSON.stringify({ model: 'openclaw/default', messages: [{ role: 'user', content: prompt }] }),
+      signal: AbortSignal.timeout(AGENT_TIMEOUT_MS),
+    });
+    if (response.status === 404 || response.status === 405) {
+      throw new RouterError(502, 'The agent engine is not accepting tasks from Faro yet. Update Faro OS on the server to turn that on.');
+    }
+    if (!response.ok) throw await providerError('The agent', response);
+    const body: unknown = await response.json();
+    return { answer: openAiAnswer(body), usage: openAiUsage((body as { usage?: unknown }).usage) };
+  }
+
+  private async askXai(prompt: string, model: string): Promise<{ answer: string; usage: Usage | null }> {
+    const response = await this.fetch('https://api.x.ai/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${this.vault.reveal('xai')}` },
+      body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }] }),
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
+    });
+    if (!response.ok) throw await providerError('xAI', response);
+    const body: unknown = await response.json();
+    return { answer: openAiAnswer(body), usage: openAiUsage((body as { usage?: unknown }).usage) };
+  }
+
+  private async askGemini(prompt: string, model: string): Promise<{ answer: string; usage: Usage | null }> {
+    const video = youtubeUrl(prompt);
+    const parts = video ? [{ file_data: { file_uri: video } }, { text: prompt }] : [{ text: prompt }];
+    const response = await this.fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': this.vault.reveal('gemini') ?? '' },
+      body: JSON.stringify({ contents: [{ role: 'user', parts }] }),
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
+    });
+    if (!response.ok) throw await providerError('Gemini', response);
+    const body = (await response.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: unknown }> } }>;
+      usageMetadata?: { promptTokenCount?: unknown; candidatesTokenCount?: unknown };
+    };
+    const answer = (body.candidates?.[0]?.content?.parts ?? []).map((part) => (typeof part.text === 'string' ? part.text : '')).join('');
+    if (!answer.trim()) throw new RouterError(502, 'The answer came back empty');
+    const input = number(body.usageMetadata?.promptTokenCount);
+    const output = number(body.usageMetadata?.candidatesTokenCount);
+    return { answer, usage: input === undefined || output === undefined ? null : { inputTokens: input, outputTokens: output } };
+  }
+}

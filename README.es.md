@@ -24,6 +24,8 @@ No es una distribución Linux nueva. Es una capa pequeña sobre Ubuntu y sobre e
 - **Root, con tu permiso.** El agente corre con su propia cuenta sin privilegios. Cuando necesita root lo pide, y la petición aparece encima de lo que estés viendo: permitir una vez, permitir siempre ese comando exacto, o denegar. También puedes abrir una ventana de confianza, y cada petición queda registrada.
 - **El agente se cuida solo.** Puede cambiar su identidad, su avatar, su configuración, sus habilidades y sus plugins.
 - **Tus cuentas.** Suscripción de ChatGPT o Claude, niveles gratuitos o claves de API; el motor pasa al siguiente modelo cuando uno falla.
+- **Una caja para varias IA.** Escribes la tarea una vez; Faro la envía al agente, o a Grok o Gemini cuando encajan mejor, y muestra a dónde fue y por qué.
+- **Una bóveda para claves API**, cifradas en el servidor y que nunca vuelven a un navegador.
 - **Actualizaciones con un toque**, desde las páginas de sistema de Faro.
 
 ## Cómo funciona

@@ -156,3 +156,48 @@ export interface UpdateStatus {
 export const getUpdate = () => call<UpdateStatus>('GET', '/api/update');
 export const checkUpdate = () => call<UpdateStatus>('POST', '/api/update/check', {});
 export const applyUpdate = () => call<UpdateStatus>('POST', '/api/update/apply', {});
+
+export type Target = 'agent' | 'xai' | 'gemini';
+export type ApiTarget = Exclude<Target, 'agent'>;
+
+export interface ProviderState {
+  id: ApiTarget;
+  configured: boolean;
+  /** Last four characters of the stored key. The key itself never comes back from the server. */
+  hint: string | null;
+  updatedAt: number | null;
+  model: string | null;
+}
+
+export interface VaultEntry {
+  name: string;
+  hint: string;
+  updatedAt: number;
+}
+
+export interface TaskRecord {
+  id: number;
+  prompt: string;
+  target: Target;
+  reason: 'manual' | 'realtime' | 'video' | 'default' | 'not-configured';
+  model: string | null;
+  answer: string | null;
+  error: string | null;
+  usage: { inputTokens: number; outputTokens: number } | null;
+  createdAt: number;
+  durationMs: number;
+}
+
+export interface HubState {
+  providers: ProviderState[];
+  others: VaultEntry[];
+  history: TaskRecord[];
+}
+
+export const getHub = () => call<HubState>('GET', '/api/hub');
+export const saveKey = (name: string, secret: string) => call<HubState>('PUT', `/api/vault/${encodeURIComponent(name)}`, { secret });
+export const removeKey = (name: string) => call<HubState>('DELETE', `/api/vault/${encodeURIComponent(name)}`);
+export const listModels = (id: ApiTarget) => call<{ models: string[] }>('GET', `/api/providers/${id}/models`).then((r) => r.models);
+export const chooseModel = (id: ApiTarget, model: string) => call<HubState>('PATCH', `/api/providers/${id}`, { model });
+export const ask = (prompt: string, target: Target | 'auto') => call<TaskRecord>('POST', '/api/ask', { prompt, target });
+export const clearHistory = () => call<HubState>('DELETE', '/api/ask/history');

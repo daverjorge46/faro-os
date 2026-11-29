@@ -17,6 +17,8 @@ import { proxyToEngine } from './proxy.ts';
 import { RootAccess, isValidArgv, startRootSocket } from './root.ts';
 import { Updater, fetchLatestFromGitHub } from './update.ts';
 import type { FetchLatest } from './update.ts';
+import { Vault, isValidSecret, isValidVaultName } from './vault.ts';
+import { API_TARGETS, RouterError, TaskRouter, isApiTarget } from './router.ts';
 
 const FLOW_TTL_MS = 5 * 60 * 1000;
 const INVITE_TTL_MS = 5 * 60 * 1000;
@@ -66,14 +68,17 @@ export interface FaroApp {
   server: http.Server;
   store: Store;
   root: RootAccess;
+  vault: Vault;
   close(): Promise<void>;
 }
 
-export function createApp(config: Config, store = new Store(config.dataDir), options: { fetchLatest?: FetchLatest } = {}): FaroApp {
+export function createApp(config: Config, store = new Store(config.dataDir), options: { fetchLatest?: FetchLatest; fetch?: typeof fetch } = {}): FaroApp {
   const flows = new Map<string, Flow>();
   const root = new RootAccess(store);
   const rootSocket = config.rootSocket ? startRootSocket(root, config.rootSocket) : null;
   const updater = new Updater({ versionFile: config.versionFile, flagFile: config.updateFlag, fetchLatest: options.fetchLatest ?? fetchLatestFromGitHub(config.updateApi) });
+  const vault = new Vault(store, config.dataDir);
+  const router = new TaskRouter({ config, store, vault, fetch: options.fetch });
   const cookieName = config.dev ? 'faro_dev_session' : '__Host-faro_session';
   // Guessing an 80-bit code or forging an assertion is hopeless at these rates.
   const secretLimiter = new RateLimiter(10, 10 * 60 * 1000);
@@ -390,6 +395,69 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return sendJson(res, 200, root.snapshot());
     }
 
+    // ---- vault and the single box: keys stay here, faro-core calls the providers ----
+    const hubView = () => {
+      const entries = vault.list();
+      return {
+        providers: API_TARGETS.map((id) => {
+          const entry = entries.find((e) => e.name === id);
+          return { id, configured: !!entry, hint: entry?.hint ?? null, updatedAt: entry?.updatedAt ?? null, model: router.model(id) ?? null };
+        }),
+        others: entries.filter((e) => !isApiTarget(e.name)),
+        history: router.history(),
+      };
+    };
+
+    if (route === 'GET /api/hub') return sendJson(res, 200, hubView());
+
+    if (pathname.startsWith('/api/vault/')) {
+      const name = decodeURIComponent(pathname.slice('/api/vault/'.length));
+      if (!isValidVaultName(name)) throw new HttpError(400, 'Use a short name: lowercase letters, numbers and dashes');
+      if (method === 'PUT') {
+        const { secret } = await readJson(req);
+        if (!isValidSecret(secret)) throw new HttpError(400, 'That does not look like a key: 8 to 512 characters, no spaces');
+        vault.set(name, secret);
+        return sendJson(res, 200, hubView());
+      }
+      if (method === 'DELETE') {
+        if (!vault.delete(name)) throw new HttpError(404, 'No key under that name');
+        return sendJson(res, 200, hubView());
+      }
+    }
+
+    if (pathname.startsWith('/api/providers/')) {
+      const [id, action] = pathname.slice('/api/providers/'.length).split('/');
+      if (!isApiTarget(id)) throw new HttpError(404, 'Unknown provider');
+      try {
+        if (method === 'GET' && action === 'models') return sendJson(res, 200, { models: await router.listModels(id) });
+        if (method === 'PATCH' && action === undefined) {
+          const { model } = await readJson(req);
+          router.setModel(id, typeof model === 'string' ? model : '');
+          return sendJson(res, 200, hubView());
+        }
+      } catch (error) {
+        if (error instanceof RouterError) throw new HttpError(error.status, error.message);
+        throw error;
+      }
+    }
+
+    if (route === 'POST /api/ask') {
+      const { prompt, target } = await readJson(req);
+      if (typeof prompt !== 'string') throw new HttpError(400, 'Write a task first');
+      if (target !== undefined && target !== 'auto' && target !== 'agent' && !isApiTarget(target)) throw new HttpError(400, 'Unknown target');
+      try {
+        return sendJson(res, 200, await router.ask(prompt, target ?? 'auto'));
+      } catch (error) {
+        if (error instanceof RouterError) throw new HttpError(error.status, error.message);
+        throw error;
+      }
+    }
+
+    if (route === 'DELETE /api/ask/history') {
+      router.clearHistory();
+      return sendJson(res, 200, hubView());
+    }
+
     throw new HttpError(404, 'Not found');
   }
 
@@ -474,6 +542,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     server,
     store,
     root,
+    vault,
     async close() {
       bridge.close();
       root.close();

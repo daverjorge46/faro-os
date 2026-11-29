@@ -30,6 +30,13 @@
         }
       },
       "password": "${OPENCLAW_GATEWAY_PASSWORD}"
+    },
+    "http": {
+      "endpoints": {
+        "chatCompletions": {
+          "enabled": true
+        }
+      }
     }
   },
   "desktop": {

@@ -19,6 +19,11 @@ const auth = ensure(gateway, 'auth', {}, 'gateway.auth');
 // The engine's own internal clients (its CLI, the agent's self-management) do not
 // pass through faro-core; they authenticate with a local password instead.
 ensure(auth, 'password', '${OPENCLAW_GATEWAY_PASSWORD}', 'gateway.auth.password');
+// Faro's single box hands tasks to the agent over the engine's HTTP endpoint. It is
+// reachable on loopback only, through faro-core, like the rest of the engine.
+const httpSurface = ensure(gateway, 'http', {}, 'gateway.http');
+const endpoints = ensure(httpSurface, 'endpoints', {}, 'gateway.http.endpoints');
+ensure(endpoints, 'chatCompletions', { enabled: true }, 'gateway.http.endpoints.chatCompletions');
 const desktop = ensure(config, 'desktop', {}, 'desktop');
 ensure(desktop, 'host', { enabled: true, managed: true }, 'desktop.host');
 const plugins = ensure(config, 'plugins', {}, 'plugins');

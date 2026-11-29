@@ -28,6 +28,8 @@ It is not a new Linux distribution. It is a small layer on top of Ubuntu and the
 - **Root, with your say.** The agent runs as its own unprivileged account. When it needs root it asks, and the request appears on top of whatever you are looking at: allow it once, always allow that exact command, or deny it. You can also open a trust window, and every request is logged.
 - **The agent looks after itself.** It can change its own identity, avatar, configuration, skills and plugins.
 - **Your accounts.** Use a ChatGPT or Claude subscription, free tiers or API keys; the engine switches to the next model when one fails.
+- **One box for several AIs.** Write a task once; Faro sends it to the agent, or to Grok or Gemini when the task fits them better, and shows where it went and why.
+- **A vault for API keys**, encrypted on the server and never sent back to a browser.
 - **Updates with one tap**, from Faro's system pages.
 
 ## How it works

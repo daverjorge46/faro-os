@@ -1343,3 +1343,84 @@ a.button {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ---- single box and key vault ----------------------------------------- */
+
+.ask,
+.key-form {
+  display: grid;
+  gap: 10px;
+}
+
+.ask textarea {
+  min-height: 110px;
+  resize: vertical;
+  font: inherit;
+}
+
+.tasks {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-raised);
+}
+
+.task p {
+  margin: 0;
+}
+
+.task-prompt {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.task-answer {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.badge.route {
+  margin-left: 0;
+}
+
+.devices li.provider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 10px;
+}
+
+.provider-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.provider p {
+  margin: 0;
+}
+
+.provider code {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.provider-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}

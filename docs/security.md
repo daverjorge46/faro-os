@@ -34,6 +34,16 @@ How the last row is enforced:
 - `/opt/faro` is owned by root and not writable by the agent. `/var/lib/faro` and `/etc/faro` are hidden from the engine's service.
 - `faro-root` runs the argument vector directly, with no shell and a fixed environment, so the command executed is the command shown.
 
+## API keys and the single box
+
+- **Keys are sealed at rest.** Each key in the vault is encrypted with AES-256-GCM under a master key kept in `/var/lib/faro/vault.key`, readable only by `faro-core`'s account. The agent's account cannot read that directory.
+- **Keys do not come back.** The API returns only the last four characters. `faro-core` makes the calls to the provider itself, so a key never reaches a browser after it is stored.
+- **What this does not cover.** Root on this machine can read the master key. A backup that contains both `faro.sqlite` and `vault.key` contains the keys.
+- **Tasks sent to a provider leave this machine.** A task routed to xAI or Google is sent to that company with your key. The box shows where each task went and why.
+- **The agent's task endpoint.** The single box hands tasks to the agent through the engine's OpenAI-compatible HTTP endpoint, which the installer turns on. It gives full operator access to the engine, and is reachable the same way as the rest of the engine: on loopback, through `faro-core`, by a signed-in device.
+
+Tests: `core/test/hub.test.ts`.
+
 ## Limits you should know
 
 - **Approved commands are fully trusted.** If you approve `faro-sudo bash -c '...'`, that script runs as root. Read what you approve. The approval dialog arms its buttons after a short pause so that a second tap cannot approve a command you have not seen.
