@@ -76,6 +76,14 @@ To add another device: **Faro button → Devices → Add a device** on a signed-
 
 Running the installer again upgrades the code and keeps your settings, enrolled devices and the agent's state.
 
+## Sign in with Google (optional)
+
+1. In Google Cloud Console create an OAuth client of type **Web application** with the redirect URI `https://<your domain>/faro/api/google/callback`.
+2. On the server run `sudo faro google` and give it the administrator's Google address, the client ID and the client secret.
+3. Sign in at your domain with **Sign in with Google**, and add other people in **Faro → People**.
+
+`sudo faro google off` turns it off and signs everyone out. What members can and cannot do is in [security.md](security.md).
+
 ## Administration
 
 ```bash

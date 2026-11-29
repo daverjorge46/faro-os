@@ -11,6 +11,7 @@ import {
 import type { AuthenticatorTransport } from '@simplewebauthn/server';
 import type { Config } from './config.ts';
 import { Store } from './store.ts';
+import type { Credential } from './store.ts';
 import { RateLimiter } from './ratelimit.ts';
 import { attachEngineBridge, clientIpFor } from './bridge.ts';
 import { proxyToEngine } from './proxy.ts';
@@ -19,6 +20,10 @@ import { Updater, fetchLatestFromGitHub } from './update.ts';
 import type { FetchLatest } from './update.ts';
 import { Vault, isValidSecret, isValidVaultName } from './vault.ts';
 import { API_TARGETS, RouterError, TaskRouter, isApiTarget } from './router.ts';
+import { Users, normalizeEmail } from './users.ts';
+import type { User } from './users.ts';
+import { GoogleError, googleAuthUrl, googleIdentity, newGoogleFlow } from './google.ts';
+import type { GoogleFlow } from './google.ts';
 
 const FLOW_TTL_MS = 5 * 60 * 1000;
 const INVITE_TTL_MS = 5 * 60 * 1000;
@@ -26,11 +31,12 @@ const MAX_BODY_BYTES = 64 * 1024;
 const MAX_NAME_LENGTH = 40;
 
 interface Flow {
-  kind: 'enroll' | 'login';
+  kind: 'enroll' | 'login' | 'google';
   challenge: string;
   expiresAt: number;
   code?: string;
   deviceName?: string;
+  google?: GoogleFlow;
 }
 
 class HttpError extends Error {
@@ -69,6 +75,7 @@ export interface FaroApp {
   store: Store;
   root: RootAccess;
   vault: Vault;
+  users: Users;
   close(): Promise<void>;
 }
 
@@ -79,6 +86,9 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   const updater = new Updater({ versionFile: config.versionFile, flagFile: config.updateFlag, fetchLatest: options.fetchLatest ?? fetchLatestFromGitHub(config.updateApi) });
   const vault = new Vault(store, config.dataDir);
   const router = new TaskRouter({ config, store, vault, fetch: options.fetch });
+  const users = new Users(store, vault);
+  const googleRedirect = `${config.origin}/faro/api/google/callback`;
+  const googleCookie = config.dev ? 'faro_dev_google' : '__Host-faro_google';
   const cookieName = config.dev ? 'faro_dev_session' : '__Host-faro_session';
   // Guessing an 80-bit code or forging an assertion is hopeless at these rates.
   const secretLimiter = new RateLimiter(10, 10 * 60 * 1000);
@@ -121,12 +131,32 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     return '';
   }
 
-  function authenticate(req: http.IncomingMessage) {
-    const session = store.getSession(sessionToken(req));
-    if (!session) return undefined;
-    const credential = store.getCredential(session.credentialId);
-    return credential ? { session, credential } : undefined;
+  /**
+   * Who is asking. A passkey device is the owner. A Google session is the
+   * administrator or a member, as the list on this server says right now.
+   */
+  interface Auth {
+    admin: boolean;
+    /** What to call them in logs and in the root audit trail. */
+    label: string;
+    /** Whose single-box tasks they see. */
+    taskOwner: string;
+    credential?: Credential;
+    user?: User;
   }
+
+  function authenticate(req: http.IncomingMessage): Auth | undefined {
+    const token = sessionToken(req);
+    const session = store.getSession(token);
+    const credential = session ? store.getCredential(session.credentialId) : undefined;
+    if (credential) return { admin: true, label: credential.deviceName, taskOwner: 'owner', credential };
+    const user = users.session(token);
+    if (!user) return undefined;
+    const admin = user.role === 'admin';
+    return { admin, label: user.email, taskOwner: admin ? 'owner' : user.email, user };
+  }
+
+  const engineIdentity = (auth: Auth) => (auth.admin ? config.engineUser : config.engineMemberUser);
 
   function sessionCookie(token: string, maxAgeSeconds: number): string {
     const attrs = [`${cookieName}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Strict', `Max-Age=${maxAgeSeconds}`];
@@ -211,7 +241,10 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         agentName: agentName(),
         claimed: isClaimed(),
         authenticated: !!auth,
-        device: auth ? deviceView(auth.credential, auth.credential.id) : null,
+        device: auth?.credential ? deviceView(auth.credential, auth.credential.id) : null,
+        admin: !!auth?.admin,
+        user: auth?.user ? { email: auth.user.email, name: auth.user.name } : null,
+        google: users.googleReady(),
       });
     }
 
@@ -316,14 +349,105 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
 
     if (route === 'POST /api/logout') {
       const token = sessionToken(req);
-      if (token) store.deleteSession(token);
+      if (token) {
+        store.deleteSession(token);
+        users.endSession(token);
+      }
       res.setHeader('Set-Cookie', sessionCookie('', 0));
       return sendJson(res, 200, { ok: true });
     }
 
-    // ---- everything below requires a signed-in device ---------------------
+    // ---- sign in with Google ------------------------------------------------
+    if (route === 'GET /api/google/start') {
+      if (!users.googleReady()) throw new HttpError(404, 'Google sign-in is not set up on this server');
+      const google = newGoogleFlow();
+      const flowId = newFlow({ kind: 'google', challenge: google.state, google });
+      // Lax, not Strict: the browser must send it back when Google returns the person here.
+      const attrs = [`${googleCookie}=${flowId}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=600'];
+      if (!config.dev) attrs.push('Secure');
+      res.writeHead(302, {
+        Location: googleAuthUrl({ clientId: users.clientId()!, redirectUri: googleRedirect, flow: google }),
+        'Set-Cookie': attrs.join('; '),
+        'Cache-Control': 'no-store',
+      });
+      return void res.end();
+    }
+
+    if (route === 'GET /api/google/callback') {
+      limitSecret(req);
+      const query = new URL(req.url ?? '/', 'http://faro.invalid').searchParams;
+      // Whatever happens, the attempt is over: clear its cookie and send the browser on with
+      // a page of ours, so the next request is same-site and carries the session cookie.
+      const finish = (outcome: 'ok' | 'denied' | 'failed', cookies: string[] = []) => {
+        const clear = [`${googleCookie}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
+        if (!config.dev) clear.push('Secure');
+        const target = outcome === 'ok' ? '/' : `/faro/#google=${outcome}`;
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Set-Cookie': [clear.join('; '), ...cookies] });
+        res.end(`<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${target}"><title>${outcome}</title>`);
+      };
+      let flowId = '';
+      for (const part of (req.headers.cookie ?? '').split(';')) {
+        const index = part.indexOf('=');
+        if (index > 0 && part.slice(0, index).trim() === googleCookie) flowId = part.slice(index + 1).trim();
+      }
+      let flow: Flow;
+      try {
+        flow = takeFlow(flowId, 'google');
+      } catch {
+        return finish('failed');
+      }
+      const code = query.get('code');
+      // The state ties Google's answer to the browser that started the attempt.
+      if (!code || !flow.google || query.get('state') !== flow.google.state || !users.googleReady()) return finish('failed');
+      let identity;
+      try {
+        identity = await googleIdentity({
+          code,
+          clientId: users.clientId()!,
+          clientSecret: users.clientSecret()!,
+          redirectUri: googleRedirect,
+          flow: flow.google,
+          fetch: options.fetch ?? fetch,
+        });
+      } catch (error) {
+        if (!(error instanceof GoogleError)) throw error;
+        console.warn(`[faro-core] Google sign-in failed: ${error.message}`);
+        return finish('failed');
+      }
+      const session = users.signIn(identity.email, identity.name);
+      if (!session) {
+        console.warn(`[faro-core] Google sign-in refused: ${identity.email} is not on the list`);
+        return finish('denied');
+      }
+      return finish('ok', [sessionCookie(session.token, Math.floor((session.expiresAt - Date.now()) / 1000))]);
+    }
+
+    // ---- everything below requires a signed-in device or person -----------
     const auth = authenticate(req);
     if (!auth) throw new HttpError(401, 'Sign in first');
+    // Members talk to the agent and use the single box. The machine is the administrator's.
+    const MEMBER_ROUTES = ['GET /api/hub', 'POST /api/ask', 'DELETE /api/ask/history'];
+    if (!auth.admin && !MEMBER_ROUTES.includes(route)) throw new HttpError(403, 'Only the administrator can do that');
+
+    // ---- people who may sign in with Google --------------------------------
+    const usersView = () => ({ google: users.googleReady(), adminEmail: users.adminEmail() ?? null, users: users.list() });
+
+    if (route === 'GET /api/users') return sendJson(res, 200, usersView());
+
+    if (route === 'POST /api/users') {
+      if (!users.googleReady()) throw new HttpError(409, 'Set up Google sign-in on the server first: sudo faro google');
+      const email = normalizeEmail((await readJson(req)).email);
+      if (!email) throw new HttpError(400, 'That is not a valid email address');
+      users.add(email);
+      return sendJson(res, 200, usersView());
+    }
+
+    if (method === 'DELETE' && pathname.startsWith('/api/users/')) {
+      const email = normalizeEmail(decodeURIComponent(pathname.slice('/api/users/'.length)));
+      if (email && email === users.adminEmail()) throw new HttpError(409, 'The administrator is changed on the server: sudo faro google');
+      if (!email || !users.remove(email)) throw new HttpError(404, 'Nobody with that address');
+      return sendJson(res, 200, usersView());
+    }
 
     if (route === 'POST /api/devices/invite') {
       const { code, expiresAt } = store.createEnrollment(INVITE_TTL_MS);
@@ -331,7 +455,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     }
 
     if (route === 'GET /api/devices') {
-      return sendJson(res, 200, { devices: store.listCredentials().map((c) => deviceView(c, auth.credential.id)) });
+      return sendJson(res, 200, { devices: store.listCredentials().map((c) => deviceView(c, auth.credential?.id)) });
     }
 
     if (method === 'DELETE' && pathname.startsWith('/api/devices/')) {
@@ -375,7 +499,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     if (method === 'POST' && pathname.startsWith('/api/root/requests/')) {
       const body = await readJson(req);
       const id = decodeURIComponent(pathname.slice('/api/root/requests/'.length));
-      const done = root.decide(id, body.approve === true, body.remember === true, auth.credential.deviceName);
+      const done = root.decide(id, body.approve === true, body.remember === true, auth.label);
       if (!done) throw new HttpError(404, 'That request is no longer waiting');
       return sendJson(res, 200, { ok: true });
     }
@@ -401,10 +525,12 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return {
         providers: API_TARGETS.map((id) => {
           const entry = entries.find((e) => e.name === id);
-          return { id, configured: !!entry, hint: entry?.hint ?? null, updatedAt: entry?.updatedAt ?? null, model: router.model(id) ?? null };
+          // A member learns which AIs are ready, and nothing about the keys behind them.
+          const hint = auth.admin ? (entry?.hint ?? null) : null;
+          return { id, configured: !!entry, hint, updatedAt: auth.admin ? (entry?.updatedAt ?? null) : null, model: router.model(id) ?? null };
         }),
-        others: entries.filter((e) => !isApiTarget(e.name)),
-        history: router.history(),
+        others: auth.admin ? entries.filter((e) => !isApiTarget(e.name) && !e.name.startsWith('faro-')) : [],
+        history: router.history(auth.taskOwner),
       };
     };
 
@@ -413,6 +539,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     if (pathname.startsWith('/api/vault/')) {
       const name = decodeURIComponent(pathname.slice('/api/vault/'.length));
       if (!isValidVaultName(name)) throw new HttpError(400, 'Use a short name: lowercase letters, numbers and dashes');
+      if (name.startsWith('faro-')) throw new HttpError(400, 'Names starting with "faro-" are reserved for the system');
       if (method === 'PUT') {
         const { secret } = await readJson(req);
         if (!isValidSecret(secret)) throw new HttpError(400, 'That does not look like a key: 8 to 512 characters, no spaces');
@@ -446,7 +573,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       if (typeof prompt !== 'string') throw new HttpError(400, 'Write a task first');
       if (target !== undefined && target !== 'auto' && target !== 'agent' && !isApiTarget(target)) throw new HttpError(400, 'Unknown target');
       try {
-        return sendJson(res, 200, await router.ask(prompt, target ?? 'auto'));
+        return sendJson(res, 200, await router.ask(prompt, target ?? 'auto', auth.taskOwner));
       } catch (error) {
         if (error instanceof RouterError) throw new HttpError(error.status, error.message);
         throw error;
@@ -454,7 +581,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     }
 
     if (route === 'DELETE /api/ask/history') {
-      router.clearHistory();
+      router.clearHistory(auth.taskOwner);
       return sendJson(res, 200, hubView());
     }
 
@@ -507,8 +634,9 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
 
     if (!pathname.startsWith('/faro/')) {
       // The engine's interface, for signed-in devices only.
-      if (authenticate(req)) {
-        return proxyToEngine({ req, res, config, clientIp: clientIpFor(config, clientIp(req)), cookieName });
+      const auth = authenticate(req);
+      if (auth) {
+        return proxyToEngine({ req, res, config, clientIp: clientIpFor(config, clientIp(req)), cookieName, user: engineIdentity(auth) });
       }
       const wantsPage = req.method === 'GET' && (req.headers.accept ?? '').includes('text/html');
       res.writeHead(wantsPage ? 302 : 401, wantsPage ? { Location: '/faro/', 'Cache-Control': 'no-store' } : { 'Cache-Control': 'no-store' });
@@ -535,7 +663,10 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     server,
     config,
     clientIp,
-    isAuthorized: (req) => !!authenticate(req),
+    identityFor: (req) => {
+      const auth = authenticate(req);
+      return auth ? engineIdentity(auth) : undefined;
+    },
   });
 
   return {
@@ -543,6 +674,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     store,
     root,
     vault,
+    users,
     async close() {
       bridge.close();
       root.close();

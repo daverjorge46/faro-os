@@ -110,6 +110,20 @@ const en = {
   vaultName: 'Name (for example: elevenlabs)',
   vaultAdd: 'Store key',
   providerNames: { xai: 'xAI (Grok)', gemini: 'Google (Gemini)' },
+  googleSignIn: 'Sign in with Google',
+  googleDenied: 'That Google account is not on the list for this system. Ask its administrator to add you.',
+  googleFailed: 'The Google sign-in did not complete. Try again.',
+  signedInAs: 'Signed in as {email}',
+  people: 'People',
+  peopleHint: '{count} can sign in with Google',
+  peopleOff: 'Google sign-in is off',
+  peopleIntro: 'People on this list sign in with their Google account. They can talk to {agent} and use the single box. Only you approve administrator commands, see keys, manage devices and update.',
+  peopleWarning: 'Anyone who can talk to {agent} can ask it to run commands on this server as its own account. Add only people you fully trust.',
+  peopleSetup: 'Google sign-in is set up on the server. Run this there, then come back:',
+  peopleEmail: 'Google address',
+  peopleAdd: 'Add person',
+  peopleRemoveConfirm: 'Remove {email}? They are signed out at once.',
+  roles: { admin: 'Administrator', member: 'Member' },
 };
 
 const es: typeof en = {
@@ -224,6 +238,20 @@ const es: typeof en = {
   vaultName: 'Nombre (por ejemplo: elevenlabs)',
   vaultAdd: 'Guardar clave',
   providerNames: { xai: 'xAI (Grok)', gemini: 'Google (Gemini)' },
+  googleSignIn: 'Entrar con Google',
+  googleDenied: 'Esa cuenta de Google no está en la lista de este sistema. Pide a su administrador que te añada.',
+  googleFailed: 'El inicio de sesión con Google no se completó. Inténtalo de nuevo.',
+  signedInAs: 'Sesión iniciada como {email}',
+  people: 'Personas',
+  peopleHint: '{count} pueden entrar con Google',
+  peopleOff: 'El acceso con Google está desactivado',
+  peopleIntro: 'Las personas de esta lista entran con su cuenta de Google. Pueden hablar con {agent} y usar la caja única. Solo tú apruebas comandos de administrador, ves las claves, gestionas dispositivos y actualizas.',
+  peopleWarning: 'Quien pueda hablar con {agent} puede pedirle que ejecute comandos en este servidor con su propia cuenta. Añade solo a personas de plena confianza.',
+  peopleSetup: 'El acceso con Google se configura en el servidor. Ejecuta esto allí y vuelve:',
+  peopleEmail: 'Dirección de Google',
+  peopleAdd: 'Añadir persona',
+  peopleRemoveConfirm: '¿Quitar a {email}? Su sesión se cierra al instante.',
+  roles: { admin: 'Administrador', member: 'Miembro' },
 };
 
 export type Language = 'es' | 'en';

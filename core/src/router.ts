@@ -133,6 +133,9 @@ export class TaskRouter {
         duration_ms INTEGER NOT NULL
       );
     `);
+    // Whose task it is: 'owner' for the administrator, otherwise a member's address.
+    const columns = this.store.db.prepare('PRAGMA table_info(tasks)').all() as Array<{ name: string }>;
+    if (!columns.some((c) => c.name === 'owner')) this.store.db.exec("ALTER TABLE tasks ADD COLUMN owner TEXT NOT NULL DEFAULT 'owner'");
   }
 
   // ---- models ---------------------------------------------------------------
@@ -198,7 +201,7 @@ export class TaskRouter {
     return choice;
   }
 
-  async ask(prompt: string, requested: Target | 'auto', now = Date.now()): Promise<TaskRecord> {
+  async ask(prompt: string, requested: Target | 'auto', owner = 'owner', now = Date.now()): Promise<TaskRecord> {
     const text = prompt.trim();
     if (!text) throw new RouterError(400, 'Write a task first');
     if (text.length > MAX_PROMPT) throw new RouterError(413, 'That task is too long');
@@ -208,7 +211,7 @@ export class TaskRouter {
     let usage: Usage | null = null;
     let error: string | null = null;
     try {
-      const result = target === 'agent' ? await this.askAgent(text) : target === 'xai' ? await this.askXai(text, model!) : await this.askGemini(text, model!);
+      const result = target === 'agent' ? await this.askAgent(text, owner === 'owner' ? this.config.engineUser : this.config.engineMemberUser) : target === 'xai' ? await this.askXai(text, model!) : await this.askGemini(text, model!);
       answer = result.answer;
       usage = result.usage;
     } catch (cause) {
@@ -217,14 +220,14 @@ export class TaskRouter {
     const durationMs = Date.now() - now;
     const { lastInsertRowid } = this.store.db
       .prepare(
-        'INSERT INTO tasks (prompt, target, reason, model, answer, error, input_tokens, output_tokens, created_at, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO tasks (prompt, target, reason, model, answer, error, input_tokens, output_tokens, created_at, duration_ms, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
-      .run(text, target, reason, model, answer, error, usage?.inputTokens ?? null, usage?.outputTokens ?? null, now, durationMs);
+      .run(text, target, reason, model, answer, error, usage?.inputTokens ?? null, usage?.outputTokens ?? null, now, durationMs, owner);
     return { id: Number(lastInsertRowid), prompt: text, target, reason, model, answer, error, usage, createdAt: now, durationMs };
   }
 
-  history(): TaskRecord[] {
-    const rows = this.store.db.prepare('SELECT * FROM tasks ORDER BY id DESC LIMIT ?').all(HISTORY_LIMIT) as Record<string, unknown>[];
+  history(owner = 'owner'): TaskRecord[] {
+    const rows = this.store.db.prepare('SELECT * FROM tasks WHERE owner = ? ORDER BY id DESC LIMIT ?').all(owner, HISTORY_LIMIT) as Record<string, unknown>[];
     return rows.map((row) => ({
       id: Number(row.id),
       prompt: row.prompt as string,
@@ -239,8 +242,8 @@ export class TaskRouter {
     }));
   }
 
-  clearHistory(): void {
-    this.store.db.exec('DELETE FROM tasks');
+  clearHistory(owner = 'owner'): void {
+    this.store.db.prepare('DELETE FROM tasks WHERE owner = ?').run(owner);
   }
 
   private describe(cause: unknown): string {
@@ -257,11 +260,11 @@ export class TaskRouter {
    * loopback. faro-core is the engine's trusted proxy, so it states the owner
    * identity exactly as it does for the browser.
    */
-  private async askAgent(prompt: string): Promise<{ answer: string; usage: Usage | null }> {
+  private async askAgent(prompt: string, user: string): Promise<{ answer: string; usage: Usage | null }> {
     const base = this.config.engineUrl.replace(/^ws/, 'http').replace(/\/+$/, '');
     const response = await this.fetch(`${base}/v1/chat/completions`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...identityHeaders(this.config, OWN_CLIENT_IP) },
+      headers: { 'content-type': 'application/json', ...identityHeaders(this.config, OWN_CLIENT_IP, user) },
       body: JSON.stringify({ model: 'openclaw/default', messages: [{ role: 'user', content: prompt }] }),
       signal: AbortSignal.timeout(AGENT_TIMEOUT_MS),
     });

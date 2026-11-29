@@ -15,6 +15,8 @@ export interface Config {
   engineUrl: string;
   /** Identity presented to the engine's trusted-proxy auth. */
   engineUser: string;
+  /** Identity presented for members signed in with Google: fewer engine permissions than the owner. */
+  engineMemberUser: string;
   /** Defaults used until the owner changes them during enrollment. */
   defaultSystemName: string;
   defaultAgentName: string;
@@ -54,6 +56,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     shellDir: path.resolve(env.FARO_SHELL_DIR ?? '/opt/faro/shell'),
     engineUrl: env.FARO_ENGINE_URL ?? 'ws://127.0.0.1:18789',
     engineUser: env.FARO_ENGINE_USER ?? 'owner@faro.local',
+    engineMemberUser: env.FARO_ENGINE_MEMBER_USER ?? 'member@faro.local',
     defaultSystemName: env.FARO_SYSTEM_NAME?.trim() || 'Faro OS',
     defaultAgentName: env.FARO_AGENT_NAME?.trim() || 'Norton',
     rootSocket: env.FARO_ROOT_SOCKET?.trim() || (dev ? null : '/run/faro/core.sock'),

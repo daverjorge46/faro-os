@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 import { loadConfig } from './config.ts';
+import readline from 'node:readline';
 import { Store } from './store.ts';
+import { Vault } from './vault.ts';
+import { Users, normalizeEmail } from './users.ts';
 
 const SETUP_TTL_MS = 30 * 60 * 1000;
 
@@ -10,9 +13,27 @@ const USAGE = `faro: local administration for Faro OS (run on the machine itself
   faro devices          List enrolled devices
   faro revoke <id>      Remove a device and sign it out everywhere
   faro status           Show names, origin and enrollment state
+  faro google           Set up sign-in with Google and name the administrator
+  faro google off       Turn Google sign-in off and sign everyone out
+  faro users            List the people who may sign in with Google
 `;
 
-function main(argv: string[]): number {
+/** Asks on the terminal. A secret is not echoed, so it stays out of the scrollback. */
+function ask(question: string, secret = false): Promise<string> {
+  return new Promise((resolve) => {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+    if (secret) (rl as unknown as { _writeToOutput: (text: string) => void })._writeToOutput = (text) => {
+      if (text.includes(question)) process.stdout.write(question);
+    };
+    rl.question(question, (answer) => {
+      rl.close();
+      if (secret) process.stdout.write('\n');
+      resolve(answer.trim());
+    });
+  });
+}
+
+async function main(argv: string[]): Promise<number> {
   const [command, arg] = argv;
   if (!command || command === 'help' || command === '--help') {
     process.stdout.write(USAGE);
@@ -57,6 +78,41 @@ function main(argv: string[]): number {
         console.log(`Agent:   ${store.getMeta('agent_name') ?? config.defaultAgentName}`);
         console.log(`Origin:  ${config.origin}`);
         console.log(`Devices: ${store.countCredentials()}`);
+        const people = new Users(store, new Vault(store, config.dataDir));
+        console.log(`Google:  ${people.googleReady() ? `on, administrator ${people.adminEmail()}` : 'off'}`);
+        return 0;
+      }
+      case 'users': {
+        const people = new Users(store, new Vault(store, config.dataDir));
+        if (!people.googleReady()) console.log('Google sign-in is off. Run `faro google`.');
+        for (const u of people.list()) {
+          console.log(`${u.role.padEnd(6)}  ${u.email}  last sign-in ${u.lastSignInAt ? new Date(u.lastSignInAt).toISOString() : 'never'}`);
+        }
+        return 0;
+      }
+      case 'google': {
+        const people = new Users(store, new Vault(store, config.dataDir));
+        if (arg === 'off') {
+          people.disableGoogle();
+          console.log('Google sign-in is off. Everyone who signed in with Google has been signed out.');
+          return 0;
+        }
+        console.log(`\nIn Google Cloud Console, create an OAuth client of type "Web application" with this redirect URI:\n\n  ${config.origin}/faro/api/google/callback\n`);
+        const adminEmail = normalizeEmail(await ask(`Administrator's Google address${people.adminEmail() ? ` [${people.adminEmail()}]` : ''}: `)) ?? people.adminEmail();
+        if (!adminEmail) {
+          console.error('That is not a valid email address.');
+          return 2;
+        }
+        const clientId = (await ask(`Client ID${people.clientId() ? ' [keep current]' : ''}: `)) || people.clientId() || '';
+        const clientSecret = (await ask(`Client secret${people.clientSecret() ? ' [keep current]' : ''} (not shown): `, true)) || people.clientSecret() || '';
+        try {
+          people.configureGoogle({ adminEmail, clientId, clientSecret });
+        } catch (error) {
+          console.error(error instanceof Error ? error.message : String(error));
+          return 2;
+        }
+        console.log(`\nGoogle sign-in is on. Administrator: ${adminEmail}`);
+        console.log('Add other people from Faro > People, signed in as the administrator.\n');
         return 0;
       }
       default:
@@ -68,4 +124,4 @@ function main(argv: string[]): number {
   }
 }
 
-process.exitCode = main(process.argv.slice(2));
+process.exitCode = await main(process.argv.slice(2));

@@ -24,7 +24,8 @@ export function AuthScreen({ state, onDone }: { state: SystemState; onDone: () =
   const [systemName, setSystemName] = useState(state.systemName);
   const [agentName, setAgentName] = useState(state.agentName);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  // The Google callback sends the browser back here with the outcome in the fragment.
+  const [error, setError] = useState(location.hash === '#google=denied' ? t.googleDenied : location.hash === '#google=failed' ? t.googleFailed : '');
   const supported = typeof window.PublicKeyCredential !== 'undefined';
 
   const run = async (action: () => Promise<void>) => {
@@ -56,6 +57,11 @@ export function AuthScreen({ state, onDone }: { state: SystemState; onDone: () =
           <button className="button primary" disabled={busy || !supported} onClick={() => void run(signIn)}>
             {t.signIn}
           </button>
+          {state.google && (
+            <a className="button" href="/faro/api/google/start">
+              {t.googleSignIn}
+            </a>
+          )}
           <button className="link" onClick={() => setMode('enroll')}>
             {t.haveCode}
           </button>

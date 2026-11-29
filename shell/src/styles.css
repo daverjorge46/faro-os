@@ -838,6 +838,7 @@ h4 {
 }
 
 a.button {
+  color: inherit;
   text-decoration: none;
 }
 
@@ -1423,4 +1424,8 @@ a.button {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 18px;
+}
+
+.wrap {
+  overflow-wrap: anywhere;
 }

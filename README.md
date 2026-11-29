@@ -24,7 +24,7 @@ It is not a new Linux distribution. It is a small layer on top of Ubuntu and the
 
 - **A whole Linux computer, run by the agent.** A graphical desktop (XFCE) lives on the server. The agent opens programs, browses, edits documents and shows you the result; you watch it live from your browser and can take over.
 - **A real workspace.** Faro uses the agent engine's own interface: chat with attachments and photos, images and documents in the conversation, a terminal, a browser panel, the files the agent changed, several sessions and agents.
-- **One door, opened by a passkey.** HTTPS on your own domain, no passwords, no third-party login service. Devices are enrolled with a single-use code or a QR code.
+- **One door, opened by a passkey.** HTTPS on your own domain, no passwords. Sign-in with Google can be turned on for an administrator and the people they add; it is off unless you set it up. Devices are enrolled with a single-use code or a QR code.
 - **Root, with your say.** The agent runs as its own unprivileged account. When it needs root it asks, and the request appears on top of whatever you are looking at: allow it once, always allow that exact command, or deny it. You can also open a trust window, and every request is logged.
 - **The agent looks after itself.** It can change its own identity, avatar, configuration, skills and plugins.
 - **Your accounts.** Use a ChatGPT or Claude subscription, free tiers or API keys; the engine switches to the next model when one fails.

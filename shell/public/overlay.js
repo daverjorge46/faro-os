@@ -162,14 +162,16 @@
       .then((r) => r.json())
       .then((state) => {
         if (state?.agentName) agentName = state.agentName;
+        // Root requests and updates are the administrator's; a member's page does not ask about them.
+        if (!state?.admin) return;
+        refresh();
+        checkUpdate();
+        setInterval(checkUpdate, 30 * 60 * 1000);
+        const stream = new EventSource('/faro/api/root/stream');
+        stream.onmessage = refresh;
+        document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && refresh());
       })
       .catch(() => undefined);
-    refresh();
-    checkUpdate();
-    setInterval(checkUpdate, 30 * 60 * 1000);
-    const stream = new EventSource('/faro/api/root/stream');
-    stream.onmessage = refresh;
-    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && refresh());
   }
 
   if (document.body) start();

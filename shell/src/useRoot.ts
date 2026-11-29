@@ -3,7 +3,8 @@ import { getRoot } from './api.ts';
 import type { RootState } from './api.ts';
 
 /** Live view of the agent's requests for root. The server pushes "changed"; we re-read. */
-export function useRoot() {
+/** `enabled` is false for a member: root requests are the administrator's. */
+export function useRoot(enabled = true) {
   const [root, setRoot] = useState<RootState | null>(null);
   const latest = useRef(0);
   const refresh = useCallback(() => {
@@ -18,6 +19,7 @@ export function useRoot() {
   }, []);
 
   useEffect(() => {
+    if (!enabled) return;
     refresh();
     const stream = new EventSource('/faro/api/root/stream');
     stream.onmessage = refresh;
@@ -28,7 +30,7 @@ export function useRoot() {
       stream.close();
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [refresh]);
+  }, [refresh, enabled]);
 
   return { root, setRoot, refresh };
 }

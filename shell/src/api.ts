@@ -14,6 +14,12 @@ export interface SystemState {
   claimed: boolean;
   authenticated: boolean;
   device: Device | null;
+  /** True for a passkey device and for the administrator signed in with Google. */
+  admin: boolean;
+  /** Set when signed in with Google. */
+  user: { email: string; name: string | null } | null;
+  /** Whether this server offers sign-in with Google. */
+  google: boolean;
 }
 
 export interface Invite {
@@ -201,3 +207,21 @@ export const listModels = (id: ApiTarget) => call<{ models: string[] }>('GET', `
 export const chooseModel = (id: ApiTarget, model: string) => call<HubState>('PATCH', `/api/providers/${id}`, { model });
 export const ask = (prompt: string, target: Target | 'auto') => call<TaskRecord>('POST', '/api/ask', { prompt, target });
 export const clearHistory = () => call<HubState>('DELETE', '/api/ask/history');
+
+export interface Person {
+  email: string;
+  role: 'admin' | 'member';
+  name: string | null;
+  addedAt: number;
+  lastSignInAt: number | null;
+}
+
+export interface PeopleState {
+  google: boolean;
+  adminEmail: string | null;
+  users: Person[];
+}
+
+export const getPeople = () => call<PeopleState>('GET', '/api/users');
+export const addPerson = (email: string) => call<PeopleState>('POST', '/api/users', { email });
+export const removePerson = (email: string) => call<PeopleState>('DELETE', `/api/users/${encodeURIComponent(email)}`);

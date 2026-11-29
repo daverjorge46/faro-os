@@ -49,6 +49,18 @@ ensure(auth, 'password', '${OPENCLAW_GATEWAY_PASSWORD}', 'gateway.auth.password'
 const httpSurface = ensure(gateway, 'http', {}, 'gateway.http');
 const endpoints = ensure(httpSurface, 'endpoints', {}, 'gateway.http.endpoints');
 ensure(endpoints, 'chatCompletions', { enabled: true }, 'gateway.http.endpoints.chatCompletions');
+// People signed in with Google who are not the administrator reach the engine as a second
+// identity that can read and write conversations, and nothing else.
+const MEMBER = 'member@faro.local';
+const proxy = ensure(auth, 'trustedProxy', {}, 'gateway.auth.trustedProxy');
+if (Array.isArray(proxy.allowUsers) && proxy.allowUsers.length > 0 && !proxy.allowUsers.includes(MEMBER)) {
+  proxy.allowUsers.push(MEMBER);
+  changes.push('gateway.auth.trustedProxy.allowUsers (member)');
+}
+const scopes = ensure(auth, 'identityScopes', {}, 'gateway.auth.identityScopes');
+ensure(scopes, MEMBER, ['operator.read', 'operator.write'], 'gateway.auth.identityScopes (member)');
+// New devices are approved with the member's permissions; the owner's come from the identity above.
+if (proxy.deviceAutoApprove) ensure(proxy.deviceAutoApprove, 'scopes', ['operator.read', 'operator.write'], 'deviceAutoApprove.scopes');
 const desktop = ensure(config, 'desktop', {}, 'desktop');
 ensure(desktop, 'host', { enabled: true, managed: true }, 'desktop.host');
 const plugins = ensure(config, 'plugins', {}, 'plugins');

@@ -34,6 +34,19 @@ How the last row is enforced:
 - `/opt/faro` is owned by root and not writable by the agent. `/var/lib/faro` and `/etc/faro` are hidden from the engine's service.
 - `faro-root` runs the argument vector directly, with no shell and a fixed environment, so the command executed is the command shown.
 
+## Sign in with Google (optional)
+
+Off by default. It is turned on from the server console with `sudo faro google`, which names one administrator address and stores the Google OAuth client. The passkey door stays as it is and is the way back in if Google or its settings fail.
+
+- **Who gets in.** Only addresses on the list kept on this server, and only when Google states the address is verified. Having a Google account is not enough. The administrator adds and removes people in **Faro → People**; the administrator itself is changed only from the console.
+- **What a member can do.** Talk to the agent and use the single box, with their own task history. Not: approve root commands, see or change the key vault, manage devices or people, change settings, update. The server refuses those requests; hiding the buttons is only cosmetic.
+- **What a member can still cause.** A member talks to the same agent, and the agent runs commands on this machine as `faro-agent`. A member can ask it to read or change anything that account can. They reach the engine as a second identity with read and write permissions only, but the engine does not separate members' conversations from the owner's. **Add only people you would hand the agent to.**
+- **How the sign-in is checked.** Authorization-code flow with PKCE, a `state` bound to the browser by a cookie, and a nonce. The ID token is read from Google's token endpoint over TLS in exchange for the client secret, and its issuer, audience, expiry, nonce and `email_verified` are checked; its signature is not, which OpenID Connect allows for a token received that way.
+- **The client secret** is sealed in the vault under a reserved name that the web interface can neither list nor change.
+- **Trusting Google.** Whoever controls an account on the list, or Google itself, can sign in as that person. That is the trade for not needing a passkey on every device.
+
+Tests: `core/test/hub.test.ts` (the `google:` tests). Not yet exercised against Google itself.
+
 ## API keys and the single box
 
 - **Keys are sealed at rest.** Each key in the vault is encrypted with AES-256-GCM under a master key kept in `/var/lib/faro/vault.key`, readable only by `faro-core`'s account. The agent's account cannot read that directory.

@@ -104,7 +104,7 @@ test('http: state, origin checks, auth gates and enrollment guards', async (t) =
   t.after(() => app.close());
 
   const state = await (await fetch(`${base}/faro/api/state`)).json();
-  assert.deepEqual(state, { systemName: 'Faro OS', agentName: 'Norton', claimed: false, authenticated: false, device: null });
+  assert.deepEqual(state, { systemName: 'Faro OS', agentName: 'Norton', claimed: false, authenticated: false, device: null, admin: false, user: null, google: false });
 
   assert.equal((await post(base, '/faro/api/logout', {}, { origin: 'https://evil.example' })).status, 403);
   assert.equal((await fetch(`${base}/faro/api/devices`)).status, 401);

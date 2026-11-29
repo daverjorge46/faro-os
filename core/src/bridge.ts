@@ -15,7 +15,8 @@ export interface BridgeOptions {
   server: http.Server;
   config: Config;
   clientIp(req: http.IncomingMessage): string;
-  isAuthorized(req: http.IncomingMessage): boolean;
+  /** The engine identity this browser acts as, or undefined when it is not signed in. */
+  identityFor(req: http.IncomingMessage): string | undefined;
 }
 
 function isLoopback(ip: string): boolean {
@@ -48,7 +49,8 @@ export function attachEngineBridge(options: BridgeOptions): { close(): void } {
     if (url.pathname.startsWith('/faro/')) return refuse(socket, 404, 'Not Found');
     // Browsers always send Origin on WebSocket upgrades; this blocks cross-site hijacking.
     if (req.headers.origin !== config.origin) return refuse(socket, 403, 'Forbidden');
-    if (!options.isAuthorized(req)) return refuse(socket, 401, 'Unauthorized');
+    const user = options.identityFor(req);
+    if (!user) return refuse(socket, 401, 'Unauthorized');
 
     const protocols = (req.headers['sec-websocket-protocol'] ?? '')
       .split(',')
@@ -60,7 +62,7 @@ export function attachEngineBridge(options: BridgeOptions): { close(): void } {
       const upstream = new WebSocket(target, protocols, {
         maxPayload: MAX_FRAME_BYTES,
         perMessageDeflate: false,
-        headers: { origin: config.origin, ...identityHeaders(config, clientIpFor(config, options.clientIp(req))) },
+        headers: { origin: config.origin, ...identityHeaders(config, clientIpFor(config, options.clientIp(req)), user) },
       });
 
       const queued: Array<{ data: RawData; binary: boolean }> = [];
@@ -76,7 +78,8 @@ export function attachEngineBridge(options: BridgeOptions): { close(): void } {
       };
       // A revoked device must lose its live connection, not just its next one.
       const revalidate = setInterval(() => {
-        if (!options.isAuthorized(req)) shutdown(4401, 'session ended');
+        // Also when the role changed: the connection was opened with the old identity.
+        if (options.identityFor(req) !== user) shutdown(4401, 'session ended');
       }, REVALIDATE_MS);
 
       client.on('message', (data, binary) => {

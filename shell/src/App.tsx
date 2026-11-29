@@ -55,8 +55,8 @@ export function App() {
 }
 
 function Control({ state, onStateChange, onSignedOut }: { state: SystemState; onStateChange: (next: SystemState) => void; onSignedOut: () => void }) {
-  const { root, setRoot, refresh: refreshRoot } = useRoot();
-  const { update, setUpdate } = useUpdate();
+  const { root, setRoot, refresh: refreshRoot } = useRoot(state.admin);
+  const { update, setUpdate } = useUpdate(state.admin);
   const section = (new URLSearchParams(location.search).get('section') ?? 'menu') as PanelSection;
   return (
     <main className="center-screen">

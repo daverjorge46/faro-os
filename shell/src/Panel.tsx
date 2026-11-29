@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import qrcode from 'qrcode-generator';
-import { applyUpdate, checkUpdate, createInvite, formatCommand, getHub, listDevices, removeDevice, removeRootRule, saveNames, setRootTrust } from './api.ts';
-import type { Device, HubState, Invite, RootState, SystemState, UpdateStatus } from './api.ts';
+import { addPerson, applyUpdate, checkUpdate, createInvite, formatCommand, getHub, getPeople, listDevices, removePerson, removeDevice, removeRootRule, saveNames, setRootTrust } from './api.ts';
+import type { Device, HubState, Invite, PeopleState, RootState, SystemState, UpdateStatus } from './api.ts';
 import { AskSection, VaultSection } from './Hub.tsx';
 import { fill, formatDate, languageChoice, setLanguageChoice, t } from './i18n.ts';
 import type { LanguageChoice } from './i18n.ts';
@@ -98,7 +98,7 @@ function RootSection({ root, agentName, onChange, onError }: { root: RootState; 
   );
 }
 
-export type PanelSection = 'menu' | 'ask' | 'vault' | 'devices' | 'root' | 'settings' | 'update';
+export type PanelSection = 'menu' | 'ask' | 'vault' | 'people' | 'devices' | 'root' | 'settings' | 'update';
 
 function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | null; onChange: (next: UpdateStatus) => void; onError: (cause: unknown) => void }) {
   const [busy, setBusy] = useState(false);
@@ -155,6 +155,7 @@ function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | n
 
 const ICONS: Record<string, string> = {
   ask: 'M4 5h16v11H9l-5 4V5zM8 9h8M8 12h5',
+  people: 'M9 11a3.500 3.500 0 1 0 0-7a3.500 3.500 0 0 0 0 7zM2.500 20c0-3.500 3-6 6.500-6s6.500 2.500 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .800 3.500 2.700 3.500 5.500',
   vault: 'M4 5h16v14H4zM12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 9v1.500M18 9v6',
   models: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12v9M12 12L4 7.5',
   devices: 'M4 6h11v9H4zM2 18h15M18 9h3v9h-3z',
@@ -162,6 +163,57 @@ const ICONS: Record<string, string> = {
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
   update: 'M20 12a8 8 0 1 1-2.300-5.600M20 4v4h-4',
 };
+
+function PeopleSection({ people, agentName, onChange, onError }: { people: PeopleState; agentName: string; onChange: (next: PeopleState) => void; onError: (cause: unknown) => void }) {
+  const [email, setEmail] = useState('');
+  const add = (event: FormEvent) => {
+    event.preventDefault();
+    onError('');
+    addPerson(email)
+      .then((next) => {
+        setEmail('');
+        onChange(next);
+      })
+      .catch(onError);
+  };
+  if (!people.google) {
+    return (
+      <section>
+        <p className="muted small">{t.peopleSetup}</p>
+        <pre className="command">sudo faro google</pre>
+      </section>
+    );
+  }
+  return (
+    <section>
+      <p className="muted small">{fill(t.peopleIntro, { agent: agentName })}</p>
+      <p className="warning small">{fill(t.peopleWarning, { agent: agentName })}</p>
+      <ul className="devices">
+        {people.users.map((person) => (
+          <li key={person.email}>
+            <div>
+              <strong className="wrap">{person.email}</strong>
+              <p className="muted small">
+                {t.roles[person.role]} · {fill(t.lastUsed, { date: person.lastSignInAt ? formatDate(person.lastSignInAt) : t.never })}
+              </p>
+            </div>
+            {person.role !== 'admin' && (
+              <button className="link danger" onClick={() => confirm(fill(t.peopleRemoveConfirm, { email: person.email })) && removePerson(person.email).then(onChange).catch(onError)}>
+                {t.remove}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <form className="settings" onSubmit={add}>
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t.peopleEmail} aria-label={t.peopleEmail} autoCapitalize="none" autoComplete="off" spellCheck={false} required />
+        <button className="button" type="submit">
+          {t.peopleAdd}
+        </button>
+      </form>
+    </section>
+  );
+}
 
 function NavItem({ icon, title, hint, badge, onClick }: { icon: string; title: string; hint?: string; badge?: string; onClick: () => void }) {
   return (
@@ -203,6 +255,8 @@ export function Panel({
   const [section, setSection] = useState<PanelSection>(initialSection);
   const [devices, setDevices] = useState<Device[]>([]);
   const [hub, setHub] = useState<HubState | null>(null);
+  const [people, setPeople] = useState<PeopleState | null>(null);
+  const admin = state.admin;
   const [invite, setInvite] = useState<Invite | null>(null);
   const [systemName, setSystemName] = useState(state.systemName);
   const [saved, setSaved] = useState(false);
@@ -210,12 +264,13 @@ export function Panel({
 
   const report = (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause));
   const loadDevices = useCallback(() => {
-    listDevices().then(setDevices).catch(report);
-  }, []);
+    if (admin) listDevices().then(setDevices).catch(report);
+  }, [admin]);
   useEffect(loadDevices, [loadDevices]);
   useEffect(() => {
     getHub().then(setHub).catch(report);
-  }, []);
+    if (admin) getPeople().then(setPeople).catch(report);
+  }, [admin]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
@@ -250,6 +305,7 @@ export function Panel({
     menu: state.systemName,
     ask: t.ask,
     vault: t.vault,
+    people: t.people,
     devices: t.devices,
     root: t.rootSection,
     settings: t.settings,
@@ -278,25 +334,31 @@ export function Panel({
           <>
             <nav className="nav">
               <NavItem icon="ask" title={t.ask} hint={t.askHint} onClick={() => open('ask')} />
-              <NavItem icon="vault" title={t.vault} hint={hub ? fill(t.vaultHint, { count: storedKeys }) : undefined} onClick={() => open('vault')} />
-              <NavItem icon="devices" title={t.devices} hint={fill(t.menuDevicesHint, { count: devices.length })} onClick={() => open('devices')} />
-              <NavItem
-                icon="root"
-                title={t.rootSection}
-                hint={trusted ? t.menuRootTrusted : t.menuRootAsk}
-                badge={pending ? fill(t.menuRootPending, { count: pending }) : undefined}
-                onClick={() => open('root')}
-              />
-              <NavItem icon="settings" title={t.settings} hint={t.menuSettingsHint} onClick={() => open('settings')} />
-              <NavItem
-                icon="update"
-                title={t.updates}
-                hint={update?.installed ? update.installed.commit.slice(0, 7) : undefined}
-                badge={update?.available ? t.updateAvailable : undefined}
-                onClick={() => open('update')}
-              />
+              {admin && (
+                <>
+                  <NavItem icon="vault" title={t.vault} hint={hub ? fill(t.vaultHint, { count: storedKeys }) : undefined} onClick={() => open('vault')} />
+                  <NavItem icon="people" title={t.people} hint={people ? (people.google ? fill(t.peopleHint, { count: people.users.length }) : t.peopleOff) : undefined} onClick={() => open('people')} />
+                  <NavItem icon="devices" title={t.devices} hint={fill(t.menuDevicesHint, { count: devices.length })} onClick={() => open('devices')} />
+                  <NavItem
+                    icon="root"
+                    title={t.rootSection}
+                    hint={trusted ? t.menuRootTrusted : t.menuRootAsk}
+                    badge={pending ? fill(t.menuRootPending, { count: pending }) : undefined}
+                    onClick={() => open('root')}
+                  />
+                  <NavItem icon="settings" title={t.settings} hint={t.menuSettingsHint} onClick={() => open('settings')} />
+                  <NavItem
+                    icon="update"
+                    title={t.updates}
+                    hint={update?.installed ? update.installed.commit.slice(0, 7) : undefined}
+                    badge={update?.available ? t.updateAvailable : undefined}
+                    onClick={() => open('update')}
+                  />
+                </>
+              )}
             </nav>
-            <button className="button quiet push-down" onClick={onSignOut}>
+            {state.user && <p className="muted small push-down">{fill(t.signedInAs, { email: state.user.email })}</p>}
+            <button className={state.user ? 'button quiet' : 'button quiet push-down'} onClick={onSignOut}>
               {t.signOut}
             </button>
           </>
@@ -304,6 +366,7 @@ export function Panel({
 
         {(section === 'ask' || section === 'vault') && !hub && <p className="muted">{t.loading}</p>}
         {section === 'ask' && hub && <AskSection hub={hub} agentName={state.agentName} onChange={setHub} onError={report} />}
+        {section === 'people' && people && <PeopleSection people={people} agentName={state.agentName} onChange={setPeople} onError={report} />}
         {section === 'vault' && hub && <VaultSection hub={hub} agentName={state.agentName} onChange={setHub} onError={report} />}
 
         {section === 'devices' && (

@@ -13,6 +13,10 @@
       "identityScopes": {
         "owner@faro.local": [
           "operator.admin"
+        ],
+        "member@faro.local": [
+          "operator.read",
+          "operator.write"
         ]
       },
       "trustedProxy": {
@@ -22,11 +26,16 @@
           "x-forwarded-host"
         ],
         "allowUsers": [
-          "owner@faro.local"
+          "owner@faro.local",
+          "member@faro.local"
         ],
         "allowLoopback": true,
         "deviceAutoApprove": {
-          "enabled": true
+          "enabled": true,
+          "scopes": [
+            "operator.read",
+            "operator.write"
+          ]
         }
       },
       "password": "${OPENCLAW_GATEWAY_PASSWORD}"

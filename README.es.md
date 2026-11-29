@@ -20,7 +20,7 @@ No es una distribución Linux nueva. Es una capa pequeña sobre Ubuntu y sobre e
 
 - **Un ordenador Linux entero, manejado por el agente.** En el servidor vive un escritorio gráfico (XFCE). El agente abre programas, navega, edita documentos y te enseña el resultado; tú lo ves en vivo desde el navegador y puedes tomar el control.
 - **Un espacio de trabajo de verdad.** Faro usa la interfaz propia del motor de agentes: chat con adjuntos y fotos, imágenes y documentos en la conversación, terminal, panel de navegador, los archivos que el agente ha cambiado, varias sesiones y agentes.
-- **Una sola puerta, que se abre con passkey.** HTTPS en tu propio dominio, sin contraseñas y sin servicios de login de terceros. Los dispositivos se dan de alta con un código de un solo uso o un QR.
+- **Una sola puerta, que se abre con passkey.** HTTPS en tu propio dominio, sin contraseñas. El acceso con Google se puede activar para un administrador y las personas que añada; está desactivado salvo que lo configures. Los dispositivos se dan de alta con un código de un solo uso o un QR.
 - **Root, con tu permiso.** El agente corre con su propia cuenta sin privilegios. Cuando necesita root lo pide, y la petición aparece encima de lo que estés viendo: permitir una vez, permitir siempre ese comando exacto, o denegar. También puedes abrir una ventana de confianza, y cada petición queda registrada.
 - **El agente se cuida solo.** Puede cambiar su identidad, su avatar, su configuración, sus habilidades y sus plugins.
 - **Tus cuentas.** Suscripción de ChatGPT o Claude, niveles gratuitos o claves de API; el motor pasa al siguiente modelo cuando uno falla.

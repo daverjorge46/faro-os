@@ -13,10 +13,10 @@ const HOP_BY_HOP = ['connection', 'keep-alive', 'proxy-connection', 'transfer-en
 /** The Faro layer on top of the engine's pages: root approvals, devices, updates. */
 const OVERLAY_TAG = '<script src="/faro/overlay.js" defer></script>';
 
-export function identityHeaders(config: Config, clientIp: string): Record<string, string> {
+export function identityHeaders(config: Config, clientIp: string, user = config.engineUser): Record<string, string> {
   const origin = new URL(config.origin);
   return {
-    'x-forwarded-user': config.engineUser,
+    'x-forwarded-user': user,
     'x-forwarded-proto': origin.protocol === 'https:' ? 'https' : 'http',
     'x-forwarded-host': origin.host,
     'x-forwarded-for': clientIp,
@@ -39,6 +39,8 @@ export function proxyToEngine(options: {
   config: Config;
   clientIp: string;
   cookieName: string;
+  /** The engine identity this browser acts as. */
+  user: string;
 }): void {
   const { req, res, config } = options;
   const target = new URL(config.engineUrl.replace(/^ws/, 'http'));
@@ -53,7 +55,7 @@ export function proxyToEngine(options: {
   else delete headers.cookie;
   // Pages get the Faro overlay injected, which needs them uncompressed; Caddy compresses again.
   headers['accept-encoding'] = 'identity';
-  Object.assign(headers, identityHeaders(config, options.clientIp));
+  Object.assign(headers, identityHeaders(config, options.clientIp, options.user));
 
   const upstream = http.request(
     { host: target.hostname, port: target.port, method: req.method, path: req.url, headers },

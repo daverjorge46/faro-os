@@ -11,7 +11,7 @@ const BUSY_POLL_MS = 5000;
  * installed commit changes from the one this page loaded with, the page reloads
  * to pick up the new interface.
  */
-export function useUpdate() {
+export function useUpdate(enabled = true) {
   const [update, setUpdate] = useState<UpdateStatus | null>(null);
   const loadedCommit = useRef<string | null>(null);
   const busy = useRef(false);
@@ -25,6 +25,7 @@ export function useUpdate() {
   }, []);
 
   useEffect(() => {
+    if (!enabled) return;
     let timer: number;
     const tick = () => {
       getUpdate()
@@ -36,7 +37,7 @@ export function useUpdate() {
     };
     tick();
     return () => window.clearTimeout(timer);
-  }, [accept]);
+  }, [accept, enabled]);
 
   /** After the owner starts an update: poll quickly until the new version answers. */
   const follow = useCallback(
