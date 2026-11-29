@@ -28,6 +28,28 @@ Options:
 | `--system-name <name>` | Default system name, editable later. Default `Faro OS`. |
 | `--agent-name <name>` | Default agent name, editable later. Default `Norton`. |
 | `--skip-firewall` | Leave `ufw` alone, for servers whose firewall is managed elsewhere. |
+| `--import-engine <dir>` | Move an existing OpenClaw state directory into Faro OS. First install only. See below. |
+| `--keep-ssh-passwords` | Leave SSH password login as it is. Remembered for later updates. |
+
+## Installing over an existing OpenClaw
+
+> Not yet run on a real server. Take a snapshot of the machine first.
+
+If the server already runs OpenClaw on its own, pass its state directory and the agent keeps its identity, memory, sessions and sign-ins:
+
+```bash
+sudo ./install/install.sh --domain faro.example.com --import-engine /home/you/.openclaw
+```
+
+What this does, in order:
+
+1. Stops and disables the `openclaw*` services of the directory's owner, and refuses to continue if port 18789 is still in use.
+2. Copies the directory, without the old engine's own runtime, to `/var/lib/faro-agent/state`. The original is left untouched.
+3. Replaces the `gateway` section of the configuration with Faro's (loopback only, `faro-core` as the trusted proxy) and rewrites paths that pointed at the old directory. The old gateway's token or password stops being a way in.
+4. Installs the OpenClaw version the old engine was running if it is newer than the one Faro OS pins, so the state is never opened by an older engine.
+5. Saves the previous Caddy configuration as `/etc/caddy/Caddyfile.before-faro`. **Caddy then serves only this domain**: add other sites back by hand.
+
+Afterwards the agent runs as `faro-agent` and cannot see `/home`, so files it kept outside its state directory have to be moved to `/var/lib/faro-agent`. To go back, follow the note the installer prints at the end.
 
 ## First use
 

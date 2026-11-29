@@ -15,6 +15,12 @@ DOMAIN=""
 SYSTEM_NAME="Faro OS"
 AGENT_NAME="Norton"
 SKIP_FIREWALL=0
+IMPORT_ENGINE=""
+KEEP_SSH_PASSWORDS=0
+ENGINE_FLOOR=""
+# Choices that must survive an update from the interface, which re-runs this script with --domain only.
+INSTALL_CONF=/etc/faro/install.conf
+STATE_DIR=/var/lib/faro-agent/state
 
 usage() {
   cat <<USAGE
@@ -24,6 +30,10 @@ Usage: sudo $0 --domain <host> [options]
   --system-name <name>   Default system name   (default: "Faro OS", editable later)
   --agent-name <name>    Default agent name    (default: "Norton", editable later)
   --skip-firewall        Do not configure ufw (use if your provider firewall is managed elsewhere)
+  --import-engine <dir>  Move an existing OpenClaw state directory (for example /home/you/.openclaw)
+                         into Faro OS: the agent keeps its identity, memory, sessions and sign-ins.
+                         First install only. The old directory is left untouched as a backup.
+  --keep-ssh-passwords   Leave SSH password login as it is (remembered for later updates)
 USAGE
 }
 
@@ -33,6 +43,8 @@ while [[ $# -gt 0 ]]; do
     --system-name) SYSTEM_NAME="${2:-}"; shift 2 ;;
     --agent-name) AGENT_NAME="${2:-}"; shift 2 ;;
     --skip-firewall) SKIP_FIREWALL=1; shift ;;
+    --import-engine) IMPORT_ENGINE="${2:-}"; shift 2 ;;
+    --keep-ssh-passwords) KEEP_SSH_PASSWORDS=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -49,6 +61,20 @@ for value in "$SYSTEM_NAME" "$AGENT_NAME"; do
 done
 . /etc/os-release
 [[ "${ID:-}" == "ubuntu" ]] || die "This installer supports Ubuntu Server. Found: ${PRETTY_NAME:-unknown}"
+
+
+if [[ -f "$INSTALL_CONF" ]]; then
+  # Written by this installer, root-owned: only the two settings below are read from it.
+  [[ "$(grep -E '^KEEP_SSH_PASSWORDS=1$' "$INSTALL_CONF" || true)" ]] && KEEP_SSH_PASSWORDS=1
+  ENGINE_FLOOR="$(sed -nE 's/^ENGINE_FLOOR=([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)$/\1/p' "$INSTALL_CONF" | head -n1)"
+fi
+
+if [[ -n "$IMPORT_ENGINE" ]]; then
+  IMPORT_ENGINE="$(realpath -e "$IMPORT_ENGINE" 2>/dev/null)" || die "--import-engine: that directory does not exist."
+  [[ -f "$IMPORT_ENGINE/openclaw.json" ]] || die "--import-engine: no openclaw.json in $IMPORT_ENGINE; that is not an OpenClaw state directory."
+  [[ ! -f "$STATE_DIR/openclaw.json" ]] \
+    || die "--import-engine: Faro OS already has an agent on this server ($STATE_DIR). Importing would overwrite it. If an earlier import was interrupted, run the installer again without --import-engine."
+fi
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEMPLATES="$REPO_DIR/install/templates"
@@ -102,13 +128,35 @@ if [[ "$("$NODE_DIR/bin/node" --version 2>/dev/null || true)" != "v$NODE_VERSION
 fi
 export PATH="$NODE_DIR/bin:$PATH"
 
+# An imported agent must not be run by an older engine than the one that wrote its state.
+version_newer() { # true when $1 is a newer release than $2
+  node -e 'const n=(v)=>v.split("-")[0].split(".").map(Number);const [a,b]=process.argv.slice(1).map(n);
+    for(let i=0;i<3;i++){if(a[i]!==b[i])process.exit(a[i]>b[i]?0:1)}process.exit(1)' "$1" "$2"
+}
+if [[ -n "$IMPORT_ENGINE" ]]; then
+  imported_pkg="$(compgen -G "$IMPORT_ENGINE/tools/node-*/lib/node_modules/openclaw/package.json" | sort -V | tail -n1 || true)"
+  if [[ -n "$imported_pkg" ]]; then
+    imported_version="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).version)' "$imported_pkg")"
+    [[ "$imported_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "Could not read the version of the engine being imported."
+    echo "The agent being imported was last run by OpenClaw $imported_version"
+    ENGINE_FLOOR="$imported_version"
+  else
+    echo "WARNING: could not tell which OpenClaw version wrote $IMPORT_ENGINE."
+    echo "         If it is newer than $ENGINE_VERSION the agent may not start; see docs/installation.md."
+  fi
+fi
+if [[ -n "$ENGINE_FLOOR" ]] && version_newer "$ENGINE_FLOOR" "$ENGINE_VERSION"; then
+  echo "Using OpenClaw $ENGINE_FLOOR instead of $ENGINE_VERSION, to match the imported agent"
+  ENGINE_VERSION="$ENGINE_FLOOR"
+fi
+
 log "Creating service accounts"
 # faro runs the public-facing core; faro-agent runs the engine and everything the agent does.
 # Neither has sudo, a password or a login shell.
 id faro >/dev/null 2>&1 || useradd --system --home-dir /var/lib/faro --shell /usr/sbin/nologin faro
 id faro-agent >/dev/null 2>&1 || useradd --system --create-home --home-dir /var/lib/faro-agent --shell /usr/sbin/nologin faro-agent
 install -d -o faro -g faro -m 0700 /var/lib/faro
-install -d -o faro-agent -g faro-agent -m 0700 /var/lib/faro-agent /var/lib/faro-agent/state
+install -d -o faro-agent -g faro-agent -m 0700 /var/lib/faro-agent "$STATE_DIR"
 install -d -o root -g root -m 0755 "$PREFIX" /etc/faro
 
 log "Installing the agent engine (OpenClaw $ENGINE_VERSION)"
@@ -171,6 +219,13 @@ else
   echo "Keeping existing /etc/faro/faro.env"
 fi
 
+{
+  [[ $KEEP_SSH_PASSWORDS -eq 1 ]] && echo "KEEP_SSH_PASSWORDS=1"
+  [[ -n "$ENGINE_FLOOR" ]] && echo "ENGINE_FLOOR=$ENGINE_FLOOR"
+  true
+} > "$INSTALL_CONF"
+chmod 0644 "$INSTALL_CONF"
+
 # The engine's internal clients authenticate with this local secret (they do not pass through faro-core).
 if [[ ! -f /etc/faro/engine.env ]]; then
   umask 077
@@ -179,8 +234,42 @@ if [[ ! -f /etc/faro/engine.env ]]; then
 fi
 chmod 0600 /etc/faro/engine.env
 
-ENGINE_CONFIG=/var/lib/faro-agent/state/openclaw.json
+ENGINE_CONFIG="$STATE_DIR/openclaw.json"
 systemctl stop faro-engine 2>/dev/null || true # the engine rewrites its config while running
+
+engine_port_busy() { [[ -n "$(ss -ltnH 'sport = :18789' 2>/dev/null)" ]]; }
+
+if [[ -n "$IMPORT_ENGINE" ]]; then
+  log "Importing the existing agent from $IMPORT_ENGINE"
+  old_owner="$(stat -c %U "$IMPORT_ENGINE")"
+  old_uid="$(id -u "$old_owner")"
+  # Stop the old engine through whatever service runs it, so it is not restarted behind our back.
+  user_systemctl() { runuser -u "$old_owner" -- env XDG_RUNTIME_DIR="/run/user/$old_uid" systemctl --user "$@"; }
+  if [[ -d "/run/user/$old_uid" ]]; then
+    for unit in $(user_systemctl list-unit-files --no-legend 'openclaw*' 2>/dev/null | awk '{print $1}'); do
+      echo "Stopping and disabling $unit (user service of $old_owner)"
+      user_systemctl disable --now "$unit" >/dev/null 2>&1 || true
+      echo "user:$old_owner:$unit" >> /etc/faro/imported-engine-units
+    done
+  fi
+  for unit in $(systemctl list-unit-files --no-legend 'openclaw*' 2>/dev/null | awk '{print $1}'); do
+    echo "Stopping and disabling $unit"
+    systemctl disable --now "$unit" >/dev/null 2>&1 || true
+    echo "system:$unit" >> /etc/faro/imported-engine-units
+  done
+  for _ in $(seq 1 20); do engine_port_busy || break; sleep 1; done
+  if engine_port_busy; then
+    die "Something is still listening on port 18789 (the old engine?). Stop it, then run this installer again:
+       $(ss -ltnpH 'sport = :18789' | head -n1)"
+  fi
+  # Everything except the old engine's own runtime, which Faro OS installs separately.
+  tar -C "$IMPORT_ENGINE" --exclude=./tools --exclude='*.sock' -cf - . | tar -C "$STATE_DIR" -xf -
+  "$NODE_DIR/bin/node" "$TEMPLATES/migrate-engine-config.mjs" "$ENGINE_CONFIG" --adopt "$DOMAIN" "$IMPORT_ENGINE" "$STATE_DIR"
+  chown -R faro-agent:faro-agent "$STATE_DIR"
+  chmod 0700 "$STATE_DIR"
+  IMPORTED=1
+fi
+
 if [[ ! -f "$ENGINE_CONFIG" ]]; then
   sed "s|__DOMAIN__|$DOMAIN|g; s|__AGENT__|$AGENT_NAME|g" "$TEMPLATES/openclaw.json" > "$ENGINE_CONFIG"
 else
@@ -201,12 +290,18 @@ for entry in groq:@openclaw/groq-provider meta:@openclaw/meta-provider; do
     echo "$plugin_pkg is already installed"
     continue
   fi
-  runuser -u faro-agent -- env HOME=/var/lib/faro-agent OPENCLAW_STATE_DIR=/var/lib/faro-agent/state \
-    "$(cat /etc/faro/engine.env)" \
+  runuser -u faro-agent -- env HOME=/var/lib/faro-agent \
+    OPENCLAW_STATE_DIR="$STATE_DIR" "$(cat /etc/faro/engine.env)" \
     PATH="$NODE_DIR/bin:$PATH" "$PREFIX/engine/node_modules/.bin/openclaw" plugins install "$plugin_pkg" >/dev/null \
     || echo "WARNING: could not install $plugin_pkg; that provider will be missing until you re-run the installer."
 done
 
+if [[ -f /etc/caddy/Caddyfile ]] && ! grep -q '^# Managed by the Faro OS installer' /etc/caddy/Caddyfile; then
+  # Not ours: keep a copy, and say so, because other sites it served stop being served.
+  [[ -f /etc/caddy/Caddyfile.before-faro ]] || cp -p /etc/caddy/Caddyfile /etc/caddy/Caddyfile.before-faro
+  echo "The previous Caddy configuration was saved as /etc/caddy/Caddyfile.before-faro."
+  echo "Caddy now serves only $DOMAIN. If it served other sites, add them back from that copy."
+fi
 sed "s|__DOMAIN__|$DOMAIN|g" "$TEMPLATES/Caddyfile" > /etc/caddy/Caddyfile
 install -m 0644 "$TEMPLATES/faro-core.service" "$TEMPLATES/faro-engine.service" "$TEMPLATES/faro-root.service" /etc/systemd/system/
 install -m 0755 "$TEMPLATES/faro" /usr/local/bin/faro
@@ -221,7 +316,10 @@ cat > /etc/ssh/sshd_config.d/60-faro.conf <<'SSH'
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 SSH
-if ! compgen -G "/root/.ssh/authorized_keys" >/dev/null && ! compgen -G "/home/*/.ssh/authorized_keys" >/dev/null; then
+if [[ $KEEP_SSH_PASSWORDS -eq 1 ]]; then
+  rm -f /etc/ssh/sshd_config.d/60-faro.conf
+  echo "SSH password login was left as it is (--keep-ssh-passwords)."
+elif ! compgen -G "/root/.ssh/authorized_keys" >/dev/null && ! compgen -G "/home/*/.ssh/authorized_keys" >/dev/null; then
   rm -f /etc/ssh/sshd_config.d/60-faro.conf
   echo "WARNING: no SSH authorized_keys found, so password login was left enabled."
   echo "         Add an SSH key and re-run this installer to turn passwords off."
@@ -250,7 +348,7 @@ systemctl reload caddy 2>/dev/null || systemctl restart caddy
 [[ $CAN_UPDATE -eq 1 ]] && systemctl enable --now faro-update.path >/dev/null
 
 # Tell the agent how this machine works. The engine creates its workspace on first start.
-AGENT_NOTES=/var/lib/faro-agent/state/workspace/AGENTS.md
+AGENT_NOTES="$STATE_DIR/workspace/AGENTS.md"
 for _ in $(seq 1 60); do [[ -f "$AGENT_NOTES" ]] && break; sleep 1; done
 if [[ ! -f "$AGENT_NOTES" ]]; then
   echo "WARNING: the agent workspace did not appear; re-run the installer later to add the Faro OS notes."
@@ -273,6 +371,16 @@ if [[ -n "$server_ip" && -n "$domain_ips" && " $domain_ips" != *" $server_ip "* 
 fi
 
 log "Faro OS is installed"
+if [[ "${IMPORTED:-0}" -eq 1 ]]; then
+  cat <<NOTE
+The agent was imported from $IMPORT_ENGINE, which was left untouched.
+- It now runs as the account faro-agent and cannot see /home. Files it kept outside
+  its own state directory are still where they were; move what it needs to /var/lib/faro-agent.
+- Accounts signed in through a separate command-line tool may need signing in again.
+- To go back: systemctl disable --now faro-engine faro-core faro-root, restore
+  /etc/caddy/Caddyfile.before-faro, and re-enable the units listed in /etc/faro/imported-engine-units.
+NOTE
+fi
 if [[ "$(faro status | awk '/^Devices:/{print $2}')" == "0" ]]; then
   echo "Enroll your first device:"
   faro enroll

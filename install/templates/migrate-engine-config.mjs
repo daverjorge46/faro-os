@@ -3,9 +3,34 @@
 // Usage: node migrate-engine-config.mjs <openclaw.json>
 import fs from 'node:fs';
 
+//        node migrate-engine-config.mjs <openclaw.json> --adopt <domain> <old-state-dir> <new-state-dir>
+// --adopt is for a configuration imported from a stand-alone engine: its gateway
+// faced the network with its own login, and its paths pointed at the old home.
+import path from 'node:path';
+
 const file = process.argv[2];
 const config = JSON.parse(fs.readFileSync(file, 'utf8'));
 const changes = [];
+
+if (process.argv[3] === '--adopt') {
+  const [domain, from, to] = process.argv.slice(4);
+  if (!domain || !from || !to) throw new Error('--adopt needs <domain> <old-state-dir> <new-state-dir>');
+  const template = JSON.parse(
+    fs.readFileSync(path.join(import.meta.dirname, 'openclaw.json'), 'utf8').replaceAll('__DOMAIN__', domain),
+  );
+  // The whole gateway block becomes Faro's: loopback only, and faro-core as the one trusted proxy.
+  // Whatever login the old gateway had (token, password) stops being a way in.
+  config.gateway = template.gateway;
+  changes.push('gateway (replaced)');
+  const moved = (value) => {
+    if (typeof value === 'string') return value === from || value.startsWith(`${from}/`) ? to + value.slice(from.length) : value;
+    if (Array.isArray(value)) return value.map(moved);
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, moved(v)]));
+    return value;
+  };
+  for (const key of Object.keys(config)) if (key !== 'gateway') config[key] = moved(config[key]);
+  changes.push(`paths under ${from}`);
+}
 const ensure = (object, key, value, label) => {
   if (object[key] === undefined) {
     object[key] = value;
