@@ -388,7 +388,8 @@ export class Brain {
     // would then belong to faro-core's own group, which the agent cannot read.
     for (const folder of [...folders].sort()) fs.mkdirSync(folder, { recursive: true, mode: 0o750 });
     for (const file of plan) {
-      fs.copyFileSync(file.from, file.to);
+      // Written, not copied: copying also copies the source's group, and the agent is not in it.
+      fs.writeFileSync(file.to, fs.readFileSync(file.from));
       fs.chmodSync(file.to, file.executable ? 0o750 : 0o640);
     }
   }
