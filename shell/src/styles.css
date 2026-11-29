@@ -1429,3 +1429,11 @@ a.button {
 .wrap {
   overflow-wrap: anywhere;
 }
+
+.brain-editor {
+  min-height: 46vh;
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}

@@ -1,0 +1,344 @@
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Store } from './store.ts';
+
+/**
+ * The brain: context, memory and skills as Markdown in a private Git
+ * repository the owner controls. faro-core keeps a checkout, adds its text to
+ * the owner's tasks whichever AI they go to, and commits edits made in Faro.
+ *
+ *   context/*.md   who the owner is and how they work; sent with every task
+ *   memory/*.md    things worth remembering; sent with every task
+ *   skills/*.md    how to do one kind of job; sent when a task starts with /name
+ *
+ * The repository is reached over SSH with a deploy key generated on this
+ * server, so no account-wide GitHub credential is ever stored here.
+ */
+
+const REPO_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
+const FILE_PATTERN = /^(context|memory|skills)\/[a-z0-9][a-z0-9._-]{0,60}\.md$/;
+const MAX_FILE_CHARS = 40_000;
+/** What goes along with a task. Past this, the brain is costing more than it gives. */
+const MAX_CONTEXT_CHARS = 24_000;
+const GIT_TIMEOUT_MS = 45_000;
+
+export const SEED: Record<string, string> = {
+  'README.md':
+    '# Brain\n\nShared context for every AI that works for me, kept by Faro OS.\n\n' +
+    '- `context/` who I am and how I work. Sent with every task.\n' +
+    '- `memory/` things worth remembering. Sent with every task.\n' +
+    '- `skills/` how to do one kind of job. Sent when a task starts with `/name`.\n',
+  'context/about-me.md': '# About me\n\nWrite here who you are, what you do and how you like answers.\n',
+  'skills/example.md': '# Example skill\n\nStart a task with `/example` and this text goes with it. Replace it with the steps of a job you repeat.\n',
+};
+
+export class BrainError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export interface BrainFile {
+  path: string;
+  size: number;
+}
+
+export interface BrainStatus {
+  repo: string | null;
+  publicKey: string | null;
+  /** True once a checkout exists. */
+  ready: boolean;
+  commit: string | null;
+  syncedAt: number | null;
+  error: string | null;
+  files: BrainFile[];
+}
+
+export interface BrainOptions {
+  store: Store;
+  dataDir: string;
+  /** Git author for commits made from Faro. */
+  author: { name: string; email: string };
+  /** Tests point this at a local repository; in production it is GitHub over SSH. */
+  remoteUrl?: (repo: string) => string;
+  /** Tests replace key generation, which needs ssh-keygen. */
+  generateKey?: (keyFile: string) => Promise<void>;
+}
+
+function run(file: string, args: string[], options: { cwd?: string; env?: NodeJS.ProcessEnv }): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { ...options, timeout: GIT_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+      if (error) reject(Object.assign(new Error(String(stderr || error.message).trim().split('\n').slice(-3).join(' ')), { code: error.code }));
+      else resolve(String(stdout));
+    });
+  });
+}
+
+export function isBrainFile(value: unknown): value is string {
+  return typeof value === 'string' && FILE_PATTERN.test(value) && !value.includes('..');
+}
+
+export class Brain {
+  private readonly store: Store;
+  private readonly dir: string;
+  private readonly keyFile: string;
+  private readonly knownHosts: string;
+  private readonly home: string;
+  private readonly author: { name: string; email: string };
+  private readonly remoteUrl: (repo: string) => string;
+  private readonly generateKey: (keyFile: string) => Promise<void>;
+  /** One Git operation at a time: they share an index and a working tree. */
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(options: BrainOptions) {
+    this.store = options.store;
+    this.home = options.dataDir;
+    this.dir = path.join(options.dataDir, 'brain');
+    this.keyFile = path.join(options.dataDir, 'brain-key');
+    this.knownHosts = path.join(options.dataDir, 'brain-known-hosts');
+    this.author = options.author;
+    this.remoteUrl = options.remoteUrl ?? ((repo) => `git@github.com:${repo}.git`);
+    this.generateKey =
+      options.generateKey ??
+      (async (keyFile) => {
+        await run('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'faro-os brain', '-f', keyFile], {});
+      });
+  }
+
+  private serial<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(work, work);
+    this.queue = next.catch(() => undefined);
+    return next;
+  }
+
+  private git(args: string[]): Promise<string> {
+    return run('git', args, {
+      cwd: this.dir,
+      env: {
+        PATH: process.env.PATH,
+        HOME: this.home,
+        GIT_TERMINAL_PROMPT: '0',
+        GIT_CONFIG_NOSYSTEM: '1',
+        // Only this key, and a host list of its own: the first connection records GitHub's key,
+        // later ones must match it.
+        GIT_SSH_COMMAND: `ssh -i ${this.keyFile} -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=${this.knownHosts}`,
+      },
+    });
+  }
+
+  private async has(ref: string): Promise<boolean> {
+    try {
+      await this.git(['rev-parse', '--verify', '--quiet', ref]);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // ---- settings -------------------------------------------------------------
+
+  repo(): string | null {
+    return this.store.getMeta('brain_repo') ?? null;
+  }
+
+  publicKey(): string | null {
+    try {
+      return fs.readFileSync(`${this.keyFile}.pub`, 'utf8').trim();
+    } catch {
+      return null;
+    }
+  }
+
+  private ready(): boolean {
+    return fs.existsSync(path.join(this.dir, '.git'));
+  }
+
+  /** Names the repository and makes sure this server has a key to show for it. */
+  async setRepo(repo: unknown): Promise<void> {
+    if (typeof repo !== 'string' || !REPO_PATTERN.test(repo) || repo.includes('..')) {
+      throw new BrainError(400, 'Write the repository as owner/name, for example daver/faro-brain');
+    }
+    await this.serial(async () => {
+      if (!fs.existsSync(this.keyFile)) {
+        try {
+          await this.generateKey(this.keyFile);
+        } catch {
+          throw new BrainError(500, 'Could not create the key for the repository on this server');
+        }
+      }
+      const changed = this.repo() !== repo;
+      this.store.setMeta('brain_repo', repo);
+      if (changed && this.ready()) await this.git(['remote', 'set-url', 'origin', this.remoteUrl(repo)]);
+      if (changed) this.store.setMeta('brain_error', '');
+    });
+  }
+
+  // ---- files ----------------------------------------------------------------
+
+  files(): BrainFile[] {
+    if (!this.ready()) return [];
+    const found: BrainFile[] = [];
+    for (const folder of ['context', 'memory', 'skills']) {
+      let names: string[];
+      try {
+        names = fs.readdirSync(path.join(this.dir, folder));
+      } catch {
+        continue;
+      }
+      for (const name of names.sort()) {
+        const relative = `${folder}/${name}`;
+        if (!isBrainFile(relative)) continue;
+        const stat = fs.lstatSync(path.join(this.dir, relative));
+        // A link in the repository must not lead out of it.
+        if (stat.isFile()) found.push({ path: relative, size: stat.size });
+      }
+    }
+    return found;
+  }
+
+  read(file: string): string {
+    if (!isBrainFile(file)) throw new BrainError(400, 'Not a brain file');
+    if (!this.files().some((f) => f.path === file)) throw new BrainError(404, 'No such file');
+    return fs.readFileSync(path.join(this.dir, file), 'utf8');
+  }
+
+  status(): BrainStatus {
+    const syncedAt = Number(this.store.getMeta('brain_synced_at') ?? 0);
+    return {
+      repo: this.repo(),
+      publicKey: this.publicKey(),
+      ready: this.ready(),
+      commit: this.store.getMeta('brain_commit') || null,
+      syncedAt: syncedAt || null,
+      error: this.store.getMeta('brain_error') || null,
+      files: this.files(),
+    };
+  }
+
+  // ---- synchronisation --------------------------------------------------------
+
+  private async commit(message: string): Promise<boolean> {
+    await this.git(['add', '--all']);
+    if (!(await this.git(['status', '--porcelain'])).trim()) return false;
+    await this.git(['-c', `user.name=${this.author.name}`, '-c', `user.email=${this.author.email}`, 'commit', '--quiet', '-m', message]);
+    return true;
+  }
+
+  /** Brings the checkout and the repository to the same state, in both directions. */
+  private async exchange(): Promise<void> {
+    const repo = this.repo();
+    if (!repo) throw new BrainError(409, 'Name the repository first');
+    fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+    if (!this.ready()) {
+      await this.git(['init', '--quiet', '--initial-branch=main']);
+      await this.git(['remote', 'add', 'origin', this.remoteUrl(repo)]);
+    }
+    try {
+      await this.git(['fetch', '--quiet', 'origin']);
+    } catch (error) {
+      const text = error instanceof Error ? error.message : '';
+      const denied = /denied|publickey|not found|Could not read from remote/i.test(text);
+      throw new BrainError(502, denied ? 'GitHub refused this server. Add the key below to the repository as a deploy key with write access.' : 'Could not reach the repository');
+    }
+    const remote = await this.has('refs/remotes/origin/main');
+    const local = await this.has('HEAD');
+    if (remote && !local) {
+      await this.git(['checkout', '--quiet', '-B', 'main', 'origin/main']);
+    } else if (remote && local) {
+      await this.commit('Unsaved changes found on the server');
+      try {
+        await this.git(['-c', `user.name=${this.author.name}`, '-c', `user.email=${this.author.email}`, 'rebase', '--quiet', 'origin/main']);
+      } catch {
+        await this.git(['rebase', '--abort']).catch(() => undefined);
+        throw new BrainError(409, 'The same file was changed here and in the repository. Resolve it in the repository, then synchronise again.');
+      }
+    } else if (!remote && !local) {
+      // An empty repository: give it a shape the owner can fill in.
+      for (const [file, text] of Object.entries(SEED)) {
+        fs.mkdirSync(path.dirname(path.join(this.dir, file)), { recursive: true });
+        fs.writeFileSync(path.join(this.dir, file), text);
+      }
+      await this.commit('Start the brain');
+    }
+    const ahead = remote ? (await this.git(['rev-list', '--count', 'origin/main..HEAD'])).trim() !== '0' : true;
+    if (ahead) {
+      try {
+        await this.git(['push', '--quiet', '--set-upstream', 'origin', 'main']);
+      } catch {
+        throw new BrainError(502, 'Saved on this server, but GitHub did not accept it. Check that the deploy key has write access.');
+      }
+    }
+  }
+
+  private async tracked(work: () => Promise<void>): Promise<BrainStatus> {
+    return this.serial(async () => {
+      try {
+        await work();
+        this.store.setMeta('brain_error', '');
+        this.store.setMeta('brain_synced_at', String(Date.now()));
+      } catch (error) {
+        const message = error instanceof BrainError ? error.message : 'Synchronising failed';
+        if (!(error instanceof BrainError)) console.error('[faro-core] brain', error);
+        this.store.setMeta('brain_error', message);
+        if (error instanceof BrainError && error.status < 500 && error.status !== 409) throw error;
+      } finally {
+        if (this.ready()) this.store.setMeta('brain_commit', (await this.git(['rev-parse', '--short', 'HEAD']).catch(() => '')).trim());
+      }
+      return this.status();
+    });
+  }
+
+  sync(): Promise<BrainStatus> {
+    if (!this.repo()) return Promise.reject(new BrainError(409, 'Name the repository first'));
+    return this.tracked(() => this.exchange());
+  }
+
+  /** Saves one file, commits it and sends it to the repository. The edit is kept even if sending fails. */
+  write(file: unknown, content: unknown): Promise<BrainStatus> {
+    if (!isBrainFile(file)) throw new BrainError(400, 'Use context/, memory/ or skills/ and a lowercase name ending in .md');
+    if (typeof content !== 'string' || content.length > MAX_FILE_CHARS) throw new BrainError(400, 'That file is too long');
+    if (!this.ready()) throw new BrainError(409, 'Synchronise the brain first');
+    return this.tracked(async () => {
+      fs.mkdirSync(path.dirname(path.join(this.dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(this.dir, file), content.endsWith('\n') || content === '' ? content : `${content}\n`);
+      await this.commit(`Update ${file}`);
+      await this.exchange();
+    });
+  }
+
+  remove(file: unknown): Promise<BrainStatus> {
+    if (!isBrainFile(file)) throw new BrainError(400, 'Not a brain file');
+    if (!this.files().some((f) => f.path === file)) throw new BrainError(404, 'No such file');
+    return this.tracked(async () => {
+      fs.rmSync(path.join(this.dir, file));
+      await this.commit(`Remove ${file}`);
+      await this.exchange();
+    });
+  }
+
+  // ---- what goes with a task ---------------------------------------------------
+
+  /**
+   * The text sent along with a task: everything in context/ and memory/, plus
+   * one skill when the task starts with "/name". Undefined when there is nothing.
+   */
+  contextFor(prompt: string): string | undefined {
+    const files = this.files();
+    if (files.length === 0) return undefined;
+    const skill = /^\/([a-z0-9][a-z0-9._-]{0,60})(\s|$)/.exec(prompt)?.[1];
+    const chosen = files.filter((f) => !f.path.startsWith('skills/') || f.path === `skills/${skill}.md`);
+    let text = '';
+    for (const file of chosen) {
+      const body = fs.readFileSync(path.join(this.dir, file.path), 'utf8').trim();
+      if (!body) continue;
+      const section = `\n\n--- ${file.path} ---\n${body}`;
+      if (text.length + section.length > MAX_CONTEXT_CHARS) break;
+      text += section;
+    }
+    if (!text) return undefined;
+    return `The following is the owner's own context, memory and working instructions. Use it to do the task as they would want.${text}`;
+  }
+}

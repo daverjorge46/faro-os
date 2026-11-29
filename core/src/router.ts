@@ -65,6 +65,8 @@ export interface TaskRecord {
   usage: Usage | null;
   createdAt: number;
   durationMs: number;
+  /** Whether the owner's brain went along with the task. Not stored; known only for a task just run. */
+  brain?: boolean;
 }
 
 export class RouterError extends Error {
@@ -107,13 +109,19 @@ function openAiAnswer(body: unknown): string {
   return content;
 }
 
+function withSystem(prompt: string, system: string | undefined): Array<{ role: string; content: string }> {
+  return system ? [{ role: 'system', content: system }, { role: 'user', content: prompt }] : [{ role: 'user', content: prompt }];
+}
+
 export class TaskRouter {
   private readonly config: Config;
   private readonly store: Store;
   private readonly vault: Vault;
   private readonly fetch: FetchLike;
+  private readonly brain: { contextFor(prompt: string): string | undefined } | undefined;
 
-  constructor(options: { config: Config; store: Store; vault: Vault; fetch?: FetchLike }) {
+  constructor(options: { config: Config; store: Store; vault: Vault; fetch?: FetchLike; brain?: { contextFor(prompt: string): string | undefined } }) {
+    this.brain = options.brain;
     this.config = options.config;
     this.store = options.store;
     this.vault = options.vault;
@@ -207,11 +215,18 @@ export class TaskRouter {
     if (text.length > MAX_PROMPT) throw new RouterError(413, 'That task is too long');
     const { target, reason } = this.route(text, requested);
     const model = target === 'agent' ? null : (this.model(target) ?? null);
+    // The brain is the owner's. A member's task goes without it, or they could simply ask for it.
+    let system: string | undefined;
+    try {
+      system = owner === 'owner' ? this.brain?.contextFor(text) : undefined;
+    } catch (cause) {
+      console.error('[faro-core] brain context unavailable', cause);
+    }
     let answer: string | null = null;
     let usage: Usage | null = null;
     let error: string | null = null;
     try {
-      const result = target === 'agent' ? await this.askAgent(text, owner === 'owner' ? this.config.engineUser : this.config.engineMemberUser) : target === 'xai' ? await this.askXai(text, model!) : await this.askGemini(text, model!);
+      const result = target === 'agent' ? await this.askAgent(text, owner === 'owner' ? this.config.engineUser : this.config.engineMemberUser, system) : target === 'xai' ? await this.askXai(text, model!, system) : await this.askGemini(text, model!, system);
       answer = result.answer;
       usage = result.usage;
     } catch (cause) {
@@ -223,7 +238,7 @@ export class TaskRouter {
         'INSERT INTO tasks (prompt, target, reason, model, answer, error, input_tokens, output_tokens, created_at, duration_ms, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(text, target, reason, model, answer, error, usage?.inputTokens ?? null, usage?.outputTokens ?? null, now, durationMs, owner);
-    return { id: Number(lastInsertRowid), prompt: text, target, reason, model, answer, error, usage, createdAt: now, durationMs };
+    return { id: Number(lastInsertRowid), prompt: text, target, reason, model, answer, error, usage, createdAt: now, durationMs, brain: !!system };
   }
 
   history(owner = 'owner'): TaskRecord[] {
@@ -260,12 +275,12 @@ export class TaskRouter {
    * loopback. faro-core is the engine's trusted proxy, so it states the owner
    * identity exactly as it does for the browser.
    */
-  private async askAgent(prompt: string, user: string): Promise<{ answer: string; usage: Usage | null }> {
+  private async askAgent(prompt: string, user: string, system?: string): Promise<{ answer: string; usage: Usage | null }> {
     const base = this.config.engineUrl.replace(/^ws/, 'http').replace(/\/+$/, '');
     const response = await this.fetch(`${base}/v1/chat/completions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...identityHeaders(this.config, OWN_CLIENT_IP, user) },
-      body: JSON.stringify({ model: 'openclaw/default', messages: [{ role: 'user', content: prompt }] }),
+      body: JSON.stringify({ model: 'openclaw/default', messages: withSystem(prompt, system) }),
       signal: AbortSignal.timeout(AGENT_TIMEOUT_MS),
     });
     if (response.status === 404 || response.status === 405) {
@@ -276,11 +291,11 @@ export class TaskRouter {
     return { answer: openAiAnswer(body), usage: openAiUsage((body as { usage?: unknown }).usage) };
   }
 
-  private async askXai(prompt: string, model: string): Promise<{ answer: string; usage: Usage | null }> {
+  private async askXai(prompt: string, model: string, system?: string): Promise<{ answer: string; usage: Usage | null }> {
     const response = await this.fetch('https://api.x.ai/v1/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${this.vault.reveal('xai')}` },
-      body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }] }),
+      body: JSON.stringify({ model, messages: withSystem(prompt, system) }),
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });
     if (!response.ok) throw await providerError('xAI', response);
@@ -288,13 +303,13 @@ export class TaskRouter {
     return { answer: openAiAnswer(body), usage: openAiUsage((body as { usage?: unknown }).usage) };
   }
 
-  private async askGemini(prompt: string, model: string): Promise<{ answer: string; usage: Usage | null }> {
+  private async askGemini(prompt: string, model: string, system?: string): Promise<{ answer: string; usage: Usage | null }> {
     const video = youtubeUrl(prompt);
     const parts = video ? [{ file_data: { file_uri: video } }, { text: prompt }] : [{ text: prompt }];
     const response = await this.fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': this.vault.reveal('gemini') ?? '' },
-      body: JSON.stringify({ contents: [{ role: 'user', parts }] }),
+      body: JSON.stringify({ ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}), contents: [{ role: 'user', parts }] }),
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });
     if (!response.ok) throw await providerError('Gemini', response);

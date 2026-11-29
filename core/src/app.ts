@@ -24,6 +24,8 @@ import { Users, normalizeEmail } from './users.ts';
 import type { User } from './users.ts';
 import { GoogleError, googleAuthUrl, googleIdentity, newGoogleFlow } from './google.ts';
 import type { GoogleFlow } from './google.ts';
+import { Brain, BrainError } from './brain.ts';
+import type { BrainOptions } from './brain.ts';
 
 const FLOW_TTL_MS = 5 * 60 * 1000;
 const INVITE_TTL_MS = 5 * 60 * 1000;
@@ -76,16 +78,18 @@ export interface FaroApp {
   root: RootAccess;
   vault: Vault;
   users: Users;
+  brain: Brain;
   close(): Promise<void>;
 }
 
-export function createApp(config: Config, store = new Store(config.dataDir), options: { fetchLatest?: FetchLatest; fetch?: typeof fetch } = {}): FaroApp {
+export function createApp(config: Config, store = new Store(config.dataDir), options: { fetchLatest?: FetchLatest; fetch?: typeof fetch; brain?: Partial<BrainOptions> } = {}): FaroApp {
   const flows = new Map<string, Flow>();
   const root = new RootAccess(store);
   const rootSocket = config.rootSocket ? startRootSocket(root, config.rootSocket) : null;
   const updater = new Updater({ versionFile: config.versionFile, flagFile: config.updateFlag, fetchLatest: options.fetchLatest ?? fetchLatestFromGitHub(config.updateApi) });
   const vault = new Vault(store, config.dataDir);
-  const router = new TaskRouter({ config, store, vault, fetch: options.fetch });
+  const brain = new Brain({ store, dataDir: config.dataDir, author: { name: 'Faro OS', email: `faro@${config.rpId}` }, ...options.brain });
+  const router = new TaskRouter({ config, store, vault, fetch: options.fetch, brain });
   const users = new Users(store, vault);
   const googleRedirect = `${config.origin}/faro/api/google/callback`;
   const googleCookie = config.dev ? 'faro_dev_google' : '__Host-faro_google';
@@ -580,6 +584,30 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       }
     }
 
+    // ---- the brain: the owner's context, memory and skills, kept in their Git repository ----
+    if (pathname === '/api/brain' || pathname.startsWith('/api/brain/')) {
+      try {
+        if (route === 'GET /api/brain') return sendJson(res, 200, brain.status());
+        if (route === 'PUT /api/brain/repo') {
+          await brain.setRepo((await readJson(req)).repo);
+          return sendJson(res, 200, brain.status());
+        }
+        if (route === 'POST /api/brain/sync') return sendJson(res, 200, await brain.sync());
+        if (route === 'GET /api/brain/file') {
+          const file = new URL(req.url ?? '/', 'http://faro.invalid').searchParams.get('path') ?? '';
+          return sendJson(res, 200, { path: file, content: brain.read(file) });
+        }
+        if (route === 'PUT /api/brain/file') {
+          const body = await readJson(req);
+          return sendJson(res, 200, await brain.write(body.path, body.content));
+        }
+        if (route === 'POST /api/brain/file/remove') return sendJson(res, 200, await brain.remove((await readJson(req)).path));
+      } catch (error) {
+        if (error instanceof BrainError) throw new HttpError(error.status, error.message);
+        throw error;
+      }
+    }
+
     if (route === 'DELETE /api/ask/history') {
       router.clearHistory(auth.taskOwner);
       return sendJson(res, 200, hubView());
@@ -675,6 +703,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     root,
     vault,
     users,
+    brain,
     async close() {
       bridge.close();
       root.close();

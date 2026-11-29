@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import qrcode from 'qrcode-generator';
-import { addPerson, applyUpdate, checkUpdate, createInvite, formatCommand, getHub, getPeople, listDevices, removePerson, removeDevice, removeRootRule, saveNames, setRootTrust } from './api.ts';
-import type { Device, HubState, Invite, PeopleState, RootState, SystemState, UpdateStatus } from './api.ts';
+import { addPerson, applyUpdate, checkUpdate, createInvite, formatCommand, getBrain, getHub, getPeople, listDevices, removePerson, removeDevice, removeRootRule, saveNames, setRootTrust } from './api.ts';
+import type { BrainStatus, Device, HubState, Invite, PeopleState, RootState, SystemState, UpdateStatus } from './api.ts';
+import { BrainSection } from './Brain.tsx';
 import { AskSection, VaultSection } from './Hub.tsx';
 import { fill, formatDate, languageChoice, setLanguageChoice, t } from './i18n.ts';
 import type { LanguageChoice } from './i18n.ts';
@@ -98,7 +99,7 @@ function RootSection({ root, agentName, onChange, onError }: { root: RootState; 
   );
 }
 
-export type PanelSection = 'menu' | 'ask' | 'vault' | 'people' | 'devices' | 'root' | 'settings' | 'update';
+export type PanelSection = 'menu' | 'ask' | 'brain' | 'vault' | 'people' | 'devices' | 'root' | 'settings' | 'update';
 
 function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | null; onChange: (next: UpdateStatus) => void; onError: (cause: unknown) => void }) {
   const [busy, setBusy] = useState(false);
@@ -155,6 +156,7 @@ function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | n
 
 const ICONS: Record<string, string> = {
   ask: 'M4 5h16v11H9l-5 4V5zM8 9h8M8 12h5',
+  brain: 'M12 4a4 4 0 0 0-4 4a4 4 0 0 0-2 7a4 4 0 0 0 6 4V4zM12 4a4 4 0 0 1 4 4a4 4 0 0 1 2 7a4 4 0 0 1-6 4',
   people: 'M9 11a3.500 3.500 0 1 0 0-7a3.500 3.500 0 0 0 0 7zM2.500 20c0-3.500 3-6 6.500-6s6.500 2.500 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .800 3.500 2.700 3.500 5.500',
   vault: 'M4 5h16v14H4zM12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 9v1.500M18 9v6',
   models: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12v9M12 12L4 7.5',
@@ -256,6 +258,7 @@ export function Panel({
   const [devices, setDevices] = useState<Device[]>([]);
   const [hub, setHub] = useState<HubState | null>(null);
   const [people, setPeople] = useState<PeopleState | null>(null);
+  const [brain, setBrain] = useState<BrainStatus | null>(null);
   const admin = state.admin;
   const [invite, setInvite] = useState<Invite | null>(null);
   const [systemName, setSystemName] = useState(state.systemName);
@@ -270,6 +273,7 @@ export function Panel({
   useEffect(() => {
     getHub().then(setHub).catch(report);
     if (admin) getPeople().then(setPeople).catch(report);
+    if (admin) getBrain().then(setBrain).catch(report);
   }, [admin]);
 
   useEffect(() => {
@@ -304,6 +308,7 @@ export function Panel({
   const titles: Record<PanelSection, string> = {
     menu: state.systemName,
     ask: t.ask,
+    brain: t.brain,
     vault: t.vault,
     people: t.people,
     devices: t.devices,
@@ -336,6 +341,7 @@ export function Panel({
               <NavItem icon="ask" title={t.ask} hint={t.askHint} onClick={() => open('ask')} />
               {admin && (
                 <>
+                  <NavItem icon="brain" title={t.brain} hint={brain ? (brain.ready ? fill(t.brainHint, { count: brain.files.length }) : t.brainOff) : undefined} badge={brain?.error ? '!' : undefined} onClick={() => open('brain')} />
                   <NavItem icon="vault" title={t.vault} hint={hub ? fill(t.vaultHint, { count: storedKeys }) : undefined} onClick={() => open('vault')} />
                   <NavItem icon="people" title={t.people} hint={people ? (people.google ? fill(t.peopleHint, { count: people.users.length }) : t.peopleOff) : undefined} onClick={() => open('people')} />
                   <NavItem icon="devices" title={t.devices} hint={fill(t.menuDevicesHint, { count: devices.length })} onClick={() => open('devices')} />
@@ -366,6 +372,7 @@ export function Panel({
 
         {(section === 'ask' || section === 'vault') && !hub && <p className="muted">{t.loading}</p>}
         {section === 'ask' && hub && <AskSection hub={hub} agentName={state.agentName} onChange={setHub} onError={report} />}
+        {section === 'brain' && brain && <BrainSection brain={brain} onChange={setBrain} onError={report} />}
         {section === 'people' && people && <PeopleSection people={people} agentName={state.agentName} onChange={setPeople} onError={report} />}
         {section === 'vault' && hub && <VaultSection hub={hub} agentName={state.agentName} onChange={setHub} onError={report} />}
 

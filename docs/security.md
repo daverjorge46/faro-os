@@ -34,6 +34,18 @@ How the last row is enforced:
 - `/opt/faro` is owned by root and not writable by the agent. `/var/lib/faro` and `/etc/faro` are hidden from the engine's service.
 - `faro-root` runs the argument vector directly, with no shell and a fixed environment, so the command executed is the command shown.
 
+## The brain
+
+The owner's context, memory and skills are Markdown files in a private Git repository of theirs. `faro-core` keeps a checkout under `/var/lib/faro/brain`, which the agent's account cannot read.
+
+- **Access to the repository** is a deploy key generated on this server and added by the owner to that one repository. No account-wide GitHub credential is stored. The first connection records GitHub's host key; later ones must match it.
+- **Where the text goes.** It is sent with each of the owner's tasks to whichever AI the task goes to, including xAI and Google when a task is routed there. Do not put in the brain what you would not send to those companies.
+- **Members never get it.** A member's task goes without the brain, and the brain's pages and API are closed to them. Otherwise they could simply ask for it.
+- **What is accepted.** Only `context/`, `memory/` and `skills/` files with plain lowercase names ending in `.md`; links inside the repository are not followed; the repository name is checked before it reaches Git.
+- **Not covered yet.** The agent's own interface does not load the brain; only tasks sent through the single box carry it.
+
+Tests: `core/test/brain.test.ts`, against a repository on disk. Not yet exercised against GitHub.
+
 ## Sign in with Google (optional)
 
 Off by default. It is turned on from the server console with `sudo faro google`, which names one administrator address and stores the Google OAuth client. The passkey door stays as it is and is the way back in if Google or its settings fail.

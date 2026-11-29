@@ -192,6 +192,8 @@ export interface TaskRecord {
   usage: { inputTokens: number; outputTokens: number } | null;
   createdAt: number;
   durationMs: number;
+  /** Set on a task just run: whether the brain went along with it. */
+  brain?: boolean;
 }
 
 export interface HubState {
@@ -225,3 +227,20 @@ export interface PeopleState {
 export const getPeople = () => call<PeopleState>('GET', '/api/users');
 export const addPerson = (email: string) => call<PeopleState>('POST', '/api/users', { email });
 export const removePerson = (email: string) => call<PeopleState>('DELETE', `/api/users/${encodeURIComponent(email)}`);
+
+export interface BrainStatus {
+  repo: string | null;
+  publicKey: string | null;
+  ready: boolean;
+  commit: string | null;
+  syncedAt: number | null;
+  error: string | null;
+  files: Array<{ path: string; size: number }>;
+}
+
+export const getBrain = () => call<BrainStatus>('GET', '/api/brain');
+export const setBrainRepo = (repo: string) => call<BrainStatus>('PUT', '/api/brain/repo', { repo });
+export const syncBrain = () => call<BrainStatus>('POST', '/api/brain/sync', {});
+export const readBrainFile = (path: string) => call<{ path: string; content: string }>('GET', `/api/brain/file?path=${encodeURIComponent(path)}`);
+export const writeBrainFile = (path: string, content: string) => call<BrainStatus>('PUT', '/api/brain/file', { path, content });
+export const removeBrainFile = (path: string) => call<BrainStatus>('POST', '/api/brain/file/remove', { path });

@@ -17,6 +17,7 @@ function Task({ task, agentName }: { task: TaskRecord; agentName: string }) {
       <p className="muted small">
         <span className="badge route">{targetName(task.target, agentName)}</span> {t.reasons[task.reason]}
         {task.model ? ` · ${task.model}` : ''} · {formatDate(task.createdAt)}
+        {task.brain ? ` · ${t.brainUsed}` : ''}
       </p>
       {task.answer !== null && <div className="task-answer">{task.answer}</div>}
       {task.error !== null && <p className="warning small">{task.error}</p>}

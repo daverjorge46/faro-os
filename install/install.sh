@@ -90,7 +90,7 @@ esac
 
 log "Installing system packages"
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl git gnupg xz-utils ufw fail2ban unattended-upgrades \
+apt-get install -y -qq ca-certificates curl git openssh-client gnupg xz-utils ufw fail2ban unattended-upgrades \
   debian-keyring debian-archive-keyring apt-transport-https >/dev/null
 
 log "Installing the desktop the agent works on (XFCE over VNC, loopback only)"
