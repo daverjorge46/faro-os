@@ -45,9 +45,10 @@ What this does, in order:
 
 1. Stops and disables the `openclaw*` services of the directory's owner, and refuses to continue if port 18789 is still in use.
 2. Copies the directory, without the old engine's own runtime, to `/var/lib/faro-agent/state`. The original is left untouched.
-3. Replaces the `gateway` section of the configuration with Faro's (loopback only, `faro-core` as the trusted proxy) and rewrites paths that pointed at the old directory. The old gateway's token or password stops being a way in.
-4. Installs the OpenClaw version the old engine was running if it is newer than the one Faro OS pins, so the state is never opened by an older engine.
-5. Saves the previous Caddy configuration as `/etc/caddy/Caddyfile.before-faro`. **Caddy then serves only this domain**: add other sites back by hand.
+3. Copies the command-line tools and sign-ins found in the old home (`.claude`, `.codex`, `.local`, `.config`) to `/var/lib/faro-agent`, and makes the old home's path lead there inside the engine's sandbox, so paths recorded by the engine keep working.
+4. Replaces the `gateway` section of the configuration with Faro's (loopback only, `faro-core` as the trusted proxy) and rewrites paths that pointed at the old directory. The old gateway's token or password stops being a way in.
+5. Installs the OpenClaw version the old engine was running if it is newer than the one Faro OS pins, so the state is never opened by an older engine.
+6. Saves the previous Caddy configuration as `/etc/caddy/Caddyfile.before-faro`. **Caddy then serves only this domain**: add other sites back by hand.
 
 Afterwards the agent runs as `faro-agent` and cannot see `/home`, so files it kept outside its state directory have to be moved to `/var/lib/faro-agent`. To go back, follow the note the installer prints at the end.
 

@@ -10,7 +10,7 @@ Environment=HOME=/var/lib/faro-agent
 Environment=OPENCLAW_STATE_DIR=/var/lib/faro-agent/state
 # OPENCLAW_GATEWAY_PASSWORD, for the engine's internal clients; read by systemd before the sandbox applies.
 EnvironmentFile=/etc/faro/engine.env
-Environment=PATH=/opt/faro/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=PATH=/opt/faro/node/bin:/var/lib/faro-agent/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 WorkingDirectory=/var/lib/faro-agent
 ExecStart=/opt/faro/engine/node_modules/.bin/openclaw gateway run
 Restart=always

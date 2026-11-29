@@ -265,8 +265,35 @@ if [[ -n "$IMPORT_ENGINE" ]]; then
   # Everything except the old engine's own runtime, which Faro OS installs separately.
   tar -C "$IMPORT_ENGINE" --exclude=./tools --exclude='*.sock' -cf - . | tar -C "$STATE_DIR" -xf -
   "$NODE_DIR/bin/node" "$TEMPLATES/migrate-engine-config.mjs" "$ENGINE_CONFIG" --adopt "$DOMAIN" "$IMPORT_ENGINE" "$STATE_DIR"
-  chown -R faro-agent:faro-agent "$STATE_DIR"
-  chmod 0700 "$STATE_DIR"
+
+  # What the agent kept in its old home besides the engine state: the command-line tools it
+  # signs in to its accounts with, and their sign-ins.
+  old_home="$(getent passwd "$old_owner" | cut -d: -f6)"
+  new_home=/var/lib/faro-agent
+  home_items=()
+  for item in .claude .claude.json .codex .local .config; do
+    [[ -e "$old_home/$item" && ! -e "$new_home/$item" ]] && home_items+=("./$item")
+  done
+  if [[ ${#home_items[@]} -gt 0 ]]; then
+    echo "Bringing along from $old_home: ${home_items[*]}"
+    tar -C "$old_home" -cf - "${home_items[@]}" | tar -C "$new_home" -xf -
+  fi
+
+  # The engine's databases, its tools' links and the agent's own notes still name the old
+  # paths. Inside the engine's sandbox, where /home is otherwise empty, the old home is the
+  # new one, so every such path keeps working.
+  mkdir -p /etc/systemd/system/faro-engine.service.d
+  if [[ "$IMPORT_ENGINE" == "$old_home/.openclaw" ]]; then
+    ln -sfn state "$new_home/.openclaw"
+    bind="$new_home:$old_home"
+  else
+    bind="$STATE_DIR:$IMPORT_ENGINE"
+  fi
+  printf '# Written by the Faro OS installer when it imported %s\n[Service]\nBindPaths=%s\n' "$IMPORT_ENGINE" "$bind" \
+    > /etc/systemd/system/faro-engine.service.d/imported-paths.conf
+
+  chown -R faro-agent:faro-agent "$new_home"
+  chmod 0700 "$new_home" "$STATE_DIR"
   IMPORTED=1
 fi
 
