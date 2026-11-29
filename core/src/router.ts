@@ -27,6 +27,11 @@ const API_TIMEOUT_MS = 120_000;
 /** The agent may run tools for a while before it answers. */
 const AGENT_TIMEOUT_MS = 10 * 60_000;
 const HISTORY_LIMIT = 30;
+/**
+ * The client address faro-core states for its own calls. The engine refuses forwarded
+ * requests that claim to come from loopback, so this is an RFC 5737 documentation address.
+ */
+const OWN_CLIENT_IP = '192.0.2.1';
 
 /** What is happening right now, and what people are saying about it: live search on X. */
 const REALTIME =
@@ -256,7 +261,7 @@ export class TaskRouter {
     const base = this.config.engineUrl.replace(/^ws/, 'http').replace(/\/+$/, '');
     const response = await this.fetch(`${base}/v1/chat/completions`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...identityHeaders(this.config, '127.0.0.1') },
+      headers: { 'content-type': 'application/json', ...identityHeaders(this.config, OWN_CLIENT_IP) },
       body: JSON.stringify({ model: 'openclaw/default', messages: [{ role: 'user', content: prompt }] }),
       signal: AbortSignal.timeout(AGENT_TIMEOUT_MS),
     });

@@ -292,6 +292,11 @@ if [[ -n "$IMPORT_ENGINE" ]]; then
   printf '# Written by the Faro OS installer when it imported %s\n[Service]\nBindPaths=%s\n' "$IMPORT_ENGINE" "$bind" \
     > /etc/systemd/system/faro-engine.service.d/imported-paths.conf
 
+  # Plugins the old engine installed link back to that engine, which is not copied.
+  for link in "$STATE_DIR"/npm/projects/*/node_modules/@openclaw/*/node_modules/openclaw; do
+    [[ -L "$link" ]] && ln -sfn "$PREFIX/engine/node_modules/openclaw" "$link"
+  done
+
   chown -R faro-agent:faro-agent "$new_home"
   chmod 0700 "$new_home" "$STATE_DIR"
   IMPORTED=1
@@ -307,6 +312,16 @@ chown faro-agent:faro-agent "$ENGINE_CONFIG" && chmod 0600 "$ENGINE_CONFIG"
 # After the engine configuration exists: the plugin installer adds its entries to that file.
 log "Installing provider plugins (Groq, Meta)"
 # Official engine plugins that are not bundled, installed into the agent's own state.
+# Runs a command as the agent with the engine service's view of the disk, including the
+# old paths of an imported agent.
+agent_run() {
+  local binds=(-p BindPaths=/var/lib/faro-agent) imported
+  imported="$(sed -n 's/^BindPaths=//p' /etc/systemd/system/faro-engine.service.d/imported-paths.conf 2>/dev/null || true)"
+  [[ -n "$imported" ]] && binds+=(-p "BindPaths=$imported")
+  systemd-run --quiet --wait --pipe --collect -p User=faro-agent -p Group=faro-agent -p ProtectHome=tmpfs "${binds[@]}" \
+    -p EnvironmentFile=/etc/faro/engine.env -p WorkingDirectory=/var/lib/faro-agent \
+    -E HOME=/var/lib/faro-agent -E OPENCLAW_STATE_DIR="$STATE_DIR" -E PATH="$NODE_DIR/bin:/usr/local/bin:/usr/bin:/bin" "$@"
+}
 plugin_present() {
   "$NODE_DIR/bin/node" -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.exit(c.plugins?.entries?.[process.argv[2]]?0:1)' \
     "$ENGINE_CONFIG" "$1" 2>/dev/null
@@ -317,9 +332,7 @@ for entry in groq:@openclaw/groq-provider meta:@openclaw/meta-provider; do
     echo "$plugin_pkg is already installed"
     continue
   fi
-  runuser -u faro-agent -- env HOME=/var/lib/faro-agent \
-    OPENCLAW_STATE_DIR="$STATE_DIR" "$(cat /etc/faro/engine.env)" \
-    PATH="$NODE_DIR/bin:$PATH" "$PREFIX/engine/node_modules/.bin/openclaw" plugins install "$plugin_pkg" >/dev/null \
+  agent_run "$PREFIX/engine/node_modules/.bin/openclaw" plugins install "$plugin_pkg" >/dev/null \
     || echo "WARNING: could not install $plugin_pkg; that provider will be missing until you re-run the installer."
 done
 

@@ -186,6 +186,7 @@ test('http: models come from the provider, and a task goes where the rules say',
   const engineCall = calls.findLast((c) => c.url === 'http://127.0.0.1:1/v1/chat/completions')!;
   assert.equal(engineCall.headers['x-forwarded-user'], 'owner@faro.local', 'faro-core speaks to the engine as the owner');
   assert.equal(engineCall.headers.authorization, undefined);
+  assert.equal(engineCall.headers['x-forwarded-for'], '192.0.2.1', 'the engine refuses forwarded requests that claim loopback');
   assert.equal((engineCall.body as { model: string }).model, 'openclaw/default');
 
   const manual = await (await call('POST', '/ask', { prompt: 'instala ffmpeg', target: 'gemini' })).json();
