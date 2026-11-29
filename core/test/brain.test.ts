@@ -19,7 +19,7 @@ const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-c', 'user.name=Someone', '-c', 'user.email=someone@example.com', ...args], { cwd, encoding: 'utf8' });
 
 /** A bare repository on disk stands in for GitHub; `clone` is the owner editing it from elsewhere. */
-async function startApp(remotes: Record<string, string>) {
+async function startApp(remotes: Record<string, string>, agentSkillsDir?: string) {
   const calls: Array<{ url: string; body: any }> = [];
   const dataDir = tempDir();
   const config = loadConfig({ FARO_ORIGIN: ORIGIN, FARO_DEV: '1', FARO_DATA_DIR: dataDir, FARO_SHELL_DIR: tempDir(), FARO_ENGINE_URL: 'ws://127.0.0.1:1', FARO_ROOT_SOCKET: '' });
@@ -31,6 +31,7 @@ async function startApp(remotes: Record<string, string>) {
       return json({ choices: [{ message: { content: 'ok' } }] });
     }) as typeof fetch,
     brain: {
+      agentSkillsDir,
       remoteUrl: (repo) => remotes[repo] ?? path.join(dataDir, 'no-such-remote'),
       generateKey: async (keyFile) => {
         fs.writeFileSync(keyFile, 'private', { mode: 0o600 });
@@ -168,4 +169,53 @@ test('brain: goes with the owner\'s tasks to every AI, with a skill on request, 
   for (const [method, route, body] of [['GET', '/brain'], ['GET', '/brain/file?path=context/about-me.md'], ['PUT', '/brain/file', { path: 'context/x.md', content: 'x' }], ['POST', '/brain/sync', {}], ['PUT', '/brain/repo', { repo: 'a/b' }]] as Array<[string, string, unknown?]>) {
     assert.equal((await call(method, route, body, member)).status, 403, `${method} ${route}`);
   }
+});
+
+test('brain: agent skills in the repository are handed to the engine, as plain files only', async (t) => {
+  const remote = bareRepo();
+  const skillsDir = tempDir();
+  const { app, call } = await startApp({ 'daver/faro-brain': remote }, skillsDir);
+  t.after(() => app.close());
+  await call('PUT', '/brain/repo', { repo: 'daver/faro-brain' });
+  assert.deepEqual((await (await call('POST', '/brain/sync', {})).json()).agentSkills, []);
+
+  const elsewhere = tempDir();
+  git(elsewhere, 'clone', '--quiet', remote, '.');
+  const put = (file: string, text: string, mode = 0o644) => {
+    fs.mkdirSync(path.dirname(path.join(elsewhere, file)), { recursive: true });
+    fs.writeFileSync(path.join(elsewhere, file), text, { mode });
+  };
+  put('agent-skills/pdf-generator/SKILL.md', '---\nname: pdf-generator\n---\n');
+  put('agent-skills/pdf-generator/scripts/generate.sh', '#!/bin/sh\necho ok\n', 0o755);
+  put('agent-skills/pdf-generator/templates/default.css', 'body{}');
+  put('agent-skills/no-manifest/readme.txt', 'not a skill');
+  put('agent-skills/Bad Name/SKILL.md', 'ignored');
+  put('agent-skills/pdf-generator/.hidden', 'ignored');
+  fs.symlinkSync('/etc/hostname', path.join(elsewhere, 'agent-skills/pdf-generator/leak.txt'));
+  fs.symlinkSync('/etc', path.join(elsewhere, 'agent-skills/etc-link'));
+  git(elsewhere, 'add', '--all');
+  git(elsewhere, 'commit', '--quiet', '-m', 'Add an agent skill');
+  git(elsewhere, 'push', '--quiet', 'origin', 'main');
+
+  // Something left behind by an earlier version must not survive.
+  fs.mkdirSync(path.join(skillsDir, 'old-skill'));
+  fs.writeFileSync(path.join(skillsDir, 'old-skill', 'SKILL.md'), 'stale');
+
+  const synced = await (await call('POST', '/brain/sync', {})).json();
+  assert.equal(synced.error, null);
+  assert.deepEqual(synced.agentSkills, ['pdf-generator']);
+  assert.deepEqual(fs.readdirSync(skillsDir), ['pdf-generator']);
+  assert.deepEqual(fs.readdirSync(path.join(skillsDir, 'pdf-generator')).sort(), ['SKILL.md', 'scripts', 'templates']);
+  const mode = (file: string) => fs.statSync(path.join(skillsDir, 'pdf-generator', file)).mode & 0o777;
+  assert.equal(mode('scripts/generate.sh'), 0o750, 'a script stays runnable, and is not writable by the agent');
+  assert.equal(mode('SKILL.md'), 0o640);
+  assert.equal(fs.readFileSync(path.join(skillsDir, 'pdf-generator/templates/default.css'), 'utf8'), 'body{}');
+  // Agent skills are not part of what is sent with a task, nor editable from the web.
+  assert.equal(synced.files.some((f: { path: string }) => f.path.includes('agent-skills')), false);
+
+  fs.rmSync(path.join(elsewhere, 'agent-skills'), { recursive: true });
+  git(elsewhere, 'commit', '--quiet', '-am', 'Remove it');
+  git(elsewhere, 'push', '--quiet', 'origin', 'main');
+  assert.deepEqual((await (await call('POST', '/brain/sync', {})).json()).agentSkills, []);
+  assert.deepEqual(fs.readdirSync(skillsDir), []);
 });

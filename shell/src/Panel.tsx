@@ -372,7 +372,7 @@ export function Panel({
 
         {(section === 'ask' || section === 'vault') && !hub && <p className="muted">{t.loading}</p>}
         {section === 'ask' && hub && <AskSection hub={hub} agentName={state.agentName} onChange={setHub} onError={report} />}
-        {section === 'brain' && brain && <BrainSection brain={brain} onChange={setBrain} onError={report} />}
+        {section === 'brain' && brain && <BrainSection brain={brain} agentName={state.agentName} onChange={setBrain} onError={report} />}
         {section === 'people' && people && <PeopleSection people={people} agentName={state.agentName} onChange={setPeople} onError={report} />}
         {section === 'vault' && hub && <VaultSection hub={hub} agentName={state.agentName} onChange={setHub} onError={report} />}
 

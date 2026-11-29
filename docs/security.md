@@ -42,6 +42,7 @@ The owner's context, memory and skills are Markdown files in a private Git repos
 - **Where the text goes.** It is sent with each of the owner's tasks to whichever AI the task goes to, including xAI and Google when a task is routed there. Do not put in the brain what you would not send to those companies.
 - **Members never get it.** A member's task goes without the brain, and the brain's pages and API are closed to them. Otherwise they could simply ask for it.
 - **What is accepted.** Only `context/`, `memory/` and `skills/` files with plain lowercase names ending in `.md`; links inside the repository are not followed; the repository name is checked before it reaches Git.
+- **Agent skills.** Folders under `agent-skills/` in the repository are copied at each synchronisation to `/var/lib/faro-skills`, which the engine loads skills from. The engine runs their scripts as `faro-agent`, so whoever can push to the repository can make the agent run code: keep it private and its collaborators few. Only plain files under well-formed names are copied, links are not followed, and the agent can read and run them but not change them.
 - **Not covered yet.** The agent's own interface does not load the brain; only tasks sent through the single box carry it.
 
 Tests: `core/test/brain.test.ts`, against a repository on disk. Not yet exercised against GitHub.

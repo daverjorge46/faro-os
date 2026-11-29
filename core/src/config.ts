@@ -9,6 +9,8 @@ export interface Config {
   /** WebAuthn relying-party id: the hostname of `origin`. */
   rpId: string;
   dataDir: string;
+  /** Where the brain's agent skills are put for the engine to load. Empty: not exported. */
+  agentSkillsDir: string;
   /** Built shell (PWA) directory served as static files. */
   shellDir: string;
   /** Loopback WebSocket URL of the agent engine gateway. */
@@ -53,6 +55,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     origin,
     rpId: url.hostname,
     dataDir: path.resolve(env.FARO_DATA_DIR ?? '/var/lib/faro'),
+    agentSkillsDir: env.FARO_AGENT_SKILLS_DIR ? path.resolve(env.FARO_AGENT_SKILLS_DIR) : '',
     shellDir: path.resolve(env.FARO_SHELL_DIR ?? '/opt/faro/shell'),
     engineUrl: env.FARO_ENGINE_URL ?? 'ws://127.0.0.1:18789',
     engineUser: env.FARO_ENGINE_USER ?? 'owner@faro.local',

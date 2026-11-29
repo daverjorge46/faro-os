@@ -144,6 +144,8 @@ const en = {
   brainDeleteConfirm: 'Delete {path} from the brain?',
   brainUsed: 'with brain',
   brainChange: 'Change repository',
+  brainAgentSkills: 'Skills for {agent}: run on this server',
+  brainAgentSkillsHint: 'These have scripts, so they are changed in the repository (folder agent-skills/), not here.',
 };
 
 const es: typeof en = {
@@ -292,6 +294,8 @@ const es: typeof en = {
   brainDeleteConfirm: '¿Borrar {path} del cerebro?',
   brainUsed: 'con cerebro',
   brainChange: 'Cambiar repositorio',
+  brainAgentSkills: 'Habilidades de {agent}: se ejecutan en este servidor',
+  brainAgentSkillsHint: 'Llevan scripts, así que se cambian en el repositorio (carpeta agent-skills/), no aquí.',
 };
 
 export type Language = 'es' | 'en';

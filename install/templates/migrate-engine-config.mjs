@@ -61,6 +61,14 @@ const scopes = ensure(auth, 'identityScopes', {}, 'gateway.auth.identityScopes')
 ensure(scopes, MEMBER, ['operator.read', 'operator.write'], 'gateway.auth.identityScopes (member)');
 // New devices are approved with the member's permissions; the owner's come from the identity above.
 if (proxy.deviceAutoApprove) ensure(proxy.deviceAutoApprove, 'scopes', ['operator.read', 'operator.write'], 'deviceAutoApprove.scopes');
+// Skills from the owner's brain repository, put there by faro-core.
+const SKILLS_DIR = '/var/lib/faro-skills';
+const skillsLoad = ensure(ensure(config, 'skills', {}, 'skills'), 'load', {}, 'skills.load');
+const extraDirs = ensure(skillsLoad, 'extraDirs', [], 'skills.load.extraDirs');
+if (Array.isArray(extraDirs) && !extraDirs.includes(SKILLS_DIR)) {
+  extraDirs.push(SKILLS_DIR);
+  changes.push('skills.load.extraDirs (brain skills)');
+}
 const desktop = ensure(config, 'desktop', {}, 'desktop');
 ensure(desktop, 'host', { enabled: true, managed: true }, 'desktop.host');
 const plugins = ensure(config, 'plugins', {}, 'plugins');

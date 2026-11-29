@@ -41,7 +41,7 @@ function Editor({ file, initial, onSaved, onClose, onError }: { file: string; in
 }
 
 /** The owner's context, memory and skills: connect the repository, see what is in it, edit it. */
-export function BrainSection({ brain, onChange, onError }: { brain: BrainStatus; onChange: (next: BrainStatus) => void; onError: Report }) {
+export function BrainSection({ brain, agentName, onChange, onError }: { brain: BrainStatus; agentName: string; onChange: (next: BrainStatus) => void; onError: Report }) {
   const [repo, setRepo] = useState(brain.repo ?? '');
   const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -144,6 +144,16 @@ export function BrainSection({ brain, onChange, onError }: { brain: BrainStatus;
             </ul>
           </div>
         ))}
+
+      {brain.ready && brain.agentSkills.length > 0 && (
+        <div>
+          <h4>{fill(t.brainAgentSkills, { agent: agentName })}</h4>
+          <p className="muted small">{t.brainAgentSkillsHint}</p>
+          <p className="small">
+            <code className="wrap">{brain.agentSkills.join(' · ')}</code>
+          </p>
+        </div>
+      )}
 
       {brain.ready && (
         <form className="settings" onSubmit={create}>

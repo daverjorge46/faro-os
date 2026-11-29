@@ -70,5 +70,12 @@
         }
       }
     }
+  },
+  "skills": {
+    "load": {
+      "extraDirs": [
+        "/var/lib/faro-skills"
+      ]
+    }
   }
 }

@@ -236,6 +236,8 @@ export interface BrainStatus {
   syncedAt: number | null;
   error: string | null;
   files: Array<{ path: string; size: number }>;
+  /** Skills with scripts, handed to the agent's engine. Managed in the repository, under agent-skills/. */
+  agentSkills: string[];
 }
 
 export const getBrain = () => call<BrainStatus>('GET', '/api/brain');

@@ -11,6 +11,8 @@ import type { Store } from './store.ts';
  *   context/*.md   who the owner is and how they work; sent with every task
  *   memory/*.md    things worth remembering; sent with every task
  *   skills/*.md    how to do one kind of job; sent when a task starts with /name
+ *   agent-skills/  skills with scripts, for the resident agent's engine to run;
+ *                  copied to a folder the engine loads skills from
  *
  * The repository is reached over SSH with a deploy key generated on this
  * server, so no account-wide GitHub credential is ever stored here.
@@ -22,6 +24,11 @@ const MAX_FILE_CHARS = 40_000;
 /** What goes along with a task. Past this, the brain is costing more than it gives. */
 const MAX_CONTEXT_CHARS = 24_000;
 const GIT_TIMEOUT_MS = 45_000;
+const AGENT_SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,60}$/;
+const AGENT_SKILL_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,80}$/;
+const MAX_AGENT_SKILL_FILES = 300;
+const MAX_AGENT_SKILL_BYTES = 4 * 1024 * 1024;
+const MAX_AGENT_SKILL_DEPTH = 5;
 
 export const SEED: Record<string, string> = {
   'README.md':
@@ -55,11 +62,15 @@ export interface BrainStatus {
   syncedAt: number | null;
   error: string | null;
   files: BrainFile[];
+  /** Skills handed to the agent's engine at the last synchronisation. */
+  agentSkills: string[];
 }
 
 export interface BrainOptions {
   store: Store;
   dataDir: string;
+  /** The folder the agent's engine loads skills from. Unset: agent skills stay in the repository. */
+  agentSkillsDir?: string;
   /** Git author for commits made from Faro. */
   author: { name: string; email: string };
   /** Tests point this at a local repository; in production it is GitHub over SSH. */
@@ -88,6 +99,7 @@ export class Brain {
   private readonly keyFile: string;
   private readonly knownHosts: string;
   private readonly home: string;
+  private readonly agentSkillsDir: string;
   private readonly author: { name: string; email: string };
   private readonly remoteUrl: (repo: string) => string;
   private readonly generateKey: (keyFile: string) => Promise<void>;
@@ -97,6 +109,7 @@ export class Brain {
   constructor(options: BrainOptions) {
     this.store = options.store;
     this.home = options.dataDir;
+    this.agentSkillsDir = options.agentSkillsDir ?? '';
     this.dir = path.join(options.dataDir, 'brain');
     this.keyFile = path.join(options.dataDir, 'brain-key');
     this.knownHosts = path.join(options.dataDir, 'brain-known-hosts');
@@ -216,6 +229,7 @@ export class Brain {
       syncedAt: syncedAt || null,
       error: this.store.getMeta('brain_error') || null,
       files: this.files(),
+      agentSkills: this.agentSkills(),
     };
   }
 
@@ -279,6 +293,7 @@ export class Brain {
     return this.serial(async () => {
       try {
         await work();
+        this.exportAgentSkills();
         this.store.setMeta('brain_error', '');
         this.store.setMeta('brain_synced_at', String(Date.now()));
       } catch (error) {
@@ -319,6 +334,63 @@ export class Brain {
       await this.commit(`Remove ${file}`);
       await this.exchange();
     });
+  }
+
+  // ---- skills for the agent's engine ----------------------------------------------
+
+  agentSkills(): string[] {
+    if (!this.agentSkillsDir) return [];
+    try {
+      return fs.readdirSync(this.agentSkillsDir).filter((name) => AGENT_SKILL_NAME.test(name)).sort();
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Mirrors agent-skills/ from the repository into the folder the engine loads
+   * skills from. The engine runs what is in there as the agent's account, so
+   * only plain files under well-formed names are copied; links are not followed.
+   */
+  private exportAgentSkills(): void {
+    if (!this.agentSkillsDir || !fs.existsSync(this.agentSkillsDir)) return;
+    const source = path.join(this.dir, 'agent-skills');
+    const plan: Array<{ from: string; to: string; executable: boolean }> = [];
+    const folders = new Set<string>();
+    let bytes = 0;
+    const walk = (from: string, to: string, depth: number) => {
+      if (depth > MAX_AGENT_SKILL_DEPTH) throw new BrainError(400, 'An agent skill has folders nested too deep');
+      folders.add(to);
+      for (const name of fs.readdirSync(from).sort()) {
+        if (!AGENT_SKILL_FILE.test(name)) continue;
+        const stat = fs.lstatSync(path.join(from, name));
+        if (stat.isDirectory()) walk(path.join(from, name), path.join(to, name), depth + 1);
+        else if (stat.isFile()) {
+          bytes += stat.size;
+          plan.push({ from: path.join(from, name), to: path.join(to, name), executable: (stat.mode & 0o100) !== 0 });
+          if (plan.length > MAX_AGENT_SKILL_FILES || bytes > MAX_AGENT_SKILL_BYTES) throw new BrainError(400, 'The agent skills in the repository are too large to hand to the agent');
+        }
+      }
+    };
+    if (fs.existsSync(source)) {
+      for (const name of fs.readdirSync(source).sort()) {
+        const from = path.join(source, name);
+        if (!AGENT_SKILL_NAME.test(name) || !fs.lstatSync(from).isDirectory()) continue;
+        const manifest = path.join(from, 'SKILL.md');
+        if (!fs.existsSync(manifest) || !fs.lstatSync(manifest).isFile()) continue;
+        walk(from, path.join(this.agentSkillsDir, name), 1);
+      }
+    }
+    // Replace, do not merge: a skill removed from the repository must stop being offered.
+    for (const name of fs.readdirSync(this.agentSkillsDir)) fs.rmSync(path.join(this.agentSkillsDir, name), { recursive: true, force: true });
+    // Group-readable, never writable by the agent: the folder's group is the agent's, inherited by what is created in it.
+    // No chmod on the folders: that would drop the inherited set-group-ID bit, and files further down
+    // would then belong to faro-core's own group, which the agent cannot read.
+    for (const folder of [...folders].sort()) fs.mkdirSync(folder, { recursive: true, mode: 0o750 });
+    for (const file of plan) {
+      fs.copyFileSync(file.from, file.to);
+      fs.chmodSync(file.to, file.executable ? 0o750 : 0o640);
+    }
   }
 
   // ---- what goes with a task ---------------------------------------------------

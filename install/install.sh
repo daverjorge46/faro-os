@@ -150,6 +150,13 @@ if [[ -n "$ENGINE_FLOOR" ]] && version_newer "$ENGINE_FLOOR" "$ENGINE_VERSION"; 
   ENGINE_VERSION="$ENGINE_FLOOR"
 fi
 
+log "Installing what the agent's document skills run on"
+# Each on its own, and never fatal: a missing package costs one skill, not the installation.
+for package in python3-docx python3-openpyxl weasyprint poppler-utils tesseract-ocr tesseract-ocr-spa jq; do
+  dpkg -s "$package" >/dev/null 2>&1 || apt-get install -y -qq "$package" >/dev/null 2>&1 \
+    || echo "WARNING: could not install $package; skills that need it will stay unavailable."
+done
+
 log "Creating service accounts"
 # faro runs the public-facing core; faro-agent runs the engine and everything the agent does.
 # Neither has sudo, a password or a login shell.
@@ -157,6 +164,8 @@ id faro >/dev/null 2>&1 || useradd --system --home-dir /var/lib/faro --shell /us
 id faro-agent >/dev/null 2>&1 || useradd --system --create-home --home-dir /var/lib/faro-agent --shell /usr/sbin/nologin faro-agent
 install -d -o faro -g faro -m 0700 /var/lib/faro
 install -d -o faro-agent -g faro-agent -m 0700 /var/lib/faro-agent "$STATE_DIR"
+# faro-core writes the brain's agent skills here; the agent can read and run them, not change them.
+install -d -o faro -g faro-agent -m 2750 /var/lib/faro-skills
 install -d -o root -g root -m 0755 "$PREFIX" /etc/faro
 
 log "Installing the agent engine (OpenClaw $ENGINE_VERSION)"
