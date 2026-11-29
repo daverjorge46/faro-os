@@ -71,7 +71,8 @@ export interface BrainOptions {
 function run(file: string, args: string[], options: { cwd?: string; env?: NodeJS.ProcessEnv }): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(file, args, { ...options, timeout: GIT_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
-      if (error) reject(Object.assign(new Error(String(stderr || error.message).trim().split('\n').slice(-3).join(' ')), { code: error.code }));
+      // The whole message: Git puts the reason on the first line and advice on the last ones.
+      if (error) reject(Object.assign(new Error(String(stderr || error.message).replace(/\s+/g, ' ').trim().slice(0, 800)), { code: error.code }));
       else resolve(String(stdout));
     });
   });
@@ -240,7 +241,8 @@ export class Brain {
       await this.git(['fetch', '--quiet', 'origin']);
     } catch (error) {
       const text = error instanceof Error ? error.message : '';
-      const denied = /denied|publickey|not found|Could not read from remote/i.test(text);
+      const denied = /denied|publickey|not found|access rights|Could not read from remote/i.test(text);
+      if (!denied) console.warn(`[faro-core] brain fetch failed: ${text}`);
       throw new BrainError(502, denied ? 'GitHub refused this server. Add the key below to the repository as a deploy key with write access.' : 'Could not reach the repository');
     }
     const remote = await this.has('refs/remotes/origin/main');

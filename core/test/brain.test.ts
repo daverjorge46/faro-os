@@ -124,7 +124,7 @@ test('brain: a repository this server cannot reach is reported, and nothing is l
   t.after(() => app.close());
   await call('PUT', '/brain/repo', { repo: 'daver/missing' });
   const status = await (await call('POST', '/brain/sync', {})).json();
-  assert.match(status.error, /deploy key|Could not reach/);
+  assert.match(status.error, /deploy key/, 'Git\'s refusal is recognised wherever it appears in its message');
   assert.equal((await (await call('GET', '/brain')).json()).error, status.error, 'the problem is still shown on the next visit');
 });
 
