@@ -318,7 +318,7 @@ agent_run() {
   local binds=(-p BindPaths=/var/lib/faro-agent) imported
   imported="$(sed -n 's/^BindPaths=//p' /etc/systemd/system/faro-engine.service.d/imported-paths.conf 2>/dev/null || true)"
   [[ -n "$imported" ]] && binds+=(-p "BindPaths=$imported")
-  systemd-run --quiet --wait --pipe --collect -p User=faro-agent -p Group=faro-agent -p ProtectHome=tmpfs "${binds[@]}" \
+  systemd-run --quiet --wait --pipe --collect -p User=faro-agent -p Group=faro-agent -p ProtectHome=tmpfs -p RuntimeMaxSec=300 "${binds[@]}" \
     -p EnvironmentFile=/etc/faro/engine.env -p WorkingDirectory=/var/lib/faro-agent \
     -E HOME=/var/lib/faro-agent -E OPENCLAW_STATE_DIR="$STATE_DIR" -E PATH="$NODE_DIR/bin:/usr/local/bin:/usr/bin:/bin" "$@"
 }
