@@ -390,6 +390,8 @@ if [[ $SKIP_FIREWALL -eq 0 ]]; then
 fi
 
 log "Starting services"
+# A hand-made drop-in from the first live install; the unit itself carries these settings now.
+rm -f /etc/systemd/system/faro-engine.service.d/exec-isolation.conf
 systemctl daemon-reload
 systemctl enable faro-engine faro-core faro-root caddy >/dev/null
 systemctl restart faro-core faro-root faro-engine

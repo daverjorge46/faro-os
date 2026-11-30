@@ -27,6 +27,11 @@ PrivateTmp=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
+# The engine isolates the commands the agent runs in a cgroup subtree of its own; without
+# delegation it falls back to shared limits. Only its own group is writable.
+Delegate=yes
+DelegateSubgroup=gateway
+ReadWritePaths=/sys/fs/cgroup/system.slice/faro-engine.service
 CapabilityBoundingSet=
 LockPersonality=yes
 
