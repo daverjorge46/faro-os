@@ -54,6 +54,13 @@ function splitAttachments(text: string): { body: string; files: string[] } {
   return { body: text.slice(0, at).trim(), files };
 }
 
+/** Sound as a link the page is allowed to play: its security policy admits blob links, not data links. */
+function soundUrl(base64: string, mimeType: string): string {
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  return URL.createObjectURL(new Blob([bytes], { type: mimeType }));
+}
+const SILENCE = 'UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+
 function Clip() {
   return (
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -421,7 +428,8 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     // Phones only let a page make sound after a tap: this tap opens the way for the answers to come.
     const audio = player.current ?? new Audio();
     player.current = audio;
-    audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+    audio.onended = audio.onerror = null;
+    audio.src = soundUrl(SILENCE, 'audio/wav');
     void audio.play().catch(() => undefined);
     window.speechSynthesis?.speak(new SpeechSynthesisUtterance(''));
     const lock = (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock;
@@ -471,7 +479,8 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         if (!speech.audioBase64) return browserVoice();
         audio.onended = again;
         audio.onerror = browserVoice;
-        audio.src = `data:${speech.mimeType ?? 'audio/mpeg'};base64,${speech.audioBase64}`;
+        if (audio.src.startsWith('blob:')) URL.revokeObjectURL(audio.src);
+        audio.src = soundUrl(speech.audioBase64, speech.mimeType ?? 'audio/mpeg');
         audio.play().catch(browserVoice);
       })
       .catch(browserVoice);
@@ -501,6 +510,8 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       if (pinned.current) el.scrollTop = el.scrollHeight;
     });
     observer.observe(el);
+    // Its contents too: a picture that finishes loading makes the conversation taller.
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
     return () => observer.disconnect();
   }, []);
 

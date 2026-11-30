@@ -1966,9 +1966,11 @@ a.button {
 
 /* ---- what the agent made, shown in the conversation ---------------------- */
 
+
 .chat-produced {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: 10px;
   min-width: 0;
 }
@@ -1987,7 +1989,7 @@ a.button {
   border: 1px solid var(--line);
   background: var(--bg-sunken);
   overflow: hidden;
-  cursor: zoom-in;
+  cursor: pointer;
 }
 
 .chat-media.image img {

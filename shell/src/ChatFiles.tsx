@@ -54,14 +54,18 @@ function FileCard({ path }: { path: string }) {
       .then(setUrl)
       .catch(() => setMissing(true));
   };
+  // The engine serves every file as a download; a fresh link is asked for, since the first may have run out.
   const open = () => {
-    const tab = window.open('', '_blank');
     fetchUrl()
       .then((fresh) => {
-        if (tab) tab.location.href = fresh;
-        else location.href = fresh;
+        const link = document.createElement('a');
+        link.href = fresh;
+        link.download = name;
+        document.body.append(link);
+        link.click();
+        link.remove();
       })
-      .catch(() => tab?.close());
+      .catch(() => setMissing(true));
   };
 
   if (missing || !url) return null;
