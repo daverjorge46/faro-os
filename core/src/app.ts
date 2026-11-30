@@ -56,6 +56,7 @@ class HttpError extends Error {
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
@@ -107,7 +108,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "media-src 'self' blob:",
-    "font-src 'self'",
+    "font-src 'self' data: blob:",
     `connect-src 'self' ${wsUrl.origin}`,
     "worker-src 'self'",
     "manifest-src 'self'",

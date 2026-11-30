@@ -2162,3 +2162,100 @@ audio.chat-media {
     animation: none !important;
   }
 }
+
+.chat-lang {
+  flex: none;
+  min-width: 34px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.chat-lang:disabled {
+  opacity: 0.5;
+}
+
+/* ---- looking at a file without leaving the chat --------------------------- */
+
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: color-mix(in srgb, var(--bg-sunken) 96%, transparent);
+}
+
+.viewer-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(10px + env(safe-area-inset-top)) 12px 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.viewer-head strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewer-action {
+  flex: none;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.viewer-action.close {
+  padding: 4px 12px;
+  font-size: 1.4rem;
+  line-height: 1.2;
+}
+
+.viewer-body {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 12px;
+  padding: 16px 12px calc(24px + env(safe-area-inset-bottom));
+  overflow: auto;
+}
+
+.viewer-body img,
+.viewer-body video {
+  max-width: 100%;
+  max-height: calc(100dvh - 120px);
+  border-radius: 10px;
+}
+
+.viewer-pdf {
+  display: grid;
+  gap: 12px;
+  width: min(100%, 1000px);
+}
+
+.viewer-pdf canvas {
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 4px 24px rgb(0 0 0 / 0.35);
+}

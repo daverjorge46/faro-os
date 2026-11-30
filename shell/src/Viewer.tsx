@@ -1,0 +1,129 @@
+import { createContext, useEffect, useRef, useState } from 'react';
+import { kindOf } from './chat-files.ts';
+import { t } from './i18n.ts';
+
+/** A file to look at without leaving the chat. `url` gives a link that works right now. */
+export interface Viewable {
+  name: string;
+  mime: string;
+  url(): Promise<string>;
+}
+
+export const ViewerContext = createContext<(file: Viewable) => void>(() => undefined);
+
+/**
+ * Every page of a PDF, drawn here. Phones cannot show a PDF inside a page, and
+ * sending the person to the file's address takes them out of the app, so the
+ * pages are drawn by a renderer loaded only when a PDF is opened.
+ */
+function PdfPages({ data }: { data: ArrayBuffer }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const pdfjs = await import('pdfjs-dist');
+        pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
+        const pdf = await pdfjs.getDocument({ data: data.slice(0), isEvalSupported: false }).promise;
+        const width = Math.min(host.current?.clientWidth ?? 800, 1000);
+        for (let n = 1; n <= Math.min(pdf.numPages, 60) && live; n++) {
+          const page = await pdf.getPage(n);
+          const base = page.getViewport({ scale: 1 });
+          const scale = (width / base.width) * Math.min(window.devicePixelRatio || 1, 2);
+          const viewport = page.getViewport({ scale });
+          const canvas = document.createElement('canvas');
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          const context = canvas.getContext('2d');
+          if (!context) throw new Error('no canvas');
+          await page.render({ canvasContext: context, viewport }).promise;
+          if (live) host.current?.append(canvas);
+        }
+      } catch {
+        if (live) setFailed(true);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [data]);
+  return (
+    <div className="viewer-pdf" ref={host}>
+      {failed && <p className="muted">{t.viewerNoPreview}</p>}
+    </div>
+  );
+}
+
+export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void }) {
+  const [blob, setBlob] = useState<Blob | null>(null);
+  const [link, setLink] = useState('');
+  const [data, setData] = useState<ArrayBuffer | null>(null);
+  const [failed, setFailed] = useState(false);
+  const isPdf = file.mime === 'application/pdf' || /\.pdf$/i.test(file.name);
+  const kind = file.mime.startsWith('image/') ? 'image' : file.mime.startsWith('audio/') ? 'audio' : file.mime.startsWith('video/') ? 'video' : kindOf(file.name);
+
+  useEffect(() => {
+    let live = true;
+    let made = '';
+    file
+      .url()
+      .then((url) => fetch(url))
+      .then((response) => (response.ok ? response.blob() : Promise.reject(new Error(String(response.status)))))
+      .then(async (body) => {
+        if (!live) return;
+        // The type the chat was told wins: servers often answer with a generic one.
+        const typed = file.mime && body.type !== file.mime ? new Blob([body], { type: file.mime }) : body;
+        made = URL.createObjectURL(typed);
+        if (isPdf) setData(await typed.arrayBuffer());
+        setBlob(typed);
+        setLink(made);
+      })
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [file, isPdf]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const shareable = !!blob && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([blob], file.name, { type: blob.type })] });
+  const share = () => {
+    if (blob) void navigator.share({ files: [new File([blob], file.name, { type: blob.type })] }).catch(() => undefined);
+  };
+
+  return (
+    <div className="viewer" role="dialog" aria-modal="true" aria-label={file.name}>
+      <header className="viewer-head">
+        <strong>{file.name}</strong>
+        {shareable && (
+          <button type="button" className="viewer-action" onClick={share}>
+            {t.viewerShare}
+          </button>
+        )}
+        {link && (
+          <a className="viewer-action" href={link} download={file.name}>
+            {t.chatOpenFile}
+          </a>
+        )}
+        <button type="button" className="viewer-action close" onClick={onClose} aria-label={t.viewerClose}>
+          ×
+        </button>
+      </header>
+      <div className="viewer-body" onClick={(event) => event.target === event.currentTarget && onClose()}>
+        {failed && <p className="muted">{t.viewerFailed}</p>}
+        {!failed && !link && <p className="muted">{t.loading}</p>}
+        {link && isPdf && data && <PdfPages data={data} />}
+        {link && !isPdf && kind === 'image' && <img src={link} alt={file.name} />}
+        {link && kind === 'audio' && <audio controls autoPlay src={link} />}
+        {link && kind === 'video' && <video controls autoPlay playsInline src={link} />}
+        {link && !isPdf && kind === 'document' && <p className="muted">{t.viewerNoPreview}</p>}
+      </div>
+    </div>
+  );
+}

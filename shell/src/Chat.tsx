@@ -10,6 +10,8 @@ import { Gateway } from './gateway.ts';
 import type { GatewayStatus } from './gateway.ts';
 import { fill, lang, t } from './i18n.ts';
 import { Markdown } from './markdown.tsx';
+import { Viewer, ViewerContext } from './Viewer.tsx';
+import type { Viewable } from './Viewer.tsx';
 import { forSpeech, recognitionClass } from './Voice.tsx';
 import type { Recognition } from './Voice.tsx';
 
@@ -59,6 +61,19 @@ function soundUrl(base64: string, mimeType: string): string {
   const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
   return URL.createObjectURL(new Blob([bytes], { type: mimeType }));
 }
+/** The language spoken to the agent. The browser cannot tell languages apart by ear, so the person chooses. */
+type VoiceLang = 'es-US' | 'en-US';
+const VOICE_KEY = 'faro.voice-language';
+function storedVoiceLang(): VoiceLang {
+  try {
+    const stored = localStorage.getItem(VOICE_KEY);
+    if (stored === 'es-US' || stored === 'en-US') return stored;
+  } catch {
+    // no storage: fall through to the browser's languages
+  }
+  return lang === 'es' || navigator.languages.some((l) => l.toLowerCase().startsWith('es')) ? 'es-US' : 'en-US';
+}
+
 const SILENCE = 'UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 
 function Clip() {
@@ -122,6 +137,19 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const [draft, setDraft] = useState('');
   const [voice, setVoice] = useState<'off' | 'listening' | 'waiting' | 'speaking'>('off');
   const [dictating, setDictating] = useState(false);
+  const [voiceLang, setVoiceLang] = useState<VoiceLang>(storedVoiceLang);
+  const voiceLangNow = useRef(voiceLang);
+  voiceLangNow.current = voiceLang;
+  const [viewing, setViewing] = useState<Viewable | null>(null);
+  const switchVoiceLang = () => {
+    const next: VoiceLang = voiceLang === 'es-US' ? 'en-US' : 'es-US';
+    setVoiceLang(next);
+    try {
+      localStorage.setItem(VOICE_KEY, next);
+    } catch {
+      // remembered for this visit only
+    }
+  };
   const [heard, setHeard] = useState('');
   const [models, setModels] = useState<ModelChoice[]>([]);
   const [session, setSession] = useState<SessionInfo | null>(null);
@@ -331,7 +359,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     if (!Recognizer) return setNotice(t.voiceUnsupported);
     const rec = new Recognizer();
     const before = draft.trim();
-    rec.lang = lang === 'es' ? 'es-US' : 'en-US';
+    rec.lang = voiceLangNow.current;
     rec.continuous = false;
     rec.interimResults = true;
     let final = '';
@@ -368,7 +396,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     if (!Recognizer || !voiceOn.current) return;
     const rec = new Recognizer();
     recognition.current = rec;
-    rec.lang = lang === 'es' ? 'es-US' : 'en-US';
+    rec.lang = voiceLangNow.current;
     rec.continuous = false;
     rec.interimResults = true;
     let final = '';
@@ -465,7 +493,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     const browserVoice = () => {
       if (!voiceOn.current) return;
       const utterance = new SpeechSynthesisUtterance(words);
-      utterance.lang = lang === 'es' ? 'es-US' : 'en-US';
+      utterance.lang = voiceLangNow.current;
       utterance.onend = utterance.onerror = again;
       window.speechSynthesis.speak(utterance);
     };
@@ -527,6 +555,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
 
   return (
     <FileSourceContext.Provider value={fileSource}>
+    <ViewerContext.Provider value={setViewing}>
     <div className="chat">
       <header className="chat-head">
         <span className={`chat-orb ${run ? 'working' : status}`} aria-hidden="true" />
@@ -639,6 +668,11 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
               </span>
             )}
             <span className="chat-actions-gap" />
+            {canTalk && (
+              <button type="button" className="chat-lang" onClick={switchVoiceLang} aria-label={t.voiceLanguage} title={t.voiceLanguage} disabled={dictating || voice !== 'off'}>
+                {voiceLang === 'es-US' ? 'ES' : 'EN'}
+              </button>
+            )}
             <button type="button" className={`chat-icon${dictating ? ' active' : ''}`} onClick={toggleDictation} aria-label={dictating ? t.dictateStop : t.dictateStart} title={dictating ? t.dictateStop : t.dictateStart} aria-pressed={dictating}>
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" />
@@ -665,7 +699,9 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
           </div>
         </div>
       </form>
+      {viewing && <Viewer file={viewing} onClose={() => setViewing(null)} />}
     </div>
+    </ViewerContext.Provider>
     </FileSourceContext.Provider>
   );
 }

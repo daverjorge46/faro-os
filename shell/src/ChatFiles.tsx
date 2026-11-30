@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { kindOf, nameOf } from './chat-files.ts';
 import type { Media } from './chat-state.ts';
 import { t } from './i18n.ts';
+import { ViewerContext } from './Viewer.tsx';
 
 /** How a file card reaches the engine: the chat's own live channel and conversation. */
 export interface FileSource {
@@ -55,19 +56,9 @@ function FileCard({ path }: { path: string }) {
       .then(setUrl)
       .catch(() => setMissing(true));
   };
-  // The engine serves every file as a download; a fresh link is asked for, since the first may have run out.
-  const open = () => {
-    fetchUrl()
-      .then((fresh) => {
-        const link = document.createElement('a');
-        link.href = fresh;
-        link.download = name;
-        document.body.append(link);
-        link.click();
-        link.remove();
-      })
-      .catch(() => setMissing(true));
-  };
+  const view = useContext(ViewerContext);
+  // A fresh link each time: the first may have run out.
+  const open = () => view({ name, mime: '', url: fetchUrl });
 
   if (missing || !url) return null;
   if (kind === 'image') {
@@ -83,29 +74,31 @@ function FileCard({ path }: { path: string }) {
     <button type="button" className="chat-doc" onClick={open}>
       <span className="chat-doc-kind">{(/\.([a-z0-9]+)$/i.exec(name)?.[1] ?? 'file').toUpperCase()}</span>
       <span className="chat-doc-name">{name}</span>
-      <span className="chat-doc-open">{t.chatOpenFile}</span>
+      <span className="chat-doc-open">{t.chatViewFile}</span>
     </button>
   );
 }
 
 /** A file the engine already keeps for this answer: its link lasts, so it is used as it is. */
 function MediaCard({ media }: { media: Media }) {
+  const view = useContext(ViewerContext);
+  const open = () => view({ name: media.name, mime: media.mime, url: () => Promise.resolve(media.url) });
   const kind = media.mime.startsWith('image/') ? 'image' : media.mime.startsWith('audio/') ? 'audio' : media.mime.startsWith('video/') ? 'video' : kindOf(media.name);
   if (kind === 'image') {
     return (
-      <a className="chat-media image" href={media.url} target="_blank" rel="noreferrer">
+      <button type="button" className="chat-media image" onClick={open} aria-label={media.name}>
         <img src={media.url} alt={media.name} loading="lazy" />
-      </a>
+      </button>
     );
   }
   if (kind === 'audio') return <audio className="chat-media" controls preload="metadata" src={media.url} aria-label={media.name} />;
   if (kind === 'video') return <video className="chat-media" controls playsInline preload="metadata" src={media.url} aria-label={media.name} />;
   return (
-    <a className="chat-doc" href={media.url} target="_blank" rel="noreferrer">
+    <button type="button" className="chat-doc" onClick={open}>
       <span className="chat-doc-kind">{(/\.([a-z0-9]+)$/i.exec(media.name)?.[1] ?? 'file').toUpperCase()}</span>
       <span className="chat-doc-name">{media.name}</span>
       <span className="chat-doc-open">{t.chatViewFile}</span>
-    </a>
+    </button>
   );
 }
 
