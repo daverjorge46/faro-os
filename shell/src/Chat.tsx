@@ -43,9 +43,12 @@ interface SessionInfo {
 
 /** How a message says which files came with it: the agent reads the paths, the person sees the names. */
 const ATTACHED_HEADER = '[Attached files: read them from these paths]';
+/** Added to what is said aloud, so the agent knows its answer will be heard. The person never sees it. */
+const SPOKEN_NOTE = "[Spoken through Faro's chat. Your answer is read aloud in your own voice: answer in the language spoken to you, briefly, in plain sentences, with no lists, tables, code or markdown.]";
 const ATTACHED_LINE = /^📎 (.+) → (\/.+)$/;
 
-function splitAttachments(text: string): { body: string; files: string[] } {
+function splitAttachments(full: string): { body: string; files: string[] } {
+  const text = full.replace(SPOKEN_NOTE, '').trim();
   const at = text.indexOf(ATTACHED_HEADER);
   if (at < 0) return { body: text, files: [] };
   const files = text
@@ -423,7 +426,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       if (!said) return ++silences.current >= 3 ? endVoice() : listen();
       silences.current = 0;
       setVoice('waiting');
-      send(said);
+      send(`${said}\n\n${SPOKEN_NOTE}`);
     };
     setVoice('listening');
     try {
@@ -602,18 +605,6 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
             {notice || t.voiceListening}
           </p>
         )}
-        {voice !== 'off' && (
-          <div className="chat-call" aria-live="polite">
-            <button type="button" className={`chat-call-orb ${voice}`} onClick={interrupt} aria-label={voice === 'speaking' ? t.callInterrupt : agent} />
-            <div className="chat-call-text">
-              <strong>{voice === 'listening' ? t.voiceListening : voice === 'waiting' ? fill(t.voiceThinking, { agent }) : t.callSpeaking}</strong>
-              {voice === 'listening' && heard && <span>{heard}</span>}
-            </div>
-            <button type="button" className="chat-call-end" onClick={endVoice}>
-              {t.voiceStop}
-            </button>
-          </div>
-        )}
         <div className="chat-inputs">
           {files.length > 0 && (
             <div className="chat-files draft">
@@ -628,7 +619,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
               ))}
             </div>
           )}
-          <textarea ref={box} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} placeholder={fill(t.chatPlaceholder, { agent })} aria-label={fill(t.chatPlaceholder, { agent })} maxLength={32000} />
+          <textarea ref={box} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} placeholder={voice === 'listening' ? heard || t.voiceListening : voice === 'speaking' ? t.callSpeaking : fill(t.chatPlaceholder, { agent })} aria-label={fill(t.chatPlaceholder, { agent })} maxLength={32000} />
           <div className="chat-actions">
             <input ref={picker} type="file" multiple hidden onChange={(e) => addFiles(e.target.files)} />
             <button type="button" className="chat-icon" onClick={() => picker.current?.click()} aria-label={t.chatAttach} title={t.chatAttach}>
@@ -684,8 +675,8 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
                 <path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3" />
               </svg>
             </button>
-            {run ? (
-              <button type="button" className="chat-icon stop" onClick={stopRun} aria-label={t.chatStop}>
+            {run || voice === 'speaking' ? (
+              <button type="button" className="chat-icon stop" onClick={run ? stopRun : interrupt} aria-label={run ? t.chatStop : t.callInterrupt}>
                 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
                   <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
                 </svg>
