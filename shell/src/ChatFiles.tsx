@@ -1,0 +1,95 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { kindOf, nameOf } from './chat-files.ts';
+import { t } from './i18n.ts';
+
+/** How a file card reaches the engine: the chat's own live channel and conversation. */
+export interface FileSource {
+  request<T>(method: string, params?: unknown, timeoutMs?: number): Promise<T>;
+  sessionKey(): string;
+}
+
+export const FileSourceContext = createContext<FileSource | null>(null);
+
+interface Download {
+  url: string;
+  filename?: string;
+}
+
+/**
+ * One file the agent made, shown where it is mentioned: pictures, sound and
+ * film play in place; documents open in a tab. The engine hands out a link
+ * that lasts a few minutes, so a fresh one is asked for when one is needed.
+ * A path that is not a file in the agent's workspace shows nothing.
+ */
+function FileCard({ path }: { path: string }) {
+  const source = useContext(FileSourceContext);
+  const [url, setUrl] = useState('');
+  const [missing, setMissing] = useState(false);
+  const retried = useRef(false);
+  const kind = kindOf(path);
+  const name = nameOf(path);
+
+  const fetchUrl = useCallback(async (): Promise<string> => {
+    if (!source) throw new Error('offline');
+    const file = await source.request<Download>('sessions.files.download', { sessionKey: source.sessionKey(), path });
+    if (!file.url) throw new Error('no link');
+    return file.url;
+  }, [source, path]);
+
+  useEffect(() => {
+    let live = true;
+    fetchUrl()
+      .then((next) => live && setUrl(next))
+      .catch(() => live && setMissing(true));
+    return () => {
+      live = false;
+    };
+  }, [fetchUrl]);
+
+  // A link that ran out while the page stayed open: ask once more.
+  const renew = () => {
+    if (retried.current) return;
+    retried.current = true;
+    fetchUrl()
+      .then(setUrl)
+      .catch(() => setMissing(true));
+  };
+  const open = () => {
+    const tab = window.open('', '_blank');
+    fetchUrl()
+      .then((fresh) => {
+        if (tab) tab.location.href = fresh;
+        else location.href = fresh;
+      })
+      .catch(() => tab?.close());
+  };
+
+  if (missing || !url) return null;
+  if (kind === 'image') {
+    return (
+      <button type="button" className="chat-media image" onClick={open} aria-label={name}>
+        <img src={url} alt={name} loading="lazy" onError={renew} />
+      </button>
+    );
+  }
+  if (kind === 'audio') return <audio className="chat-media" controls preload="metadata" src={url} onError={renew} aria-label={name} />;
+  if (kind === 'video') return <video className="chat-media" controls playsInline preload="metadata" src={url} onError={renew} aria-label={name} />;
+  return (
+    <button type="button" className="chat-doc" onClick={open}>
+      <span className="chat-doc-kind">{(/\.([a-z0-9]+)$/i.exec(name)?.[1] ?? 'file').toUpperCase()}</span>
+      <span className="chat-doc-name">{name}</span>
+      <span className="chat-doc-open">{t.chatOpenFile}</span>
+    </button>
+  );
+}
+
+export function FileCards({ paths }: { paths: string[] }) {
+  if (paths.length === 0) return null;
+  return (
+    <div className="chat-produced">
+      {paths.map((path) => (
+        <FileCard key={path} path={path} />
+      ))}
+    </div>
+  );
+}

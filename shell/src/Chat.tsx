@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import type { SystemState } from './api.ts';
 import { emptyChat, fromHistory, reduce, sameSession, withSendFailure, withSent } from './chat-state.ts';
 import type { ChatMessage, ChatState, ToolStep } from './chat-state.ts';
+import { splitMedia } from './chat-files.ts';
+import { FileCards, FileSourceContext } from './ChatFiles.tsx';
+import type { FileSource } from './ChatFiles.tsx';
 import { Gateway } from './gateway.ts';
 import type { GatewayStatus } from './gateway.ts';
 import { fill, lang, t } from './i18n.ts';
@@ -94,10 +97,12 @@ function Bubble({ message }: { message: ChatMessage }) {
       </div>
     );
   }
+  const produced = splitMedia(message.text);
   return (
     <div className="chat-row agent">
       <Tools tools={message.tools} />
-      {message.text && <Markdown text={message.text} />}
+      {produced.text && <Markdown text={produced.text} />}
+      <FileCards paths={produced.files} />
       {message.failed && <p className="warning small">{message.failed === 'aborted' ? t.chatStopped : fill(t.chatFailed, { reason: message.failed })}</p>}
     </div>
   );
@@ -109,6 +114,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = useState('');
   const [voice, setVoice] = useState<'off' | 'listening' | 'waiting' | 'speaking'>('off');
+  const [dictating, setDictating] = useState(false);
   const [heard, setHeard] = useState('');
   const [models, setModels] = useState<ModelChoice[]>([]);
   const [session, setSession] = useState<SessionInfo | null>(null);
@@ -123,6 +129,10 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const box = useRef<HTMLTextAreaElement>(null);
   const recognition = useRef<Recognition | null>(null);
   const voiceOn = useRef(false);
+  const dictation = useRef<Recognition | null>(null);
+  const player = useRef<HTMLAudioElement | null>(null);
+  const silences = useRef(0);
+  const wakeLock = useRef<{ release(): Promise<void> } | null>(null);
   const spoken = useRef('');
   const agent = state.agentName;
   const canTalk = !!recognitionClass() && 'speechSynthesis' in window;
@@ -307,7 +317,45 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     if (run) void gateway.current?.request('chat.abort', { sessionKey: sessionKey.current, runId: run.runId }).catch(() => undefined);
   };
 
-  // ---- talking: speech in, the same conversation, speech out ---------------------
+  // ---- dictating: speech becomes the draft, and the person sends it ---------------
+  const toggleDictation = () => {
+    if (dictation.current) return dictation.current.stop();
+    const Recognizer = recognitionClass();
+    if (!Recognizer) return setNotice(t.voiceUnsupported);
+    const rec = new Recognizer();
+    const before = draft.trim();
+    rec.lang = lang === 'es' ? 'es-US' : 'en-US';
+    rec.continuous = false;
+    rec.interimResults = true;
+    let final = '';
+    rec.onresult = (event) => {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const result = event.results[i]!;
+        if (result.isFinal) final += result[0]!.transcript;
+        else interim += result[0]!.transcript;
+      }
+      setDraft([before, (final + interim).trim()].filter(Boolean).join(' '));
+    };
+    rec.onerror = (event) => {
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') setNotice(t.voiceDenied);
+    };
+    rec.onend = () => {
+      if (dictation.current === rec) dictation.current = null;
+      setDictating(false);
+      box.current?.focus();
+    };
+    dictation.current = rec;
+    setDictating(true);
+    try {
+      rec.start();
+    } catch {
+      dictation.current = null;
+      setDictating(false);
+    }
+  };
+
+  // ---- a call: speech in, the same conversation, the agent's voice out -------------
   const listen = useCallback(() => {
     const Recognizer = recognitionClass();
     if (!Recognizer || !voiceOn.current) return;
@@ -327,13 +375,18 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       setHeard((final + interim).trim());
     };
     rec.onerror = (event) => {
-      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') endVoice();
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        setNotice(t.voiceDenied);
+        endVoice();
+      }
     };
     rec.onend = () => {
       if (!voiceOn.current || recognition.current !== rec) return;
       const said = final.trim();
       setHeard('');
-      if (!said) return endVoice(); // silence ends the turn-taking; one tap starts it again
+      // Nothing said: listen again a few times, then hang up rather than chime forever.
+      if (!said) return ++silences.current >= 3 ? endVoice() : listen();
+      silences.current = 0;
       setVoice('waiting');
       send(said);
     };
@@ -349,35 +402,79 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     voiceOn.current = false;
     recognition.current?.abort();
     recognition.current = null;
+    player.current?.pause();
     window.speechSynthesis?.cancel();
+    void wakeLock.current?.release().catch(() => undefined);
+    wakeLock.current = null;
     setHeard('');
     setVoice('off');
   }, []);
   useEffect(() => endVoice, [endVoice]);
+  useEffect(() => () => dictation.current?.abort(), []);
 
-  const toggleVoice = () => {
-    if (voiceOn.current) return endVoice();
+  const startCall = () => {
+    if (voiceOn.current) return;
     if (!canTalk) return setNotice(t.voiceUnsupported);
+    dictation.current?.abort();
     voiceOn.current = true;
-    // Phones only let a page speak after a tap; an empty utterance unlocks it.
+    silences.current = 0;
+    // Phones only let a page make sound after a tap: this tap opens the way for the answers to come.
+    const audio = player.current ?? new Audio();
+    player.current = audio;
+    audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+    void audio.play().catch(() => undefined);
     window.speechSynthesis?.speak(new SpeechSynthesisUtterance(''));
+    const lock = (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock;
+    void lock
+      ?.request('screen')
+      .then((held) => {
+        if (voiceOn.current) wakeLock.current = held;
+        else void held.release();
+      })
+      .catch(() => undefined);
     listen();
   };
 
-  // When an answer to something said aloud is complete, read it, then listen again.
+  /** Stops whatever is being said and listens: the person spoke over the agent, or tapped. */
+  const interrupt = () => {
+    if (!voiceOn.current || voice !== 'speaking') return;
+    player.current?.pause();
+    window.speechSynthesis?.cancel();
+    listen();
+  };
+
+  // When the answer to something said aloud is complete, say it, then listen again.
   const last = chat.messages[chat.messages.length - 1];
   useEffect(() => {
     if (voice !== 'waiting' || chat.run || !last || last.role !== 'assistant' || spoken.current === last.id) return;
     spoken.current = last.id;
-    const words = forSpeech(last.text);
+    const words = forSpeech(splitMedia(last.text).text);
     if (!words) return listen();
-    const utterance = new SpeechSynthesisUtterance(words);
-    utterance.lang = lang === 'es' ? 'es-US' : 'en-US';
-    utterance.onend = utterance.onerror = () => {
+    setVoice('speaking');
+    const again = () => {
       if (voiceOn.current) listen();
     };
-    setVoice('speaking');
-    window.speechSynthesis.speak(utterance);
+    const browserVoice = () => {
+      if (!voiceOn.current) return;
+      const utterance = new SpeechSynthesisUtterance(words);
+      utterance.lang = lang === 'es' ? 'es-US' : 'en-US';
+      utterance.onend = utterance.onerror = again;
+      window.speechSynthesis.speak(utterance);
+    };
+    // The agent's own voice, made by the engine; the browser's voice if that fails.
+    const gw = gateway.current;
+    const audio = player.current;
+    if (!gw || !audio) return browserVoice();
+    gw.request<{ audioBase64?: string; mimeType?: string }>('tts.speak', { text: words.slice(0, 2500) }, 45_000)
+      .then((speech) => {
+        if (!voiceOn.current) return;
+        if (!speech.audioBase64) return browserVoice();
+        audio.onended = again;
+        audio.onerror = browserVoice;
+        audio.src = `data:${speech.mimeType ?? 'audio/mpeg'};base64,${speech.audioBase64}`;
+        audio.play().catch(browserVoice);
+      })
+      .catch(browserVoice);
   }, [voice, chat.run, last, listen]);
 
   // ---- keeping the latest in view, unless the person scrolled up to read ----------
@@ -408,9 +505,17 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   }, []);
 
   const agentId = /^agent:([^:]+):/.exec(sessionKey.current)?.[1];
+  const fileSource = useMemo<FileSource>(
+    () => ({
+      request: (method, params, timeoutMs) => (gateway.current ? gateway.current.request(method, params, timeoutMs) : Promise.reject(new Error('offline'))),
+      sessionKey: () => sessionKey.current || 'main',
+    }),
+    [],
+  );
   const run = chat.run;
 
   return (
+    <FileSourceContext.Provider value={fileSource}>
     <div className="chat">
       <header className="chat-head">
         <span className={`chat-orb ${run ? 'working' : status}`} aria-hidden="true" />
@@ -418,6 +523,11 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
           <strong>{agent}</strong>
           <span className="muted small">{status === 'online' ? (run ? t.chatWorking : state.systemName) : status === 'connecting' ? t.chatConnecting : t.chatOffline}</span>
         </div>
+        <button type="button" className="chat-head-button" onClick={startCall} aria-label={fill(t.voiceStart, { agent })} title={fill(t.voiceStart, { agent })}>
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" />
+          </svg>
+        </button>
         <a className="chat-head-link" href={agentId ? `/chat/${encodeURIComponent(agentId)}` : '/chat'}>
           {t.chatAdvanced}
         </a>
@@ -452,9 +562,9 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       </div>
 
       <form className="chat-composer" onSubmit={submit}>
-        {(voice !== 'off' || notice) && (
+        {(notice || dictating) && (
           <p className={`chat-voice-status${notice ? ' warning' : ''}`} aria-live="polite">
-            {notice || (voice === 'listening' ? heard || t.voiceListening : voice === 'waiting' ? fill(t.voiceThinking, { agent }) : t.voiceSpeaking)}
+            {notice || t.voiceListening}
           </p>
         )}
         <div className="chat-inputs">
@@ -511,7 +621,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
               </span>
             )}
             <span className="chat-actions-gap" />
-            <button type="button" className={`chat-icon${voice !== 'off' ? ' active' : ''}`} onClick={toggleVoice} aria-label={voice === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop} title={voice === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop} aria-pressed={voice !== 'off'}>
+            <button type="button" className={`chat-icon${dictating ? ' active' : ''}`} onClick={toggleDictation} aria-label={dictating ? t.dictateStop : t.dictateStart} title={dictating ? t.dictateStop : t.dictateStart} aria-pressed={dictating}>
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" />
               </svg>
@@ -532,6 +642,22 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
           </div>
         </div>
       </form>
+      {voice !== 'off' && (
+        <div className="call" role="dialog" aria-modal="true" aria-label={fill(t.voiceStart, { agent })}>
+          <p className="call-name">{agent}</p>
+          <button type="button" className={`call-orb ${voice}`} onClick={interrupt} aria-label={voice === 'speaking' ? t.callInterrupt : agent} />
+          <p className="call-status" aria-live="polite">
+            {voice === 'listening' ? t.voiceListening : voice === 'waiting' ? fill(t.voiceThinking, { agent }) : t.callSpeaking}
+          </p>
+          <p className="call-words">{voice === 'listening' ? heard : voice === 'speaking' && last?.role === 'assistant' ? forSpeech(splitMedia(last.text).text).slice(0, 220) : ''}</p>
+          <button type="button" className="call-end" onClick={endVoice} aria-label={t.voiceStop}>
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 13.5c5-5 13-5 18 0l-2.2 2.6-3.6-1.4v-2.4a9 9 0 0 0-6.4 0v2.4l-3.6 1.4z" />
+            </svg>
+          </button>
+        </div>
+      )}
     </div>
+    </FileSourceContext.Provider>
   );
 }

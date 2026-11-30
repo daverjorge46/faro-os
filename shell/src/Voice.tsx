@@ -17,6 +17,7 @@ export interface Recognition extends EventTarget {
   continuous: boolean;
   interimResults: boolean;
   start(): void;
+  stop(): void;
   abort(): void;
   onresult: ((event: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
   onerror: ((event: { error: string }) => void) | null;

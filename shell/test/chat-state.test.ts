@@ -72,3 +72,13 @@ test('the short and the full name of a conversation are the same conversation', 
   assert.equal(done.messages.at(-1)?.text, 'OK');
   assert.equal(reduce(emptyChat, { event: 'agent', payload: { sessionKey: 'agent:norton:other', runId: 'x', stream: 'assistant', data: { text: 'no' } } }, 'main', 1).run, null);
 });
+
+test('files an answer names are found, and only those worth showing', async () => {
+  const { splitMedia, kindOf } = await import('../src/chat-files.ts');
+  const found = splitMedia('Listo.\n\nMEDIA: out/informe.pdf\n\nTambién la portada en `out/portada.png` y edité `MEMORY.md`.\nMira https://example.com/a.png y `../../etc/secret.pdf`.\nMEDIA: notas.md');
+  assert.deepEqual(found.files, ['out/informe.pdf', 'notas.md', 'out/portada.png']);
+  assert.equal(found.text.includes('MEDIA:'), false);
+  assert.match(found.text, /`out\/portada\.png`/);
+  assert.equal(kindOf('a/b.MP4'), 'video');
+  assert.deepEqual(splitMedia('MEDIA: /var/lib/faro-inbox/2026-11-30/x.pdf').files, []);
+});

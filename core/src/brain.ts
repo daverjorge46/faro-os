@@ -27,6 +27,8 @@ const GIT_TIMEOUT_MS = 45_000;
 const AGENT_SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,60}$/;
 /** The skill Faro writes itself: the brain's context and memory, for the agent's own conversations. */
 const BRAIN_SKILL = 'faro-brain';
+/** Also Faro's own: how the agent hands over files so that Faro's chat shows them. */
+const CHAT_SKILL = 'faro-chat';
 const AGENT_SKILL_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,80}$/;
 const MAX_AGENT_SKILL_FILES = 300;
 const MAX_AGENT_SKILL_BYTES = 4 * 1024 * 1024;
@@ -343,7 +345,7 @@ export class Brain {
   agentSkills(): string[] {
     if (!this.agentSkillsDir) return [];
     try {
-      return fs.readdirSync(this.agentSkillsDir).filter((name) => AGENT_SKILL_NAME.test(name) && name !== BRAIN_SKILL).sort();
+      return fs.readdirSync(this.agentSkillsDir).filter((name) => AGENT_SKILL_NAME.test(name) && name !== BRAIN_SKILL && name !== CHAT_SKILL).sort();
     } catch {
       return [];
     }
@@ -377,7 +379,7 @@ export class Brain {
     if (fs.existsSync(source)) {
       for (const name of fs.readdirSync(source).sort()) {
         const from = path.join(source, name);
-        if (!AGENT_SKILL_NAME.test(name) || name === BRAIN_SKILL || !fs.lstatSync(from).isDirectory()) continue;
+        if (!AGENT_SKILL_NAME.test(name) || name === BRAIN_SKILL || name === CHAT_SKILL || !fs.lstatSync(from).isDirectory()) continue;
         const manifest = path.join(from, 'SKILL.md');
         if (!fs.existsSync(manifest) || !fs.lstatSync(manifest).isFile()) continue;
         walk(from, path.join(this.agentSkillsDir, name), 1);
@@ -395,6 +397,29 @@ export class Brain {
       fs.chmodSync(file.to, file.executable ? 0o750 : 0o640);
     }
     this.exportBrainSkill();
+    this.exportChatSkill();
+  }
+
+  private exportChatSkill(): void {
+    const root = path.join(this.agentSkillsDir, CHAT_SKILL);
+    const manifest = [
+      '---',
+      `name: ${CHAT_SKILL}`,
+      'description: How to hand a file to the owner. Whenever you create or fetch a file for them (image, screenshot, PDF, Word, Excel, audio, video), save it inside your workspace and write a line `MEDIA: <path>` on its own in your answer. The chat then shows it in place. Files the owner attaches arrive as paths under /var/lib/faro-inbox; read them from there.',
+      '---',
+      '',
+      '# Showing files in the chat',
+      '',
+      '- Save what you make under your workspace, for example in `out/`. Files anywhere else cannot be shown.',
+      '- In your answer, put each file on its own line as `MEDIA: out/name.ext`. Use the path relative to the workspace.',
+      '- Pictures, audio and video play in the conversation; documents get a card that opens them.',
+      '- A browser screenshot is a file like any other: save it and name it the same way.',
+      '- Never put secrets in a file you show.',
+      '',
+    ].join('\n');
+    fs.mkdirSync(root, { recursive: true, mode: 0o750 });
+    fs.writeFileSync(path.join(root, 'SKILL.md'), manifest);
+    fs.chmodSync(path.join(root, 'SKILL.md'), 0o640);
   }
 
   /**
