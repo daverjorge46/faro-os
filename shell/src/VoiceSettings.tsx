@@ -92,7 +92,11 @@ export function VoiceSection({ agentName, onError }: { agentName: string; onErro
     player.current = audio;
     setBusy(true);
     (changed ? save() : Promise.resolve())
-      .then(() => gw.request<{ audioBase64?: string; mimeType?: string }>('tts.speak', { text: fill(t.voiceSample, { agent: agentName }) }, 45_000))
+      .then(() => {
+        const speak = () => gw.request<{ audioBase64?: string; mimeType?: string }>('tts.speak', { text: fill(t.voiceSample, { agent: agentName }) }, 45_000);
+        // The free voice service turns a request away now and then: ask a second time.
+        return speak().catch(() => new Promise((resolve) => window.setTimeout(resolve, 900)).then(speak));
+      })
       .then((speech) => {
         if (!speech.audioBase64) throw new Error(t.voiceNoSound);
         const bytes = Uint8Array.from(atob(speech.audioBase64), (c) => c.charCodeAt(0));

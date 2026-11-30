@@ -629,7 +629,10 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     const gw = gateway.current;
     const audio = player.current;
     if (!gw || !audio) return browserVoice();
-    gw.request<{ audioBase64?: string; mimeType?: string }>('tts.speak', { text: words.slice(0, 2500) }, 45_000)
+    // The free voice service turns a request away now and then: ask a second time before giving up on the agent's voice.
+    const speak = () => gw.request<{ audioBase64?: string; mimeType?: string }>('tts.speak', { text: words.slice(0, 2500) }, 45_000);
+    speak()
+      .catch(() => new Promise((resolve) => window.setTimeout(resolve, 900)).then(speak))
       .then((speech) => {
         if (!voiceOn.current) return;
         if (!speech.audioBase64) return browserVoice();
