@@ -88,10 +88,20 @@ function settle(state: ChatState, runId: string, text: string, at: number, faile
   return { ...state, messages, run: state.run?.runId === runId ? null : state.run, settled: runId };
 }
 
+/**
+ * The engine names one conversation two ways: in full (`agent:norton:main`) and
+ * by its short name (`main`), and it does not always answer with the one it was
+ * asked with. Both are the same conversation.
+ */
+export function sameSession(a: unknown, b: string): boolean {
+  if (typeof a !== 'string' || !a || !b) return false;
+  return a === b || a.endsWith(`:${b}`) || b.endsWith(`:${a}`);
+}
+
 /** One live event from the engine, for the conversation `sessionKey`. Others are ignored. */
 export function reduce(state: ChatState, event: { event: string; payload: Raw }, sessionKey: string, now: number): ChatState {
   const p = event.payload;
-  if (p.sessionKey !== sessionKey) return state;
+  if (!sameSession(p.sessionKey, sessionKey)) return state;
   const runId = typeof p.runId === 'string' ? p.runId : '';
   const data = (p.data ?? {}) as Raw;
 

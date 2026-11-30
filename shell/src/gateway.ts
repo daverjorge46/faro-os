@@ -45,6 +45,39 @@ export class Gateway {
     this.failAll('closed');
   }
 
+  /**
+   * Phones drop the connection while the app is in the background, often without
+   * saying so. Called when the app is looked at again: it reconnects at once if
+   * the connection is gone, and checks that it is truly alive if it seems open.
+   */
+  wake(): void {
+    if (this.stopped) return;
+    const ws = this.ws;
+    if (!ws || ws.readyState === WebSocket.CLOSING || ws.readyState === WebSocket.CLOSED) {
+      window.clearTimeout(this.retry);
+      this.attempt = 0;
+      this.ws = null;
+      this.open();
+      return;
+    }
+    if (ws.readyState !== WebSocket.OPEN) return;
+    this.send('health', {}, 4_000).catch(() => {
+      if (this.ws !== ws || this.stopped) return;
+      // Open in name only: drop it without waiting for a close that may never come.
+      this.ws = null;
+      ws.onclose = null;
+      ws.onmessage = null;
+      try {
+        ws.close();
+      } catch {
+        // already gone
+      }
+      this.failAll('disconnected');
+      this.attempt = 0;
+      this.open();
+    });
+  }
+
   private open(): void {
     this.handlers.onStatus('connecting');
     const url = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/`;

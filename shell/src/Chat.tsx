@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import type { SystemState } from './api.ts';
-import { emptyChat, fromHistory, reduce, withSendFailure, withSent } from './chat-state.ts';
+import { emptyChat, fromHistory, reduce, sameSession, withSendFailure, withSent } from './chat-state.ts';
 import type { ChatMessage, ChatState, ToolStep } from './chat-state.ts';
 import { Gateway } from './gateway.ts';
 import type { GatewayStatus } from './gateway.ts';
@@ -88,7 +88,12 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   useEffect(() => {
     const gw = new Gateway({
       onStatus: setStatus,
-      onEvent: (event) => setChat((current) => reduce(current, event, sessionKey.current, Date.now())),
+      onEvent: (event) => {
+        // Learn the conversation's full name from the engine the first time it uses it.
+        const key = event.payload.sessionKey;
+        if (typeof key === 'string' && key.startsWith('agent:') && key !== sessionKey.current && sameSession(key, sessionKey.current || 'main')) sessionKey.current = key;
+        setChat((current) => reduce(current, event, sessionKey.current || 'main', Date.now()));
+      },
       onReady: () => {
         // Without this the engine does not send this screen what the agent is doing.
         void gw.request('sessions.subscribe').catch(() => undefined);
@@ -97,8 +102,25 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     });
     gateway.current = gw;
     gw.start();
-    return () => gw.stop();
+    // Back in view (a phone unlocked, a tab returned to): make sure the line is alive and catch up.
+    const wake = () => {
+      if (document.visibilityState !== 'visible') return;
+      gw.wake();
+      if (!running.current) loadHistory();
+    };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
+    window.addEventListener('pageshow', wake);
+    return () => {
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('online', wake);
+      window.removeEventListener('pageshow', wake);
+      gw.stop();
+    };
   }, [loadHistory]);
+
+  const running = useRef(false);
+  running.current = !!chat.run;
 
   useEffect(() => {
     if (chat.stale) loadHistory();
@@ -118,9 +140,15 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     setChat((current) => withSent(current, id, message, Date.now()));
     gw.request('chat.send', { sessionKey: sessionKey.current || 'main', message, deliver: false, idempotencyKey: id.slice(1) })
       // Accepted by the engine: no longer in doubt, even though the answer has yet to come.
-      .then(() => setChat((current) => ({ ...current, messages: current.messages.map((m) => (m.id === id ? { ...m, pending: false } : m)) })))
+      .then(() => {
+        setChat((current) => ({ ...current, messages: current.messages.map((m) => (m.id === id ? { ...m, pending: false } : m)) }));
+        // Should the live events not arrive, the answer is still read from the conversation itself.
+        window.setTimeout(() => {
+          if (!running.current) loadHistory();
+        }, 8000);
+      })
       .catch((error: unknown) => setChat((current) => withSendFailure(current, id, error instanceof Error ? error.message : 'error')));
-  }, []);
+  }, [loadHistory]);
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
@@ -223,7 +251,18 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+    el.style.overflowY = el.scrollHeight > 200 ? 'auto' : 'hidden';
   }, [draft]);
+  // The thread shrinks when the keyboard opens or the draft grows: stay at the latest.
+  useEffect(() => {
+    const el = thread.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (pinned.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const canTalk = !!recognitionClass() && 'speechSynthesis' in window;
   const agentId = /^agent:([^:]+):/.exec(sessionKey.current)?.[1];

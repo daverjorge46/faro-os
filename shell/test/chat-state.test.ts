@@ -63,3 +63,12 @@ test('other conversations are ignored; a message from elsewhere asks for a fresh
   assert.equal(reduce(withSent(emptyChat, 's', 'hola', 1), ev('session.message', { messageId: 'm' }), KEY, 1).stale, false);
   assert.equal(withSendFailure(withSent(emptyChat, 's', 'hola', 1), 's', 'timeout').messages[0]!.failed, 'timeout');
 });
+
+test('the short and the full name of a conversation are the same conversation', () => {
+  // The engine answered the history with "main" and then reported the run as "agent:norton:main".
+  const started = reduce(emptyChat, { event: 'agent', payload: { sessionKey: 'agent:norton:main', runId: 'r9', stream: 'assistant', data: { text: 'OK' } } }, 'main', 1);
+  assert.equal(started.run?.text, 'OK');
+  const done = reduce(started, { event: 'chat', payload: { sessionKey: 'agent:norton:main', runId: 'r9', state: 'final', message: { content: [{ type: 'text', text: 'OK' }] } } }, 'main', 2);
+  assert.equal(done.messages.at(-1)?.text, 'OK');
+  assert.equal(reduce(emptyChat, { event: 'agent', payload: { sessionKey: 'agent:norton:other', runId: 'x', stream: 'assistant', data: { text: 'no' } } }, 'main', 1).run, null);
+});
