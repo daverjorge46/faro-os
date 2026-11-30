@@ -220,14 +220,14 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     const asked = sessionKey.current || 'main';
     gw.request<History>('chat.history', { sessionKey: asked, limit: 200 })
       .then((history) => {
-        // Another conversation was opened while this one was on its way.
-        if ((sessionKey.current || 'main') !== asked) return;
+        // Another conversation was opened while this one was on its way. (The same one may have gained its full name meanwhile.)
+        if (!sameSession(sessionKey.current || 'main', asked)) return;
         if (sameSession(history.sessionKey, asked) && history.sessionKey.length > asked.length) sessionKey.current = history.sessionKey;
         setChat((current) => ({ ...current, messages: fromHistory(history.messages), stale: false }));
         setLoaded(true);
       })
       .catch(() => {
-        if ((sessionKey.current || 'main') !== asked) return;
+        if (!sameSession(sessionKey.current || 'main', asked)) return;
         // The conversation remembered from last time is gone: back to the main one.
         if (asked !== 'main' && !asked.endsWith(':main')) {
           sessionKey.current = '';
