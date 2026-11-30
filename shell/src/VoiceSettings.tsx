@@ -1,0 +1,154 @@
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { Gateway } from './gateway.ts';
+import { fill, t } from './i18n.ts';
+
+interface VoiceConfig {
+  speakerVoice: string;
+  lang: string;
+  pitch: string;
+  rate: string;
+}
+
+/** Voices that speak Spanish and English alike come first: the agent answers in both. */
+const VOICES: Array<{ id: string; label: string }> = [
+  { id: 'en-US-AndrewMultilingualNeural', label: 'Andrew · ES/EN' },
+  { id: 'en-US-BrianMultilingualNeural', label: 'Brian · ES/EN' },
+  { id: 'en-US-AvaMultilingualNeural', label: 'Ava · ES/EN' },
+  { id: 'en-US-EmmaMultilingualNeural', label: 'Emma · ES/EN' },
+  { id: 'es-US-AlonsoNeural', label: 'Alonso · ES (US)' },
+  { id: 'es-MX-JorgeNeural', label: 'Jorge · ES (MX)' },
+  { id: 'es-ES-AlvaroNeural', label: 'Álvaro · ES (ES)' },
+  { id: 'es-US-PalomaNeural', label: 'Paloma · ES (US)' },
+  { id: 'es-MX-DaliaNeural', label: 'Dalia · ES (MX)' },
+  { id: 'en-US-GuyNeural', label: 'Guy · EN' },
+  { id: 'en-US-JennyNeural', label: 'Jenny · EN' },
+];
+const LANGS = ['es-US', 'es-MX', 'es-ES', 'en-US'];
+
+const percent = (value: string) => Number.parseInt(value, 10) || 0;
+const signed = (value: number) => `${value >= 0 ? '+' : ''}${value}%`;
+
+/**
+ * The voice the agent speaks with, in the chat and wherever else it talks.
+ * It is the engine's own setting, read and written over the same live channel
+ * the chat uses; nothing about it is kept in Faro.
+ */
+export function VoiceSection({ agentName, onError }: { agentName: string; onError: (error: unknown) => void }) {
+  const gateway = useRef<Gateway | null>(null);
+  const [voice, setVoice] = useState<VoiceConfig | null>(null);
+  const [saved, setSaved] = useState<VoiceConfig | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const player = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    const gw = new Gateway({
+      onStatus: () => undefined,
+      onEvent: () => undefined,
+      onReady: () => {
+        gw.request<{ config?: { tts?: { providers?: { microsoft?: Partial<VoiceConfig> } } } }>('config.get', {})
+          .then((result) => {
+            const now = result.config?.tts?.providers?.microsoft ?? {};
+            const current = { speakerVoice: now.speakerVoice ?? VOICES[0]!.id, lang: now.lang ?? 'es-US', pitch: now.pitch ?? '+0%', rate: now.rate ?? '+0%' };
+            setVoice((existing) => existing ?? current);
+            setSaved((existing) => existing ?? current);
+          })
+          .catch(onError);
+      },
+    });
+    gateway.current = gw;
+    gw.start();
+    return () => gw.stop();
+  }, [onError]);
+
+  if (!voice) return <p className="muted">{t.loading}</p>;
+  const changed = JSON.stringify(voice) !== JSON.stringify(saved);
+
+  const save = async (): Promise<void> => {
+    const gw = gateway.current;
+    if (!gw) throw new Error('offline');
+    // The engine only takes a change made against the configuration as it is now.
+    const { hash } = await gw.request<{ hash?: string }>('config.get', {});
+    await gw.request('config.patch', { raw: JSON.stringify({ tts: { providers: { microsoft: voice } } }), ...(hash ? { baseHash: hash } : {}) });
+    setSaved(voice);
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    save()
+      .then(() => {
+        setDone(true);
+        window.setTimeout(() => setDone(false), 1500);
+      })
+      .catch(onError)
+      .finally(() => setBusy(false));
+  };
+  // Hearing it means saving it first: the engine speaks with what it has stored.
+  const listen = () => {
+    const gw = gateway.current;
+    if (!gw) return;
+    const audio = player.current ?? new Audio();
+    player.current = audio;
+    setBusy(true);
+    (changed ? save() : Promise.resolve())
+      .then(() => gw.request<{ audioBase64?: string; mimeType?: string }>('tts.speak', { text: fill(t.voiceSample, { agent: agentName }) }, 45_000))
+      .then((speech) => {
+        if (!speech.audioBase64) throw new Error(t.voiceNoSound);
+        const bytes = Uint8Array.from(atob(speech.audioBase64), (c) => c.charCodeAt(0));
+        if (audio.src.startsWith('blob:')) URL.revokeObjectURL(audio.src);
+        audio.src = URL.createObjectURL(new Blob([bytes], { type: speech.mimeType ?? 'audio/mpeg' }));
+        return audio.play();
+      })
+      .catch(onError)
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <form className="settings voice-settings" onSubmit={submit}>
+      <p className="muted">{fill(t.voiceIntro, { agent: agentName })}</p>
+      <label>
+        <span>{t.voiceName}</span>
+        <select value={voice.speakerVoice} onChange={(e) => setVoice({ ...voice, speakerVoice: e.target.value })}>
+          {!VOICES.some((v) => v.id === voice.speakerVoice) && <option value={voice.speakerVoice}>{voice.speakerVoice}</option>}
+          {VOICES.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span>{t.voiceAccent}</span>
+        <select value={voice.lang} onChange={(e) => setVoice({ ...voice, lang: e.target.value })}>
+          {!LANGS.includes(voice.lang) && <option value={voice.lang}>{voice.lang}</option>}
+          {LANGS.map((code) => (
+            <option key={code} value={code}>
+              {code}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span>
+          {t.voicePitch} · {voice.pitch}
+        </span>
+        <input type="range" min={-30} max={30} step={1} value={percent(voice.pitch)} onChange={(e) => setVoice({ ...voice, pitch: signed(Number(e.target.value)) })} />
+      </label>
+      <label>
+        <span>
+          {t.voiceRate} · {voice.rate}
+        </span>
+        <input type="range" min={-30} max={30} step={1} value={percent(voice.rate)} onChange={(e) => setVoice({ ...voice, rate: signed(Number(e.target.value)) })} />
+      </label>
+      <div className="voice-buttons">
+        <button type="button" className="button quiet" onClick={listen} disabled={busy}>
+          {t.voiceListen}
+        </button>
+        <button type="submit" className="button" disabled={busy || !changed}>
+          {done ? t.saved : t.save}
+        </button>
+      </div>
+    </form>
+  );
+}

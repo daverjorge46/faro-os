@@ -5,6 +5,7 @@ import { addPerson, applyUpdate, checkUpdate, createInvite, formatCommand, getBr
 import type { BrainStatus, Device, HubState, Invite, PeopleState, RootState, SystemState, UpdateStatus } from './api.ts';
 import { BrainSection } from './Brain.tsx';
 import { AskSection, VaultSection } from './Hub.tsx';
+import { VoiceSection } from './VoiceSettings.tsx';
 import { fill, formatDate, languageChoice, setLanguageChoice, t } from './i18n.ts';
 import type { LanguageChoice } from './i18n.ts';
 
@@ -99,7 +100,7 @@ function RootSection({ root, agentName, onChange, onError }: { root: RootState; 
   );
 }
 
-export type PanelSection = 'menu' | 'ask' | 'brain' | 'vault' | 'people' | 'devices' | 'root' | 'settings' | 'update';
+export type PanelSection = 'menu' | 'ask' | 'brain' | 'vault' | 'people' | 'devices' | 'root' | 'voice' | 'settings' | 'update';
 
 function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | null; onChange: (next: UpdateStatus) => void; onError: (cause: unknown) => void }) {
   const [busy, setBusy] = useState(false);
@@ -155,6 +156,7 @@ function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | n
 }
 
 const ICONS: Record<string, string> = {
+  voice: 'M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3',
   ask: 'M4 5h16v11H9l-5 4V5zM8 9h8M8 12h5',
   brain: 'M12 4a4 4 0 0 0-4 4a4 4 0 0 0-2 7a4 4 0 0 0 6 4V4zM12 4a4 4 0 0 1 4 4a4 4 0 0 1 2 7a4 4 0 0 1-6 4',
   people: 'M9 11a3.500 3.500 0 1 0 0-7a3.500 3.500 0 0 0 0 7zM2.500 20c0-3.500 3-6 6.500-6s6.500 2.500 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .800 3.500 2.700 3.500 5.500',
@@ -308,6 +310,7 @@ export function Panel({
   const titles: Record<PanelSection, string> = {
     menu: state.systemName,
     ask: t.ask,
+    voice: t.voiceSettings,
     brain: t.brain,
     vault: t.vault,
     people: t.people,
@@ -351,6 +354,7 @@ export function Panel({
                     badge={pending ? fill(t.menuRootPending, { count: pending }) : undefined}
                     onClick={() => open('root')}
                   />
+                  <NavItem icon="voice" title={t.voiceSettings} hint={fill(t.voiceSettingsHint, { agent: state.agentName })} onClick={() => open('voice')} />
                   <NavItem icon="settings" title={t.settings} hint={t.menuSettingsHint} onClick={() => open('settings')} />
                   <NavItem
                     icon="update"
@@ -407,6 +411,8 @@ export function Panel({
         )}
 
         {section === 'root' && root && <RootSection root={root} agentName={state.agentName} onChange={onRootChange} onError={report} />}
+
+        {section === 'voice' && admin && <VoiceSection agentName={state.agentName} onError={report} />}
 
         {section === 'settings' && (
           <section>

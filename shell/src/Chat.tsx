@@ -3,7 +3,10 @@ import type { FormEvent, KeyboardEvent } from 'react';
 import type { SystemState } from './api.ts';
 import { emptyChat, fromHistory, reduce, sameSession, withSendFailure, withSent } from './chat-state.ts';
 import type { ChatMessage, ChatState, ToolStep } from './chat-state.ts';
+import { ask, getHub } from './api.ts';
+import type { ApiTarget } from './api.ts';
 import { splitMedia } from './chat-files.ts';
+import { Conversations, conversationTitle } from './Conversations.tsx';
 import { FileCards, FileSourceContext } from './ChatFiles.tsx';
 import type { FileSource } from './ChatFiles.tsx';
 import { Gateway } from './gateway.ts';
@@ -77,6 +80,32 @@ function storedVoiceLang(): VoiceLang {
   return lang === 'es' || navigator.languages.some((l) => l.toLowerCase().startsWith('es')) ? 'es-US' : 'en-US';
 }
 
+const SESSION_KEY = 'faro.chat-session';
+const ASIDE_KEY = 'faro.chat-aside:';
+const OTHER_NAMES: Record<ApiTarget, string> = { xai: 'Grok', gemini: 'Gemini' };
+
+function stored<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function store(key: string, value: unknown): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // kept for this visit only
+  }
+}
+
+interface SkillChoice {
+  name: string;
+  description: string;
+}
+
 const SILENCE = 'UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 
 function Clip() {
@@ -117,6 +146,7 @@ function Bubble({ message }: { message: ChatMessage }) {
             ))}
           </div>
         )}
+        {message.via && <span className="chat-via">→ {message.via}</span>}
         {body && <div className="chat-bubble">{body}</div>}
         {message.failed && <p className="warning small">{t.chatSendFailed}</p>}
       </div>
@@ -126,6 +156,7 @@ function Bubble({ message }: { message: ChatMessage }) {
   return (
     <div className="chat-row agent">
       <Tools tools={message.tools} />
+      {message.via && <span className="chat-via">{fill(t.asideVia, { name: message.via })}</span>}
       {produced.text && <Markdown text={produced.text} />}
       <FileCards paths={produced.files} media={message.media} />
       {message.failed && <p className="warning small">{message.failed === 'aborted' ? t.chatStopped : fill(t.chatFailed, { reason: message.failed })}</p>}
@@ -144,6 +175,13 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const voiceLangNow = useRef(voiceLang);
   voiceLangNow.current = voiceLang;
   const [viewing, setViewing] = useState<Viewable | null>(null);
+  const [drawer, setDrawer] = useState(false);
+  const [title, setTitle] = useState('');
+  const [skills, setSkills] = useState<SkillChoice[]>([]);
+  const [others, setOthers] = useState<ApiTarget[]>([]);
+  const [target, setTarget] = useState<ApiTarget | ''>('');
+  const [aside, setAside] = useState<ChatMessage[]>([]);
+  const [asking, setAsking] = useState(false);
   const switchVoiceLang = () => {
     const next: VoiceLang = voiceLang === 'es-US' ? 'en-US' : 'es-US';
     setVoiceLang(next);
@@ -161,7 +199,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const [notice, setNotice] = useState('');
   const picker = useRef<HTMLInputElement>(null);
   const gateway = useRef<Gateway | null>(null);
-  const sessionKey = useRef('');
+  const sessionKey = useRef(stored<string>(SESSION_KEY, ''));
   const thread = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -179,13 +217,25 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const loadHistory = useCallback(() => {
     const gw = gateway.current;
     if (!gw) return;
-    gw.request<History>('chat.history', { sessionKey: sessionKey.current || 'main', limit: 200 })
+    const asked = sessionKey.current || 'main';
+    gw.request<History>('chat.history', { sessionKey: asked, limit: 200 })
       .then((history) => {
-        sessionKey.current = history.sessionKey;
+        // Another conversation was opened while this one was on its way.
+        if ((sessionKey.current || 'main') !== asked) return;
+        if (sameSession(history.sessionKey, asked) && history.sessionKey.length > asked.length) sessionKey.current = history.sessionKey;
         setChat((current) => ({ ...current, messages: fromHistory(history.messages), stale: false }));
         setLoaded(true);
       })
-      .catch(() => setLoaded(true));
+      .catch(() => {
+        if ((sessionKey.current || 'main') !== asked) return;
+        // The conversation remembered from last time is gone: back to the main one.
+        if (asked !== 'main' && !asked.endsWith(':main')) {
+          sessionKey.current = '';
+          store(SESSION_KEY, null);
+          return loadHistory();
+        }
+        setLoaded(true);
+      });
   }, []);
 
   // Which model answers here, how hard it thinks, and how full its context is.
@@ -197,6 +247,8 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         const entry = list.sessions?.find((s) => sameSession(s.key, sessionKey.current || 'main') && (s.isMain === true || s.key === sessionKey.current));
         if (!entry) return;
         if (typeof entry.key === 'string') sessionKey.current = entry.key;
+        setTitle(conversationTitle(entry));
+        setAside(stored<ChatMessage[]>(ASIDE_KEY + sessionKey.current, []));
         const levels = Array.isArray(entry.thinkingOptions) ? entry.thinkingOptions.filter((l): l is string => typeof l === 'string') : [];
         setSession({
           model: entry.modelProvider && entry.model ? `${String(entry.modelProvider)}/${String(entry.model)}` : '',
@@ -228,6 +280,41 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       .catch(() => window.setTimeout(loadModels, 8000));
   }, []);
 
+  const loadSkills = useCallback(() => {
+    gateway.current
+      ?.request<{ skills?: Array<Record<string, unknown>> }>('skills.status', {})
+      .then((status) =>
+        setSkills(
+          (status.skills ?? [])
+            .filter((skill) => skill.eligible === true && skill.disabled !== true && skill.userInvocable !== false && typeof skill.name === 'string')
+            // The owner's own skills first: the ones their brain brought.
+            .sort((a, b) => Number(b.source === 'openclaw-extra') - Number(a.source === 'openclaw-extra') || String(a.name).localeCompare(String(b.name)))
+            .map((skill) => ({ name: String(skill.name), description: typeof skill.description === 'string' ? skill.description : '' })),
+        ),
+      )
+      .catch(() => undefined);
+  }, []);
+
+  /** Reads another conversation: everything on screen belongs to the one being left. */
+  const openConversation = useCallback(
+    (key: string) => {
+      setDrawer(false);
+      if (key && key === sessionKey.current) return;
+      sessionKey.current = key;
+      store(SESSION_KEY, key || null);
+      pinned.current = true;
+      setChat(emptyChat);
+      setLoaded(false);
+      setSession(null);
+      setAside([]);
+      setTitle('');
+      setTarget('');
+      loadHistory();
+      loadSession();
+    },
+    [loadHistory, loadSession],
+  );
+
   const patchSession = (patch: Record<string, unknown>) => {
     const gw = gateway.current;
     if (!gw || !sessionKey.current.startsWith('agent:')) return;
@@ -251,6 +338,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         loadHistory();
         loadSession();
         loadModels();
+        loadSkills();
       },
     });
     gateway.current = gw;
@@ -270,7 +358,14 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       window.removeEventListener('pageshow', wake);
       gw.stop();
     };
-  }, [loadHistory, loadSession, loadModels]);
+  }, [loadHistory, loadSession, loadModels, loadSkills]);
+
+  // Which other AIs have a key in the vault. Only the owner may ask; for anyone else the list stays empty.
+  useEffect(() => {
+    getHub()
+      .then((hub) => setOthers(hub.providers.filter((p) => p.configured).map((p) => p.id)))
+      .catch(() => undefined);
+  }, []);
 
   const running = useRef(false);
   running.current = !!chat.run;
@@ -312,9 +407,39 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       .catch((error: unknown) => setChat((current) => withSendFailure(current, id, error instanceof Error ? error.message : 'error')));
   }, [loadHistory]);
 
+  /** A question for another AI, through Faro's own router. It is shown here but is not part of the agent's conversation. */
+  const sendAside = (text: string, to: ApiTarget) => {
+    const prompt = text.trim();
+    if (!prompt) return;
+    const name = OTHER_NAMES[to];
+    const key = ASIDE_KEY + sessionKey.current;
+    const keep = (next: ChatMessage[]) => {
+      const kept = next.slice(-40);
+      store(key, kept);
+      return kept;
+    };
+    const now = Date.now();
+    pinned.current = true;
+    setAsking(true);
+    setAside((current) => keep([...current, { id: `a${now}`, role: 'user', text: prompt, at: now, tools: [], via: name }]));
+    ask(prompt, to)
+      .then((task) => {
+        const body = task.answer ?? fill(t.asideFailed, { name, reason: task.error ?? 'error' });
+        setAside((current) => keep([...current, { id: `a${now}r`, role: 'assistant', text: body, at: Date.now(), tools: [], via: name, ...(task.answer ? {} : { failed: task.error ?? 'error' }) }]));
+      })
+      .catch((error: unknown) => setNotice(fill(t.asideFailed, { name, reason: error instanceof Error ? error.message : 'error' })))
+      .finally(() => setAsking(false));
+  };
+
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if ((!draft.trim() && files.length === 0) || chat.run || uploading) return;
+    if ((!draft.trim() && files.length === 0) || chat.run || uploading || asking) return;
+    if (target) {
+      if (files.length > 0) return setNotice(fill(t.asideNoFiles, { agent }));
+      sendAside(draft, target);
+      setDraft('');
+      return;
+    }
     if (files.length === 0) {
       send(draft);
       setDraft('');
@@ -555,6 +680,10 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     [],
   );
   const run = chat.run;
+  // What other AIs answered is kept beside the conversation and shown in its place in time.
+  const shown = aside.length ? [...chat.messages, ...aside].sort((a, b) => a.at - b.at) : chat.messages;
+  const slash = /^\/([\w-]*)$/.exec(draft);
+  const offered = slash ? skills.filter((skill) => skill.name.includes(slash[1]!.toLowerCase())).slice(0, 30) : [];
 
   return (
     <FileSourceContext.Provider value={fileSource}>
@@ -562,10 +691,12 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     <div className="chat">
       <header className="chat-head">
         <span className={`chat-orb ${run ? 'working' : status}`} aria-hidden="true" />
-        <div className="chat-title">
-          <strong>{agent}</strong>
-          <span className="muted small">{status === 'online' ? (run ? t.chatWorking : state.systemName) : status === 'connecting' ? t.chatConnecting : t.chatOffline}</span>
-        </div>
+        <button type="button" className="chat-title" onClick={() => setDrawer(true)} aria-label={t.convTitle} title={t.convTitle}>
+          <strong>
+            {agent} <span aria-hidden="true">▾</span>
+          </strong>
+          <span className="muted small">{status === 'online' ? (run ? t.chatWorking : title || state.systemName) : status === 'connecting' ? t.chatConnecting : t.chatOffline}</span>
+        </button>
         <a className="chat-head-link" href={agentId ? `/chat/${encodeURIComponent(agentId)}` : '/chat'}>
           {t.chatAdvanced}
         </a>
@@ -579,7 +710,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
 
       <div className="chat-thread" ref={thread} onScroll={onScroll}>
         <div className="chat-column">
-          {loaded && chat.messages.length === 0 && !run && (
+          {loaded && shown.length === 0 && !run && (
             <div className="chat-empty">
               <span className="chat-orb online big" aria-hidden="true" />
               <h2>{fill(t.chatHello, { agent })}</h2>
@@ -587,9 +718,14 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
             </div>
           )}
           {!loaded && <p className="muted chat-loading">{t.loading}</p>}
-          {chat.messages.map((message) => (
+          {shown.map((message) => (
             <Bubble key={message.id} message={message} />
           ))}
+          {asking && target && (
+            <div className="chat-row agent live">
+              <p className="chat-thinking">{fill(t.voiceThinking, { agent: OTHER_NAMES[target] })}</p>
+            </div>
+          )}
           {run && (
             <div className="chat-row agent live">
               <Tools tools={run.tools} />
@@ -604,6 +740,24 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
           <p className={`chat-voice-status${notice ? ' warning' : ''}`} aria-live="polite">
             {notice || t.voiceListening}
           </p>
+        )}
+        {offered.length > 0 && (
+          <ul className="chat-slash" aria-label={t.slashHint}>
+            {offered.map((skill) => (
+              <li key={skill.name}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraft(`/skill ${skill.name} `);
+                    box.current?.focus();
+                  }}
+                >
+                  <strong>/{skill.name}</strong>
+                  <span>{skill.description}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
         <div className="chat-inputs">
           {files.length > 0 && (
@@ -626,7 +780,19 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
               <Clip />
             </button>
             {session && models.length > 0 && (
-              <select className="chat-pick" value={session.model} onChange={(e) => patchSession({ model: e.target.value })} aria-label={t.chatModel} title={t.chatModel} disabled={!!run}>
+              <select
+                className="chat-pick"
+                value={target ? `faro:${target}` : session.model}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (value.startsWith('faro:')) return setTarget(value.slice(5) as ApiTarget);
+                  setTarget('');
+                  if (value !== session.model) patchSession({ model: value });
+                }}
+                aria-label={t.chatModel}
+                title={t.chatModel}
+                disabled={!!run || asking}
+              >
                 {!models.some((m) => m.value === session.model) && session.model && <option value={session.model}>{session.model.split('/')[1]}</option>}
                 {[...new Set(models.map((m) => m.group))].map((group) => (
                   <optgroup key={group} label={group}>
@@ -639,9 +805,18 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
                       ))}
                   </optgroup>
                 ))}
+                {others.length > 0 && (
+                  <optgroup label={t.otherAis}>
+                    {others.map((id) => (
+                      <option key={id} value={`faro:${id}`}>
+                        {OTHER_NAMES[id]}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             )}
-            {session && session.levels.length > 0 && (
+            {session && session.levels.length > 0 && !target && (
               <select className="chat-pick" value={session.thinking} onChange={(e) => patchSession({ thinkingLevel: e.target.value })} aria-label={t.chatThinking} title={t.chatThinking} disabled={!!run}>
                 {session.levels.map((level) => (
                   <option key={level} value={level}>
@@ -682,7 +857,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
                 </svg>
               </button>
             ) : (
-              <button type="submit" className="chat-icon send" disabled={(!draft.trim() && files.length === 0) || status !== 'online' || uploading} aria-label={t.askSend}>
+              <button type="submit" className="chat-icon send" disabled={(!draft.trim() && files.length === 0) || status !== 'online' || uploading || asking} aria-label={t.askSend}>
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 19V5M5 12l7-7 7 7" />
                 </svg>
@@ -692,6 +867,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         </div>
       </form>
       {viewing && <Viewer file={viewing} onClose={() => setViewing(null)} />}
+      {drawer && <Conversations request={fileSource.request} activeKey={sessionKey.current} onPick={openConversation} onGone={() => openConversation('')} onRenamed={loadSession} onClose={() => setDrawer(false)} />}
     </div>
     </ViewerContext.Provider>
     </FileSourceContext.Provider>

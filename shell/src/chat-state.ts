@@ -19,6 +19,8 @@ export interface Media {
 
 export interface ChatMessage {
   id: string;
+  /** Set when another AI answered (or was asked) through Faro instead of the agent: its name. */
+  via?: string;
   /** Pictures, sound, film and documents that came with the message. */
   media?: Media[];
   role: 'user' | 'assistant';
