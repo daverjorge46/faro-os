@@ -30,6 +30,8 @@ import type { BrainOptions } from './brain.ts';
 const FLOW_TTL_MS = 5 * 60 * 1000;
 const INVITE_TTL_MS = 5 * 60 * 1000;
 const MAX_BODY_BYTES = 64 * 1024;
+const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+const ATTACHMENT_DAYS = 30;
 const MAX_NAME_LENGTH = 40;
 
 interface Flow {
@@ -432,6 +434,41 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     // Members talk to the agent and use the single box. The machine is the administrator's.
     const MEMBER_ROUTES = ['GET /api/hub', 'POST /api/ask', 'DELETE /api/ask/history'];
     if (!auth.admin && !MEMBER_ROUTES.includes(route)) throw new HttpError(403, 'Only the administrator can do that');
+
+    // ---- files attached in the chat -----------------------------------------
+    // Left where the agent can read them and nothing else can; the chat then tells the agent the path.
+    if (route === 'POST /api/chat/files') {
+      const inbox = config.agentInboxDir;
+      if (!inbox || !fs.existsSync(inbox)) throw new HttpError(409, 'This installation has nowhere to leave files for the agent. Update it from the server console.');
+      let given = '';
+      try {
+        given = decodeURIComponent(String(req.headers['x-file-name'] ?? ''));
+      } catch {
+        // an undecodable name is replaced below
+      }
+      const name = (path.basename(given.replace(/\\/g, '/')).normalize('NFC').replace(/[^\p{L}\p{N}._ ()-]/gu, '_').replace(/^\.+/, '').slice(-120) || 'file').trim();
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += (chunk as Buffer).length;
+        if (size > MAX_ATTACHMENT_BYTES) throw new HttpError(413, 'That file is larger than 25 MB');
+        chunks.push(chunk as Buffer);
+      }
+      if (size === 0) throw new HttpError(400, 'That file is empty');
+      const now = new Date();
+      const day = now.toISOString().slice(0, 10);
+      // Old days are cleared as new files arrive: this is an inbox, not an archive.
+      for (const entry of fs.readdirSync(inbox)) {
+        const at = Date.parse(entry);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(entry) && Number.isFinite(at) && now.getTime() - at > ATTACHMENT_DAYS * 86_400_000) fs.rmSync(path.join(inbox, entry), { recursive: true, force: true });
+      }
+      // No chmod on the folder: it inherits the agent's group from the inbox, and must keep doing so.
+      fs.mkdirSync(path.join(inbox, day), { recursive: true, mode: 0o750 });
+      const file = path.join(inbox, day, `${now.toISOString().slice(11, 19).replace(/:/g, '')}-${randomBytes(3).toString('hex')}-${name}`);
+      fs.writeFileSync(file, Buffer.concat(chunks), { mode: 0o640, flag: 'wx' });
+      fs.chmodSync(file, 0o640);
+      return sendJson(res, 201, { path: file, name, size });
+    }
 
     // ---- people who may sign in with Google --------------------------------
     const usersView = () => ({ google: users.googleReady(), adminEmail: users.adminEmail() ?? null, users: users.list() });

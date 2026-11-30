@@ -22,6 +22,43 @@ interface History {
   messages: unknown[];
 }
 
+interface ModelChoice {
+  value: string;
+  label: string;
+  group: string;
+}
+
+interface SessionInfo {
+  model: string;
+  thinking: string;
+  levels: string[];
+  used: number;
+  window: number;
+}
+
+/** How a message says which files came with it: the agent reads the paths, the person sees the names. */
+const ATTACHED_HEADER = '[Attached files: read them from these paths]';
+const ATTACHED_LINE = /^📎 (.+) → (\/.+)$/;
+
+function splitAttachments(text: string): { body: string; files: string[] } {
+  const at = text.indexOf(ATTACHED_HEADER);
+  if (at < 0) return { body: text, files: [] };
+  const files = text
+    .slice(at + ATTACHED_HEADER.length)
+    .split('\n')
+    .map((line) => ATTACHED_LINE.exec(line.trim())?.[1])
+    .filter((name): name is string => !!name);
+  return { body: text.slice(0, at).trim(), files };
+}
+
+function Clip() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.9-8.9a3.7 3.7 0 0 1 5.2 5.2l-8.9 8.9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2" />
+    </svg>
+  );
+}
+
 function Tools({ tools }: { tools: ToolStep[] }) {
   if (tools.length === 0) return null;
   return (
@@ -39,9 +76,20 @@ function Tools({ tools }: { tools: ToolStep[] }) {
 
 function Bubble({ message }: { message: ChatMessage }) {
   if (message.role === 'user') {
+    const { body, files } = splitAttachments(message.text);
     return (
       <div className={`chat-row user${message.pending ? ' pending' : ''}`}>
-        <div className="chat-bubble">{message.text}</div>
+        {files.length > 0 && (
+          <div className="chat-files">
+            {files.map((name, index) => (
+              <span key={index} className="chat-file">
+                <Clip />
+                {name}
+              </span>
+            ))}
+          </div>
+        )}
+        {body && <div className="chat-bubble">{body}</div>}
         {message.failed && <p className="warning small">{t.chatSendFailed}</p>}
       </div>
     );
@@ -62,6 +110,12 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const [draft, setDraft] = useState('');
   const [voice, setVoice] = useState<'off' | 'listening' | 'waiting' | 'speaking'>('off');
   const [heard, setHeard] = useState('');
+  const [models, setModels] = useState<ModelChoice[]>([]);
+  const [session, setSession] = useState<SessionInfo | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [notice, setNotice] = useState('');
+  const picker = useRef<HTMLInputElement>(null);
   const gateway = useRef<Gateway | null>(null);
   const sessionKey = useRef('');
   const thread = useRef<HTMLDivElement>(null);
@@ -71,6 +125,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const voiceOn = useRef(false);
   const spoken = useRef('');
   const agent = state.agentName;
+  const canTalk = !!recognitionClass() && 'speechSynthesis' in window;
 
   // ---- the live channel -------------------------------------------------------
   const loadHistory = useCallback(() => {
@@ -85,6 +140,52 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       .catch(() => setLoaded(true));
   }, []);
 
+  // Which model answers here, how hard it thinks, and how full its context is.
+  const loadSession = useCallback(() => {
+    const gw = gateway.current;
+    if (!gw) return;
+    gw.request<{ sessions?: Array<Record<string, unknown>> }>('sessions.list', { limit: 100 })
+      .then((list) => {
+        const entry = list.sessions?.find((s) => sameSession(s.key, sessionKey.current || 'main') && (s.isMain === true || s.key === sessionKey.current));
+        if (!entry) return;
+        if (typeof entry.key === 'string') sessionKey.current = entry.key;
+        const levels = Array.isArray(entry.thinkingOptions) ? entry.thinkingOptions.filter((l): l is string => typeof l === 'string') : [];
+        setSession({
+          model: entry.modelProvider && entry.model ? `${String(entry.modelProvider)}/${String(entry.model)}` : '',
+          thinking: typeof entry.thinkingLevel === 'string' ? entry.thinkingLevel : typeof entry.thinkingDefault === 'string' ? entry.thinkingDefault : '',
+          levels,
+          used: typeof entry.totalTokens === 'number' ? entry.totalTokens : 0,
+          window: typeof entry.contextTokens === 'number' ? entry.contextTokens : 0,
+        });
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const loadModels = useCallback(() => {
+    gateway.current
+      ?.request<{ models?: Array<Record<string, unknown>> }>('models.list')
+      .then((list) => {
+        const choices: ModelChoice[] = [];
+        for (const m of list.models ?? []) {
+          const tags = Array.isArray(m.tags) ? m.tags.map(String) : [];
+          // The ones set up on this server and the ones the engine recommends; the full catalogue is under Advanced.
+          if (m.available === false || !(m.recommended === true || tags.some((tag) => tag === 'default' || tag === 'configured'))) continue;
+          const provider = String(m.provider ?? '');
+          choices.push({ value: `${provider}/${String(m.id)}`, label: String(m.name ?? m.id), group: provider === 'anthropic' ? 'Claude' : provider === 'openai' ? 'ChatGPT' : provider });
+        }
+        setModels(choices);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const patchSession = (patch: Record<string, unknown>) => {
+    const gw = gateway.current;
+    if (!gw || !sessionKey.current.startsWith('agent:')) return;
+    gw.request('sessions.patch', { key: sessionKey.current, ...patch })
+      .catch((error: unknown) => setNotice(error instanceof Error ? error.message : 'error'))
+      .finally(loadSession);
+  };
+
   useEffect(() => {
     const gw = new Gateway({
       onStatus: setStatus,
@@ -98,6 +199,8 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         // Without this the engine does not send this screen what the agent is doing.
         void gw.request('sessions.subscribe').catch(() => undefined);
         loadHistory();
+        loadSession();
+        loadModels();
       },
     });
     gateway.current = gw;
@@ -117,10 +220,19 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       window.removeEventListener('pageshow', wake);
       gw.stop();
     };
-  }, [loadHistory]);
+  }, [loadHistory, loadSession, loadModels]);
 
   const running = useRef(false);
   running.current = !!chat.run;
+  // After each answer the context has grown: read it again.
+  useEffect(() => {
+    if (!chat.run && chat.settled) loadSession();
+  }, [chat.run, chat.settled, loadSession]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(''), 6000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   useEffect(() => {
     if (chat.stale) loadHistory();
@@ -152,9 +264,37 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (!draft.trim() || chat.run) return;
-    send(draft);
-    setDraft('');
+    if ((!draft.trim() && files.length === 0) || chat.run || uploading) return;
+    if (files.length === 0) {
+      send(draft);
+      setDraft('');
+      return;
+    }
+    // Files go to the server first, where the agent can read them; the message then says where they are.
+    setUploading(true);
+    Promise.all(
+      files.map(async (file) => {
+        const response = await fetch('/faro/api/chat/files', { method: 'POST', headers: { 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(file.name) }, body: file });
+        const body = (await response.json().catch(() => ({}))) as { path?: string; name?: string; error?: string };
+        if (!response.ok || !body.path) throw new Error(body.error ?? `${file.name}: ${response.status}`);
+        return `📎 ${body.name ?? file.name} → ${body.path}`;
+      }),
+    )
+      .then((lines) => {
+        send(`${draft.trim() || t.chatSeeAttached}\n\n${ATTACHED_HEADER}\n${lines.join('\n')}`);
+        setDraft('');
+        setFiles([]);
+      })
+      .catch((error: unknown) => setNotice(fill(t.chatUploadFailed, { reason: error instanceof Error ? error.message : 'error' })))
+      .finally(() => setUploading(false));
+  };
+  const addFiles = (list: FileList | null) => {
+    if (!list) return;
+    const picked = [...list];
+    const tooBig = picked.find((file) => file.size > 25 * 1024 * 1024);
+    if (tooBig) setNotice(fill(t.chatFileTooBig, { name: tooBig.name }));
+    setFiles((current) => [...current, ...picked.filter((file) => file.size <= 25 * 1024 * 1024)].slice(0, 10));
+    if (picker.current) picker.current.value = '';
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // Enter sends on a keyboard; on a phone Enter is a new line and the button sends.
@@ -215,6 +355,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
 
   const toggleVoice = () => {
     if (voiceOn.current) return endVoice();
+    if (!canTalk) return setNotice(t.voiceUnsupported);
     voiceOn.current = true;
     // Phones only let a page speak after a tap; an empty utterance unlocks it.
     window.speechSynthesis?.speak(new SpeechSynthesisUtterance(''));
@@ -264,7 +405,6 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     return () => observer.disconnect();
   }, []);
 
-  const canTalk = !!recognitionClass() && 'speechSynthesis' in window;
   const agentId = /^agent:([^:]+):/.exec(sessionKey.current)?.[1];
   const run = chat.run;
 
@@ -310,33 +450,84 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       </div>
 
       <form className="chat-composer" onSubmit={submit}>
-        {voice !== 'off' && (
-          <p className="chat-voice-status" aria-live="polite">
-            {voice === 'listening' ? heard || t.voiceListening : voice === 'waiting' ? fill(t.voiceThinking, { agent }) : t.voiceSpeaking}
+        {(voice !== 'off' || notice) && (
+          <p className={`chat-voice-status${notice ? ' warning' : ''}`} aria-live="polite">
+            {notice || (voice === 'listening' ? heard || t.voiceListening : voice === 'waiting' ? fill(t.voiceThinking, { agent }) : t.voiceSpeaking)}
           </p>
         )}
         <div className="chat-inputs">
+          {files.length > 0 && (
+            <div className="chat-files draft">
+              {files.map((file, index) => (
+                <span key={index} className="chat-file">
+                  <Clip />
+                  {file.name}
+                  <button type="button" onClick={() => setFiles((current) => current.filter((_, i) => i !== index))} aria-label={fill(t.chatRemoveFile, { name: file.name })}>
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <textarea ref={box} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} placeholder={fill(t.chatPlaceholder, { agent })} aria-label={fill(t.chatPlaceholder, { agent })} maxLength={32000} />
-          {canTalk && (
-            <button type="button" className={`chat-icon${voice !== 'off' ? ' active' : ''}`} onClick={toggleVoice} aria-label={voice === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop} aria-pressed={voice !== 'off'}>
+          <div className="chat-actions">
+            <input ref={picker} type="file" multiple hidden onChange={(e) => addFiles(e.target.files)} />
+            <button type="button" className="chat-icon" onClick={() => picker.current?.click()} aria-label={t.chatAttach} title={t.chatAttach}>
+              <Clip />
+            </button>
+            {session && models.length > 0 && (
+              <select className="chat-pick" value={session.model} onChange={(e) => patchSession({ model: e.target.value })} aria-label={t.chatModel} title={t.chatModel} disabled={!!run}>
+                {!models.some((m) => m.value === session.model) && session.model && <option value={session.model}>{session.model.split('/')[1]}</option>}
+                {[...new Set(models.map((m) => m.group))].map((group) => (
+                  <optgroup key={group} label={group}>
+                    {models
+                      .filter((m) => m.group === group)
+                      .map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
+              </select>
+            )}
+            {session && session.levels.length > 0 && (
+              <select className="chat-pick" value={session.thinking} onChange={(e) => patchSession({ thinkingLevel: e.target.value })} aria-label={t.chatThinking} title={t.chatThinking} disabled={!!run}>
+                {session.levels.map((level) => (
+                  <option key={level} value={level}>
+                    {fill(t.chatThinkingLevel, { level })}
+                  </option>
+                ))}
+              </select>
+            )}
+            {session && session.window > 0 && (
+              <span className="chat-context" title={fill(t.chatContextHint, { used: Math.round(session.used / 1000), total: Math.round(session.window / 1000) })}>
+                <span className="chat-context-bar">
+                  <span style={{ width: `${Math.min(100, Math.max(2, (session.used / session.window) * 100))}%` }} />
+                </span>
+                {fill(t.chatContext, { percent: Math.round((session.used / session.window) * 100) })}
+              </span>
+            )}
+            <span className="chat-actions-gap" />
+            <button type="button" className={`chat-icon${voice !== 'off' ? ' active' : ''}`} onClick={toggleVoice} aria-label={voice === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop} title={voice === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop} aria-pressed={voice !== 'off'}>
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" />
               </svg>
             </button>
-          )}
-          {run ? (
-            <button type="button" className="chat-icon stop" onClick={stopRun} aria-label={t.chatStop}>
-              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-                <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
-              </svg>
-            </button>
-          ) : (
-            <button type="submit" className="chat-icon send" disabled={!draft.trim() || status !== 'online'} aria-label={t.askSend}>
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 19V5M5 12l7-7 7 7" />
-              </svg>
-            </button>
-          )}
+            {run ? (
+              <button type="button" className="chat-icon stop" onClick={stopRun} aria-label={t.chatStop}>
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                  <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+                </svg>
+              </button>
+            ) : (
+              <button type="submit" className="chat-icon send" disabled={(!draft.trim() && files.length === 0) || status !== 'online' || uploading} aria-label={t.askSend}>
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 19V5M5 12l7-7 7 7" />
+                </svg>
+              </button>
+            )}
+          </div>
         </div>
       </form>
     </div>

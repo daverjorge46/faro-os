@@ -166,6 +166,8 @@ install -d -o faro -g faro -m 0700 /var/lib/faro
 install -d -o faro-agent -g faro-agent -m 0700 /var/lib/faro-agent "$STATE_DIR"
 # faro-core writes the brain's agent skills here; the agent can read and run them, not change them.
 install -d -o faro -g faro-agent -m 2750 /var/lib/faro-skills
+# Files the owner attaches in the chat: faro-core leaves them here, the agent reads them.
+install -d -o faro -g faro-agent -m 2750 /var/lib/faro-inbox
 install -d -o root -g root -m 0755 "$PREFIX" /etc/faro
 
 log "Installing the agent engine (OpenClaw $ENGINE_VERSION)"

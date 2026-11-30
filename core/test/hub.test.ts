@@ -420,3 +420,34 @@ test('engine pages: a member reaches the engine as the member identity', async (
   }
   assert.deepEqual(seen, ['owner@faro.local', 'member@faro.local']);
 });
+
+test('chat files: an attachment is left where the agent can read it, under a safe name', async (t) => {
+  const inbox = tempDir();
+  const dataDir = tempDir();
+  const config = loadConfig({ FARO_ORIGIN: ORIGIN, FARO_DEV: '1', FARO_DATA_DIR: dataDir, FARO_SHELL_DIR: tempDir(), FARO_ENGINE_URL: 'ws://127.0.0.1:1', FARO_ROOT_SOCKET: '', FARO_AGENT_INBOX_DIR: inbox });
+  const app = createApp(config);
+  t.after(() => app.close());
+  await new Promise<void>((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+  app.store.addCredential({ id: 'cred-1', publicKey: new Uint8Array([1]), counter: 0, transports: [], deviceName: 'Test phone' });
+  const cookie = `faro_dev_session=${app.store.createSession('cred-1').token}`;
+  const upload = (name: string, body: string, headers: Record<string, string> = { cookie }) =>
+    fetch(`${base}/faro/api/chat/files`, { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(name), ...headers }, body });
+
+  fs.mkdirSync(path.join(inbox, '2020-01-01'));
+  fs.writeFileSync(path.join(inbox, '2020-01-01', 'old.txt'), 'old');
+
+  const saved = await upload('../../etc/Informe año 2026 (final).pdf', 'PDFDATA');
+  assert.equal(saved.status, 201);
+  const file = await saved.json();
+  assert.equal(file.name, 'Informe año 2026 (final).pdf');
+  assert.equal(path.dirname(path.dirname(file.path)), inbox, 'never outside the inbox');
+  assert.equal(fs.readFileSync(file.path, 'utf8'), 'PDFDATA');
+  assert.equal(fs.statSync(file.path).mode & 0o777, 0o640);
+  assert.equal(fs.existsSync(path.join(inbox, '2020-01-01')), false, 'old days are cleared');
+
+  assert.equal((await upload('.env', 'x').then((r) => r.json())).name, 'env');
+  assert.equal((await upload('a.txt', '')).status, 400);
+  assert.equal((await upload('a.txt', 'x', {})).status, 401);
+  assert.equal((await upload('a.txt', 'x', { cookie, origin: 'https://evil.example' })).status, 403);
+});

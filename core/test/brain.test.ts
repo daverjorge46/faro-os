@@ -204,7 +204,7 @@ test('brain: agent skills in the repository are handed to the engine, as plain f
   const synced = await (await call('POST', '/brain/sync', {})).json();
   assert.equal(synced.error, null);
   assert.deepEqual(synced.agentSkills, ['pdf-generator']);
-  assert.deepEqual(fs.readdirSync(skillsDir), ['pdf-generator']);
+  assert.deepEqual(fs.readdirSync(skillsDir).filter((n) => n !== 'faro-brain'), ['pdf-generator']);
   assert.deepEqual(fs.readdirSync(path.join(skillsDir, 'pdf-generator')).sort(), ['SKILL.md', 'scripts', 'templates']);
   const mode = (file: string) => fs.statSync(path.join(skillsDir, 'pdf-generator', file)).mode & 0o777;
   assert.equal(mode('scripts/generate.sh'), 0o750, 'a script stays runnable, and is not writable by the agent');
@@ -217,5 +217,19 @@ test('brain: agent skills in the repository are handed to the engine, as plain f
   git(elsewhere, 'commit', '--quiet', '-am', 'Remove it');
   git(elsewhere, 'push', '--quiet', 'origin', 'main');
   assert.deepEqual((await (await call('POST', '/brain/sync', {})).json()).agentSkills, []);
-  assert.deepEqual(fs.readdirSync(skillsDir), []);
+  assert.deepEqual(fs.readdirSync(skillsDir).filter((n) => n !== 'faro-brain'), []);
+
+  // The brain's own context and memory reach the agent as a skill of its own, kept up to date.
+  put('memory/personas.md', '# Personas\n\nAlvaro: my son.\n');
+  put('skills/album.md', 'a single-box skill, not the agent\'s');
+  git(elsewhere, 'add', '--all');
+  git(elsewhere, 'commit', '--quiet', '-m', 'People');
+  git(elsewhere, 'push', '--quiet', 'origin', 'main');
+  assert.deepEqual((await (await call('POST', '/brain/sync', {})).json()).agentSkills, [], 'the brain skill is Faro\'s, not one of the owner\'s');
+  const manifest = fs.readFileSync(path.join(skillsDir, 'faro-brain/SKILL.md'), 'utf8');
+  assert.match(manifest, /^---\nname: faro-brain\ndescription: /);
+  assert.match(manifest, /`memory\/personas\.md`/);
+  assert.match(fs.readFileSync(path.join(skillsDir, 'faro-brain/memory/personas.md'), 'utf8'), /Alvaro/);
+  assert.equal(fs.existsSync(path.join(skillsDir, 'faro-brain/skills')), false);
+  assert.equal(fs.statSync(path.join(skillsDir, 'faro-brain/memory/personas.md')).mode & 0o777, 0o640);
 });

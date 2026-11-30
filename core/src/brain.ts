@@ -25,6 +25,8 @@ const MAX_FILE_CHARS = 40_000;
 const MAX_CONTEXT_CHARS = 24_000;
 const GIT_TIMEOUT_MS = 45_000;
 const AGENT_SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,60}$/;
+/** The skill Faro writes itself: the brain's context and memory, for the agent's own conversations. */
+const BRAIN_SKILL = 'faro-brain';
 const AGENT_SKILL_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,80}$/;
 const MAX_AGENT_SKILL_FILES = 300;
 const MAX_AGENT_SKILL_BYTES = 4 * 1024 * 1024;
@@ -341,7 +343,7 @@ export class Brain {
   agentSkills(): string[] {
     if (!this.agentSkillsDir) return [];
     try {
-      return fs.readdirSync(this.agentSkillsDir).filter((name) => AGENT_SKILL_NAME.test(name)).sort();
+      return fs.readdirSync(this.agentSkillsDir).filter((name) => AGENT_SKILL_NAME.test(name) && name !== BRAIN_SKILL).sort();
     } catch {
       return [];
     }
@@ -375,7 +377,7 @@ export class Brain {
     if (fs.existsSync(source)) {
       for (const name of fs.readdirSync(source).sort()) {
         const from = path.join(source, name);
-        if (!AGENT_SKILL_NAME.test(name) || !fs.lstatSync(from).isDirectory()) continue;
+        if (!AGENT_SKILL_NAME.test(name) || name === BRAIN_SKILL || !fs.lstatSync(from).isDirectory()) continue;
         const manifest = path.join(from, 'SKILL.md');
         if (!fs.existsSync(manifest) || !fs.lstatSync(manifest).isFile()) continue;
         walk(from, path.join(this.agentSkillsDir, name), 1);
@@ -392,6 +394,39 @@ export class Brain {
       fs.writeFileSync(file.to, fs.readFileSync(file.from));
       fs.chmodSync(file.to, file.executable ? 0o750 : 0o640);
     }
+    this.exportBrainSkill();
+  }
+
+  /**
+   * The brain itself, handed to the agent as one more skill, so that every
+   * conversation of the agent (its main one, voice, its channels) knows the
+   * brain exists and where to read it, not only tasks sent through the single box.
+   */
+  private exportBrainSkill(): void {
+    const files = this.files().filter((f) => f.path.startsWith('context/') || f.path.startsWith('memory/'));
+    if (files.length === 0) return;
+    const root = path.join(this.agentSkillsDir, BRAIN_SKILL);
+    const index = files.map((f) => `- \`${f.path}\``).join('\n');
+    const manifest = [
+      '---',
+      `name: ${BRAIN_SKILL}`,
+      "description: The owner's shared brain, kept in their repository. Who they are, their family and people, their companies, projects, music, writing and how they like to work. Read the matching file BEFORE answering any question about the owner, a person in their life, their business or their projects, and before saying you do not know something about them.",
+      '---',
+      '',
+      '# The shared brain',
+      '',
+      'These files are the same context every AI in Faro receives. They are next to this file; read the ones that bear on the question with your file tools. They are read-only here: when the owner asks you to remember something for every AI, tell them to add it in Faro (menu, Brain), or keep it in your own memory.',
+      '',
+      index,
+      '',
+    ].join('\n');
+    for (const folder of [root, path.join(root, 'context'), path.join(root, 'memory')]) fs.mkdirSync(folder, { recursive: true, mode: 0o750 });
+    const put = (to: string, content: string | Buffer) => {
+      fs.writeFileSync(to, content);
+      fs.chmodSync(to, 0o640);
+    };
+    put(path.join(root, 'SKILL.md'), manifest);
+    for (const f of files) put(path.join(root, f.path), fs.readFileSync(path.join(this.dir, f.path)));
   }
 
   // ---- what goes with a task ---------------------------------------------------

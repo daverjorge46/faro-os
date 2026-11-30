@@ -15,9 +15,11 @@ RestartSec=2
 # The public-facing process gets the narrowest sandbox systemd offers.
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/var/lib/faro /var/lib/faro-skills
+ReadWritePaths=/var/lib/faro /var/lib/faro-skills /var/lib/faro-inbox
 # Skills from the owner's brain repository, handed to the engine: written here, read by the agent's group.
 Environment=FARO_AGENT_SKILLS_DIR=/var/lib/faro-skills
+# Files attached in the chat, left for the agent to read.
+Environment=FARO_AGENT_INBOX_DIR=/var/lib/faro-inbox
 # Holds the private socket where faro-root asks for the owner's decision.
 RuntimeDirectory=faro
 RuntimeDirectoryMode=0750
