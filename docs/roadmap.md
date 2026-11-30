@@ -9,7 +9,7 @@ Faro OS is at the very beginning. This is the intended order of work, not a sche
 
 ## Next
 
-- **The control panel.** The single box, the key vault, sign-in with Google and the brain exist. Next: the agent's own interface reading the brain, answers that stream, reliable token counts, then spend tracking and the creator tools.
+- **The control panel.** The single box, the key vault, sign-in with Google and the brain exist. Faro's own chat is the front door: the agent's main conversation over the engine's live channel, with answers as they are written, the work behind them, and talking by turns. Next in the chat: files and media shown inline, attachments, conversations and model choice; then the brain in that conversation, spend tracking and the creator tools.
 - **Notifications.** Web push so a root request reaches a locked phone.
 - **Voice that feels natural.** Use or extend the engine's own talk mode, in Spanish and English.
 - **The agent improving Faro.** A checkout the agent can change, propose and roll back, for Faro's own pages and settings.

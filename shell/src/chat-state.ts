@@ -1,0 +1,134 @@
+/**
+ * What the chat shows, worked out from the engine's history and live events.
+ * Pure functions, so the rules can be tested without a browser or an engine.
+ */
+
+export interface ToolStep {
+  id: string;
+  title: string;
+  detail: string;
+  status: 'running' | 'done' | 'failed';
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  at: number;
+  tools: ToolStep[];
+  /** Sent from here and not yet confirmed by the engine. */
+  pending?: boolean;
+  /** Why the turn did not finish, if it did not. */
+  failed?: string;
+}
+
+export interface Run {
+  runId: string;
+  text: string;
+  tools: ToolStep[];
+}
+
+export interface ChatState {
+  messages: ChatMessage[];
+  /** The answer being written right now, if any. */
+  run: Run | null;
+  /** The last run that ended, so its ending is not shown twice. */
+  settled: string | null;
+  /** Something changed in the conversation from elsewhere; the history should be read again. */
+  stale: boolean;
+}
+
+export const emptyChat: ChatState = { messages: [], run: null, settled: null, stale: false };
+
+type Raw = Record<string, unknown>;
+
+function textOf(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((part) => (part && typeof part === 'object' && (part as Raw).type === 'text' && typeof (part as Raw).text === 'string' ? ((part as Raw).text as string) : ''))
+    .join('');
+}
+
+/** Channels stamp what the person wrote with a time; that is the engine's bookkeeping, not their words. */
+function withoutEnvelope(text: string): string {
+  return text.replace(/^\[[A-Za-z]{3} \d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})? [A-Z]{2,5}\]\s*/, '');
+}
+
+export function fromHistory(raw: unknown): ChatMessage[] {
+  if (!Array.isArray(raw)) return [];
+  const messages: ChatMessage[] = [];
+  raw.forEach((entry, index) => {
+    const item = entry as Raw;
+    if (item.role !== 'user' && item.role !== 'assistant') return;
+    const body = textOf(item.content).trim();
+    const text = item.role === 'user' ? withoutEnvelope(body) : body;
+    if (!text) return;
+    messages.push({ id: `h${index}`, role: item.role, text, at: typeof item.timestamp === 'number' ? item.timestamp : 0, tools: [] });
+  });
+  return messages;
+}
+
+export function withSent(state: ChatState, id: string, text: string, at: number): ChatState {
+  return { ...state, messages: [...state.messages, { id, role: 'user', text, at, tools: [], pending: true }] };
+}
+
+export function withSendFailure(state: ChatState, id: string, reason: string): ChatState {
+  return { ...state, messages: state.messages.map((m) => (m.id === id ? { ...m, pending: false, failed: reason } : m)) };
+}
+
+function settle(state: ChatState, runId: string, text: string, at: number, failed?: string): ChatState {
+  if (state.settled === runId) return state;
+  const run = state.run?.runId === runId ? state.run : null;
+  const body = text.trim() || run?.text.trim() || '';
+  const messages = state.messages.map((m) => (m.pending ? { ...m, pending: false } : m));
+  if (body || failed || run?.tools.length) {
+    messages.push({ id: `r${runId}`, role: 'assistant', text: body, at, tools: run?.tools ?? [], ...(failed ? { failed } : {}) });
+  }
+  return { ...state, messages, run: state.run?.runId === runId ? null : state.run, settled: runId };
+}
+
+/** One live event from the engine, for the conversation `sessionKey`. Others are ignored. */
+export function reduce(state: ChatState, event: { event: string; payload: Raw }, sessionKey: string, now: number): ChatState {
+  const p = event.payload;
+  if (p.sessionKey !== sessionKey) return state;
+  const runId = typeof p.runId === 'string' ? p.runId : '';
+  const data = (p.data ?? {}) as Raw;
+
+  if (event.event === 'agent' && runId && runId !== state.settled) {
+    const run: Run = state.run?.runId === runId ? state.run : { runId, text: '', tools: [] };
+    if (p.stream === 'assistant') {
+      const text = typeof data.text === 'string' && data.text ? data.text : run.text + (typeof data.delta === 'string' ? data.delta : '');
+      return { ...state, run: { ...run, text } };
+    }
+    if (p.stream === 'item' && data.kind === 'tool' && typeof data.itemId === 'string') {
+      const status: ToolStep['status'] = data.status === 'running' ? 'running' : data.status === 'completed' ? 'done' : data.phase === 'end' ? 'failed' : 'running';
+      const step: ToolStep = {
+        id: data.itemId,
+        title: typeof data.title === 'string' && data.title ? data.title : String(data.name ?? 'tool'),
+        detail: typeof data.meta === 'string' ? data.meta : '',
+        status,
+      };
+      const tools = run.tools.some((t) => t.id === step.id) ? run.tools.map((t) => (t.id === step.id ? step : t)) : [...run.tools, step];
+      return { ...state, run: { ...run, tools } };
+    }
+    if (p.stream === 'lifecycle') {
+      if (data.phase === 'start') return { ...state, run };
+      if (data.phase === 'error') return settle({ ...state, run }, runId, '', now, typeof data.error === 'string' ? data.error : 'error');
+    }
+    return state.run ? state : { ...state, run };
+  }
+
+  if (event.event === 'chat' && runId) {
+    if (p.state === 'final') return settle(state, runId, textOf((p.message as Raw | undefined)?.content), now);
+    if (p.state === 'error' || p.state === 'aborted') {
+      const reason = typeof p.errorMessage === 'string' && p.errorMessage ? p.errorMessage : String(p.state);
+      return settle(state, runId, '', now, reason);
+    }
+    return state;
+  }
+
+  // A message that did not come from this screen (another device, WhatsApp, an automation).
+  if (event.event === 'session.message' && !state.run && !state.messages.some((m) => m.pending)) return { ...state, stale: true };
+  return state;
+}

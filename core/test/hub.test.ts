@@ -297,7 +297,7 @@ test('google: off until set up on the server; then only listed, verified address
   assert.equal(ok.location.origin + ok.location.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
   assert.equal(ok.location.searchParams.get('redirect_uri'), `${ORIGIN}/faro/api/google/callback`);
   assert.equal(ok.location.searchParams.get('code_challenge_method'), 'S256');
-  assert.match(ok.html, /url=\/"/, 'sent on to the agent');
+  assert.match(ok.html, /url=\/faro\/"/, 'sent on to the chat');
   assert.ok(ok.session);
   const sent = tokenCalls.at(-1)!;
   assert.equal(sent.get('client_secret'), 'GOCSPX-secret-0001');

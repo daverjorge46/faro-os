@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { emptyChat, fromHistory, reduce, withSendFailure, withSent } from '../src/chat-state.ts';
+import type { ChatState } from '../src/chat-state.ts';
+
+const KEY = 'agent:norton:main';
+const ev = (event: string, payload: Record<string, unknown>) => ({ event, payload: { sessionKey: KEY, ...payload } });
+const play = (state: ChatState, events: Array<{ event: string; payload: Record<string, unknown> }>) => events.reduce((s, e) => reduce(s, e, KEY, 1000), state);
+
+test('history: only what was said, without the engine\'s envelopes', () => {
+  const messages = fromHistory([
+    { role: 'user', content: [{ type: 'text', text: '[Sun 2026-11-29 18:17 UTC] Hola Norton' }], timestamp: 5 },
+    { role: 'assistant', content: [{ type: 'text', text: 'Hola, ' }, { type: 'tool_use', id: 'x' }, { type: 'text', text: 'George.' }], timestamp: 6 },
+    { role: 'toolResult', content: [{ type: 'text', text: 'raw output' }] },
+    { role: 'assistant', content: [] },
+    { role: 'user', content: 'texto plano [no es sobre]' },
+  ]);
+  assert.deepEqual(messages.map((m) => [m.role, m.text, m.at]), [['user', 'Hola Norton', 5], ['assistant', 'Hola, George.', 6], ['user', 'texto plano [no es sobre]', 0]]);
+  assert.deepEqual(fromHistory(undefined), []);
+});
+
+// The shapes below are the engine's own, recorded from a live run (OpenClaw 2026.11.12).
+test('a run: the answer grows as it is written, the work behind it is shown, and it ends once', () => {
+  let state = withSent(emptyChat, 's1', 'qué hora es', 900);
+  assert.equal(state.messages[0]!.pending, true);
+  state = play(state, [
+    ev('agent', { runId: 'r1', stream: 'lifecycle', data: { phase: 'start' } }),
+    ev('chat', { runId: 'r1', state: 'status', phase: 'starting_model' }),
+    ev('agent', { runId: 'r1', stream: 'item', data: { itemId: 'tool:1', name: 'exec', kind: 'tool', phase: 'start', title: 'Exec', status: 'running', meta: 'hora UTC' } }),
+  ]);
+  assert.deepEqual(state.run, { runId: 'r1', text: '', tools: [{ id: 'tool:1', title: 'Exec', detail: 'hora UTC', status: 'running' }] });
+  state = play(state, [
+    ev('agent', { runId: 'r1', stream: 'item', data: { itemId: 'tool:1', name: 'exec', kind: 'tool', phase: 'end', title: 'Exec', status: 'completed', meta: 'hora UTC' } }),
+    ev('agent', { runId: 'r1', stream: 'assistant', data: { text: 'George', delta: 'George' } }),
+    ev('agent', { runId: 'r1', stream: 'assistant', data: { text: 'George, son las 11.', delta: ', son las 11.' } }),
+  ]);
+  assert.equal(state.run!.text, 'George, son las 11.');
+  assert.equal(state.run!.tools[0]!.status, 'done');
+
+  state = play(state, [
+    ev('agent', { runId: 'r1', stream: 'lifecycle', data: { phase: 'end' } }),
+    ev('chat', { runId: 'r1', state: 'final', message: { role: 'assistant', content: [{ type: 'text', text: 'George, son las 11:26.' }] } }),
+    // Late or repeated events for a run that already ended change nothing.
+    ev('chat', { runId: 'r1', state: 'final', message: { role: 'assistant', content: [{ type: 'text', text: 'again' }] } }),
+    ev('agent', { runId: 'r1', stream: 'assistant', data: { text: 'late' } }),
+  ]);
+  assert.equal(state.run, null);
+  assert.deepEqual(state.messages.map((m) => [m.role, m.text, !!m.pending, m.tools.length]), [['user', 'qué hora es', false, 0], ['assistant', 'George, son las 11:26.', false, 1]]);
+});
+
+test('a run that is stopped or fails keeps what was written and says so', () => {
+  let state = play(emptyChat, [ev('agent', { runId: 'r2', stream: 'assistant', data: { text: 'Estaba escribiendo' } }), ev('chat', { runId: 'r2', state: 'aborted' })]);
+  assert.deepEqual([state.messages[0]!.text, state.messages[0]!.failed, state.run], ['Estaba escribiendo', 'aborted', null]);
+  state = play(emptyChat, [ev('agent', { runId: 'r3', stream: 'lifecycle', data: { phase: 'start' } }), ev('chat', { runId: 'r3', state: 'error', errorMessage: 'No se pudo' })]);
+  assert.deepEqual([state.messages[0]!.text, state.messages[0]!.failed], ['', 'No se pudo']);
+});
+
+test('other conversations are ignored; a message from elsewhere asks for a fresh read', () => {
+  const other = reduce(emptyChat, { event: 'agent', payload: { sessionKey: 'agent:norton:other', runId: 'x', stream: 'assistant', data: { text: 'no' } } }, KEY, 1);
+  assert.equal(other, emptyChat);
+  assert.equal(reduce(emptyChat, ev('session.message', { messageId: 'm' }), KEY, 1).stale, true);
+  // While this screen is waiting on its own message, that message is not "from elsewhere".
+  assert.equal(reduce(withSent(emptyChat, 's', 'hola', 1), ev('session.message', { messageId: 'm' }), KEY, 1).stale, false);
+  assert.equal(withSendFailure(withSent(emptyChat, 's', 'hola', 1), 's', 'timeout').messages[0]!.failed, 'timeout');
+});

@@ -171,7 +171,7 @@ test('engine pages: only for signed-in devices, as the owner, with the Faro over
   const seen: http.IncomingHttpHeaders[] = [];
   const engine = http.createServer((req, res) => {
     seen.push(req.headers);
-    if (req.url === '/') {
+    if (req.url === '/chat/norton') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "script-src 'self'" });
       return void res.end('<!doctype html><html><head><title>engine</title><link id="m" rel="manifest" href="/manifest.webmanifest?v=1" crossorigin="use-credentials"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="icon" href="/favicon.svg"></head><body>ui</body></html>');
     }
@@ -190,7 +190,10 @@ test('engine pages: only for signed-in devices, as the owner, with the Faro over
   assert.equal(seen.length, 0, 'nothing reaches the engine without a session');
 
   const cookie = `${signIn(app.store)}; engine_pref=dark`;
-  const page = await fetch(`${base}/`, {
+  const front = await fetch(`${base}/`, { headers: { cookie, accept: 'text/html' }, redirect: 'manual' });
+  assert.deepEqual([front.status, front.headers.get('location')], [302, '/faro/'], "the front door is Faro's chat");
+  assert.equal(seen.length, 0);
+  const page = await fetch(`${base}/chat/norton`, {
     headers: { cookie, accept: 'text/html', 'x-forwarded-user': 'attacker@evil.example', 'x-real-ip': '6.6.6.6' },
   });
   const html = await page.text();
@@ -201,7 +204,7 @@ test('engine pages: only for signed-in devices, as the owner, with the Faro over
   assert.deepEqual(html.match(/rel="apple-touch-icon"[^>]*/g), ['rel="apple-touch-icon" href="/faro/icon-180.png"']);
   assert.match(html, /<link rel="icon" href="\/favicon.svg">/, 'the rest of the head is untouched');
   const manifest = await (await fetch(`${base}/faro/manifest.webmanifest`)).json();
-  assert.deepEqual([manifest.name, manifest.start_url, manifest.display, manifest.id], ['Faro OS', '/', 'standalone', '/faro-os']);
+  assert.deepEqual([manifest.name, manifest.start_url, manifest.display, manifest.id], ['Faro OS', '/faro/', 'standalone', '/faro-os']);
   assert.ok(manifest.icons.some((i: { sizes: string; purpose: string }) => i.sizes === '512x512' && i.purpose === 'maskable'));
   assert.equal(page.headers.get('content-security-policy'), "script-src 'self'", "the engine's own headers are kept");
   assert.equal(seen[0]?.['x-forwarded-user'], 'owner@faro.local');

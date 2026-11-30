@@ -12,7 +12,7 @@ import { fill, lang, t } from './i18n.ts';
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 
-interface Recognition extends EventTarget {
+export interface Recognition extends EventTarget {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
@@ -23,7 +23,7 @@ interface Recognition extends EventTarget {
   onend: (() => void) | null;
 }
 
-function recognitionClass(): (new () => Recognition) | undefined {
+export function recognitionClass(): (new () => Recognition) | undefined {
   const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition;
 }

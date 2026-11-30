@@ -3,12 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "description": "Faro OS pages: passkey sign-in, devices, administrator access, updates, and the overlay on the agent's interface",
+  "description": "Faro OS pages: the chat with the agent, sign-in, system settings, and the overlay on the agent's own interface",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {
     "@simplewebauthn/browser": "14.0.0",

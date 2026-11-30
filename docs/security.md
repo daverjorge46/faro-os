@@ -60,6 +60,12 @@ Off by default. It is turned on from the server console with `sudo faro google`,
 
 Tests: `core/test/hub.test.ts` (the `google:` tests). Not yet exercised against Google itself.
 
+## The chat
+
+Faro's chat is a client of the engine's own WebSocket, through the same bridge as the engine's interface: `faro-core` checks the Faro session and the origin before anything reaches the engine, and states who is asking. The chat adds no new way in. Answers are rendered as React elements from a small Markdown subset, never as HTML, and links open only `http(s)` addresses in a new tab without a referrer.
+
+Tests: `shell/test/chat-state.test.ts`, with event shapes recorded from a live engine.
+
 ## API keys and the single box
 
 - **Keys are sealed at rest.** Each key in the vault is encrypted with AES-256-GCM under a master key kept in `/var/lib/faro/vault.key`, readable only by `faro-core`'s account. The agent's account cannot read that directory.

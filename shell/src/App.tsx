@@ -3,6 +3,7 @@ import { getState, logout } from './api.ts';
 import type { SystemState } from './api.ts';
 import { AuthScreen } from './Auth.tsx';
 import { Beacon } from './Beacon.tsx';
+import { Chat } from './Chat.tsx';
 import { lang, t } from './i18n.ts';
 import { Panel } from './Panel.tsx';
 import type { PanelSection } from './Panel.tsx';
@@ -10,8 +11,8 @@ import { RootApproval } from './RootApproval.tsx';
 import { useRoot } from './useRoot.ts';
 import { useUpdate } from './useUpdate.ts';
 
-/** Where the agent's own interface lives: everything on this domain outside /faro/. */
-const AGENT_HOME = '/';
+/** Faro's chat with the agent: where a signed-in person lands and works. */
+const AGENT_HOME = '/faro/';
 
 /**
  * Faro's own pages: the passkey door, and the system settings that belong to
@@ -57,7 +58,16 @@ export function App() {
 function Control({ state, onStateChange, onSignedOut }: { state: SystemState; onStateChange: (next: SystemState) => void; onSignedOut: () => void }) {
   const { root, setRoot, refresh: refreshRoot } = useRoot(state.admin);
   const { update, setUpdate } = useUpdate(state.admin);
-  const section = (new URLSearchParams(location.search).get('section') ?? 'menu') as PanelSection;
+  const requested = new URLSearchParams(location.search).get('section');
+  const section = (requested ?? 'menu') as PanelSection;
+  if (!requested) {
+    return (
+      <>
+        <Chat state={state} pendingApprovals={root?.pending.length ?? 0} />
+        <RootApproval requests={root?.pending ?? []} agentName={state.agentName} onAnswered={refreshRoot} />
+      </>
+    );
+  }
   return (
     <main className="center-screen">
       <Beacon />

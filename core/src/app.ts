@@ -385,7 +385,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       const finish = (outcome: 'ok' | 'denied' | 'failed', cookies: string[] = []) => {
         const clear = [`${googleCookie}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
         if (!config.dev) clear.push('Secure');
-        const target = outcome === 'ok' ? '/' : `/faro/#google=${outcome}`;
+        const target = outcome === 'ok' ? '/faro/' : `/faro/#google=${outcome}`;
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Set-Cookie': [clear.join('; '), ...cookies] });
         res.end(`<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${target}"><title>${outcome}</title>`);
       };
@@ -663,6 +663,12 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     if (!pathname.startsWith('/faro/')) {
       // The engine's interface, for signed-in devices only.
       const auth = authenticate(req);
+      const wantsHtml = req.method === 'GET' && (req.headers.accept ?? '').includes('text/html');
+      // The front door is Faro's chat. The engine's own interface stays at its own addresses.
+      if (auth && pathname === '/' && wantsHtml) {
+        res.writeHead(302, { Location: '/faro/', 'Cache-Control': 'no-store' });
+        return void res.end();
+      }
       if (auth) {
         return proxyToEngine({ req, res, config, clientIp: clientIpFor(config, clientIp(req)), cookieName, user: engineIdentity(auth) });
       }
@@ -681,7 +687,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         id: '/faro-os',
         name,
         short_name: name.length <= 12 ? name : 'Faro',
-        start_url: '/',
+        start_url: '/faro/',
         scope: '/',
         display: 'standalone',
         background_color: '#0b0f1a',
