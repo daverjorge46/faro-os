@@ -82,3 +82,19 @@ test('files an answer names are found, and only those worth showing', async () =
   assert.equal(kindOf('a/b.MP4'), 'video');
   assert.deepEqual(splitMedia('MEDIA: /var/lib/faro-inbox/2026-11-30/x.pdf').files, []);
 });
+
+test('what the engine delivers with an answer is kept, from its own links only', async () => {
+  const { mediaOf } = await import('../src/chat-state.ts');
+  const content = [
+    { type: 'text', text: 'Listo.' },
+    { type: 'image', url: '/api/chat/media/outgoing/a/1/full', alt: 'portada.png', mimeType: 'image/png' },
+    { type: 'attachment', attachment: { url: '/api/chat/media/outgoing/a/2/full', kind: 'document', label: 'informe.pdf', mimeType: 'application/pdf' } },
+    { type: 'image', url: 'https://elsewhere.example/x.png', alt: 'x' },
+    { type: 'image', url: '//elsewhere.example/x.png', alt: 'x' },
+  ];
+  assert.deepEqual(mediaOf(content).map((m) => m.name), ['portada.png', 'informe.pdf']);
+  const history = fromHistory([{ role: 'assistant', content: content.slice(1, 2), timestamp: 1 }]);
+  assert.equal(history.length, 1, 'an answer that is only a picture is still an answer');
+  const done = reduce(emptyChat, { event: 'chat', payload: { sessionKey: KEY, runId: 'm1', state: 'final', message: { content } } }, KEY, 2);
+  assert.equal(done.messages.at(-1)?.media?.length, 2);
+});

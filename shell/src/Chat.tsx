@@ -109,7 +109,7 @@ function Bubble({ message }: { message: ChatMessage }) {
     <div className="chat-row agent">
       <Tools tools={message.tools} />
       {produced.text && <Markdown text={produced.text} />}
-      <FileCards paths={produced.files} />
+      <FileCards paths={produced.files} media={message.media} />
       {message.failed && <p className="warning small">{message.failed === 'aborted' ? t.chatStopped : fill(t.chatFailed, { reason: message.failed })}</p>}
     </div>
   );

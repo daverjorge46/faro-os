@@ -1985,6 +1985,7 @@ a.button {
 }
 
 .chat-media.image {
+  display: block;
   padding: 0;
   border: 1px solid var(--line);
   background: var(--bg-sunken);
@@ -2011,6 +2012,7 @@ audio.chat-media {
 
 .chat-doc {
   display: flex;
+  text-decoration: none;
   align-items: center;
   gap: 12px;
   max-width: 100%;

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { kindOf, nameOf } from './chat-files.ts';
+import type { Media } from './chat-state.ts';
 import { t } from './i18n.ts';
 
 /** How a file card reaches the engine: the chat's own live channel and conversation. */
@@ -87,11 +88,37 @@ function FileCard({ path }: { path: string }) {
   );
 }
 
-export function FileCards({ paths }: { paths: string[] }) {
-  if (paths.length === 0) return null;
+/** A file the engine already keeps for this answer: its link lasts, so it is used as it is. */
+function MediaCard({ media }: { media: Media }) {
+  const kind = media.mime.startsWith('image/') ? 'image' : media.mime.startsWith('audio/') ? 'audio' : media.mime.startsWith('video/') ? 'video' : kindOf(media.name);
+  if (kind === 'image') {
+    return (
+      <a className="chat-media image" href={media.url} target="_blank" rel="noreferrer">
+        <img src={media.url} alt={media.name} loading="lazy" />
+      </a>
+    );
+  }
+  if (kind === 'audio') return <audio className="chat-media" controls preload="metadata" src={media.url} aria-label={media.name} />;
+  if (kind === 'video') return <video className="chat-media" controls playsInline preload="metadata" src={media.url} aria-label={media.name} />;
+  return (
+    <a className="chat-doc" href={media.url} target="_blank" rel="noreferrer">
+      <span className="chat-doc-kind">{(/\.([a-z0-9]+)$/i.exec(media.name)?.[1] ?? 'file').toUpperCase()}</span>
+      <span className="chat-doc-name">{media.name}</span>
+      <span className="chat-doc-open">{t.chatViewFile}</span>
+    </a>
+  );
+}
+
+export function FileCards({ paths, media = [] }: { paths: string[]; media?: Media[] }) {
+  // What the engine delivered is shown from its own link; a path naming the same file is not shown twice.
+  const rest = paths.filter((path) => !media.some((m) => m.name === nameOf(path)));
+  if (rest.length === 0 && media.length === 0) return null;
   return (
     <div className="chat-produced">
-      {paths.map((path) => (
+      {media.map((m) => (
+        <MediaCard key={m.url} media={m} />
+      ))}
+      {rest.map((path) => (
         <FileCard key={path} path={path} />
       ))}
     </div>

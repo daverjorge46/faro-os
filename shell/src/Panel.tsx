@@ -338,7 +338,6 @@ export function Panel({
         {section === 'menu' && (
           <>
             <nav className="nav">
-              <NavItem icon="ask" title={t.ask} hint={t.askHint} onClick={() => open('ask')} />
               {admin && (
                 <>
                   <NavItem icon="brain" title={t.brain} hint={brain ? (brain.ready ? fill(t.brainHint, { count: brain.files.length }) : t.brainOff) : undefined} badge={brain?.error ? '!' : undefined} onClick={() => open('brain')} />

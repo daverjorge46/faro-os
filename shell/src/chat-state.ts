@@ -10,8 +10,17 @@ export interface ToolStep {
   status: 'running' | 'done' | 'failed';
 }
 
+/** Something the agent delivered with an answer: the engine keeps it and gives a lasting link to it. */
+export interface Media {
+  url: string;
+  name: string;
+  mime: string;
+}
+
 export interface ChatMessage {
   id: string;
+  /** Pictures, sound, film and documents that came with the message. */
+  media?: Media[];
   role: 'user' | 'assistant';
   text: string;
   at: number;
@@ -50,6 +59,21 @@ function textOf(content: unknown): string {
     .join('');
 }
 
+/** What an answer carries besides words. Only the engine's own links are taken: a path on this site. */
+export function mediaOf(content: unknown): Media[] {
+  if (!Array.isArray(content)) return [];
+  const found: Media[] = [];
+  for (const part of content) {
+    if (!part || typeof part !== 'object') continue;
+    const raw = part as Raw;
+    const item = (raw.type === 'attachment' && raw.attachment && typeof raw.attachment === 'object' ? raw.attachment : raw.type === 'image' || raw.type === 'audio' || raw.type === 'video' ? raw : null) as Raw | null;
+    if (!item || typeof item.url !== 'string' || !/^\/(?!\/)/.test(item.url)) continue;
+    const name = [item.label, item.alt, item.filename, item.name].find((value): value is string => typeof value === 'string' && !!value) ?? 'file';
+    found.push({ url: item.url, name, mime: typeof item.mimeType === 'string' ? item.mimeType : '' });
+  }
+  return found;
+}
+
 /** Channels stamp what the person wrote with a time; that is the engine's bookkeeping, not their words. */
 function withoutEnvelope(text: string): string {
   return text.replace(/^\[[A-Za-z]{3} \d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})? [A-Z]{2,5}\]\s*/, '');
@@ -63,8 +87,9 @@ export function fromHistory(raw: unknown): ChatMessage[] {
     if (item.role !== 'user' && item.role !== 'assistant') return;
     const body = textOf(item.content).trim();
     const text = item.role === 'user' ? withoutEnvelope(body) : body;
-    if (!text) return;
-    messages.push({ id: `h${index}`, role: item.role, text, at: typeof item.timestamp === 'number' ? item.timestamp : 0, tools: [] });
+    const media = mediaOf(item.content);
+    if (!text && media.length === 0) return;
+    messages.push({ id: `h${index}`, role: item.role, text, at: typeof item.timestamp === 'number' ? item.timestamp : 0, tools: [], ...(media.length ? { media } : {}) });
   });
   return messages;
 }
@@ -77,13 +102,13 @@ export function withSendFailure(state: ChatState, id: string, reason: string): C
   return { ...state, messages: state.messages.map((m) => (m.id === id ? { ...m, pending: false, failed: reason } : m)) };
 }
 
-function settle(state: ChatState, runId: string, text: string, at: number, failed?: string): ChatState {
+function settle(state: ChatState, runId: string, text: string, at: number, failed?: string, media: Media[] = []): ChatState {
   if (state.settled === runId) return state;
   const run = state.run?.runId === runId ? state.run : null;
   const body = text.trim() || run?.text.trim() || '';
   const messages = state.messages.map((m) => (m.pending ? { ...m, pending: false } : m));
-  if (body || failed || run?.tools.length) {
-    messages.push({ id: `r${runId}`, role: 'assistant', text: body, at, tools: run?.tools ?? [], ...(failed ? { failed } : {}) });
+  if (body || failed || run?.tools.length || media.length) {
+    messages.push({ id: `r${runId}`, role: 'assistant', text: body, at, tools: run?.tools ?? [], ...(failed ? { failed } : {}), ...(media.length ? { media } : {}) });
   }
   return { ...state, messages, run: state.run?.runId === runId ? null : state.run, settled: runId };
 }
@@ -130,7 +155,10 @@ export function reduce(state: ChatState, event: { event: string; payload: Raw },
   }
 
   if (event.event === 'chat' && runId) {
-    if (p.state === 'final') return settle(state, runId, textOf((p.message as Raw | undefined)?.content), now);
+    if (p.state === 'final') {
+      const content = (p.message as Raw | undefined)?.content;
+      return settle(state, runId, textOf(content), now, undefined, mediaOf(content));
+    }
     if (p.state === 'error' || p.state === 'aborted') {
       const reason = typeof p.errorMessage === 'string' && p.errorMessage ? p.errorMessage : String(p.state);
       return settle(state, runId, '', now, reason);
