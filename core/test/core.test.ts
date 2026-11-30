@@ -173,7 +173,7 @@ test('engine pages: only for signed-in devices, as the owner, with the Faro over
     seen.push(req.headers);
     if (req.url === '/') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "script-src 'self'" });
-      return void res.end('<!doctype html><html><head><title>engine</title></head><body>ui</body></html>');
+      return void res.end('<!doctype html><html><head><title>engine</title><link id="m" rel="manifest" href="/manifest.webmanifest?v=1" crossorigin="use-credentials"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="icon" href="/favicon.svg"></head><body>ui</body></html>');
     }
     res.writeHead(200, { 'content-type': 'application/javascript' });
     res.end('console.log(1)');
@@ -196,6 +196,13 @@ test('engine pages: only for signed-in devices, as the owner, with the Faro over
   const html = await page.text();
   assert.equal(page.status, 200);
   assert.match(html, /<script src="\/faro\/overlay.js" defer><\/script><\/head>/);
+  // Installed from the phone, the app is Faro: one manifest, Faro's, and Faro's home-screen icon.
+  assert.deepEqual(html.match(/rel="manifest"[^>]*/g), ['rel="manifest" href="/faro/manifest.webmanifest"']);
+  assert.deepEqual(html.match(/rel="apple-touch-icon"[^>]*/g), ['rel="apple-touch-icon" href="/faro/icon-180.png"']);
+  assert.match(html, /<link rel="icon" href="\/favicon.svg">/, 'the rest of the head is untouched');
+  const manifest = await (await fetch(`${base}/faro/manifest.webmanifest`)).json();
+  assert.deepEqual([manifest.name, manifest.start_url, manifest.display, manifest.id], ['Faro OS', '/', 'standalone', '/faro-os']);
+  assert.ok(manifest.icons.some((i: { sizes: string; purpose: string }) => i.sizes === '512x512' && i.purpose === 'maskable'));
   assert.equal(page.headers.get('content-security-policy'), "script-src 'self'", "the engine's own headers are kept");
   assert.equal(seen[0]?.['x-forwarded-user'], 'owner@faro.local');
   assert.equal(seen[0]?.['x-real-ip'], undefined);

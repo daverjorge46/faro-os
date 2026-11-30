@@ -12,6 +12,23 @@ const SPOOFABLE = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwar
 const HOP_BY_HOP = ['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'te', 'trailer'];
 /** The Faro layer on top of the engine's pages: root approvals, devices, updates. */
 const OVERLAY_TAG = '<script src="/faro/overlay.js" defer></script>';
+/**
+ * Installed from a phone, the app is Faro, not the engine: the engine's manifest and home-screen
+ * icon are replaced with Faro's, so the installed app has Faro's name and icon and opens with
+ * the overlay. The engine's service worker and the rest of its head are left as they are.
+ */
+const INSTALL_TAGS =
+  '<link rel="manifest" href="/faro/manifest.webmanifest">' +
+  '<link rel="apple-touch-icon" href="/faro/icon-180.png">' +
+  '<meta name="apple-mobile-web-app-capable" content="yes">';
+const ENGINE_INSTALL_TAGS = /<link\b[^>]*\brel=["'](?:manifest|apple-touch-icon)["'][^>]*>/gi;
+
+/** The engine's page with Faro's overlay and Faro's identity as an installable app. */
+export function rewriteEnginePage(html: string): string {
+  const tags = INSTALL_TAGS + OVERLAY_TAG;
+  const page = html.replace(ENGINE_INSTALL_TAGS, '');
+  return page.includes('</head>') ? page.replace('</head>', `${tags}</head>`) : page + tags;
+}
 
 export function identityHeaders(config: Config, clientIp: string, user = config.engineUser): Record<string, string> {
   const origin = new URL(config.origin);
@@ -70,8 +87,7 @@ export function proxyToEngine(options: {
       const chunks: Buffer[] = [];
       answer.on('data', (chunk: Buffer) => chunks.push(chunk));
       answer.on('end', () => {
-        let html = Buffer.concat(chunks).toString('utf8');
-        html = html.includes('</head>') ? html.replace('</head>', `${OVERLAY_TAG}</head>`) : html + OVERLAY_TAG;
+        const html = rewriteEnginePage(Buffer.concat(chunks).toString('utf8'));
         const body = Buffer.from(html, 'utf8');
         delete outHeaders['content-length'];
         res.writeHead(answer.statusCode ?? 200, { ...outHeaders, 'content-length': body.length });

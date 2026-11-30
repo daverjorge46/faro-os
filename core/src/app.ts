@@ -673,6 +673,29 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
 
     setFaroHeaders(res);
     const local = pathname.slice('/faro'.length); // "/api/…" or a shell path
+
+    // The installable app, named after this system. Public: a phone reads it before signing in.
+    if (local === '/manifest.webmanifest' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const name = systemName();
+      const body = JSON.stringify({
+        id: '/faro-os',
+        name,
+        short_name: name.length <= 12 ? name : 'Faro',
+        start_url: '/',
+        scope: '/',
+        display: 'standalone',
+        background_color: '#0b0f1a',
+        theme_color: '#0b0f1a',
+        icons: [
+          { src: '/faro/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/faro/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/faro/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: '/faro/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+        ],
+      });
+      res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-cache' });
+      return void res.end(req.method === 'HEAD' ? undefined : body);
+    }
     const run = local.startsWith('/api/')
       ? handleApi(req, res, local)
       : Promise.resolve().then(() => serveStatic(req, res, local));
