@@ -189,6 +189,7 @@ test('http: models come from the provider, and a task goes where the rules say',
   assert.equal(engineCall.headers.authorization, undefined);
   assert.equal(engineCall.headers['x-forwarded-for'], '192.0.2.1', 'the engine refuses forwarded requests that claim loopback');
   assert.equal((engineCall.body as { model: string }).model, 'openclaw/default');
+  assert.equal((engineCall.body as { user: string }).user, 'faro-box', 'every task of the owner goes to one session');
 
   const manual = await (await call('POST', '/ask', { prompt: 'instala ffmpeg', target: 'gemini' })).json();
   assert.deepEqual([manual.target, manual.reason], ['gemini', 'manual']);
@@ -372,7 +373,9 @@ test('google: the administrator manages the list; a member gets the agent and th
   await call('POST', '/ask', admin, { prompt: 'admin task' });
   const task = await (await call('POST', '/ask', member, { prompt: 'instala ffmpeg' })).json();
   assert.equal(task.answer, 'from the agent');
-  assert.equal(calls.findLast((c) => c.url.endsWith('/v1/chat/completions'))!.headers['x-forwarded-user'], 'member@faro.local');
+  const memberCall = calls.findLast((c) => c.url.endsWith('/v1/chat/completions'))!;
+  assert.equal(memberCall.headers['x-forwarded-user'], 'member@faro.local');
+  assert.match((memberCall.body as { user: string }).user, /^faro-box-[0-9a-f]{16}$/, 'a member has a session of their own, not the owner\'s');
   const memberHub = await (await call('GET', '/hub', member)).json();
   assert.deepEqual(memberHub.history.map((h: { prompt: string }) => h.prompt), ['instala ffmpeg']);
   assert.deepEqual([memberHub.providers[0].configured, memberHub.providers[0].hint, memberHub.others], [true, null, []]);

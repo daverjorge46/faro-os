@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Config } from './config.ts';
 import { identityHeaders } from './proxy.ts';
 import type { Store } from './store.ts';
@@ -226,7 +227,7 @@ export class TaskRouter {
     let usage: Usage | null = null;
     let error: string | null = null;
     try {
-      const result = target === 'agent' ? await this.askAgent(text, owner === 'owner' ? this.config.engineUser : this.config.engineMemberUser, system) : target === 'xai' ? await this.askXai(text, model!, system) : await this.askGemini(text, model!, system);
+      const result = target === 'agent' ? await this.askAgent(text, owner === 'owner' ? this.config.engineUser : this.config.engineMemberUser, system, owner) : target === 'xai' ? await this.askXai(text, model!, system) : await this.askGemini(text, model!, system);
       answer = result.answer;
       usage = result.usage;
     } catch (cause) {
@@ -275,12 +276,15 @@ export class TaskRouter {
    * loopback. faro-core is the engine's trusted proxy, so it states the owner
    * identity exactly as it does for the browser.
    */
-  private async askAgent(prompt: string, user: string, system?: string): Promise<{ answer: string; usage: Usage | null }> {
+  private async askAgent(prompt: string, user: string, system: string | undefined, owner: string): Promise<{ answer: string; usage: Usage | null }> {
+    // Without `user` the engine opens a new session for every request, and each task became a
+    // separate chat in the agent's list. One session per person keeps the box to one thread.
+    const thread = owner === 'owner' ? 'faro-box' : `faro-box-${createHash('sha256').update(owner).digest('hex').slice(0, 16)}`;
     const base = this.config.engineUrl.replace(/^ws/, 'http').replace(/\/+$/, '');
     const response = await this.fetch(`${base}/v1/chat/completions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...identityHeaders(this.config, OWN_CLIENT_IP, user) },
-      body: JSON.stringify({ model: 'openclaw/default', messages: withSystem(prompt, system) }),
+      body: JSON.stringify({ model: 'openclaw/default', user: thread, messages: withSystem(prompt, system) }),
       signal: AbortSignal.timeout(AGENT_TIMEOUT_MS),
     });
     if (response.status === 404 || response.status === 405) {
