@@ -534,11 +534,6 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
           <strong>{agent}</strong>
           <span className="muted small">{status === 'online' ? (run ? t.chatWorking : state.systemName) : status === 'connecting' ? t.chatConnecting : t.chatOffline}</span>
         </div>
-        <button type="button" className="chat-head-button" onClick={startCall} aria-label={fill(t.voiceStart, { agent })} title={fill(t.voiceStart, { agent })}>
-          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" />
-          </svg>
-        </button>
         <a className="chat-head-link" href={agentId ? `/chat/${encodeURIComponent(agentId)}` : '/chat'}>
           {t.chatAdvanced}
         </a>
@@ -577,6 +572,18 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
           <p className={`chat-voice-status${notice ? ' warning' : ''}`} aria-live="polite">
             {notice || t.voiceListening}
           </p>
+        )}
+        {voice !== 'off' && (
+          <div className="chat-call" aria-live="polite">
+            <button type="button" className={`chat-call-orb ${voice}`} onClick={interrupt} aria-label={voice === 'speaking' ? t.callInterrupt : agent} />
+            <div className="chat-call-text">
+              <strong>{voice === 'listening' ? t.voiceListening : voice === 'waiting' ? fill(t.voiceThinking, { agent }) : t.callSpeaking}</strong>
+              {voice === 'listening' && heard && <span>{heard}</span>}
+            </div>
+            <button type="button" className="chat-call-end" onClick={endVoice}>
+              {t.voiceStop}
+            </button>
+          </div>
         )}
         <div className="chat-inputs">
           {files.length > 0 && (
@@ -637,6 +644,11 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
                 <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" />
               </svg>
             </button>
+            <button type="button" className={`chat-icon${voice !== 'off' ? ' active' : ''}`} onClick={voice === 'off' ? startCall : endVoice} aria-label={voice === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop} title={voice === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop} aria-pressed={voice !== 'off'}>
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3" />
+              </svg>
+            </button>
             {run ? (
               <button type="button" className="chat-icon stop" onClick={stopRun} aria-label={t.chatStop}>
                 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
@@ -653,21 +665,6 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
           </div>
         </div>
       </form>
-      {voice !== 'off' && (
-        <div className="call" role="dialog" aria-modal="true" aria-label={fill(t.voiceStart, { agent })}>
-          <p className="call-name">{agent}</p>
-          <button type="button" className={`call-orb ${voice}`} onClick={interrupt} aria-label={voice === 'speaking' ? t.callInterrupt : agent} />
-          <p className="call-status" aria-live="polite">
-            {voice === 'listening' ? t.voiceListening : voice === 'waiting' ? fill(t.voiceThinking, { agent }) : t.callSpeaking}
-          </p>
-          <p className="call-words">{voice === 'listening' ? heard : voice === 'speaking' && last?.role === 'assistant' ? forSpeech(splitMedia(last.text).text).slice(0, 220) : ''}</p>
-          <button type="button" className="call-end" onClick={endVoice} aria-label={t.voiceStop}>
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M3 13.5c5-5 13-5 18 0l-2.2 2.6-3.6-1.4v-2.4a9 9 0 0 0-6.4 0v2.4l-3.6 1.4z" />
-            </svg>
-          </button>
-        </div>
-      )}
     </div>
     </FileSourceContext.Provider>
   );

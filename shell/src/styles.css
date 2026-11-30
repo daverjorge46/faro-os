@@ -1843,7 +1843,7 @@ a.button {
 
 @media (max-width: 520px) {
   .chat-pick {
-    max-width: 6.2rem;
+    max-width: 5.2rem;
     padding: 0 6px;
     font-size: 0.8rem;
   }
@@ -1879,6 +1879,13 @@ a.button {
 
 .chat-icon.active {
   animation: voice-pulse 1.6s ease-in-out infinite;
+}
+
+@media (max-width: 520px) {
+  .chat-actions .chat-icon {
+    width: 36px;
+    height: 36px;
+  }
 }
 
 .chat-icon:disabled {
@@ -2064,70 +2071,70 @@ audio.chat-media {
   cursor: pointer;
 }
 
-.call {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: grid;
-  grid-template-rows: auto 1fr auto auto auto;
-  justify-items: center;
+.chat-call {
+  display: flex;
   align-items: center;
-  gap: 14px;
-  padding: calc(40px + env(safe-area-inset-top)) 24px calc(36px + env(safe-area-inset-bottom));
-  background: var(--bg);
-  text-align: center;
+  gap: 12px;
+  margin: 0 4px 8px;
+  padding: 8px 10px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg-raised);
 }
 
-.call-name {
-  margin: 0;
-  font-size: 1.3rem;
-  font-weight: 600;
-}
-
-.call-orb {
-  width: min(52vw, 220px);
-  aspect-ratio: 1;
+.chat-call-orb {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
   border: 0;
   border-radius: 50%;
   background: radial-gradient(circle at 50% 45%, var(--lamp-hot), var(--lamp) 45%, var(--ember));
-  box-shadow: 0 0 80px color-mix(in srgb, var(--lamp) 45%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--lamp) 45%, transparent);
   cursor: pointer;
 }
 
-.call-orb.listening {
+.chat-call-orb.listening {
   animation: call-listen 2.4s ease-in-out infinite;
 }
 
-.call-orb.waiting {
+.chat-call-orb.waiting {
   animation: call-listen 1.1s ease-in-out infinite;
   filter: saturate(0.6);
 }
 
-.call-orb.speaking {
+.chat-call-orb.speaking {
   animation: call-speak 0.55s ease-in-out infinite alternate;
 }
 
-.call-status {
-  margin: 0;
-  color: var(--muted);
-}
-
-.call-words {
-  min-height: 3.2em;
-  max-width: 34rem;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.call-end {
+.chat-call-text {
   display: grid;
-  place-items: center;
-  width: 68px;
-  height: 68px;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9rem;
+  line-height: 1.3;
+}
+
+.chat-call-text strong {
+  font-weight: 500;
+}
+
+.chat-call-text span {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-call-end {
+  flex: none;
+  padding: 7px 14px;
   border: 0;
-  border-radius: 50%;
+  border-radius: 14px;
   background: var(--danger);
   color: #fff;
+  font: inherit;
+  font-size: 0.86rem;
   cursor: pointer;
 }
 
@@ -2151,7 +2158,7 @@ audio.chat-media {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .call-orb {
+  .chat-call-orb {
     animation: none !important;
   }
 }
