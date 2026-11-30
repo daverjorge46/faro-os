@@ -171,11 +171,13 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
           // The ones set up on this server and the ones the engine recommends; the full catalogue is under Advanced.
           if (m.available === false || !(m.recommended === true || tags.some((tag) => tag === 'default' || tag === 'configured'))) continue;
           const provider = String(m.provider ?? '');
-          choices.push({ value: `${provider}/${String(m.id)}`, label: String(m.name ?? m.id), group: provider === 'anthropic' ? 'Claude' : provider === 'openai' ? 'ChatGPT' : provider });
+          choices.push({ value: `${provider}/${String(m.id)}`, label: String(m.name ?? m.id).replace(/^Claude /, ''), group: provider === 'anthropic' ? 'Claude' : provider === 'openai' ? 'ChatGPT' : provider });
         }
         setModels(choices);
+        // Just after a restart the engine has not read its catalogue yet: ask again shortly.
+        if (choices.length === 0) window.setTimeout(loadModels, 8000);
       })
-      .catch(() => undefined);
+      .catch(() => window.setTimeout(loadModels, 8000));
   }, []);
 
   const patchSession = (patch: Record<string, unknown>) => {
@@ -495,7 +497,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
               <select className="chat-pick" value={session.thinking} onChange={(e) => patchSession({ thinkingLevel: e.target.value })} aria-label={t.chatThinking} title={t.chatThinking} disabled={!!run}>
                 {session.levels.map((level) => (
                   <option key={level} value={level}>
-                    {fill(t.chatThinkingLevel, { level })}
+                    {(t.chatThinkingLevels as Record<string, string>)[level] ?? level}
                   </option>
                 ))}
               </select>

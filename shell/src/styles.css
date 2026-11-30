@@ -1843,8 +1843,13 @@ a.button {
 
 @media (max-width: 520px) {
   .chat-pick {
-    max-width: 6.6rem;
-    padding: 0 8px;
+    max-width: 6.2rem;
+    padding: 0 6px;
+    font-size: 0.8rem;
+  }
+
+  .chat-actions {
+    gap: 2px;
   }
 
   .chat-context-bar {
