@@ -667,6 +667,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
                 {fill(t.chatContext, { percent: Math.round((session.used / session.window) * 100) })}
               </span>
             )}
+            <span className="chat-break" />
             <span className="chat-actions-gap" />
             {canTalk && (
               <button type="button" className="chat-lang" onClick={switchVoiceLang} aria-label={t.voiceLanguage} title={t.voiceLanguage} disabled={dictating || voice !== 'off'}>
