@@ -191,6 +191,13 @@ test('http: models come from the provider, and a task goes where the rules say',
   assert.equal((engineCall.body as { model: string }).model, 'openclaw/default');
   assert.equal((engineCall.body as { user: string }).user, 'faro-box', 'every task of the owner goes to one session');
 
+  // Spoken tasks tell the AI its answer will be read aloud; written ones do not.
+  await call('POST', '/ask', { prompt: 'qué hora es', target: 'agent', spoken: true });
+  const spokenCall = calls.findLast((c) => c.url === 'http://127.0.0.1:1/v1/chat/completions')!;
+  const spokenMessages = (spokenCall.body as { messages: Array<{ role: string; content: string }> }).messages;
+  assert.equal(spokenMessages[0]!.role, 'system');
+  assert.match(spokenMessages[0]!.content, /read aloud/);
+  assert.equal(((engineCall.body as { messages: unknown[] }).messages).length, 1, 'a written task carries no such note');
   const manual = await (await call('POST', '/ask', { prompt: 'instala ffmpeg', target: 'gemini' })).json();
   assert.deepEqual([manual.target, manual.reason], ['gemini', 'manual']);
 
@@ -198,7 +205,7 @@ test('http: models come from the provider, and a task goes where the rules say',
   assert.equal((await call('POST', '/ask', { prompt: 'hi', target: 'chatgpt' })).status, 400);
 
   const hub = await (await call('GET', '/hub')).json();
-  assert.equal(hub.history.length, 5);
+  assert.equal(hub.history.length, 6);
   assert.equal(hub.history[0].prompt, 'instala ffmpeg', 'newest first');
   assert.equal((await (await call('DELETE', '/ask/history')).json()).history.length, 0);
 });

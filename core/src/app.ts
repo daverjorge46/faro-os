@@ -573,11 +573,11 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     }
 
     if (route === 'POST /api/ask') {
-      const { prompt, target } = await readJson(req);
+      const { prompt, target, spoken } = await readJson(req);
       if (typeof prompt !== 'string') throw new HttpError(400, 'Write a task first');
       if (target !== undefined && target !== 'auto' && target !== 'agent' && !isApiTarget(target)) throw new HttpError(400, 'Unknown target');
       try {
-        return sendJson(res, 200, await router.ask(prompt, target ?? 'auto', auth.taskOwner));
+        return sendJson(res, 200, await router.ask(prompt, target ?? 'auto', auth.taskOwner, Date.now(), spoken === true));
       } catch (error) {
         if (error instanceof RouterError) throw new HttpError(error.status, error.message);
         throw error;

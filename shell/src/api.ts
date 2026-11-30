@@ -207,7 +207,7 @@ export const saveKey = (name: string, secret: string) => call<HubState>('PUT', `
 export const removeKey = (name: string) => call<HubState>('DELETE', `/api/vault/${encodeURIComponent(name)}`);
 export const listModels = (id: ApiTarget) => call<{ models: string[] }>('GET', `/api/providers/${id}/models`).then((r) => r.models);
 export const chooseModel = (id: ApiTarget, model: string) => call<HubState>('PATCH', `/api/providers/${id}`, { model });
-export const ask = (prompt: string, target: Target | 'auto') => call<TaskRecord>('POST', '/api/ask', { prompt, target });
+export const ask = (prompt: string, target: Target | 'auto', spoken = false) => call<TaskRecord>('POST', '/api/ask', { prompt, target, spoken });
 export const clearHistory = () => call<HubState>('DELETE', '/api/ask/history');
 
 export interface Person {

@@ -110,6 +110,10 @@ function openAiAnswer(body: unknown): string {
   return content;
 }
 
+const SPOKEN_NOTE =
+  'This message was spoken, and your answer will be read aloud. Answer in the language it was spoken in, briefly, in plain ' +
+  'conversational sentences: no markdown, lists, tables, code or links. Do the task with your tools as usual; then say what you did or found.';
+
 function withSystem(prompt: string, system: string | undefined): Array<{ role: string; content: string }> {
   return system ? [{ role: 'system', content: system }, { role: 'user', content: prompt }] : [{ role: 'user', content: prompt }];
 }
@@ -210,7 +214,7 @@ export class TaskRouter {
     return choice;
   }
 
-  async ask(prompt: string, requested: Target | 'auto', owner = 'owner', now = Date.now()): Promise<TaskRecord> {
+  async ask(prompt: string, requested: Target | 'auto', owner = 'owner', now = Date.now(), spoken = false): Promise<TaskRecord> {
     const text = prompt.trim();
     if (!text) throw new RouterError(400, 'Write a task first');
     if (text.length > MAX_PROMPT) throw new RouterError(413, 'That task is too long');
@@ -223,6 +227,8 @@ export class TaskRouter {
     } catch (cause) {
       console.error('[faro-core] brain context unavailable', cause);
     }
+    // Said aloud and read aloud: the answer has to work for the ear.
+    if (spoken) system = [system, SPOKEN_NOTE].filter(Boolean).join('\n\n');
     let answer: string | null = null;
     let usage: Usage | null = null;
     let error: string | null = null;

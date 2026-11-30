@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ask, chooseModel, clearHistory, listModels, removeKey, saveKey } from './api.ts';
 import type { ApiTarget, HubState, ProviderState, Target, TaskRecord } from './api.ts';
 import { fill, formatDate, t } from './i18n.ts';
+import { VoiceMode } from './Voice.tsx';
 
 type Report = (cause: unknown) => void;
 
@@ -31,6 +32,9 @@ export function AskSection({ hub, agentName, onChange, onError }: { hub: HubStat
   const [prompt, setPrompt] = useState('');
   const [target, setTarget] = useState<Target | 'auto'>('auto');
   const [busy, setBusy] = useState(false);
+  // Voice turns arrive one after another; each must add to the latest list, not the one it started with.
+  const hubRef = useRef(hub);
+  hubRef.current = hub;
   const ready = hub.providers.filter((p) => p.configured && p.model);
 
   const send = (event: FormEvent) => {
@@ -49,6 +53,7 @@ export function AskSection({ hub, agentName, onChange, onError }: { hub: HubStat
 
   return (
     <section>
+      <VoiceMode agentName={agentName} onTask={(task) => onChange({ ...hubRef.current, history: [task, ...hubRef.current.history] })} onError={onError} />
       <form className="ask" onSubmit={send}>
         <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={t.askPlaceholder} rows={4} maxLength={32000} disabled={busy} aria-label={t.ask} />
         <label>

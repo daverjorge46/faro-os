@@ -1437,3 +1437,75 @@ a.button {
   font-size: 0.9rem;
   line-height: 1.5;
 }
+
+/* ---- talking with the agent ------------------------------------------- */
+
+.voice {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.voice p {
+  margin: 0;
+}
+
+.voice-live {
+  justify-items: center;
+  gap: 14px;
+  padding: 22px 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg-raised);
+  text-align: center;
+}
+
+.voice-orb {
+  width: 96px;
+  height: 96px;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, #fff3d6 0 22%, #ffb547 45%, #ff7a59 100%);
+  box-shadow: 0 0 40px rgba(255, 181, 71, 0.45);
+}
+
+.voice-orb.listening {
+  animation: voice-pulse 1.6s ease-in-out infinite;
+}
+
+.voice-orb.thinking {
+  opacity: 0.55;
+  animation: voice-pulse 0.7s ease-in-out infinite;
+}
+
+.voice-orb.speaking {
+  cursor: pointer;
+  animation: voice-pulse 0.45s ease-in-out infinite alternate;
+}
+
+.voice-status {
+  font-weight: 600;
+}
+
+.voice-heard {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+@keyframes voice-pulse {
+  from {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-orb {
+    animation: none !important;
+  }
+}
