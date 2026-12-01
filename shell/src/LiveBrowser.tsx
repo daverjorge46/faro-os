@@ -300,6 +300,7 @@ export function LiveBrowser({ agent, onDesktop }: { agent: string; onDesktop: ()
       if (touches.current.size === 0) window.setTimeout(checkTyping, 250);
     } else if (event.pointerType === 'mouse') {
       line.current?.fire('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: event.button === 2 ? 'right' : 'left', clickCount: event.detail || 1 });
+      if (phone) window.setTimeout(checkTyping, 250);
     }
   };
   const onCancel = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -545,7 +546,7 @@ export function LiveBrowser({ agent, onDesktop }: { agent: string; onDesktop: ()
           ) : (
             <>
               <button type="button" className="web-type" onClick={() => (setKeys(true), window.setTimeout(() => typing.current?.focus(), 50))}>
-                ⌨ {t.deskType}
+                ⌨ {t.webType}
               </button>
               <button type="button" onClick={paste}>
                 {t.deskPaste}
