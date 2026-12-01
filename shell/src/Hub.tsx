@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ask, chooseModel, clearHistory, listModels, removeKey, saveKey } from './api.ts';
+import { ask, chooseModel, clearHistory, listAgentSecrets, listModels, removeAgentSecret, removeKey, saveAgentSecret, saveKey } from './api.ts';
+import type { AgentSecret } from './api.ts';
 import type { ApiTarget, HubState, ProviderState, Target, TaskRecord } from './api.ts';
 import { fill, formatDate, t } from './i18n.ts';
 import { VoiceMode } from './Voice.tsx';
@@ -199,6 +200,55 @@ function Provider({ provider, onChange, onError }: { provider: ProviderState; on
 }
 
 /** Every API key in one place. Keys go in; only their last four characters come back. */
+/** Secrets the agent has to read for itself: kept as files only its account can read. */
+function AgentSecrets({ agentName, onError }: { agentName: string; onError: Report }) {
+  const [secrets, setSecrets] = useState<AgentSecret[] | null>(null);
+  const [name, setName] = useState('');
+  const [secret, setSecret] = useState('');
+  useEffect(() => {
+    listAgentSecrets().then(setSecrets).catch(onError);
+  }, [onError]);
+  const validName = /^[A-Z][A-Z0-9_]{1,63}$/.test(name);
+  const add = (event: FormEvent) => {
+    event.preventDefault();
+    saveAgentSecret(name, secret.trim())
+      .then((next) => {
+        setSecrets(next);
+        setName('');
+        setSecret('');
+      })
+      .catch(onError);
+  };
+  return (
+    <>
+      <h4>{fill(t.agentSecrets, { agent: agentName })}</h4>
+      <p className="muted small">{fill(t.agentSecretsIntro, { agent: agentName })}</p>
+      {secrets && secrets.length > 0 && (
+        <ul className="devices">
+          {secrets.map((entry) => (
+            <li key={entry.name}>
+              <div>
+                <strong>{entry.name}</strong>
+                <p className="muted small">{entry.path}</p>
+              </div>
+              <button className="link danger" onClick={() => confirm(fill(t.vaultRemoveConfirm, { name: entry.name })) && removeAgentSecret(entry.name).then(setSecrets).catch(onError)}>
+                {t.remove}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className="settings" onSubmit={add}>
+        <input value={name} onChange={(e) => setName(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_'))} placeholder={t.agentSecretName} aria-label={t.agentSecretName} maxLength={64} autoCapitalize="characters" autoComplete="off" spellCheck={false} />
+        <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={t.vaultPaste} aria-label={t.vaultKey} autoComplete="new-password" spellCheck={false} />
+        <button className="button" type="submit" disabled={!validName || !secret.trim()}>
+          {t.vaultAdd}
+        </button>
+      </form>
+    </>
+  );
+}
+
 export function VaultSection({ hub, agentName, onChange, onError }: { hub: HubState; agentName: string; onChange: (next: HubState) => void; onError: Report }) {
   const [name, setName] = useState('');
   const [secret, setSecret] = useState('');
@@ -249,6 +299,7 @@ export function VaultSection({ hub, agentName, onChange, onError }: { hub: HubSt
           {t.vaultAdd}
         </button>
       </form>
+      <AgentSecrets agentName={agentName} onError={onError} />
     </section>
   );
 }

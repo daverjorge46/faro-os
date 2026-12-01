@@ -405,7 +405,7 @@ export class Brain {
     const manifest = [
       '---',
       `name: ${CHAT_SKILL}`,
-      'description: How to hand a file to the owner. Whenever you create or fetch a file for them (image, screenshot, PDF, Word, Excel, audio, video), save it inside your workspace and write a line `MEDIA: <path>` on its own in your answer. The chat then shows it in place. Files the owner attaches arrive as paths under /var/lib/faro-inbox; read them from there.',
+      'description: How to hand a file to the owner, and how the owner hands you a secret. Whenever you create or fetch a file for them (image, screenshot, PDF, Word, Excel, audio, video), save it inside your workspace and write a line `MEDIA: <path>` on its own in your answer. The chat then shows it in place. Files the owner attaches arrive as paths under /var/lib/faro-inbox; read them from there.',
       '---',
       '',
       '# Showing files in the chat',
@@ -415,6 +415,12 @@ export class Brain {
       '- Pictures, audio and video play in the conversation; documents get a card that opens them.',
       '- A browser screenshot is a file like any other: save it and name it the same way.',
       '- Never put secrets in a file you show.',
+      '',
+      '# Secrets the owner hands you',
+      '',
+      '- A secret that only web requests to a known host need: ask for it with your secrets tool. The owner types it in a card and you never see it.',
+      '- A secret you must read yourself (a mail password for IMAP, a key a command-line tool reads): your secrets tool cannot give you that. Ask the owner to add it in Faro, menu, Key vault, "Secrets the agent reads", under a name in capitals such as GMAIL_APP_PASSWORD. It then exists as the file /var/lib/faro-inbox/secrets/<NAME>.',
+      '- Use such a file at the moment of need, for example as a mail client\'s password command (`cat /var/lib/faro-inbox/secrets/GMAIL_APP_PASSWORD`). Never print it, copy it elsewhere, or put it in a conversation, in memory or in a log.',
       '',
     ].join('\n');
     fs.mkdirSync(root, { recursive: true, mode: 0o750 });

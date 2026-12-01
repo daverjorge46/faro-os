@@ -246,3 +246,13 @@ export const syncBrain = () => call<BrainStatus>('POST', '/api/brain/sync', {});
 export const readBrainFile = (path: string) => call<{ path: string; content: string }>('GET', `/api/brain/file?path=${encodeURIComponent(path)}`);
 export const writeBrainFile = (path: string, content: string) => call<BrainStatus>('PUT', '/api/brain/file', { path, content });
 export const removeBrainFile = (path: string) => call<BrainStatus>('POST', '/api/brain/file/remove', { path });
+
+/** A secret the agent reads for itself, as a file. Only its name and where it is come back, never the secret. */
+export interface AgentSecret {
+  name: string;
+  path: string;
+  updatedAt: number;
+}
+export const listAgentSecrets = () => call<{ secrets: AgentSecret[] }>('GET', '/api/agent-secrets').then((r) => r.secrets);
+export const saveAgentSecret = (name: string, secret: string) => call<{ secrets: AgentSecret[] }>('PUT', `/api/agent-secrets/${encodeURIComponent(name)}`, { secret }).then((r) => r.secrets);
+export const removeAgentSecret = (name: string) => call<{ secrets: AgentSecret[] }>('DELETE', `/api/agent-secrets/${encodeURIComponent(name)}`).then((r) => r.secrets);

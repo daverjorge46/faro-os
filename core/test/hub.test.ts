@@ -447,6 +447,21 @@ test('chat files: an attachment is left where the agent can read it, under a saf
   assert.equal(fs.existsSync(path.join(inbox, '2020-01-01')), false, 'old days are cleared');
 
   assert.equal((await upload('.env', 'x').then((r) => r.json())).name, 'env');
+
+  // A secret the agent must read for itself is left as a file only its account can read.
+  const secrets = (method: string, name = '', body?: unknown) =>
+    fetch(`${base}/faro/api/agent-secrets${name && '/' + name}`, { method, headers: { origin: ORIGIN, cookie, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  assert.equal((await secrets('PUT', 'gmail', { secret: 'x' })).status, 400, 'names are in capitals');
+  assert.equal((await secrets('PUT', 'A%2F..%2FB', { secret: 'x' })).status, 400);
+  assert.equal((await secrets('PUT', 'GMAIL_APP_PASSWORD', { secret: 'two\nlines' })).status, 400);
+  const kept = await (await secrets('PUT', 'GMAIL_APP_PASSWORD', { secret: ' abcd efgh ijkl mnop ' })).json();
+  assert.deepEqual(kept.secrets.map((x: { name: string }) => x.name), ['GMAIL_APP_PASSWORD']);
+  assert.equal(JSON.stringify(kept).includes('abcd'), false, 'the secret itself never comes back');
+  const secretFile = path.join(inbox, 'secrets', 'GMAIL_APP_PASSWORD');
+  assert.equal(fs.readFileSync(secretFile, 'utf8'), 'abcd efgh ijkl mnop\n');
+  assert.equal(fs.statSync(secretFile).mode & 0o777, 0o640);
+  assert.deepEqual((await (await secrets('DELETE', 'GMAIL_APP_PASSWORD')).json()).secrets, []);
+  assert.equal(fs.existsSync(secretFile), false);
   assert.equal((await upload('a.txt', '')).status, 400);
   assert.equal((await upload('a.txt', 'x', {})).status, 401);
   assert.equal((await upload('a.txt', 'x', { cookie, origin: 'https://evil.example' })).status, 403);

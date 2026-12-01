@@ -30,6 +30,7 @@ import type { BrainOptions } from './brain.ts';
 const FLOW_TTL_MS = 5 * 60 * 1000;
 const INVITE_TTL_MS = 5 * 60 * 1000;
 const MAX_BODY_BYTES = 64 * 1024;
+const AGENT_SECRET_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 const ATTACHMENT_DAYS = 30;
 const MAX_NAME_LENGTH = 40;
@@ -577,6 +578,44 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     };
 
     if (route === 'GET /api/hub') return sendJson(res, 200, hubView());
+
+    // ---- secrets the agent reads for itself -----------------------------------
+    // The engine's own secret store only puts a secret into web requests to named hosts; it never
+    // hands one to the agent. A mail password for IMAP, a key a command-line tool reads, cannot be
+    // used that way. Those are left here as files only the agent's account can read: typed by the
+    // owner in this interface, never written in a conversation.
+    if (pathname === '/api/agent-secrets' || pathname.startsWith('/api/agent-secrets/')) {
+      if (!auth.admin) throw new HttpError(403, 'Only the owner manages the agent\'s secrets');
+      const inbox = config.agentInboxDir;
+      if (!inbox || !fs.existsSync(inbox)) throw new HttpError(409, 'This installation has nowhere to leave files for the agent. Update it from the server console.');
+      const dir = path.join(inbox, 'secrets');
+      const list = () =>
+        fs.existsSync(dir)
+          ? fs
+              .readdirSync(dir)
+              .filter((name) => AGENT_SECRET_NAME.test(name))
+              .sort()
+              .map((name) => ({ name, path: path.join(dir, name), updatedAt: Math.round(fs.statSync(path.join(dir, name)).mtimeMs) }))
+          : [];
+      if (route === 'GET /api/agent-secrets') return sendJson(res, 200, { secrets: list() });
+      const name = decodeURIComponent(pathname.slice('/api/agent-secrets/'.length));
+      if (!AGENT_SECRET_NAME.test(name)) throw new HttpError(400, 'Use a name in capitals, numbers and underscores, like GMAIL_APP_PASSWORD');
+      const file = path.join(dir, name);
+      if (req.method === 'PUT') {
+        const { secret } = await readJson(req);
+        if (typeof secret !== 'string' || !secret.trim() || secret.length > 4096 || /[\r\n]/.test(secret.trim())) throw new HttpError(400, 'Write the secret on one line');
+        // No chmod on the folder: it inherits the agent's group from the inbox, and must keep doing so.
+        fs.mkdirSync(dir, { recursive: true, mode: 0o750 });
+        fs.writeFileSync(file, `${secret.trim()}\n`, { mode: 0o640 });
+        fs.chmodSync(file, 0o640);
+        return sendJson(res, 200, { secrets: list() });
+      }
+      if (req.method === 'DELETE') {
+        fs.rmSync(file, { force: true });
+        return sendJson(res, 200, { secrets: list() });
+      }
+      throw new HttpError(405, 'Method not allowed');
+    }
 
     if (pathname.startsWith('/api/vault/')) {
       const name = decodeURIComponent(pathname.slice('/api/vault/'.length));
