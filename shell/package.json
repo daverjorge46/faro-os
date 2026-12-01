@@ -12,6 +12,7 @@
     "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {
+    "@novnc/novnc": "^1.4.0",
     "@simplewebauthn/browser": "14.0.0",
     "pdfjs-dist": "^4.10.38",
     "qrcode-generator": "^2.0.0",

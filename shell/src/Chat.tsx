@@ -8,6 +8,7 @@ import type { ApiTarget } from './api.ts';
 import { splitMedia } from './chat-files.ts';
 import { AgentSheet } from './AgentSheet.tsx';
 import { Conversations, conversationTitle } from './Conversations.tsx';
+import { Desktop } from './Desktop.tsx';
 import { Library } from './Library.tsx';
 import { FileCards, FileSourceContext } from './ChatFiles.tsx';
 import type { FileSource } from './ChatFiles.tsx';
@@ -183,7 +184,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   voiceLangNow.current = voiceLang;
   const [viewing, setViewing] = useState<Viewable | null>(null);
   const [drawer, setDrawer] = useState(false);
-  const [tab, setTab] = useState<'chat' | 'library' | 'agent'>('chat');
+  const [tab, setTab] = useState<'chat' | 'desktop' | 'library' | 'agent'>('chat');
   const [title, setTitle] = useState('');
   const [skills, setSkills] = useState<SkillChoice[]>([]);
   const [others, setOthers] = useState<ApiTarget[]>([]);
@@ -990,6 +991,12 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
           </svg>
           <span>{t.navChat}</span>
         </button>
+        <button type="button" className={tab === 'desktop' ? 'on' : ''} onClick={() => setTab('desktop')} aria-current={tab === 'desktop'}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 5h18v11H3zM9 20h6M12 16v4" />
+          </svg>
+          <span>{t.navDesktop}</span>
+        </button>
         <button type="button" className={tab === 'library' ? 'on' : ''} onClick={() => setTab('library')} aria-current={tab === 'library'}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 4h7v7H4zM13 13h7v7h-7zM4 13h7v7H4zM16.500 4l3.500 3.500-3.500 3.500-3.500-3.500z" />
@@ -1004,6 +1011,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
           <span>{fill(t.navAgent, { agent })}</span>
         </button>
       </nav>
+      {tab === 'desktop' && <Desktop agent={agent} />}
       {tab === 'library' && <Library agent={agent} />}
       {tab === 'agent' && <AgentSheet agent={agent} online={status === 'online'} />}
       {viewing && <Viewer file={viewing} onClose={() => setViewing(null)} />}
