@@ -13,6 +13,8 @@ import { Gateway } from './gateway.ts';
 import type { GatewayStatus } from './gateway.ts';
 import { fill, lang, t } from './i18n.ts';
 import { Markdown } from './markdown.tsx';
+import { Requests } from './Requests.tsx';
+import type { Approval, Ask } from './Requests.tsx';
 import { Viewer, ViewerContext } from './Viewer.tsx';
 import type { Viewable } from './Viewer.tsx';
 import { forSpeech, recognitionClass } from './Voice.tsx';
@@ -182,6 +184,10 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const [target, setTarget] = useState<ApiTarget | ''>('');
   const [aside, setAside] = useState<ChatMessage[]>([]);
   const [asking, setAsking] = useState(false);
+  const [asks, setAsks] = useState<Ask[]>([]);
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [muted, setMuted] = useState(false);
+  const mutedNow = useRef(false);
   const switchVoiceLang = () => {
     const next: VoiceLang = voiceLang === 'es-US' ? 'en-US' : 'es-US';
     setVoiceLang(next);
@@ -280,6 +286,18 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       .catch(() => window.setTimeout(loadModels, 8000));
   }, []);
 
+  /** What the agent is waiting on a person for: a question, a secret, leave to run a command. */
+  const loadRequests = useCallback(() => {
+    const gw = gateway.current;
+    if (!gw) return;
+    gw.request<{ questions?: Array<Ask & { status?: string }> }>('question.list', {})
+      .then((list) => setAsks((list.questions ?? []).filter((q) => q.status === undefined || q.status === 'pending')))
+      .catch(() => undefined);
+    gw.request<Approval[] | { approvals?: Approval[] }>('exec.approval.list', {})
+      .then((list) => setApprovals(Array.isArray(list) ? list : (list.approvals ?? [])))
+      .catch(() => undefined);
+  }, []);
+
   const loadSkills = useCallback(() => {
     gateway.current
       ?.request<{ skills?: Array<Record<string, unknown>> }>('skills.status', {})
@@ -328,6 +346,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       onStatus: setStatus,
       onEvent: (event) => {
         // Learn the conversation's full name from the engine the first time it uses it.
+        if (/^(question|exec\.approval)\.(requested|resolved)$/.test(event.event)) loadRequests();
         const key = event.payload.sessionKey;
         if (typeof key === 'string' && key.startsWith('agent:') && key !== sessionKey.current && sameSession(key, sessionKey.current || 'main')) sessionKey.current = key;
         setChat((current) => reduce(current, event, sessionKey.current || 'main', Date.now()));
@@ -339,6 +358,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         loadSession();
         loadModels();
         loadSkills();
+        loadRequests();
       },
     });
     gateway.current = gw;
@@ -347,6 +367,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     const wake = () => {
       if (document.visibilityState !== 'visible') return;
       gw.wake();
+      loadRequests();
       if (!running.current) loadHistory();
     };
     document.addEventListener('visibilitychange', wake);
@@ -358,7 +379,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       window.removeEventListener('pageshow', wake);
       gw.stop();
     };
-  }, [loadHistory, loadSession, loadModels, loadSkills]);
+  }, [loadHistory, loadSession, loadModels, loadSkills, loadRequests]);
 
   // Which other AIs have a key in the vault. Only the owner may ask; for anyone else the list stays empty.
   useEffect(() => {
@@ -369,6 +390,12 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
 
   const running = useRef(false);
   running.current = !!chat.run;
+  // While the agent works, look now and then for something it is waiting on: its work stands still until answered.
+  useEffect(() => {
+    if (!chat.run) return;
+    const timer = window.setInterval(loadRequests, 5000);
+    return () => window.clearInterval(timer);
+  }, [chat.run, loadRequests]);
   // After each answer the context has grown: read it again.
   useEffect(() => {
     if (!chat.run && chat.settled) loadSession();
@@ -433,7 +460,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if ((!draft.trim() && files.length === 0) || chat.run || uploading || asking) return;
+    if ((!draft.trim() && files.length === 0) || uploading || asking) return;
     if (target) {
       if (files.length > 0) return setNotice(fill(t.asideNoFiles, { agent }));
       sendAside(draft, target);
@@ -522,6 +549,9 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const listen = useCallback(() => {
     const Recognizer = recognitionClass();
     if (!Recognizer || !voiceOn.current) return;
+    setVoice('listening');
+    // Muted: the conversation stays open, the agent is still heard, and nothing said is taken down.
+    if (mutedNow.current) return;
     const rec = new Recognizer();
     recognition.current = rec;
     rec.lang = voiceLangNow.current;
@@ -563,6 +593,8 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
 
   const endVoice = useCallback(() => {
     voiceOn.current = false;
+    mutedNow.current = false;
+    setMuted(false);
     recognition.current?.abort();
     recognition.current = null;
     player.current?.pause();
@@ -597,6 +629,18 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       })
       .catch(() => undefined);
     listen();
+  };
+
+  const toggleMute = () => {
+    const next = !mutedNow.current;
+    mutedNow.current = next;
+    setMuted(next);
+    if (next) {
+      const rec = recognition.current;
+      recognition.current = null;
+      rec?.abort();
+      setHeard('');
+    } else if (voiceOn.current && voice === 'listening') listen();
   };
 
   /** Stops whatever is being said and listens: the person spoke over the agent, or tapped. */
@@ -744,6 +788,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
             {notice || t.voiceListening}
           </p>
         )}
+        <Requests asks={asks} approvals={approvals} request={fileSource.request} onDone={loadRequests} />
         {offered.length > 0 && (
           <ul className="chat-slash" aria-label={t.slashHint}>
             {offered.map((skill) => (
@@ -776,7 +821,8 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
               ))}
             </div>
           )}
-          <textarea ref={box} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} placeholder={voice === 'listening' ? heard || t.voiceListening : voice === 'speaking' ? t.callSpeaking : fill(t.chatPlaceholder, { agent })} aria-label={fill(t.chatPlaceholder, { agent })} maxLength={32000} />
+          {voice === 'listening' && heard && <p className="chat-heard">{heard}</p>}
+          <textarea ref={box} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} placeholder={voice === 'listening' ? (muted ? t.callMuted : t.voiceListening) : voice === 'speaking' ? t.callSpeaking : voice === 'waiting' ? fill(t.voiceThinking, { agent }) : fill(t.chatPlaceholder, { agent })} aria-label={fill(t.chatPlaceholder, { agent })} maxLength={32000} />
           <div className="chat-actions">
             <input ref={picker} type="file" multiple hidden onChange={(e) => addFiles(e.target.files)} />
             <button type="button" className="chat-icon" onClick={() => picker.current?.click()} aria-label={t.chatAttach} title={t.chatAttach}>
@@ -843,24 +889,35 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
                 {voiceLang === 'es-US' ? 'ES' : 'EN'}
               </button>
             )}
-            <button type="button" className={`chat-icon${dictating ? ' active' : ''}`} onClick={toggleDictation} aria-label={dictating ? t.dictateStop : t.dictateStart} title={dictating ? t.dictateStop : t.dictateStart} aria-pressed={dictating}>
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" />
-              </svg>
-            </button>
+{voice !== 'off' ? (
+              <button type="button" className={`chat-icon${muted ? ' muted' : ''}`} onClick={toggleMute} aria-label={muted ? t.callUnmute : t.callMute} title={muted ? t.callUnmute : t.callMute} aria-pressed={muted}>
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" />
+                  {muted && <path d="M4 4l16 16" />}
+                </svg>
+              </button>
+            ) : (
+              <button type="button" className={`chat-icon${dictating ? ' active' : ''}`} onClick={toggleDictation} aria-label={dictating ? t.dictateStop : t.dictateStart} title={dictating ? t.dictateStop : t.dictateStart} aria-pressed={dictating}>
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" />
+                </svg>
+              </button>
+            )}
             <button type="button" className={`chat-icon${voice !== 'off' ? ' active' : ''}`} onClick={voice === 'off' ? startCall : endVoice} aria-label={voice === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop} title={voice === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop} aria-pressed={voice !== 'off'}>
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3" />
               </svg>
             </button>
-            {run || voice === 'speaking' ? (
+            {(run || voice === 'speaking') && (
               <button type="button" className="chat-icon stop" onClick={run ? stopRun : interrupt} aria-label={run ? t.chatStop : t.callInterrupt}>
                 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
                   <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
                 </svg>
               </button>
-            ) : (
-              <button type="submit" className="chat-icon send" disabled={(!draft.trim() && files.length === 0) || status !== 'online' || uploading || asking} aria-label={t.askSend}>
+            )}
+            {/* While the agent works a message can still be sent: the engine keeps it in line and takes it next. */}
+            {(!(run || voice === 'speaking') || draft.trim() || files.length > 0) && (
+              <button type="submit" className="chat-icon send" disabled={(!draft.trim() && files.length === 0) || status !== 'online' || uploading || asking} aria-label={run ? t.chatQueue : t.askSend} title={run ? t.chatQueue : t.askSend}>
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 19V5M5 12l7-7 7 7" />
                 </svg>

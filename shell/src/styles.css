@@ -2543,3 +2543,97 @@ button.chat-title {
 .chat-row.user .chat-via {
   align-self: flex-end;
 }
+
+/* ---- what the agent is waiting on ----------------------------------------- */
+
+.chat-asks {
+  display: grid;
+  gap: 8px;
+  margin: 0 4px 8px;
+}
+
+.chat-ask {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--lamp);
+  border-radius: 18px;
+  background: var(--bg-raised);
+}
+
+.chat-ask-item {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chat-ask-item code {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-sunken);
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.chat-ask input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.chat-ask-options,
+.chat-ask-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chat-ask-buttons {
+  justify-content: flex-end;
+}
+
+.chat-ask button {
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.chat-ask button.primary,
+.chat-ask button.chosen {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--lamp), var(--ember));
+  color: var(--on-lamp);
+}
+
+.chat-ask button:disabled {
+  opacity: 0.5;
+}
+
+.chat-ask-error {
+  color: var(--danger);
+  font-size: 0.86rem;
+}
+
+/* What is being heard, in full, growing as it is said. */
+.chat-heard {
+  max-height: 30vh;
+  margin: 0;
+  padding: 6px 10px 0;
+  color: var(--text);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.chat-icon.muted {
+  color: var(--danger);
+}

@@ -246,7 +246,19 @@ fi
 chmod 0600 /etc/faro/engine.env
 
 ENGINE_CONFIG="$STATE_DIR/openclaw.json"
-systemctl stop faro-engine 2>/dev/null || true # the engine rewrites its config while running
+# An update that changes nothing the engine runs from leaves the engine running. Stopping it
+# cuts short whatever the agent is doing, and most updates only change Faro itself.
+ENGINE_STAMP=/etc/faro/engine.stamp
+engine_stamp() {
+  { echo "$ENGINE_VERSION $NODE_VERSION"; cat "$TEMPLATES/faro-engine.service" "$TEMPLATES/openclaw.json" "$TEMPLATES/migrate-engine-config.mjs"; } | sha256sum | cut -d' ' -f1
+}
+KEEP_ENGINE=0
+if [[ -z "$IMPORT_ENGINE" && -f "$ENGINE_CONFIG" && "$(cat "$ENGINE_STAMP" 2>/dev/null || true)" == "$(engine_stamp)" ]] && systemctl is-active --quiet faro-engine; then
+  KEEP_ENGINE=1
+  echo "The agent engine is unchanged: it keeps running through this update."
+else
+  systemctl stop faro-engine 2>/dev/null || true # the engine rewrites its config while running
+fi
 
 engine_port_busy() { [[ -n "$(ss -ltnH 'sport = :18789' 2>/dev/null)" ]]; }
 
@@ -315,7 +327,8 @@ fi
 
 if [[ ! -f "$ENGINE_CONFIG" ]]; then
   sed "s|__DOMAIN__|$DOMAIN|g; s|__AGENT__|$AGENT_NAME|g" "$TEMPLATES/openclaw.json" > "$ENGINE_CONFIG"
-else
+elif [[ $KEEP_ENGINE -eq 0 ]]; then
+  # Only with the engine stopped: it rewrites this file while it runs.
   "$NODE_DIR/bin/node" "$TEMPLATES/migrate-engine-config.mjs" "$ENGINE_CONFIG"
 fi
 chown faro-agent:faro-agent "$ENGINE_CONFIG" && chmod 0600 "$ENGINE_CONFIG"
@@ -396,7 +409,9 @@ log "Starting services"
 rm -f /etc/systemd/system/faro-engine.service.d/exec-isolation.conf
 systemctl daemon-reload
 systemctl enable faro-engine faro-core faro-root caddy >/dev/null
-systemctl restart faro-core faro-root faro-engine
+systemctl restart faro-core faro-root
+[[ $KEEP_ENGINE -eq 1 ]] || systemctl restart faro-engine
+engine_stamp > "$ENGINE_STAMP"
 systemctl reload caddy 2>/dev/null || systemctl restart caddy
 [[ $CAN_UPDATE -eq 1 ]] && systemctl enable --now faro-update.path >/dev/null
 
