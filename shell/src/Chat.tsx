@@ -10,6 +10,8 @@ import { AgentSheet } from './AgentSheet.tsx';
 import { Conversations, conversationTitle } from './Conversations.tsx';
 import { Desktop } from './Desktop.tsx';
 import { Library } from './Library.tsx';
+import { Plans } from './Plans.tsx';
+import { enterSends } from './prefs.ts';
 import { FileCards, FileSourceContext } from './ChatFiles.tsx';
 import type { FileSource } from './ChatFiles.tsx';
 import { Gateway } from './gateway.ts';
@@ -211,8 +213,13 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   voiceLangNow.current = voiceLang;
   const [viewing, setViewing] = useState<Viewable | null>(null);
   const [drawer, setDrawer] = useState(false);
-  const [tab, setTab] = useState<'chat' | 'desktop' | 'library' | 'agent'>('chat');
+  const [tab, setTab] = useState<'chat' | 'desktop' | 'plans' | 'library' | 'agent'>('chat');
   const openBrowser = useCallback(() => setTab('desktop'), []);
+  // From a pane, straight into the conversation: the request goes to the agent and the chat shows it working.
+  const askFromPane = (prompt: string) => {
+    setTab('chat');
+    send(prompt);
+  };
   const [title, setTitle] = useState('');
   const [skills, setSkills] = useState<SkillChoice[]>([]);
   const [others, setOthers] = useState<ApiTarget[]>([]);
@@ -541,7 +548,10 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // Enter sends on a keyboard; on a phone Enter is a new line and the button sends.
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && matchMedia('(pointer: fine)').matches) submit();
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && enterSends()) {
+      event.preventDefault();
+      submit();
+    }
   };
   const stopRun = () => {
     const run = chat.run;
@@ -1027,6 +1037,13 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
           </svg>
           <span>{t.navDesktop}</span>
         </button>
+        <button type="button" className={tab === 'plans' ? 'on' : ''} onClick={() => setTab('plans')} aria-current={tab === 'plans'}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="4" y="4" width="16" height="16" rx="3" />
+            <path d="M8.500 12.500l2.500 2.500 4.500-5" />
+          </svg>
+          <span>{t.navPlans}</span>
+        </button>
         <button type="button" className={tab === 'library' ? 'on' : ''} onClick={() => setTab('library')} aria-current={tab === 'library'}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 4h7v7H4zM13 13h7v7h-7zM4 13h7v7H4zM16.500 4l3.500 3.500-3.500 3.500-3.500-3.500z" />
@@ -1042,6 +1059,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         </button>
       </nav>
       {tab === 'desktop' && <Desktop agent={agent} />}
+      {tab === 'plans' && <Plans agent={agent} onAsk={askFromPane} />}
       {tab === 'library' && <Library agent={agent} />}
       {tab === 'agent' && <AgentSheet agent={agent} online={status === 'online'} />}
       {viewing && <Viewer file={viewing} onClose={() => setViewing(null)} />}

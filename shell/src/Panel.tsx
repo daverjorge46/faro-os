@@ -6,6 +6,8 @@ import type { BrainStatus, Device, HubState, Invite, PeopleState, RootState, Sys
 import { BrainSection } from './Brain.tsx';
 import { AskSection, VaultSection } from './Hub.tsx';
 import { VoiceSection } from './VoiceSettings.tsx';
+import { prefs as currentPrefs, setPrefs } from './prefs.ts';
+import type { EnterSends, TextSize, Theme } from './prefs.ts';
 import { fill, formatDate, languageChoice, setLanguageChoice, t } from './i18n.ts';
 import type { LanguageChoice } from './i18n.ts';
 
@@ -216,6 +218,42 @@ function PeopleSection({ people, agentName, onChange, onError }: { people: Peopl
         </button>
       </form>
     </section>
+  );
+}
+
+/** How Faro looks and behaves on this device. */
+function Appearance() {
+  const [p, setP] = useState(currentPrefs());
+  const set = (change: Parameters<typeof setPrefs>[0]) => setP(setPrefs(change));
+  return (
+    <>
+      <label>
+        <span>{t.prefTheme}</span>
+        <select value={p.theme} onChange={(e) => set({ theme: e.target.value as Theme })}>
+          <option value="auto">{t.prefThemeAuto}</option>
+          <option value="light">{t.prefThemeLight}</option>
+          <option value="dark">{t.prefThemeDark}</option>
+        </select>
+      </label>
+      <label>
+        <span>{t.prefTextSize}</span>
+        <select value={p.textSize} onChange={(e) => set({ textSize: e.target.value as TextSize })}>
+          <option value="small">{t.prefSizes.small}</option>
+          <option value="normal">{t.prefSizes.normal}</option>
+          <option value="large">{t.prefSizes.large}</option>
+          <option value="larger">{t.prefSizes.larger}</option>
+        </select>
+      </label>
+      <label>
+        <span>{t.prefEnter}</span>
+        <select value={p.enterSends} onChange={(e) => set({ enterSends: e.target.value as EnterSends })}>
+          <option value="auto">{t.prefEnterAuto}</option>
+          <option value="always">{t.prefEnterAlways}</option>
+          <option value="never">{t.prefEnterNever}</option>
+        </select>
+      </label>
+      <p className="muted small">{t.prefNote}</p>
+    </>
   );
 }
 
@@ -434,6 +472,7 @@ export function Panel({
                 <option value="en">English</option>
               </select>
             </label>
+            <Appearance />
           </section>
         )}
 

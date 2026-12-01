@@ -372,6 +372,11 @@ for entry in groq:@openclaw/groq-provider meta:@openclaw/meta-provider; do
     || echo "WARNING: could not install $plugin_pkg; that provider will be missing until you re-run the installer."
 done
 
+# Goals, ideas and notes the owner and the agent keep together: in the agent's workspace, so the
+# agent edits them with its own file tools and Faro through the engine. Created once, never overwritten.
+agent_run /bin/sh -c 'd="$1/workspace/faro"; mkdir -p "$d"; for f in goals ideas notes; do [ -s "$d/$f.json" ] || printf "[]\n" > "$d/$f.json"; done' sh "$STATE_DIR" \
+  || echo "WARNING: could not prepare the agent's goals, ideas and notes."
+
 if [[ -f /etc/caddy/Caddyfile ]] && ! grep -q '^# Managed by the Faro OS installer' /etc/caddy/Caddyfile; then
   # Not ours: keep a copy, and say so, because other sites it served stop being served.
   [[ -f /etc/caddy/Caddyfile.before-faro ]] || cp -p /etc/caddy/Caddyfile /etc/caddy/Caddyfile.before-faro

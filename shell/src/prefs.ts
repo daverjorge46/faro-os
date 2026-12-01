@@ -1,0 +1,53 @@
+/**
+ * How Faro looks and behaves on this device: kept in the browser, applied
+ * before anything is drawn.
+ */
+
+export type Theme = 'auto' | 'light' | 'dark';
+export type TextSize = 'small' | 'normal' | 'large' | 'larger';
+export type EnterSends = 'auto' | 'always' | 'never';
+
+export interface Prefs {
+  theme: Theme;
+  textSize: TextSize;
+  enterSends: EnterSends;
+}
+
+const KEY = 'faro.prefs';
+const DEFAULTS: Prefs = { theme: 'auto', textSize: 'normal', enterSends: 'auto' };
+const SIZES: Record<TextSize, string> = { small: '15px', normal: '16px', large: '18px', larger: '20px' };
+
+export function prefs(): Prefs {
+  try {
+    return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Prefs>) };
+  } catch {
+    return DEFAULTS;
+  }
+}
+
+export function applyPrefs(current: Prefs = prefs()): void {
+  const root = document.documentElement;
+  if (current.theme === 'auto') root.removeAttribute('data-theme');
+  else root.setAttribute('data-theme', current.theme);
+  root.style.fontSize = SIZES[current.textSize] ?? SIZES.normal;
+  // The phone's own bars take the app's colour.
+  const dark = current.theme === 'dark' || (current.theme === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0b0f1a' : '#f7f5f0');
+}
+
+export function setPrefs(change: Partial<Prefs>): Prefs {
+  const next = { ...prefs(), ...change };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next));
+  } catch {
+    // kept for this visit only
+  }
+  applyPrefs(next);
+  return next;
+}
+
+/** Whether Enter sends a message here: by default on a computer's keyboard and not on a phone's. */
+export function enterSends(): boolean {
+  const choice = prefs().enterSends;
+  return choice === 'always' || (choice === 'auto' && matchMedia('(pointer: fine)').matches);
+}

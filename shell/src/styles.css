@@ -17,8 +17,25 @@
   --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
 }
 
+/* Light: chosen in Faro's settings, or following the device when no choice was made. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f7f5f0;
+  --bg-raised: #ffffff;
+  --bg-sunken: #efece4;
+  --line: #e1dccf;
+  --text: #1b1f2b;
+  --muted: #677086;
+  --lamp: #e8890c;
+  --lamp-hot: #fff1cf;
+  --ember: #e2553a;
+  --on-lamp: #ffffff;
+  --danger: #c93a3a;
+  --ok: #1f9d68;
+}
+
 @media (prefers-color-scheme: light) {
-  :root {
+  :root:not([data-theme]) {
     color-scheme: light;
     --bg: #f7f5f0;
     --bg-raised: #ffffff;
@@ -1154,8 +1171,12 @@ a.button {
   letter-spacing: 0.02em;
 }
 
+:root[data-theme='light'] .mark {
+  color: hsl(var(--hue) 65% 32%);
+}
+
 @media (prefers-color-scheme: light) {
-  .mark {
+  :root:not([data-theme]) .mark {
     color: hsl(var(--hue) 65% 32%);
   }
 }
@@ -3171,4 +3192,179 @@ button.chat-title {
 
 .desk-keys button:disabled {
   opacity: 0.5;
+}
+
+/* ---- plans: goals, ideas, notes --------------------------------------------- */
+
+.plan-list,
+.plan-areas,
+.plan-ideas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.plan-check {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+  border: 2px solid var(--muted);
+  border-radius: 7px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.plan-check.on {
+  border-color: var(--lamp);
+  background: var(--lamp);
+}
+
+.plan-text {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.plan-text strong {
+  font-size: 1.02rem;
+}
+
+.plan-list.done .plan-text strong {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.plan-more {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+
+.plan-areas li > button,
+.plan-add {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 13px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plan-areas li > button span:first-child,
+.plan-add > span {
+  width: 26px;
+  color: var(--muted);
+  font-size: 1.2rem;
+  text-align: center;
+}
+
+.plan-areas li > button span:nth-child(2) {
+  flex: 1;
+  font-size: 1.02rem;
+}
+
+.plan-areas li > button span:last-child {
+  color: var(--muted);
+  font-size: 1.3rem;
+}
+
+.plan-add input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+}
+
+.plan-add button {
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--lamp), var(--ember));
+  color: var(--on-lamp);
+  font: inherit;
+  cursor: pointer;
+}
+
+.plan-ideas li {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg-raised);
+}
+
+.plan-ideas p {
+  margin: 0;
+}
+
+.plan-idea-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.plan-idea-buttons button,
+.plan-ask {
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.plan-idea-buttons button.primary {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--lamp), var(--ember));
+  color: var(--on-lamp);
+}
+
+.plan-ask {
+  width: 100%;
+  margin: 6px 0 12px;
+  padding: 12px;
+}
+
+.plan-note-title {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+
+.chat-nav button span {
+  white-space: nowrap;
 }
