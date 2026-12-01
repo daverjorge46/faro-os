@@ -7,6 +7,7 @@ import { ask, getHub } from './api.ts';
 import type { ApiTarget } from './api.ts';
 import { splitMedia } from './chat-files.ts';
 import { AgentSheet } from './AgentSheet.tsx';
+import { LiveBrowser } from './LiveBrowser.tsx';
 import { Conversations, conversationTitle } from './Conversations.tsx';
 import { Desktop } from './Desktop.tsx';
 import { Library } from './Library.tsx';
@@ -216,6 +217,12 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const [drawer, setDrawer] = useState(false);
   const [tab, setTab] = useState<'chat' | 'desktop' | 'plans' | 'library' | 'agent'>('chat');
   const openBrowser = useCallback(() => setTab('desktop'), []);
+  // The browser tab shows the shared web page; the whole desktop is one tap away.
+  const [browseMode, setBrowseMode] = useState<'web' | 'desktop'>(() => (localStorage.getItem('faro.browser-mode') === 'desktop' ? 'desktop' : 'web'));
+  const chooseBrowseMode = (mode: 'web' | 'desktop') => {
+    localStorage.setItem('faro.browser-mode', mode);
+    setBrowseMode(mode);
+  };
   // From a pane, straight into the conversation: the request goes to the agent and the chat shows it working.
   const askFromPane = (prompt: string) => {
     setTab('chat');
@@ -1121,7 +1128,12 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
           <span>{fill(t.navAgent, { agent })}</span>
         </button>
       </nav>
-      {tab === 'desktop' && <Desktop agent={agent} />}
+      {tab === 'desktop' &&
+        (browseMode === 'web' ? (
+          <LiveBrowser agent={agent} onDesktop={() => chooseBrowseMode('desktop')} />
+        ) : (
+          <Desktop agent={agent} onWeb={() => chooseBrowseMode('web')} />
+        ))}
       {tab === 'plans' && <Plans agent={agent} onAsk={askFromPane} />}
       {tab === 'library' && <Library agent={agent} />}
       {tab === 'agent' && <AgentSheet agent={agent} online={status === 'online'} onAsk={askFromPane} />}

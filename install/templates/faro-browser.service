@@ -1,0 +1,27 @@
+[Unit]
+Description=Faro OS shared browser (Chrome, DevTools on loopback only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=faro-agent
+Group=faro-agent
+Environment=HOME=/var/lib/faro-agent
+WorkingDirectory=/var/lib/faro-agent
+ExecStart=/usr/local/bin/faro-browser
+Restart=always
+RestartSec=5
+MemoryMax=2G
+
+NoNewPrivileges=yes
+ProtectHome=tmpfs
+BindPaths=/var/lib/faro-agent
+ProtectSystem=full
+InaccessiblePaths=/var/lib/faro /etc/faro
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+
+[Install]
+WantedBy=multi-user.target

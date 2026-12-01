@@ -3426,3 +3426,196 @@ button.chat-title {
 .viewer-model > p {
   text-align: center;
 }
+
+/* ---- the shared browser, as a page ------------------------------------------- */
+
+.pane.web {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 8px 8px;
+}
+
+.pane.web.in-hand {
+  padding: calc(6px + env(safe-area-inset-top)) 0 6px;
+}
+
+.web-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: min(100%, 1280px);
+  margin: 0 auto;
+  padding: 0 4px;
+}
+
+.web-bar input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.95rem;
+  text-align: center;
+}
+
+.web-bar input:focus {
+  text-align: left;
+  outline: none;
+  border-color: var(--lamp);
+}
+
+.web-bar button {
+  flex: none;
+  min-width: 36px;
+  height: 38px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.web-bar .web-count {
+  font-size: 0.8rem;
+  font-weight: 700;
+  min-width: 26px;
+  height: 26px;
+  margin: 0 4px;
+  border: 2px solid var(--text);
+  border-radius: 7px;
+}
+
+.web-progress {
+  height: 2px;
+  margin: -4px 0 0;
+  background: linear-gradient(90deg, transparent, var(--lamp), transparent);
+  background-size: 50% 100%;
+  animation: web-progress 1s linear infinite;
+}
+
+@keyframes web-progress {
+  from { background-position: -50% 0; }
+  to { background-position: 150% 0; }
+}
+
+.web-tabs {
+  display: grid;
+  gap: 4px;
+  width: min(100%, 780px);
+  max-height: 45vh;
+  margin: 0 auto;
+  padding: 0 8px;
+  overflow: auto;
+  list-style: none;
+}
+
+.web-tabs li {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-raised);
+}
+
+.web-tabs li.on {
+  border-color: var(--lamp);
+}
+
+.web-tabs li > button:first-child {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.web-tabs li span,
+.web-tabs li strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.web-close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+
+.web-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: min(100%, 1280px);
+  margin: 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  outline: none;
+}
+
+.web-stage:focus-visible {
+  border-color: var(--lamp);
+}
+
+.pane.web.in-hand .web-stage {
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+}
+
+.web-stage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.web-stage img:not([src]) {
+  visibility: hidden;
+}
+
+.web-state {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 10px;
+  padding: 24px;
+  background: var(--bg);
+  text-align: center;
+}
+
+.web-keys {
+  width: min(100%, 780px);
+  margin: 0 auto;
+  padding: 0 8px;
+}
+
+.web-keys .web-type {
+  flex: 1;
+}

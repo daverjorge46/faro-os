@@ -14,6 +14,7 @@ import { Store } from './store.ts';
 import type { Credential } from './store.ts';
 import { RateLimiter } from './ratelimit.ts';
 import { attachEngineBridge, clientIpFor } from './bridge.ts';
+import { attachBrowserBridge, browsableUrl, BrowserUnavailable, SharedBrowser } from './browser.ts';
 import { proxyToEngine } from './proxy.ts';
 import { RootAccess, isValidArgv, startRootSocket } from './root.ts';
 import { Updater, fetchLatestFromGitHub } from './update.ts';
@@ -164,6 +165,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     return { admin, label: user.email, taskOwner: admin ? 'owner' : user.email, user };
   }
 
+  const sharedBrowser = new SharedBrowser(config);
   const engineIdentity = (auth: Auth) => (auth.admin ? config.engineUser : config.engineMemberUser);
 
   function sessionCookie(token: string, maxAgeSeconds: number): string {
@@ -586,6 +588,26 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
 
     if (route === 'GET /api/hub') return sendJson(res, 200, hubView());
 
+    // ---- the browser the owner and the agent share ------------------------------
+    if (pathname === '/api/browser/tabs' || pathname.startsWith('/api/browser/tabs/')) {
+      if (!auth.admin) throw new HttpError(403, 'Only the owner uses the shared browser');
+      try {
+        if (route === 'GET /api/browser/tabs') return sendJson(res, 200, { tabs: await sharedBrowser.tabs() });
+        if (route === 'POST /api/browser/tabs') {
+          const url = browsableUrl(String((await readJson(req)).url ?? ''));
+          if (!url) throw new HttpError(400, 'Only web addresses (http or https) open here');
+          return sendJson(res, 201, { tab: await sharedBrowser.open(url) });
+        }
+        if (req.method === 'DELETE') {
+          await sharedBrowser.close(decodeURIComponent(pathname.slice('/api/browser/tabs/'.length)));
+          return sendJson(res, 200, { ok: true });
+        }
+      } catch (error) {
+        if (error instanceof BrowserUnavailable) throw new HttpError(503, error.message);
+        throw error;
+      }
+    }
+
     // ---- secrets the agent reads for itself -----------------------------------
     // The engine's own secret store only puts a secret into web requests to named hosts; it never
     // hands one to the agent. A mail password for IMAP, a key a command-line tool reads, cannot be
@@ -800,6 +822,11 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     });
   });
 
+  const browserBridge = attachBrowserBridge({
+    server,
+    config,
+    isOwner: (req) => authenticate(req)?.admin === true,
+  });
   const bridge = attachEngineBridge({
     server,
     config,
@@ -819,6 +846,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     brain,
     async close() {
       bridge.close();
+      browserBridge.close();
       root.close();
       if (rootSocket) {
         rootSocket.closeAllConnections();

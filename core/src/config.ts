@@ -17,6 +17,8 @@ export interface Config {
   shellDir: string;
   /** Loopback WebSocket URL of the agent engine gateway. */
   engineUrl: string;
+  /** Chrome's DevTools endpoint for the browser the owner and the agent share (loopback only). */
+  browserCdpUrl: string;
   /** Identity presented to the engine's trusted-proxy auth. */
   engineUser: string;
   /** Identity presented for members signed in with Google: fewer engine permissions than the owner. */
@@ -61,6 +63,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     agentInboxDir: env.FARO_AGENT_INBOX_DIR ? path.resolve(env.FARO_AGENT_INBOX_DIR) : '',
     shellDir: path.resolve(env.FARO_SHELL_DIR ?? '/opt/faro/shell'),
     engineUrl: env.FARO_ENGINE_URL ?? 'ws://127.0.0.1:18789',
+    browserCdpUrl: env.FARO_BROWSER_CDP_URL ?? 'http://127.0.0.1:9333',
     engineUser: env.FARO_ENGINE_USER ?? 'owner@faro.local',
     engineMemberUser: env.FARO_ENGINE_MEMBER_USER ?? 'member@faro.local',
     defaultSystemName: env.FARO_SYSTEM_NAME?.trim() || 'Faro OS',

@@ -58,7 +58,7 @@ async function restoreSize(request: <T>(method: string, params?: unknown) => Pro
  * and type there, to sign in to a site with their own hands, so that no
  * password ever passes through the agent or the conversation.
  */
-export function Desktop({ agent }: { agent: string }) {
+export function Desktop({ agent, onWeb }: { agent: string; onWeb?: () => void }) {
   const source = useContext(FileSourceContext);
   const screen = useRef<HTMLDivElement>(null);
   const rfb = useRef<import('@novnc/novnc/core/rfb.js').default | null>(null);
@@ -196,6 +196,11 @@ export function Desktop({ agent }: { agent: string }) {
           <h2>{t.deskTitle}</h2>
           <p className="muted small">{phase === 'live' ? (control ? t.deskControlling : fill(t.deskWatching, { agent })) : phase === 'connecting' ? t.chatConnecting : phase === 'ended' ? t.deskEnded : t.deskUnavailable}</p>
         </div>
+        {onWeb && (
+          <button type="button" className="desk-toggle" onClick={onWeb}>
+            {t.deskWeb}
+          </button>
+        )}
         {phase === 'live' || phase === 'connecting' ? (
           <button type="button" className={`desk-toggle${control ? ' on' : ''}`} onClick={() => setControl(!control)} aria-pressed={control}>
             {control ? t.deskRelease : t.deskTake}

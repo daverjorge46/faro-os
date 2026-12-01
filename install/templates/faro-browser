@@ -1,0 +1,21 @@
+#!/bin/bash
+# The browser the owner and the agent share: a full Chrome without a window, reachable only
+# from this machine. The owner sees and drives it from Faro (Browser); the agent from its
+# browser tool. Its sign-ins live in its own profile and persist across restarts.
+set -euo pipefail
+CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || true)"
+if [[ -z "$CHROME" ]]; then
+  echo "No Chrome installed; the shared browser stays off." >&2
+  exit 0
+fi
+major="$("$CHROME" --version | grep -oE '[0-9]+' | head -1)"
+# The usual desktop identity: sites (Google sign-in among them) refuse a browser that says it is headless.
+UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major:-130}.0.0.0 Safari/537.36"
+exec "$CHROME" --headless=new \
+  --remote-debugging-address=127.0.0.1 --remote-debugging-port=9333 \
+  --user-data-dir=/var/lib/faro-agent/faro-browser \
+  --no-first-run --no-default-browser-check --password-store=basic \
+  --window-size=1280,800 --user-agent="$UA" --lang=es-ES \
+  --disable-features=Translate,MediaRouter \
+  --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows \
+  about:blank

@@ -46,6 +46,8 @@ export function attachEngineBridge(options: BridgeOptions): { close(): void } {
 
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url ?? '/', 'http://faro.invalid');
+    // The shared browser's page connections are relayed by their own bridge.
+    if (url.pathname.startsWith('/faro/api/browser/cdp/')) return;
     if (url.pathname.startsWith('/faro/')) return refuse(socket, 404, 'Not Found');
     // Browsers always send Origin on WebSocket upgrades; this blocks cross-site hijacking.
     if (req.headers.origin !== config.origin) return refuse(socket, 403, 'Forbidden');

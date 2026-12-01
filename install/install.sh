@@ -384,7 +384,8 @@ if [[ -f /etc/caddy/Caddyfile ]] && ! grep -q '^# Managed by the Faro OS install
   echo "Caddy now serves only $DOMAIN. If it served other sites, add them back from that copy."
 fi
 sed "s|__DOMAIN__|$DOMAIN|g" "$TEMPLATES/Caddyfile" > /etc/caddy/Caddyfile
-install -m 0644 "$TEMPLATES/faro-core.service" "$TEMPLATES/faro-engine.service" "$TEMPLATES/faro-root.service" /etc/systemd/system/
+install -m 0644 "$TEMPLATES/faro-core.service" "$TEMPLATES/faro-engine.service" "$TEMPLATES/faro-root.service" "$TEMPLATES/faro-browser.service" /etc/systemd/system/
+install -m 0755 "$TEMPLATES/faro-browser" /usr/local/bin/faro-browser
 install -m 0755 "$TEMPLATES/faro" /usr/local/bin/faro
 install -m 0755 "$TEMPLATES/faro-sudo" /usr/local/bin/faro-sudo
 if [[ $CAN_UPDATE -eq 1 ]]; then
@@ -425,8 +426,10 @@ log "Starting services"
 # A hand-made drop-in from the first live install; the unit itself carries these settings now.
 rm -f /etc/systemd/system/faro-engine.service.d/exec-isolation.conf
 systemctl daemon-reload
-systemctl enable faro-engine faro-core faro-root caddy >/dev/null
+systemctl enable faro-engine faro-core faro-root faro-browser caddy >/dev/null
 systemctl restart faro-core faro-root
+# Not restarted when it is already up: that would close the pages the owner and the agent have open.
+systemctl is-active --quiet faro-browser || systemctl start faro-browser || echo "WARNING: the shared browser did not start; see: journalctl -u faro-browser"
 [[ $KEEP_ENGINE -eq 1 ]] || systemctl restart faro-engine
 engine_stamp > "$ENGINE_STAMP"
 systemctl reload caddy 2>/dev/null || systemctl restart caddy
