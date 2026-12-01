@@ -262,6 +262,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const dictation = useRef<Recognition | null>(null);
   const player = useRef<HTMLAudioElement | null>(null);
   const silences = useRef(0);
+  const carry = useRef('');
   const cutIn = useRef(false);
   const wakeLock = useRef<{ release(): Promise<void> } | null>(null);
   const spoken = useRef('');
@@ -604,18 +605,35 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
    * silent: a phone's speaker is right next to its microphone, and what the agent said was heard back
    * and sent as if the person had said it. To speak over the agent, the person taps the microphone.
    */
-  const listen = useCallback(() => {
+  const listen = useCallback((grace = false) => {
     const Recognizer = recognitionClass();
     if (!Recognizer || !voiceOn.current) return;
     setVoice('listening');
     // Muted: the conversation stays open, and nothing is taken down until the microphone is opened again.
-    if (mutedNow.current || heldNow.current) return;
+    if (mutedNow.current || heldNow.current) {
+      // Muted mid-phrase: what was already said still goes out.
+      const kept = carry.current;
+      carry.current = '';
+      if (kept && voiceOn.current) {
+        setHeard('');
+        setVoice('waiting');
+        send(`${kept}\n\n${cutIn.current ? `${CUT_IN_NOTE}\n${SPOKEN_NOTE}` : SPOKEN_NOTE}`);
+      }
+      return;
+    }
     const rec = new Recognizer();
     recognition.current = rec;
     rec.lang = voiceLangNow.current;
     rec.continuous = false;
     rec.interimResults = true;
     let final = '';
+    // After a phrase, the microphone stays open a moment longer so a pause for breath does not send it.
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
+    if (grace) graceTimer = setTimeout(() => rec.stop(), 1500);
+    rec.onstart = () => {
+      // A short buzz tells the person the microphone is open (phones that cannot vibrate ignore it).
+      if (!grace) navigator.vibrate?.(40);
+    };
     rec.onresult = (event) => {
       let interim = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -623,7 +641,11 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         if (result.isFinal) final += result[0]!.transcript;
         else interim += result[0]!.transcript;
       }
-      setHeard((final + interim).trim());
+      if (graceTimer && (final || interim)) {
+        clearTimeout(graceTimer);
+        graceTimer = undefined;
+      }
+      setHeard([carry.current, final + interim].filter(Boolean).join(' ').trim());
     };
     rec.onerror = (event) => {
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
@@ -634,7 +656,13 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     rec.onend = () => {
       if (!voiceOn.current || recognition.current !== rec) return;
       recognition.current = null;
-      const said = final.trim();
+      clearTimeout(graceTimer);
+      if (final.trim()) {
+        carry.current = [carry.current, final.trim()].filter(Boolean).join(' ');
+        return listen(true);
+      }
+      const said = carry.current || final.trim();
+      carry.current = '';
       setHeard('');
       // Nothing said: listen again a few times, then close the microphone rather than chime forever.
       if (!said) {
