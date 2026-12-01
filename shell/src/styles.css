@@ -3153,3 +3153,22 @@ button.chat-title {
   background: var(--bg);
   font-size: 0.84rem;
 }
+
+.desk-keys {
+  flex-wrap: wrap;
+}
+
+.desk-keys input {
+  flex-basis: 100%;
+}
+
+.desk-keys button.desk-write {
+  flex: 1;
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--lamp), var(--ember));
+  color: var(--on-lamp);
+}
+
+.desk-keys button:disabled {
+  opacity: 0.5;
+}

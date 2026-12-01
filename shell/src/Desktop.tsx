@@ -18,7 +18,6 @@ function keysymOf(char: string): number {
 const ENTER = 0xff0d;
 const BACKSPACE = 0xff08;
 const TAB = 0xff09;
-const ESCAPE = 0xff1b;
 
 /** A phone, or anything with a narrow screen: the desktop is reshaped to it while in hand. */
 const onPhone = () => matchMedia('(max-width: 760px), (pointer: coarse)').matches;
@@ -71,6 +70,8 @@ export function Desktop({ agent }: { agent: string }) {
   const resized = useRef(false);
   const retries = useRef(0);
   const tookBack = useRef(false);
+  const sized = useRef(false);
+  const [text, setText] = useState('');
   const controlNow = useRef(false);
   const canControl = useRef(true);
   const phone = onPhone();
@@ -98,17 +99,26 @@ export function Desktop({ agent }: { agent: string }) {
         // On a phone the screen takes the phone's shape while it is open here, so its browser lays pages out
         // for a phone; on a computer it stays a computer's screen. Asking for a size needs a connection that
         // is not view-only, so a phone starts with one and only then goes back to watching.
-        client.resizeSession = phone;
+        client.resizeSession = phone && !sized.current;
         client.viewOnly = !(phone || (controlNow.current && canControl.current));
-        if (phone) resized.current = true;
+        if (phone) {
+          resized.current = true;
+          sized.current = true;
+        }
         client.scaleViewport = true;
         client.focusOnClick = true;
         client.background = 'transparent';
         client.addEventListener('connect', () => {
           if (!live) return;
-          retries.current = 0;
           setPhase('live');
-          if (phone) window.setTimeout(() => client && live && (client.viewOnly = !(controlNow.current && canControl.current)), 2000);
+          if (phone)
+            window.setTimeout(() => {
+              if (!client || !live) return;
+              // The size is asked for once. Asking again each time the phone's screen changes (the keyboard
+              // opening, the address bar hiding) resized the desktop over and over, and each resize ends the connection.
+              client.resizeSession = false;
+              client.viewOnly = !(controlNow.current && canControl.current);
+            }, 2000);
           // On a computer, a screen a phone left narrow (the app closed before it could give it back) is made full size again.
           // Once per opening only: if a phone is using the screen at the same time, it keeps it rather
           // than the two of them taking it from each other.
@@ -123,7 +133,7 @@ export function Desktop({ agent }: { agent: string }) {
         // A change of the screen's size ends every connection to it: come back on our own, a few times.
         client.addEventListener('disconnect', () => {
           if (!live) return;
-          if (retries.current < 3) {
+          if (retries.current < 4) {
             retries.current += 1;
             setPhase('connecting');
             window.setTimeout(() => live && setAttempt((n) => n + 1), 1200);
@@ -162,14 +172,20 @@ export function Desktop({ agent }: { agent: string }) {
     rfb.current?.sendKey(keysym, null, true);
     rfb.current?.sendKey(keysym, null, false);
   };
-  const onType = (text: string) => {
-    for (const char of text) send(char === '\n' ? ENTER : keysymOf(char));
-    if (typing.current) typing.current.value = '';
+  const write = (words: string) => {
+    for (const char of words) send(char === '\n' ? ENTER : keysymOf(char));
+  };
+  // A phone's keyboard composes words before it settles them; sending as it types lost what was written.
+  // The text is written on the desktop as a whole, when the person says so.
+  const onType = () => {
+    if (!text) return;
+    write(text);
+    setText('');
   };
   const paste = () => {
     void navigator.clipboard
       ?.readText()
-      .then((text) => text && onType(text))
+      .then((pasted) => pasted && write(pasted))
       .catch(() => setError(t.deskNoClipboard));
   };
 
@@ -204,14 +220,20 @@ export function Desktop({ agent }: { agent: string }) {
               autoCorrect="off"
               autoComplete="off"
               spellCheck={false}
-              onInput={(e) => onType((e.target as HTMLInputElement).value)}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
-                const key = e.key === 'Enter' ? ENTER : e.key === 'Backspace' ? BACKSPACE : e.key === 'Tab' ? TAB : e.key === 'Escape' ? ESCAPE : 0;
-                if (!key) return;
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
                 e.preventDefault();
-                send(key);
+                onType();
               }}
             />
+            <button type="button" className="desk-write" onClick={onType} disabled={!text}>
+              {t.deskWrite}
+            </button>
+            <button type="button" onClick={() => send(TAB)} title="Tab">
+              ⇥
+            </button>
             <button type="button" onClick={() => send(ENTER)}>
               ↵
             </button>
