@@ -40,12 +40,11 @@ The owner's context, memory and skills are Markdown files in a private Git repos
 
 - **Access to the repository** is a deploy key generated on this server and added by the owner to that one repository. No account-wide GitHub credential is stored. The first connection records GitHub's host key; later ones must match it.
 - **Where the text goes.** It is sent with each of the owner's tasks to whichever AI the task goes to, including xAI and Google when a task is routed there. Do not put in the brain what you would not send to those companies.
-- **Members never get it.** A member's task goes without the brain, and the brain's pages and API are closed to them. Otherwise they could simply ask for it.
+- **The agent has it, so anyone who talks to the agent can ask about it.** The brain is exported to the agent as a skill, so every conversation of the agent knows it. A member's single-box task is sent without the brain, and the brain's pages and API are closed to members, but a member chatting with the agent can still ask it what the brain says. Until each person has an agent of their own, treat the brain as visible to everyone you add.
 - **What is accepted.** Only `context/`, `memory/` and `skills/` files with plain lowercase names ending in `.md`; links inside the repository are not followed; the repository name is checked before it reaches Git.
 - **Agent skills.** Folders under `agent-skills/` in the repository are copied at each synchronisation to `/var/lib/faro-skills`, which the engine loads skills from. The engine runs their scripts as `faro-agent`, so whoever can push to the repository can make the agent run code: keep it private and its collaborators few. Only plain files under well-formed names are copied, links are not followed, and the agent can read and run them but not change them.
-- **Not covered yet.** The agent's own interface does not load the brain; only tasks sent through the single box carry it.
 
-Tests: `core/test/brain.test.ts`, against a repository on disk. Not yet exercised against GitHub.
+Tests: `core/test/brain.test.ts`, against a repository on disk. In use against GitHub on the live server.
 
 ## Sign in with Google (optional)
 
@@ -53,7 +52,7 @@ Off by default. It is turned on from the server console with `sudo faro google`,
 
 - **Who gets in.** Only addresses on the list kept on this server, and only when Google states the address is verified. Having a Google account is not enough. The administrator adds and removes people in **Faro → People**; the administrator itself is changed only from the console.
 - **What a member can do.** Talk to the agent and use the single box, with their own task history. Not: approve root commands, see or change the key vault, manage devices or people, change settings, update. The server refuses those requests; hiding the buttons is only cosmetic.
-- **What a member can still cause.** A member talks to the same agent, and the agent runs commands on this machine as `faro-agent`. A member can ask it to read or change anything that account can. They reach the engine as a second identity with read and write permissions only, but the engine does not separate members' conversations from the owner's. **Add only people you would hand the agent to.**
+- **What a member shares with you: everything the agent has.** There is one agent, with one workspace, one memory and one set of sign-ins. A member who chats in Faro opens the same conversations as you, sees the same Library, Plans and tasks, and can ask the agent about your brain, your mail summary or your cloud storage, or to change anything the agent's account can reach. They reach the engine as a second identity with read and write permissions only, but the engine does not separate members' conversations from the owner's. **Data kept apart for each person is not built yet. Add only people you would hand the agent and your data to.**
 - **How the sign-in is checked.** Authorization-code flow with PKCE, a `state` bound to the browser by a cookie, and a nonce. The ID token is read from Google's token endpoint over TLS in exchange for the client secret, and its issuer, audience, expiry, nonce and `email_verified` are checked; its signature is not, which OpenID Connect allows for a token received that way.
 - **The client secret** is sealed in the vault under a reserved name that the web interface can neither list nor change.
 - **Trusting Google.** Whoever controls an account on the list, or Google itself, can sign in as that person. That is the trade for not needing a passkey on every device.
@@ -65,6 +64,37 @@ Tests: `core/test/hub.test.ts` (the `google:` tests). Not yet exercised against 
 Faro's chat is a client of the engine's own WebSocket, through the same bridge as the engine's interface: `faro-core` checks the Faro session and the origin before anything reaches the engine, and states who is asking. The chat adds no new way in. Answers are rendered as React elements from a small Markdown subset, never as HTML, and links open only `http(s)` addresses in a new tab without a referrer.
 
 Tests: `shell/test/chat-state.test.ts`, with event shapes recorded from a live engine.
+
+- **Attachments** go to `/var/lib/faro-inbox`, which the agent can read; nothing else on the internet can. A file is written as it arrives, up to 200 MB. Days older than 30 are cleared.
+- **Files shown in the chat** are fetched by the browser from the engine with the signed-in session and opened as local blobs; the Content-Security-Policy allows `blob:` for that and nothing from other sites. The 3D viewer and PDF.js run from Faro's own files.
+
+## Secrets the agent reads
+
+Some passwords cannot go through the engine's secret store, which only adds a secret to web requests to named hosts and never hands it to the agent: a mail password for IMAP, a key a command-line tool reads. Faro lets the owner type those in **Key vault → Secrets the agent reads**, or in a card the agent asks with. Each is written to `/var/lib/faro-inbox/secrets/<NAME>` (mode 0640, the agent's group) and the API returns only names.
+
+- They are not encrypted at rest: the agent has to read them. Anything that runs as `faro-agent` can read them too, including a steered agent.
+- They never pass through a conversation, the engine's memory or a log, and the agent is told not to print them. That is an instruction to the agent, not a guarantee.
+- Members cannot list, add or remove them.
+
+## The shared browser
+
+A Chrome running as `faro-agent`, with its DevTools endpoint on `127.0.0.1:9333`, which the owner sees in Faro and the agent drives with its browser tool.
+
+- **Who can reach it.** Only processes on this machine, and the owner through faro-core. faro-core relays a page's DevTools connection only for an administrator session with the system's own `Origin`, re-checks the session every 30 seconds, and accepts only Chrome's page identifiers; members get a refusal. It opens only `http(s)` addresses through its own API.
+- **What that connection can do.** DevTools on a page can read and change everything in that page, including its cookies and what is typed in it. That is the point (the owner drives the page), and it is why only the owner gets it.
+- **Sign-ins stay.** What you sign in to there stays signed in, in the browser's profile under `/var/lib/faro-agent/faro-browser`, and the agent can use it. A steered agent can act on those sites as you. Sign in there only to what you want the agent to use, and sign out of what you no longer need.
+- **Any process on the server running as `faro-agent`, or as root, can drive it** through the loopback endpoint. As with the engine, Faro OS assumes a single-purpose server.
+
+## Cloud storage
+
+Google Drive, Dropbox and OneDrive are connected with rclone by the agent, with the owner signing in in the shared browser. The sign-in tokens are kept in the agent's own `~/.config/rclone/rclone.conf`, readable by anything running as `faro-agent`.
+
+- The agent is told to ask before deleting, overwriting, renaming or syncing, and deleted files go to each service's trash. That is an instruction to the agent, not an enforced rule: a steered agent with the token can do whatever the token allows.
+- To cut access, remove the app's access in the service's security settings, or ask the agent to run `rclone config delete <remote>`.
+
+## Library deletions
+
+faro-core cannot reach the agent's workspace. A deletion is a request file faro-core writes to `/var/lib/faro-inbox/trash-requests`; `faro-trash`, running as `faro-agent` with no network and a read-only system, moves the file to the workspace's `.trash/<day>/`, which is emptied after 30 days. It accepts only a plain file inside the workspace, resolved without following links, and refuses the agent's identity files, `faro/` (Plans) and `skills/`. Only an administrator session can ask.
 
 ## API keys and the single box
 
@@ -81,7 +111,7 @@ Tests: `core/test/hub.test.ts`.
 - **Approved commands are fully trusted.** If you approve `faro-sudo bash -c '...'`, that script runs as root. Read what you approve. The approval dialog arms its buttons after a short pause so that a second tap cannot approve a command you have not seen.
 - **"Always trust" is unattended root.** With it, anything that manages to steer the agent gets root without you seeing a request. Prefer the one-hour window.
 - **An always-allowed command is matched exactly**, argument for argument. That is safe against variations, but a rule such as `bash /home/.../script.sh` is only as safe as the file it names, which the agent can edit.
-- **The agent's desktop and browser act on the internet as it.** Pages it opens can try to steer it (prompt injection). Its desktop and browser are its own, not signed in to your accounts unless you sign them in.
+- **The agent's desktop and browser act on the internet as it.** Pages it opens can try to steer it (prompt injection). Its desktop and the shared browser are not signed in to your accounts unless you sign them in; once you do, the agent can act there as you.
 - **The engine's interface is an administrator surface.** Behind Faro's door only your devices reach it, and it can change the engine's configuration, run commands and approve the engine's own tool requests.
 - **Non-root commands run without asking.** The agent can read and send anything its own account can reach, including the model credentials the engine stores for it. An agent that has been steered can leak those or misuse your connected accounts without ever needing root.
 - **The engine trusts the local machine.** Any process on the server that can open a loopback connection can talk to the engine as the owner. Faro OS assumes a single-purpose server with no other users or untrusted services.
@@ -92,6 +122,7 @@ Tests: `core/test/hub.test.ts`.
 - **The installer trusts** the Ubuntu, Caddy and npm package sources and nodejs.org (checksum verified, signature not verified).
 - **Voice uses the browser's speech services.** Speech recognition in Chrome, Edge and Safari normally sends audio to the browser vendor. Answers are spoken by the device's own voice, or, if you choose a Microsoft neural voice, by Microsoft's public Edge speech service, which then receives the text of each spoken answer.
 - **Model providers see your conversations.** Whatever you connect in Models and accounts receives the prompts and the content the agent reads.
+- **One agent for everyone you add.** See [Sign in with Google](#sign-in-with-google-optional): members share the agent, its files, memory, brain and sign-ins.
 
 ## Tests
 

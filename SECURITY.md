@@ -20,3 +20,5 @@ Especially interesting:
 - Any way to reach the agent engine or the API without a valid passkey session.
 - Any way to enroll a device without a valid enrollment code.
 - Cross-site attacks against a signed-in owner.
+- Any way for a member, or anyone without the owner's session, to reach the shared browser's DevTools connection.
+- Any way to make `faro-trash` move or delete a file outside the agent's workspace.

@@ -4,12 +4,12 @@
 
 [English](README.md)
 
-Faro OS convierte un servidor Ubuntu corriente en un sistema personal donde el agente es la interfaz. Lo abres desde el navegador del móvil, la tablet o el ordenador y hablas con un agente que hace lo que harías sentado frente a un PC: ejecutar comandos, escribir y ejecutar código, navegar, instalar software, gestionar servicios y archivos.
+Faro OS convierte un servidor Ubuntu corriente en un sistema personal donde el agente es la interfaz. Lo abres desde el navegador del móvil, la tablet o el ordenador (se instala como aplicación) y trabajas con un agente que hace lo que harías sentado frente a un PC: ejecutar comandos, escribir y ejecutar código, navegar e iniciar sesión en webs, instalar software, gestionar archivos, correo y almacenamiento en la nube, y hacer tareas programadas.
 
 No es una distribución Linux nueva. Es una capa pequeña sobre Ubuntu y sobre el motor de agentes [OpenClaw](https://github.com/openclaw/openclaw) que responde a la pregunta que plantea un agente personal cuando tiene una máquina entera: quién lo autoriza, con qué cuentas y por qué puerta.
 
 > [!WARNING]
-> **Proyecto en sus inicios.** Faro OS tiene pocos días y acaba de cambiar de enfoque: ahora pone la interfaz propia del motor de agentes, y un escritorio que el agente maneja, detrás de su puerta con passkey. Lo que funciona y cómo se comprobó está en [Estado](#estado). Nada de esto ha pasado una auditoría de seguridad independiente. No lo pongas delante de datos que no puedas permitirte perder.
+> **Proyecto en sus inicios.** Faro OS tiene pocas semanas y cambia a diario. Funciona todos los días en un servidor real, usado sobre todo desde el móvil; lo que se ha verificado, y cómo, está en [Estado](#estado). Nada de esto ha pasado una auditoría de seguridad independiente. No lo pongas delante de datos que no puedas permitirte perder.
 
 <p align="center">
   <img src="docs/screenshots/home.png" alt="Pantalla de inicio de Faro OS" width="49%">
@@ -18,23 +18,32 @@ No es una distribución Linux nueva. Es una capa pequeña sobre Ubuntu y sobre e
 
 ## Qué hace
 
-- **Un ordenador Linux entero, manejado por el agente.** En el servidor vive un escritorio gráfico (XFCE). El agente abre programas, navega, edita documentos y te enseña el resultado; tú lo ves en vivo desde el navegador y puedes tomar el control.
-- **Un espacio de trabajo de verdad.** Faro usa la interfaz propia del motor de agentes: chat con adjuntos y fotos, imágenes y documentos en la conversación, terminal, panel de navegador, los archivos que el agente ha cambiado, varias sesiones y agentes.
-- **Una sola puerta, que se abre con passkey.** HTTPS en tu propio dominio, sin contraseñas. El acceso con Google se puede activar para un administrador y las personas que añada; está desactivado salvo que lo configures. Los dispositivos se dan de alta con un código de un solo uso o un QR.
-- **Root, con tu permiso.** El agente corre con su propia cuenta sin privilegios. Cuando necesita root lo pide, y la petición aparece encima de lo que estés viendo: permitir una vez, permitir siempre ese comando exacto, o denegar. También puedes abrir una ventana de confianza, y cada petición queda registrada.
-- **El agente se cuida solo.** Puede cambiar su identidad, su avatar, su configuración, sus habilidades y sus plugins.
-- **Tus cuentas.** Suscripción de ChatGPT o Claude, niveles gratuitos o claves de API; el motor pasa al siguiente modelo cuando uno falla.
-- **Una caja para varias IA.** Escribes la tarea una vez; Faro la envía al agente, o a Grok o Gemini cuando encajan mejor, y muestra a dónde fue y por qué.
-- **Una bóveda para claves API**, cifradas en el servidor y que nunca vuelven a un navegador.
-- **Actualizaciones con un toque**, desde las páginas de sistema de Faro.
+Faro se abre en su propio chat con el agente, pensado primero para el móvil, con cinco secciones abajo:
+
+- **Chat.** Las conversaciones con el agente: crear, renombrar, fijar, archivar y eliminar. Las respuestas llegan mientras se escriben, con el trabajo que hay detrás (herramientas, búsquedas, páginas). Eliges el modelo y cuánto piensa, ves cuánto contexto queda, escribes `/` para sus habilidades o mandas una pregunta aparte a Grok o Gemini. Adjuntos de hasta 200 MB. Fotos, audio, vídeo, PDF, documentos y **modelos 3D (GLB/glTF)** se abren en el propio chat.
+- **Voz.** Dicta en la caja de texto o habla con el agente en el mismo chat: el botón del micrófono es un interruptor (se cierra mientras el agente habla, y al tocarlo lo interrumpes y te escucha). La voz del agente, su acento, tono y velocidad se ajustan en Faro.
+- **Navegador.** Un Chrome en el servidor que compartís el agente y tú. En el móvil ves solo la página, con forma de móvil y la versión móvil de las webs; en el ordenador, una página de escritorio. Tocas, desplazas y escribes directamente, e inicias sesión tú mismo. Cuando el agente abre una página mientras trabaja, Faro te lleva a ella. El escritorio Linux completo del agente (XFCE) está a un toque.
+- **Planes.** Objetivos, ideas y notas que llevas con el agente, y **Tareas**: todo lo que hace de forma programada, los próximos 7 días, el resultado de la última vez, y controles para pausar, ejecutar ahora, ver el historial, cambiar o eliminar.
+- **Biblioteca.** Los archivos del agente y un mural con sus fotos, audio y vídeo. Lo que eliminas va a una papelera del servidor durante 30 días.
+- **La ficha del agente.** Lo que ha hecho y tiene programado, un resumen de tu correo que él mantiene, las aprobaciones que pidió y los archivos que dicen quién es.
+
+Alrededor del agente:
+
+- **Una sola puerta, que se abre con passkey.** HTTPS en tu propio dominio, sin contraseñas. El acceso con Google se puede activar para un administrador y las personas que añada. Los dispositivos se dan de alta con un código de un solo uso o un QR.
+- **Root, con tu permiso.** El agente corre con su propia cuenta sin privilegios. Cuando necesita root lo pide, y la petición aparece encima de lo que estés viendo: permitir una vez, permitir siempre ese comando exacto, o denegar. Cada petición queda registrada.
+- **Secretos fuera del chat.** Cuando el agente necesita una contraseña (la de aplicación del correo, por ejemplo), la escribes en una tarjeta o en la bóveda; nunca aparece en la conversación.
+- **Tus cuentas.** Suscripción de ChatGPT o Claude, niveles gratuitos o claves de API; el motor pasa al siguiente modelo cuando uno falla. Una bóveda guarda las claves API cifradas en el servidor.
+- **Tu almacenamiento en la nube.** Google Drive, Dropbox u OneDrive, que conectas tú desde el navegador compartido (con [rclone](https://rclone.org)); el agente pregunta antes de borrar o sobrescribir nada.
+- **Un cerebro común a todas las IA.** Contexto, memoria y habilidades en un repositorio Git privado tuyo, que recibe el agente y cada tarea que Faro manda a otra IA.
+- **Tema claro y oscuro, tamaño de letra** y **actualizaciones con un toque**.
 
 ## Cómo funciona
 
-Faro pone una puerta (passkey) delante de la interfaz del motor OpenClaw, que nunca está expuesta a internet, y añade lo que pertenece a la máquina: dispositivos, root y actualizaciones. Las páginas de Faro viven en `/faro/`; todo lo demás es la interfaz del agente, solo para dispositivos con sesión. Faro no modifica el motor: lo configura y lo protege. Diagrama y detalles en [docs/architecture.md](docs/architecture.md) (en inglés).
+Faro pone una puerta (passkey) delante del motor OpenClaw y del navegador compartido, que nunca están expuestos a internet, y añade lo que pertenece a la máquina y a ti: el chat, los paneles, dispositivos, root, secretos y actualizaciones. Faro vive en `/faro/`; la interfaz propia del motor sigue disponible en **Avanzado**, solo para dispositivos con sesión. Faro no modifica el motor: lo configura y lo protege. Diagrama y detalles en [docs/architecture.md](docs/architecture.md) (en inglés).
 
 ## Inicio rápido
 
-Necesitas un Ubuntu Server 24.04 o superior recién instalado (se recomiendan 4 vCPU y 8 GB de RAM), un nombre de dominio con un registro DNS A apuntando al servidor y acceso SSH con clave.
+Necesitas un **Ubuntu Server 24.04 o superior** recién instalado (se recomiendan 4 vCPU y 16 GB de RAM, mínimo 8 GB), un nombre de dominio con un registro DNS A apuntando al servidor, los puertos 80 y 443 abiertos y acceso SSH con clave. Un VPS es lo habitual; un ordenador de casa solo sirve si se puede alcanzar desde internet por esos puertos.
 
 ```bash
 git clone https://github.com/daverjorge46/faro-os.git
@@ -44,23 +53,31 @@ sudo ./install/install.sh --domain faro.ejemplo.com
 
 El instalador imprime un enlace de un solo uso. Ábrelo en el móvil o en el ordenador, pon nombre a tu sistema y a tu agente, y crea tu passkey. Después entra en **Menú → Modelos y cuentas** y conecta al menos una cuenta para que el agente pueda responder.
 
-Guía completa, con todo lo que el instalador cambia en la máquina: [docs/installation.md](docs/installation.md).
+Guía completa, con todo lo que el instalador cambia en la máquina: [docs/installation.md](docs/installation.md) (en inglés).
 
 ## Estado
+
+«Servidor real» es el único servidor donde funciona Faro OS hoy, que su dueño usa a diario, sobre todo desde un móvil Android.
 
 | Área | Estado |
 |---|---|
 | Inicio de sesión con passkey, alta y baja de dispositivos | Funciona. Pruebas automáticas y prueba en navegador real con autenticador virtual. |
-| Interfaz del motor detrás de la puerta con passkey | Funciona. Verificado en navegador: al entrar llegas a la interfaz del motor, el chat responde y nada llega al motor sin sesión. |
-| Escritorio que controla el agente | El motor arranca el escritorio XFCE y su control de pantalla está listo; se hizo una captura a través de ese control. **Aún sin verificar al agente manejándolo en una conversación real ni verlo desde el navegador.** |
-| Aprobación de root sobre la interfaz del agente | Funciona. Verificado en navegador con ejecución real como root; un script de la página no puede aprobar. |
-| El agente gestionándose a sí mismo | Desbloqueado: los clientes internos del motor ya se autentican. Verificado con una llamada directa; aún no en una conversación. |
-| Actualizaciones desde la interfaz | Comprobación y disparo probados. **La parte con root que descarga y reinstala aún no ha completado una ejecución en un servidor real.** |
-| Instalador para VPS | Funciona en el primer servidor real. Esta versión añade el escritorio, Chrome, la contraseña interna del motor y una migración de configuración; **aún sin ejecutar en un servidor real**. |
+| Chat de Faro: conversaciones, modelos, adjuntos, archivos y media en el chat | Funciona en el servidor real, usado a diario desde el móvil. |
+| Voz: dictado, conversación hablada con el micrófono como interruptor, ajustes de voz | Funciona para el dueño en su móvil. El reconocimiento de voz es el del navegador, así que su calidad depende de él. |
+| Navegador compartido, con forma de móvil en el teléfono | Verificado en el servidor real en tamaño móvil y escritorio (abrir una web, tocar un campo, escribir, buscar) y usado por el dueño con el agente. Llevarte a la página que abre el agente: **aún sin ver en una conversación real**. |
+| El escritorio completo del agente, visto y controlado desde el navegador | Funciona en el servidor real. |
+| Aprobación de root | Funciona. Verificado en navegador con ejecución real como root; un script de la página no puede aprobar. |
+| Planes (objetivos, ideas, notas) y la ficha del agente | Funciona en el servidor real. La sección Correo muestra lo que el agente escribe en ella. |
+| Tareas programadas | Lista y próximos 7 días verificados con las tareas del servidor real. Pausar verificado sin cambiar nada; ejecutar ahora y eliminar **aún sin usar en una tarea real**. |
+| Eliminar archivos desde la Biblioteca | Verificada la parte del servidor (rechaza archivos protegidos e inexistentes); **aún sin usar con un archivo real**. |
+| Visor 3D | Hecho y probado en la compilación; **aún sin abrir un modelo real en la interfaz**. |
+| Almacenamiento en la nube | Google Drive y Dropbox conectados por el agente en el servidor real. |
+| Actualizaciones desde la interfaz | Funciona: el servidor real se actualiza así varias veces al día. |
+| Instalador | Se ejecuta en cada actualización del servidor real. **Aún no se ha hecho una instalación limpia de esta versión en una máquina nueva.** |
+| Datos separados para cada persona | **Sin hacer.** Las personas que añadas comparten el mismo agente, sus archivos y su memoria. Ver [docs/security.md](docs/security.md). |
 | Notificaciones con la aplicación cerrada | Sin hacer. |
-| Almacenamiento en la nube, conectores | Sin hacer. |
 
-El plan está en [docs/roadmap.md](docs/roadmap.md).
+El plan está en [docs/roadmap.md](docs/roadmap.md) (en inglés).
 
 ## Cómo se construye este proyecto
 

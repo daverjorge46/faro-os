@@ -8,12 +8,12 @@
 
 [Español](README.es.md)
 
-Faro OS turns a stock Ubuntu server into a personal, agent-first system. You open it from a phone, tablet or desktop browser and talk to an agent that does what you would otherwise do at a computer: run commands, write and run code, browse, install software, manage services and files.
+Faro OS turns a stock Ubuntu server into a personal, agent-first system. You open it from a phone, tablet or desktop browser (it installs as an app) and work with an agent that does what you would otherwise do at a computer: run commands, write and run code, browse and sign in to sites, install software, manage files, mail and cloud storage, and run tasks on a schedule.
 
 It is not a new Linux distribution. It is a small layer on top of Ubuntu and the [OpenClaw](https://github.com/openclaw/openclaw) agent engine that answers the question a personal agent raises once it has a whole machine: who authorizes it, with which accounts, and through which door.
 
 > [!WARNING]
-> **Early development.** Faro OS is a few days old and has just changed approach: it now puts the agent engine's own interface, and a desktop the agent drives, behind its passkey door. What works and how it was checked is under [Status](#status). Nothing here has had an independent security audit. Do not put it in front of data you cannot afford to lose.
+> **Early development.** Faro OS is a few weeks old and changes daily. It runs every day on one real server, used mostly from a phone; what has been verified, and how, is under [Status](#status). Nothing here has had an independent security audit. Do not put it in front of data you cannot afford to lose.
 
 <p align="center">
   <img src="docs/screenshots/home.png" alt="Faro OS home screen" width="49%">
@@ -22,45 +22,53 @@ It is not a new Linux distribution. It is a small layer on top of Ubuntu and the
 
 ## What it does
 
-- **A whole Linux computer, run by the agent.** A graphical desktop (XFCE) lives on the server. The agent opens programs, browses, edits documents and shows you the result; you watch it live from your browser and can take over.
-- **A real workspace.** Faro uses the agent engine's own interface: chat with attachments and photos, images and documents in the conversation, a terminal, a browser panel, the files the agent changed, several sessions and agents.
-- **One door, opened by a passkey.** HTTPS on your own domain, no passwords. Sign-in with Google can be turned on for an administrator and the people they add; it is off unless you set it up. Devices are enrolled with a single-use code or a QR code.
-- **Root, with your say.** The agent runs as its own unprivileged account. When it needs root it asks, and the request appears on top of whatever you are looking at: allow it once, always allow that exact command, or deny it. You can also open a trust window, and every request is logged.
-- **The agent looks after itself.** It can change its own identity, avatar, configuration, skills and plugins.
-- **Your accounts.** Use a ChatGPT or Claude subscription, free tiers or API keys; the engine switches to the next model when one fails.
-- **One box for several AIs.** Write a task once; Faro sends it to the agent, or to Grok or Gemini when the task fits them better, and shows where it went and why.
-- **A vault for API keys**, encrypted on the server and never sent back to a browser.
-- **Updates with one tap**, from Faro's system pages.
+Faro opens on its own chat with the agent, built for a phone first, with five sections at the bottom:
+
+- **Chat.** The agent's conversations: create, rename, pin, archive and delete them. Answers stream in with the work behind them (tools, searches, pages). Pick the model and how hard it thinks, see how full the context is, type `/` for the agent's skills, or send a question aside to Grok or Gemini. Attach files up to 200 MB. Pictures, audio, video, PDFs, documents and **3D models (GLB/glTF)** open right in the chat.
+- **Voice.** Dictate into the composer, or hold a spoken conversation in the chat itself: the microphone button is a single switch (it closes while the agent speaks, and tapping it cuts the agent off and listens). The agent's voice, accent, pitch and speed are set in Faro.
+- **Browser.** A Chrome on the server that you and the agent share. On a phone you see just the page, phone-shaped, with the mobile version of sites; on a computer, a desktop page. Touch, scroll and type go straight to it, and you sign in to sites yourself. When the agent opens a page while it works, Faro brings you to it. The agent's whole Linux desktop (XFCE) is one tap away.
+- **Plans.** Goals, ideas and notes you keep with the agent, and **Tasks**: everything it does on a schedule, the week ahead day by day, each task's last result, and switches to pause, run now, see the history, change or delete.
+- **Library.** The agent's files and a wall of its media. Files deleted here go to a trash on the server for 30 days.
+- **The agent's sheet.** What it did and is scheduled to do, a summary of your mail it keeps, the approvals it asked for, and the files that say who it is.
+
+Around the agent:
+
+- **One door, opened by a passkey.** HTTPS on your own domain, no passwords. Sign-in with Google can be turned on for an administrator and the people they add. Devices are enrolled with a single-use code or a QR code.
+- **Root, with your say.** The agent runs as its own unprivileged account. When it needs root it asks, and the request appears on top of whatever you are looking at: allow it once, always allow that exact command, or deny it. Every request is logged.
+- **Secrets without the chat.** When the agent needs a password (a mail app password, say), you type it in a card or in the key vault; it never appears in the conversation.
+- **Your accounts.** A ChatGPT or Claude subscription, free tiers or API keys; the engine moves to the next model when one fails. A vault keeps API keys encrypted on the server.
+- **Your cloud storage.** Google Drive, Dropbox or OneDrive, connected by you through the shared browser (with [rclone](https://rclone.org)); the agent asks before deleting or overwriting anything.
+- **A brain shared by every AI.** Context, memory and skills in a private Git repository of yours, given to the agent and to every task Faro sends elsewhere.
+- **Light and dark themes, text size**, and **updates with one tap**.
 
 ## How it works
 
 ```
-phone / tablet / desktop browser
+phone / tablet / desktop browser (installable app)
         │  HTTPS on your domain (certificate obtained automatically)
         ▼
      Caddy ──► faro-core (loopback)
-                  │  /faro/…   Faro's pages: passkey sign-in, devices,
-                  │            administrator access, updates
-                  │  /…        everything else, for signed-in devices only:
-                  │            relayed to the agent engine's own interface,
-                  │            with the Faro overlay (root approvals) added
+                  │  /faro/…   Faro: chat, panes, passkeys, devices, vault, updates
+                  │  /faro/api/browser/cdp/…  the shared browser, owner only
+                  │  /…        relayed to the agent engine, signed-in devices only
                   ▼
-           agent engine (loopback, unprivileged account)
-              │   chat, tools, the desktop it drives (XFCE over loopback VNC)
+           agent engine (loopback, unprivileged account "faro-agent")
+              │   conversations, tools, schedules, the desktop it drives
+              │   shared Chrome (DevTools on loopback only)
               │ faro-sudo <command>
               ▼
            faro-root (root) ── asks faro-core: did the owner allow this?
 ```
 
-- The agent engine never faces the internet. `faro-core` is the only way in, and it vouches for you to the engine in headers a browser cannot set.
+- The agent engine and the shared browser never face the internet. `faro-core` is the only way in, and it vouches for you to the engine in headers a browser cannot set.
 - `faro-root` is the only process that runs as root. It cannot decide anything: it asks `faro-core`, over a socket the agent's account cannot open, whether you allowed the command.
-- Faro does not fork or patch the engine. It configures it, puts a door in front of it, and adds the parts that belong to the machine: devices, root, updates.
+- Faro does not fork or patch the engine. It configures it, puts a door in front of it, and adds the parts that belong to the machine and to you. The engine's own interface is still there, under **Advanced**.
 
 More in [docs/architecture.md](docs/architecture.md) and [docs/security.md](docs/security.md).
 
 ## Quick start
 
-You need a fresh Ubuntu Server 24.04 or newer (4 vCPU and 8 GB RAM recommended), a hostname with a DNS A record pointing at it, and SSH access with a key.
+You need a fresh **Ubuntu Server 24.04 or newer** (4 vCPU and 16 GB RAM recommended, 8 GB minimum), a hostname with a DNS A record pointing at it, ports 80 and 443 open, and SSH access with a key. A VPS is the reference target; a computer at home works only if it can be reached from the internet on those ports.
 
 ```bash
 git clone https://github.com/daverjorge46/faro-os.git
@@ -74,17 +82,25 @@ Full guide, including what the installer changes on the machine: [docs/installat
 
 ## Status
 
+"Live server" means the one server Faro OS runs on today, used daily by its owner, mostly from an Android phone.
+
 | Area | State |
 |---|---|
 | Passkey sign-in, device enrollment and removal | Working. Automated tests and a real-browser run with a virtual authenticator. |
-| The agent engine's interface behind the passkey door | Working. Verified in a browser: signing in lands in the engine's interface, chat answers, and nothing reaches the engine without a session. |
-| Desktop the agent controls | The engine starts the XFCE desktop and its computer control reports ready; a screenshot of it was taken through that control. **The agent driving it in a real conversation, and watching it from the browser, have not been verified yet.** |
-| Root approval over the agent's interface | Working. Verified in a browser with real root execution; a script in the page cannot approve. |
-| The agent managing itself (identity, configuration, plugins) | Unblocked: the engine's internal clients now authenticate. Verified with a direct call; not yet in a conversation. |
-| Updates from the interface | Checking and triggering are tested. **The root-side unit that pulls and reinstalls has not yet completed a run on a real server.** |
-| Installer for a VPS | Runs on the first live server. This version adds the desktop, Chrome, the engine's internal password and a configuration migration; **not yet run on a real server**. |
-| Notifications when the app is closed | Not built. A root request only reaches you while the interface is open. |
-| Cloud storage, connectors | Not built. |
+| Faro's chat: conversations, models, attachments, files and media in the chat | Working on the live server, used daily from a phone. |
+| Voice: dictation, spoken conversation with the microphone as a switch, voice settings | Working for the owner on his phone. Speech recognition is the browser's own, so its quality depends on the browser. |
+| Shared browser, phone-shaped on phones | Verified on the live server at phone and desktop sizes (open a site, tap a field, type, search) and used by the owner with the agent. Bringing you to the page the agent opens: **not yet seen in a real conversation**. |
+| The agent's full desktop, watched and controlled from the browser | Working on the live server. |
+| Root approval | Working. Verified in a browser with real root execution; a script in the page cannot approve. |
+| Plans (goals, ideas, notes) and the agent's sheet | Working on the live server. The Mail section shows what the agent writes there. |
+| Scheduled tasks | Listing and the week ahead verified with the live server's tasks. Pausing verified as a no-op; run now and delete **not yet used on a real task**. |
+| Deleting files from the Library | The server side verified (refusals of protected and missing files); **not yet used on a real file**. |
+| 3D viewer | Built and tested in the build; **not yet opened on a real model in the interface**. |
+| Cloud storage | Google Drive and Dropbox connected by the agent on the live server. |
+| Updates from the interface | Working: the live server is updated this way many times a day. |
+| Installer | Re-run on every update of the live server. **A clean install of this version on a fresh machine has not been done yet.** |
+| Separate data for each person | **Not built.** People you add share the same agent, its files and memory. See [docs/security.md](docs/security.md). |
+| Notifications when the app is closed | Not built. |
 
 The plan is in [docs/roadmap.md](docs/roadmap.md).
 
@@ -93,9 +109,9 @@ The plan is in [docs/roadmap.md](docs/roadmap.md).
 | Path | What it is |
 |---|---|
 | [`core/`](core) | `faro-core`: the public door. Node 24, TypeScript run directly with no build step, two runtime dependencies. |
-| [`shell/`](shell) | Faro's own pages under `/faro/` (React) and `overlay.js`, the layer added to the agent's interface. |
+| [`shell/`](shell) | Faro's app under `/faro/` (React): the chat, the panes, sign-in and system pages; and `overlay.js`, the layer added to the engine's own interface. |
 | [`root/`](root) | `faro-root`, the one privileged daemon, and `faro-sudo`, the command the agent uses to ask for root. No dependencies. |
-| [`install/`](install) | The installer and its systemd, Caddy and engine templates. |
+| [`install/`](install) | The installer and its systemd, Caddy and engine templates, including the shared browser (`faro-browser`) and the Library's trash (`faro-trash`). |
 | [`docs/`](docs) | Architecture, installation, security model, roadmap. |
 
 ## Development
@@ -128,7 +144,7 @@ Faro OS gives an AI agent a path to root on a machine that is on the internet. R
 
 ## Acknowledgements
 
-Faro OS stands on [OpenClaw](https://github.com/openclaw/openclaw) (the agent engine, MIT), [Caddy](https://caddyserver.com) (HTTPS), [SimpleWebAuthn](https://simplewebauthn.dev) (passkeys) and [ws](https://github.com/websockets/ws).
+Faro OS stands on [OpenClaw](https://github.com/openclaw/openclaw) (the agent engine, MIT), [Caddy](https://caddyserver.com) (HTTPS), [SimpleWebAuthn](https://simplewebauthn.dev) (passkeys), [ws](https://github.com/websockets/ws), [noVNC](https://novnc.com) (the desktop view), [PDF.js](https://mozilla.github.io/pdf.js/), [model-viewer](https://modelviewer.dev) (3D models) and [rclone](https://rclone.org) (cloud storage).
 
 ## License
 

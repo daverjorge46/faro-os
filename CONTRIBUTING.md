@@ -21,7 +21,7 @@ git clone https://github.com/daverjorge46/faro-os.git
 cd faro-os
 
 cd core && npm install && npm test && npm run typecheck
-cd ../shell && npm install && npm run build
+cd ../shell && npm install && npm test && npm run build
 ```
 
 Run it locally:

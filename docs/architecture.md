@@ -7,7 +7,8 @@ phone / tablet / desktop browser
         │  HTTPS on your domain
         ▼
      Caddy ──► faro-core (loopback :8787, user "faro")
-                  │  /faro/…  Faro's pages and API
+                  │  /faro/…  Faro's app and API
+                  │  /faro/api/browser/cdp/…  one page of the shared browser, owner only
                   │  /…       relayed to the engine (HTTP and WebSocket), signed-in devices only
                   │        ▲
                   │        │ /run/faro/core.sock  (root decisions)
@@ -16,7 +17,11 @@ phone / tablet / desktop browser
                   │        │ /run/faro-root/exec.sock  (faro-sudo)
                   ▼        │
            agent engine (loopback :18789, user "faro-agent")
-              └─ managed desktop: TigerVNC + XFCE on loopback, driven by the agent's computer tool
+              ├─ managed desktop: TigerVNC + XFCE on loopback, driven by the agent's computer tool
+              └─ schedules (cron), skills, conversations, the agent's workspace
+
+           shared browser (faro-browser, user "faro-agent"): Chrome without a window,
+              DevTools on 127.0.0.1:9333, used by the owner (through faro-core) and the agent
 ```
 
 ## Parts
@@ -35,10 +40,19 @@ The only component the internet can reach. A Node 24 process that runs TypeScrip
 - **Relay to the engine.** Every path outside `/faro/` is relayed to the engine, HTTP and WebSocket alike, only for a valid session and, for WebSockets, the system's own `Origin`. faro-core removes any identity headers the browser sent, states the owner's identity itself, and does not pass its own session cookie on. Pages get one script tag added: the Faro overlay. A live WebSocket is closed when its session ends. Without a session, pages redirect to `/faro/`.
 - **Root decisions.** Holds the policy, the pending requests, the always-allow rules and the audit log for root access.
 - **Updates.** Compares the installed commit with GitHub and, on the owner's request, raises a flag that a root-owned unit acts on.
+- **Attachments.** Files attached in the chat (up to 200 MB) are written as they arrive to `/var/lib/faro-inbox/<day>/`, a folder the agent's group can read; the message then tells the agent their paths. Days older than 30 are cleared as new files arrive.
+- **Secrets the agent reads.** Passwords a command-line tool needs (a mail app password, say) are typed by the owner in Faro and written to `/var/lib/faro-inbox/secrets/<NAME>` (0640, the agent's group). They are never written in a conversation.
+- **The shared browser.** Lists, opens and closes the shared Chrome's tabs, and relays one page's DevTools connection to the signed-in owner (see below).
+- **Library deletions.** Leaves a request in `/var/lib/faro-inbox/trash-requests/`; `faro-trash`, a one-shot unit running as `faro-agent`, moves the file to the workspace's `.trash/` and answers. faro-core never reaches the agent's workspace itself.
+- **The brain.** Synchronises the owner's private repository and exports it to the agent as two skills (`faro-brain`, and the agent's own skills from it), plus Faro's own skills: `faro-chat` (showing files, secrets, goals, ideas, notes, mail) and `faro-cloud` (cloud storage with rclone).
 
-### Faro's pages and overlay (`shell/`)
+### Faro's app and overlay (`shell/`)
 
-- `/faro/`: sign-in and enrollment, and the system pages: devices, administrator access, settings, updates. React, built as static files served by faro-core.
+- `/faro/`: Faro's app. React, built as static files served by faro-core, installable as an app.
+  - **The chat**, a client of the engine's own WebSocket (through the same bridge as the engine's interface): conversations, streaming answers and the work behind them, model and thinking level, context, attachments, files and media shown in place (images, audio, video, PDF through PDF.js, text, 3D models through model-viewer, loaded only when opened), slash skills, questions aside to Grok or Gemini, the engine's requests (secrets, approvals) as cards.
+  - **Voice.** Dictation and spoken conversation use the browser's speech recognition; the agent's answers are spoken through the engine's `tts.speak` (a Microsoft neural voice) or, failing that, the device's own voice. The microphone stays closed while the agent speaks.
+  - **The panes**, at the bottom: Browser, Plans (goals, ideas and notes as JSON files in the agent's workspace, and the engine's schedules), Library (the workspace through the engine's file methods), and the agent's sheet (activity from the engine's audit log, mail from `faro/mail.json`, approvals, identity files).
+  - **System pages**: devices, people, the key vault, voice, appearance, administrator access, updates.
 - `overlay.js`: added to the engine's pages. A closed shadow root with a small button to Faro's pages and the dialog for root requests, so a request appears wherever the owner is. Its buttons ignore clicks that are not from a real user (`event.isTrusted`), so a script running in the page cannot approve.
 
 ### The agent engine
@@ -50,6 +64,18 @@ OpenClaw, pinned to a version by the installer, running as the unprivileged acco
 - **Desktop.** `desktop.host.managed`: the engine starts a TigerVNC/XFCE session on loopback when it is first needed and shows it in its interface. The `cua-computer` plugin gives the agent a `computer` tool on that display: screenshots, clicks, typing, launching programs, a browser.
 
 Faro does not patch or fork the engine. It configures it and talks to it over its public protocol.
+
+### The shared browser (`faro-browser`)
+
+A Chrome started by systemd as `faro-agent`, with no window (`--headless=new`), a profile of its own in `/var/lib/faro-agent/faro-browser` (so sign-ins persist), and its DevTools endpoint on `127.0.0.1:9333` only. It presents itself as an ordinary desktop Chrome, since sites refuse browsers that say they are headless.
+
+- **The owner** sees it in Faro's Browser pane. faro-core lists its tabs over HTTP and relays one page's DevTools WebSocket (`/faro/api/browser/cdp/<page>`) after checking the owner's session and the origin; it connects without an `Origin` header, which is how Chrome accepts DevTools clients on the same machine. The pane asks Chrome for a screencast of the page, shaped to the screen (on a phone: the phone's size, touch and its own user agent, so sites send their mobile version), and sends touch, mouse, wheel and text back. The shape belongs to that connection and ends with it.
+- **The agent** reaches the same browser with its browser tool, through a profile pointed at `http://127.0.0.1:9333`. While the agent works, Faro's chat watches the tab list and, when a page opens or changes, brings the owner to it.
+- **The desktop** is separate: the engine's managed XFCE session, watched through noVNC, still holds the agent's other programs.
+
+### Cloud storage
+
+[rclone](https://rclone.org), installed from Ubuntu. Each account is a remote in the agent's own `~/.config/rclone/rclone.conf`. The agent starts the sign-in, opens rclone's local sign-in page in the shared browser, and the owner signs in there. The `faro-cloud` skill tells the agent to ask before deleting, overwriting or syncing.
 
 ### faro-root and faro-sudo (`root/`)
 
@@ -77,10 +103,25 @@ Both programs are plain JavaScript with no dependencies.
 
 | Path | Owner | Contents |
 |---|---|---|
-| `/var/lib/faro/faro.sqlite` | `faro` | Passkey public keys, hashed sessions, enrollment codes, names, root rules and audit log |
-| `/var/lib/faro-agent/` | `faro-agent` | The engine's state: configuration, model credentials, conversations, the agent's workspace, the desktop session |
+| `/var/lib/faro/faro.sqlite` | `faro` | Passkey public keys, hashed sessions, enrollment codes, names, people, the key vault, root rules and audit log |
+| `/var/lib/faro/brain` | `faro` | Checkout of the owner's brain repository and its deploy key |
+| `/var/lib/faro-inbox/` | `faro`, group `faro-agent` | Chat attachments by day, secrets the agent reads, Library deletion requests |
+| `/var/lib/faro-skills/` | `faro`, group `faro-agent` | Skills Faro gives the agent (the brain, Faro's own), read-only to it |
+| `/var/lib/faro-agent/` | `faro-agent` | The engine's state: configuration, model credentials, conversations, schedules, the agent's workspace (with `faro/` for goals, ideas, notes and mail, and `.trash/`), the desktop session, the shared browser's profile, rclone's configuration |
 | `/etc/faro/faro.env` | root | Non-secret settings: origin, ports, default names |
 | `/etc/faro/engine.env` | root, 0600 | The engine's local password for its internal clients |
 | `/opt/faro/` | root | Node, the engine, `faro-core`, Faro's pages, `faro-root`, the source checkout used for updates |
 
-Passkey private keys never leave your devices. Model credentials are held by the engine, not by `faro-core`.
+Passkey private keys never leave your devices. Model credentials and cloud sign-ins are held by the engine and the agent's account, not by `faro-core`.
+
+## Services
+
+| Unit | Runs as | Job |
+|---|---|---|
+| `faro-core` | `faro` | The door, Faro's app and API |
+| `faro-engine` | `faro-agent` | The agent engine |
+| `faro-browser` | `faro-agent` | The shared browser |
+| `faro-root` | root | Runs approved root commands |
+| `faro-update.path` → `faro-update` | root | Pulls and reinstalls when the owner asks |
+| `faro-trash.path` → `faro-trash` | `faro-agent` | Moves files deleted in the Library to the trash |
+| `caddy` | `caddy` | HTTPS |

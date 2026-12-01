@@ -1,14 +1,14 @@
 # Installation
 
-> The installer has not yet been run end to end on a real server. Its parts were exercised separately. Expect rough edges, and please [open an issue](https://github.com/daverjorge46/faro-os/issues) with the output if something fails.
+> The installer runs on one real server, where every update from the interface re-runs it. **A clean install of the current version on a fresh machine has not been done yet.** Expect rough edges, and please [open an issue](https://github.com/daverjorge46/faro-os/issues) with the output if something fails.
 
 ## Requirements
 
-- A fresh **Ubuntu Server 24.04 or newer**, x86-64 or ARM64. A VPS is the reference target.
+- A fresh **Ubuntu Server 24.04 or newer**, x86-64 or ARM64. A VPS is the reference target. Other distributions are not supported. On ARM64 Google Chrome is not available, so the shared browser stays off (the agent's desktop still works).
 - **4 vCPU and 16 GB RAM** recommended (8 GB minimum). The engine, the desktop and a browser run together.
 - A **hostname** you control with a DNS A record pointing at the server. HTTPS is required: browsers only allow passkeys and the microphone on secure origins.
 - **SSH access with a key.** The installer turns off SSH password login when it finds an authorized key.
-- Ports **80 and 443** reachable from the internet.
+- Ports **80 and 443** reachable from the internet. A computer at home behind a router needs those ports forwarded to it; Faro OS does not set up tunnels.
 
 ## Install
 
@@ -33,7 +33,7 @@ Options:
 
 ## Installing over an existing OpenClaw
 
-> Not yet run on a real server. Take a snapshot of the machine first.
+> Used once, on the live server. Take a snapshot of the machine first.
 
 If the server already runs OpenClaw on its own, pass its state directory and the agent keeps its identity, memory, sessions and sign-ins:
 
@@ -56,23 +56,26 @@ Afterwards the agent runs as `faro-agent` and cannot see `/home`, so files it ke
 
 1. The installer ends by printing a one-time link and code, valid for 30 minutes. Open the link on your phone or computer.
 2. Choose the system name and the agent's name, and create your passkey.
-3. You land in the agent's interface. Connect at least one model account in its settings; until you do, the agent has nothing to think with. A model good at using tools (a ChatGPT or Claude subscription, or a comparable API model) makes the difference between an agent that does things and one that only talks.
-4. Faro's own pages (devices, administrator access, updates) are behind the small round button at the bottom right, or at `/faro/`.
+3. You land in Faro's chat with the agent. Open **Menu (☰) → Models and accounts** and connect at least one model account; until you do, the agent has nothing to think with. A model good at using tools (a ChatGPT or Claude subscription, or a comparable API model) makes the difference between an agent that does things and one that only talks.
+4. On a phone, add Faro to the home screen from the browser's menu: it opens like an app.
+5. The menu holds devices, people, the key vault, voice, appearance and updates. The engine's own interface is under **Advanced**.
+6. To let the agent use the shared browser with its browser tool, ask it once: *"connect your browser tool to Faro's shared browser"*. Its notes tell it how.
 
-To add another device: **Faro button → Devices → Add a device** on a signed-in device and scan the QR code, or run `sudo faro enroll` on the server.
+To add another device: **Menu → Devices → Add a device** on a signed-in device and scan the QR code, or run `sudo faro enroll` on the server.
 
 ## What the installer changes
 
-- Installs `caddy`, `ufw`, `fail2ban` and `unattended-upgrades` from apt (Caddy from its official repository), the desktop the agent works on (TigerVNC, XFCE, a terminal, a text editor) and, on x86-64, Google Chrome.
+- Installs `caddy`, `ufw`, `fail2ban` and `unattended-upgrades` from apt (Caddy from its official repository), the desktop the agent works on (TigerVNC, XFCE, a terminal, a text editor), on x86-64 Google Chrome, and what the agent's skills use: `rclone`, `jq`, `poppler-utils`, `tesseract-ocr` (English and Spanish), `weasyprint`, `python3-docx`, `python3-openpyxl`. Each of those is optional: a failure costs one skill, not the install.
 - Installs Node.js under `/opt/faro/node` from nodejs.org, verified against the published SHA-256 checksum.
 - Installs the agent engine under `/opt/faro/engine`, pinned to a version, plus its official Groq and Meta provider plugins.
 - Creates two system accounts with no password, shell or sudo: `faro` and `faro-agent`.
 - Installs `faro-core`, the shell and `faro-root` under `/opt/faro`, and the commands `faro` and `faro-sudo` in `/usr/local/bin`.
 - Writes `/etc/faro/faro.env`, `/etc/faro/engine.env` (a random local password for the engine's internal clients), the engine configuration (or adds what this version needs to an existing one) and `/etc/caddy/Caddyfile` (**replacing** any existing Caddyfile).
-- Installs and starts the services `faro-core`, `faro-engine` and `faro-root`, and the `faro-update` path unit.
+- Creates `/var/lib/faro-inbox` (chat attachments, secrets the agent reads, Library deletion requests) and `/var/lib/faro-skills` (skills Faro gives the agent), and seeds the agent's `faro/` folder for goals, ideas and notes.
+- Installs and starts the services `faro-core`, `faro-engine`, `faro-root` and `faro-browser` (the shared browser), and the path units `faro-update` and `faro-trash`.
 - Keeps a checkout of the repository in `/opt/faro/src` and records the installed commit in `/opt/faro/VERSION`.
 - Configures `ufw` to allow only SSH, 80 and 443, enables `fail2ban` and unattended security upgrades, and disables SSH password login if an authorized key exists.
-- Appends a short section to the agent's `AGENTS.md` explaining the machine and how to use `faro-sudo`.
+- Appends a short section to the agent's `AGENTS.md` explaining the machine, `faro-sudo`, the desktop and the shared browser.
 
 Running the installer again upgrades the code and keeps your settings, enrolled devices and the agent's state.
 
@@ -97,7 +100,7 @@ If you lose every device, SSH into the server and run `sudo faro enroll`.
 
 ## Updating
 
-When a newer version exists, the interface shows a notice and **Menu → Updates** offers **Update now**. Pressing it asks a root-owned systemd unit to pull the repository into `/opt/faro/src` and re-run the installer; your settings, devices and the agent's state are kept. The system restarts for a minute or two and the page reloads by itself.
+When a newer version exists, **Menu → Updates** offers **Update now**. Pressing it asks a root-owned systemd unit to pull the repository into `/opt/faro/src` and re-run the installer; your settings, devices and the agent's state are kept. It takes about a minute. The agent engine and the shared browser keep running when nothing of theirs changed, so conversations and open pages are not interrupted; the package lists are refreshed at most once a week.
 
 Nothing updates on its own: it always takes your press, from a signed-in device.
 
@@ -113,21 +116,23 @@ To follow an update, or see why one failed: `journalctl -u faro-update -n 100 --
 ## Troubleshooting
 
 ```bash
-systemctl status faro-core faro-engine faro-root caddy --no-pager
-journalctl -u faro-core -u faro-engine -u faro-root -n 100 --no-pager
+systemctl status faro-core faro-engine faro-root faro-browser caddy --no-pager
+journalctl -u faro-core -u faro-engine -u faro-root -u faro-browser -n 100 --no-pager
 ```
 
 - **The page does not load over HTTPS.** Check that the DNS record points at the server and that ports 80 and 443 are open; Caddy issues the certificate once the name resolves (`journalctl -u caddy`).
 - **"Reconnecting" in the interface.** `faro-engine` is not running or still starting; it takes around 20 seconds after boot.
 - **`npm warn install-scripts … esbuild` during install.** Harmless: the interface still builds.
 - **The agent answers with an authentication error.** No model account is connected: Menu → Models and accounts.
+- **Browser says the shared browser is not running.** `systemctl status faro-browser`; on ARM64 there is no Chrome to run.
+- **Deleting a file in the Library times out.** `systemctl status faro-trash.path faro-trash`.
 
 ## Uninstall
 
 ```bash
-sudo systemctl disable --now faro-core faro-engine faro-root faro-update.path
-sudo rm -rf /opt/faro /etc/faro /var/lib/faro /var/lib/faro-agent
-sudo rm -f /etc/systemd/system/faro-*.service /usr/local/bin/faro /usr/local/bin/faro-sudo /etc/ssh/sshd_config.d/60-faro.conf
+sudo systemctl disable --now faro-core faro-engine faro-root faro-browser faro-update.path faro-trash.path
+sudo rm -rf /opt/faro /etc/faro /var/lib/faro /var/lib/faro-agent /var/lib/faro-inbox /var/lib/faro-skills
+sudo rm -f /etc/systemd/system/faro-*.service /etc/systemd/system/faro-*.path /usr/local/bin/faro /usr/local/bin/faro-sudo /usr/local/bin/faro-browser /usr/local/bin/faro-trash /etc/ssh/sshd_config.d/60-faro.conf
 sudo userdel faro; sudo userdel faro-agent
 sudo systemctl daemon-reload
 ```
