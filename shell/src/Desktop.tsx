@@ -70,6 +70,8 @@ export function Desktop({ agent }: { agent: string }) {
   const [error, setError] = useState('');
   const resized = useRef(false);
   const retries = useRef(0);
+  const controlNow = useRef(false);
+  const canControl = useRef(true);
   const phone = onPhone();
 
   useEffect(() => {
@@ -82,7 +84,7 @@ export function Desktop({ agent }: { agent: string }) {
     void (async () => {
       try {
         // The engine hands out a short-lived address for its screen, and says whether it may be acted on.
-        const observed = await source.request<Observed>('desktop.observe', { source: { kind: 'host' }, control });
+        const observed = await source.request<Observed>('desktop.observe', { source: { kind: 'host' }, control: true });
         wsPath = observed.wsPath;
         const { default: RFB } = await import('@novnc/novnc/core/rfb.js');
         if (!live || !screen.current) return;
@@ -91,12 +93,13 @@ export function Desktop({ agent }: { agent: string }) {
           ...(observed.vncPassword ? { credentials: { password: observed.vncPassword } } : {}),
           shared: true,
         });
-        client.viewOnly = !(control && observed.control !== false);
-        // In hand on a phone, the desktop takes the phone's shape: its browser then lays pages out for a phone.
-        if (control && phone) {
-          client.resizeSession = true;
-          resized.current = true;
-        }
+        canControl.current = observed.control !== false;
+        // On a phone the screen takes the phone's shape while it is open here, so its browser lays pages out
+        // for a phone; on a computer it stays a computer's screen. Asking for a size needs a connection that
+        // is not view-only, so a phone starts with one and only then goes back to watching.
+        client.resizeSession = phone;
+        client.viewOnly = !(phone || (controlNow.current && canControl.current));
+        if (phone) resized.current = true;
         client.scaleViewport = true;
         client.focusOnClick = true;
         client.background = 'transparent';
@@ -104,6 +107,7 @@ export function Desktop({ agent }: { agent: string }) {
           if (!live) return;
           retries.current = 0;
           setPhase('live');
+          if (phone) window.setTimeout(() => client && live && (client.viewOnly = !(controlNow.current && canControl.current)), 2000);
         });
         // A change of the screen's size ends every connection to it: come back on our own, a few times.
         client.addEventListener('disconnect', () => {
@@ -133,7 +137,13 @@ export function Desktop({ agent }: { agent: string }) {
         void restoreSize(source.request).catch(() => undefined);
       }
     };
-  }, [source, control, attempt, phone]);
+  }, [source, attempt, phone]);
+
+  // Taking or giving back the mouse and keyboard changes nothing else: same connection, same size.
+  useEffect(() => {
+    controlNow.current = control;
+    if (rfb.current) rfb.current.viewOnly = !(control && canControl.current);
+  }, [control]);
 
 
   // A phone has no keys until a text box is focused: what is typed there is sent on, key by key.
@@ -153,7 +163,7 @@ export function Desktop({ agent }: { agent: string }) {
   };
 
   return (
-    <section className={`pane desk${control && phone ? ' in-hand' : ''}`}>
+    <section className={`pane desk${phone ? ' in-hand' : ''}`}>
       <header className="pane-head desk-head">
         <div>
           <h2>{t.deskTitle}</h2>
@@ -161,7 +171,7 @@ export function Desktop({ agent }: { agent: string }) {
         </div>
         {phase === 'live' || phase === 'connecting' ? (
           <button type="button" className={`desk-toggle${control ? ' on' : ''}`} onClick={() => setControl(!control)} aria-pressed={control}>
-            {control ? t.deskRelease : phone ? t.deskTakePhone : t.deskTake}
+            {control ? t.deskRelease : t.deskTake}
           </button>
         ) : (
           <button type="button" className="desk-toggle" onClick={() => ((retries.current = 0), setAttempt(attempt + 1))}>
@@ -203,7 +213,7 @@ export function Desktop({ agent }: { agent: string }) {
 
           </div>
         )}
-        {!(control && phone) && <p className="muted small desk-note">{control ? t.deskControlNote : fill(t.deskWatchNote, { agent })}</p>}
+        {!phone && <p className="muted small desk-note">{control ? t.deskControlNote : fill(t.deskWatchNote, { agent })}</p>}
       </div>
     </section>
   );
