@@ -70,6 +70,7 @@ export function Desktop({ agent }: { agent: string }) {
   const [error, setError] = useState('');
   const resized = useRef(false);
   const retries = useRef(0);
+  const restoring = useRef(false);
   const controlNow = useRef(false);
   const canControl = useRef(true);
   const phone = onPhone();
@@ -108,6 +109,16 @@ export function Desktop({ agent }: { agent: string }) {
           retries.current = 0;
           setPhase('live');
           if (phone) window.setTimeout(() => client && live && (client.viewOnly = !(controlNow.current && canControl.current)), 2000);
+          // On a computer, a screen a phone left narrow (the app closed before it could give it back) is made full size again.
+          if (!phone && !restoring.current)
+            window.setTimeout(() => {
+              const canvas = screen.current?.querySelector('canvas');
+              if (!live || !canvas || canvas.width >= 1280) return;
+              restoring.current = true;
+              void restoreSize(source.request)
+                .catch(() => undefined)
+                .finally(() => (restoring.current = false));
+            }, 1500);
         });
         // A change of the screen's size ends every connection to it: come back on our own, a few times.
         client.addEventListener('disconnect', () => {
