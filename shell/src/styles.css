@@ -3078,3 +3078,78 @@ button.chat-title {
   margin: 0;
   padding: 0 4px;
 }
+
+/* ---- the browser, in hand on a phone ---------------------------------------- */
+
+.pane.desk.in-hand .pane-head {
+  padding-top: calc(8px + env(safe-area-inset-top));
+  padding-bottom: 6px;
+}
+
+.pane.desk.in-hand .pane-head h2 {
+  font-size: 1.05rem;
+}
+
+.pane.desk.in-hand .desk-body {
+  padding: 0 0 6px;
+}
+
+.pane.desk.in-hand .desk-screen {
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+}
+
+.pane.desk.in-hand .desk-keys {
+  padding: 0 8px;
+}
+
+/* ---- a card where the agent used its browser --------------------------------- */
+
+.chat-browser {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 420px);
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-browser-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--lamp) 18%, transparent);
+  color: var(--lamp);
+}
+
+.chat-browser-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-browser-text span {
+  color: var(--muted);
+  font-size: 0.86rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-browser-open {
+  flex: none;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: var(--bg);
+  font-size: 0.84rem;
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import type { SystemState } from './api.ts';
 import { emptyChat, fromHistory, reduce, sameSession, withSendFailure, withSent } from './chat-state.ts';
@@ -122,6 +122,32 @@ function Clip() {
   );
 }
 
+/** Opens the agent's browser from inside the conversation. */
+const OpenBrowserContext = createContext<() => void>(() => undefined);
+
+/** A card where the agent used its browser or desktop, as in the conversation it happened in. */
+function BrowserCard({ tools }: { tools: ToolStep[] }) {
+  const open = useContext(OpenBrowserContext);
+  const used = tools.filter((tool) => /browser|computer|desktop|chrome|navegador/i.test(`${tool.title} ${tool.detail}`));
+  if (used.length === 0) return null;
+  const last = used[used.length - 1]!;
+  return (
+    <button type="button" className="chat-browser" onClick={open}>
+      <span className="chat-browser-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+        </svg>
+      </span>
+      <span className="chat-browser-text">
+        <strong>{t.browserCard}</strong>
+        <span>{last.detail || last.title}</span>
+      </span>
+      <span className="chat-browser-open">{t.browserCardOpen}</span>
+    </button>
+  );
+}
+
 function Tools({ tools }: { tools: ToolStep[] }) {
   if (tools.length === 0) return null;
   return (
@@ -162,6 +188,7 @@ function Bubble({ message }: { message: ChatMessage }) {
   return (
     <div className="chat-row agent">
       <Tools tools={message.tools} />
+      <BrowserCard tools={message.tools} />
       {message.via && <span className="chat-via">{fill(t.asideVia, { name: message.via })}</span>}
       {produced.text && <Markdown text={produced.text} />}
       <FileCards paths={produced.files} media={message.media} />
@@ -185,6 +212,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const [viewing, setViewing] = useState<Viewable | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [tab, setTab] = useState<'chat' | 'desktop' | 'library' | 'agent'>('chat');
+  const openBrowser = useCallback(() => setTab('desktop'), []);
   const [title, setTitle] = useState('');
   const [skills, setSkills] = useState<SkillChoice[]>([]);
   const [others, setOthers] = useState<ApiTarget[]>([]);
@@ -790,6 +818,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
 
   return (
     <FileSourceContext.Provider value={fileSource}>
+    <OpenBrowserContext.Provider value={openBrowser}>
     <ViewerContext.Provider value={setViewing}>
     <div className="chat">
       <header className="chat-head">
@@ -832,6 +861,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
           {run && (
             <div className="chat-row agent live">
               <Tools tools={run.tools} />
+              <BrowserCard tools={run.tools} />
               {run.text ? <Markdown text={run.text} /> : <p className="chat-thinking">{fill(t.voiceThinking, { agent })}</p>}
             </div>
           )}
@@ -1018,6 +1048,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       {drawer && <Conversations request={fileSource.request} activeKey={sessionKey.current} onPick={openConversation} onGone={() => openConversation('')} onRenamed={loadSession} onClose={() => setDrawer(false)} />}
     </div>
     </ViewerContext.Provider>
+    </OpenBrowserContext.Provider>
     </FileSourceContext.Provider>
   );
 }

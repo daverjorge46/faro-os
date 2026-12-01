@@ -19,6 +19,40 @@ const ENTER = 0xff0d;
 const BACKSPACE = 0xff08;
 const TAB = 0xff09;
 const ESCAPE = 0xff1b;
+const ALT = 0xffe9;
+const F10 = 0xffc7;
+
+/** A phone, or anything with a narrow screen: the desktop is reshaped to it while in hand. */
+const onPhone = () => matchMedia('(max-width: 760px), (pointer: coarse)').matches;
+
+/** The size the desktop goes back to when the phone lets go: the agent works on a full-size screen. */
+const FULL = { width: 1920, height: 1080 };
+
+/**
+ * Asks the desktop to go back to full size: a brief, invisible connection of
+ * that size, which the desktop takes as the size to have.
+ */
+async function restoreSize(request: <T>(method: string, params?: unknown) => Promise<T>): Promise<void> {
+  const observed = await request<Observed>('desktop.observe', { source: { kind: 'host' }, control: true });
+  const { default: RFB } = await import('@novnc/novnc/core/rfb.js');
+  const box = document.createElement('div');
+  box.style.cssText = `position:fixed;left:-${FULL.width + 100}px;top:0;width:${FULL.width}px;height:${FULL.height}px;overflow:hidden;`;
+  document.body.append(box);
+  const client = new RFB(box, `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${observed.wsPath}`, {
+    ...(observed.vncPassword ? { credentials: { password: observed.vncPassword } } : {}),
+    shared: true,
+  });
+  client.viewOnly = true;
+  client.resizeSession = true;
+  await new Promise((resolve) => {
+    client.addEventListener('connect', () => window.setTimeout(resolve, 1500));
+    client.addEventListener('disconnect', resolve);
+    window.setTimeout(resolve, 8000);
+  });
+  client.disconnect();
+  box.remove();
+  await request('desktop.release', { wsPath: observed.wsPath }).catch(() => undefined);
+}
 
 /**
  * The agent's own desktop on the server, live: the screen it works on, with
@@ -35,6 +69,8 @@ export function Desktop({ agent }: { agent: string }) {
   const [control, setControl] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
+  const resized = useRef(false);
+  const phone = onPhone();
 
   useEffect(() => {
     if (!source || !screen.current) return;
@@ -56,6 +92,11 @@ export function Desktop({ agent }: { agent: string }) {
           shared: true,
         });
         client.viewOnly = !(control && observed.control !== false);
+        // In hand on a phone, the desktop takes the phone's shape: its browser then lays pages out for a phone.
+        if (control && phone) {
+          client.resizeSession = true;
+          resized.current = true;
+        }
         client.scaleViewport = true;
         client.focusOnClick = true;
         client.background = 'transparent';
@@ -74,8 +115,22 @@ export function Desktop({ agent }: { agent: string }) {
       rfb.current = null;
       client?.disconnect();
       if (wsPath) void source.request('desktop.release', { wsPath }).catch(() => undefined);
+      // Back to full size for the agent once the phone lets go.
+      if (resized.current) {
+        resized.current = false;
+        void restoreSize(source.request).catch(() => undefined);
+      }
     };
-  }, [source, control, attempt]);
+  }, [source, control, attempt, phone]);
+
+  const maximize = () => {
+    const client = rfb.current;
+    if (!client) return;
+    client.sendKey(ALT, null, true);
+    client.sendKey(F10, null, true);
+    client.sendKey(F10, null, false);
+    client.sendKey(ALT, null, false);
+  };
 
   // A phone has no keys until a text box is focused: what is typed there is sent on, key by key.
   const send = (keysym: number) => {
@@ -94,7 +149,7 @@ export function Desktop({ agent }: { agent: string }) {
   };
 
   return (
-    <section className="pane desk">
+    <section className={`pane desk${control && phone ? ' in-hand' : ''}`}>
       <header className="pane-head desk-head">
         <div>
           <h2>{t.deskTitle}</h2>
@@ -102,7 +157,7 @@ export function Desktop({ agent }: { agent: string }) {
         </div>
         {phase === 'live' || phase === 'connecting' ? (
           <button type="button" className={`desk-toggle${control ? ' on' : ''}`} onClick={() => setControl(!control)} aria-pressed={control}>
-            {control ? t.deskRelease : t.deskTake}
+            {control ? t.deskRelease : phone ? t.deskTakePhone : t.deskTake}
           </button>
         ) : (
           <button type="button" className="desk-toggle" onClick={() => setAttempt(attempt + 1)}>
@@ -141,9 +196,12 @@ export function Desktop({ agent }: { agent: string }) {
             <button type="button" onClick={paste}>
               {t.deskPaste}
             </button>
+            <button type="button" onClick={maximize} title={t.deskMaximize} aria-label={t.deskMaximize}>
+              ⤢
+            </button>
           </div>
         )}
-        <p className="muted small desk-note">{control ? t.deskControlNote : fill(t.deskWatchNote, { agent })}</p>
+        {!(control && phone) && <p className="muted small desk-note">{control ? t.deskControlNote : fill(t.deskWatchNote, { agent })}</p>}
       </div>
     </section>
   );
