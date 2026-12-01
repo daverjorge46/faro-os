@@ -2,7 +2,7 @@ import { useContext, useEffect, useState } from 'react';
 import { FileSourceContext } from './ChatFiles.tsx';
 import { conversationTitle } from './Conversations.tsx';
 import { fill, t } from './i18n.ts';
-import { ViewerContext } from './Viewer.tsx';
+import { Markdown } from './markdown.tsx';
 
 interface Job {
   id: string;
@@ -56,6 +56,66 @@ function runsOf(events: AuditEvent[]): Run[] {
   return [...runs.values()].sort((a, b) => b.at - a.at);
 }
 
+/** What a piece of work was about: what was asked, in a few words, and how the agent answered. */
+interface Told {
+  ask: string;
+  answer: string;
+}
+
+function plain(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content.map((part) => (part && typeof part === 'object' && (part as { type?: string }).type === 'text' ? String((part as { text?: string }).text ?? '') : '')).join(' ');
+}
+
+/** The words the person used, without what channels and Faro add around them. */
+function asked(text: string): string {
+  return text
+    .replace(/\[Spoken through[^\]]*\]/g, '')
+    .replace(/\[Attached files[\s\S]*$/, '')
+    .replace(/^\s*\[Audio transcript[^\]]*\]:\s*/, '')
+    .replace(/^["“]|["”]$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const short = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+
+/** Reads a conversation and tells, for each piece of work in it, what was asked and what came of it. */
+function toldBy(messages: Array<Record<string, unknown>>): Record<string, Told> {
+  const told: Record<string, Told> = {};
+  let ask = '';
+  for (const message of messages) {
+    const text = plain(message.content);
+    if (message.role === 'user') {
+      const cleaned = asked(text);
+      if (cleaned) ask = cleaned;
+      continue;
+    }
+    const runId = (message.__openclaw as { runId?: string } | undefined)?.runId;
+    if (message.role !== 'assistant' || !runId) continue;
+    const answer = text.replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+    told[runId] = { ask: told[runId]?.ask || ask, answer: answer || told[runId]?.answer || '' };
+  }
+  return told;
+}
+
+/** A scheduled task's description as a person would put it: without the engine's own tags and settings. */
+function readable(description: string): string {
+  return description
+    .replace(/^\[[^\]]*\]\s*/, '')
+    .replace(/\s*\((?:[a-zA-Z]+=[^,)]+,?\s*)+\)/g, '')
+    .trim();
+}
+
+interface Editing {
+  path: string;
+  title: string;
+  content: string;
+  hash: string;
+  draft: string | null;
+}
+
 const IDENTITY = [
   { path: 'SOUL.md', title: 'SOUL' },
   { path: 'MEMORY.md', title: 'MEMORY' },
@@ -69,13 +129,14 @@ const IDENTITY = [
  */
 export function AgentSheet({ agent, online }: { agent: string; online: boolean }) {
   const source = useContext(FileSourceContext);
-  const view = useContext(ViewerContext);
   const [tab, setTab] = useState<Tab>('activity');
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [titles, setTitles] = useState<Record<string, string>>({});
   const [approvals, setApprovals] = useState<Array<Record<string, unknown>> | null>(null);
   const [busy, setBusy] = useState('');
+  const [told, setTold] = useState<Record<string, Told>>({});
+  const [editing, setEditing] = useState<Editing | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -87,6 +148,10 @@ export function AgentSheet({ agent, online }: { agent: string; online: boolean }
       source
         .request<{ sessions?: Array<Record<string, unknown>> }>('sessions.list', { limit: 200 })
         .then((r) => setTitles(Object.fromEntries((r.sessions ?? []).map((s) => [String(s.key), conversationTitle(s)]))))
+        .catch(() => undefined);
+      source
+        .request<{ messages?: Array<Record<string, unknown>> }>('chat.history', { sessionKey: 'main', limit: 300 })
+        .then((r) => setTold(toldBy(r.messages ?? [])))
         .catch(() => undefined);
     }
     if (tab === 'approvals') source.request<{ items?: Array<Record<string, unknown>> }>('approval.history', {}).then((r) => setApprovals(r.items ?? []), fail);
@@ -100,9 +165,24 @@ export function AgentSheet({ agent, online }: { agent: string; online: boolean }
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'))
       .finally(() => setBusy(''));
   };
-  const openFile = (path: string) => {
+  const openFile = (path: string, title: string) => {
     if (!source) return;
-    view({ name: path, mime: 'text/plain', url: () => source.request<{ url: string }>('sessions.files.download', { sessionKey: source.sessionKey(), path }).then((file) => file.url) });
+    setError('');
+    source
+      .request<{ file?: { content?: string; hash?: string; missing?: boolean } }>('sessions.files.get', { sessionKey: source.sessionKey(), path })
+      .then((r) => setEditing({ path, title, content: r.file?.content ?? '', hash: r.file?.hash ?? '', draft: null }))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'));
+  };
+  const saveFile = () => {
+    if (!source || !editing || editing.draft === null) return;
+    const { path, title, draft, hash } = editing;
+    setBusy(path);
+    // The engine only takes the change if the file is still as it was read: the agent writes these too.
+    source
+      .request('sessions.files.set', { sessionKey: source.sessionKey(), path, content: draft, expectedHash: hash })
+      .then(() => openFile(path, title))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'))
+      .finally(() => setBusy(''));
   };
 
   const days: Array<{ label: string; runs: Run[] }> = [];
@@ -138,7 +218,7 @@ export function AgentSheet({ agent, online }: { agent: string; online: boolean }
                 <li key={job.id} className={job.enabled === false ? 'off' : ''}>
                   <div>
                     <strong>{job.name ?? job.id}</strong>
-                    {job.description && <p className="muted small">{job.description}</p>}
+                    {job.description && readable(job.description) && <p className="muted small">{readable(job.description)}</p>}
                     <p className="muted small">
                       {[job.enabled === false ? t.agentPaused : job.state?.nextRunAtMs ? fill(t.agentNext, { when: `${day(job.state.nextRunAtMs)} ${clock(job.state.nextRunAtMs)}` }) : '', job.state?.lastRunAtMs ? fill(t.agentLast, { when: `${day(job.state.lastRunAtMs)} ${clock(job.state.lastRunAtMs)}`, status: job.state.lastStatus ?? '' }) : '']
                         .filter(Boolean)
@@ -158,8 +238,9 @@ export function AgentSheet({ agent, online }: { agent: string; online: boolean }
                   {group.runs.map((run) => (
                     <li key={run.id}>
                       <div>
-                        <strong>{titles[run.sessionKey] ?? t.agentWork}</strong>
-                        <p className="muted small">{[clock(run.at), run.steps ? fill(t.agentSteps, { count: run.steps }) : '', run.status && run.status !== 'succeeded' ? run.status : ''].filter(Boolean).join(' · ')}</p>
+                        <strong>{told[run.id]?.ask ? short(told[run.id]!.ask, 70) : (titles[run.sessionKey] ?? t.agentWork)}</strong>
+                        {told[run.id]?.answer && <p className="muted small">{short(told[run.id]!.answer, 110)}</p>}
+                        <p className="muted small">{[clock(run.at), told[run.id]?.ask ? titles[run.sessionKey] : '', run.steps ? fill(t.agentSteps, { count: run.steps }) : '', run.status && run.status !== 'succeeded' ? run.status : ''].filter(Boolean).join(' · ')}</p>
                       </div>
                     </li>
                   ))}
@@ -195,7 +276,7 @@ export function AgentSheet({ agent, online }: { agent: string; online: boolean }
             <p className="muted small">{fill(t.agentIdentityIntro, { agent })}</p>
             <div className="agent-cards">
               {IDENTITY.map((file) => (
-                <button key={file.path} type="button" className={`agent-card ${file.title.toLowerCase()}`} onClick={() => openFile(file.path)}>
+                <button key={file.path} type="button" className={`agent-card ${file.title.toLowerCase()}`} onClick={() => openFile(file.path, file.title)}>
                   <strong>{file.title}</strong>
                   <span>{t.agentIdentityNote[file.title as keyof typeof t.agentIdentityNote]}</span>
                 </button>
@@ -204,6 +285,38 @@ export function AgentSheet({ agent, online }: { agent: string; online: boolean }
           </>
         )}
       </div>
+      {editing && (
+        <div className="viewer" role="dialog" aria-modal="true" aria-label={editing.title}>
+          <header className="viewer-head">
+            <strong>{editing.title}</strong>
+            {editing.draft === null ? (
+              <button type="button" className="viewer-action" onClick={() => setEditing({ ...editing, draft: editing.content })}>
+                {t.agentEdit}
+              </button>
+            ) : (
+              <button type="button" className="viewer-action" onClick={saveFile} disabled={busy === editing.path || editing.draft === editing.content}>
+                {t.save}
+              </button>
+            )}
+            <button type="button" className="viewer-action close" onClick={() => setEditing(null)} aria-label={t.viewerClose}>
+              ×
+            </button>
+          </header>
+          <div className="viewer-body">
+            {error && <p className="conv-error">{error}</p>}
+            {editing.draft === null ? (
+              <div className="viewer-text">
+                <Markdown text={editing.content} />
+              </div>
+            ) : (
+              <>
+                <p className="muted small">{fill(t.agentEditNote, { agent })}</p>
+                <textarea className="agent-editor" value={editing.draft} onChange={(e) => setEditing({ ...editing, draft: e.target.value })} spellCheck={false} aria-label={editing.title} />
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

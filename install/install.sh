@@ -92,7 +92,16 @@ log "Installing system packages"
 # A mirror that does not answer, or another package run holding the lock, must not leave an
 # update waiting for ever: every step here gives up after a while.
 apt-get() { timeout 600 /usr/bin/apt-get -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=1 -o DPkg::Lock::Timeout=120 "$@"; }
-apt-get update -qq || echo "WARNING: could not refresh the package lists; carrying on with the ones already here."
+# The package lists are refreshed once a week, not on every update of Faro: an update that only
+# changes Faro needs nothing from the package servers, and one of them answering slowly held each update for minutes.
+APT_STAMP=/var/lib/apt/faro-lists.stamp
+if [[ -n "$(find "$APT_STAMP" -mtime -7 2>/dev/null)" ]]; then
+  echo "Package lists were refreshed within the week."
+elif apt-get update -qq; then
+  touch "$APT_STAMP"
+else
+  echo "WARNING: could not refresh the package lists; carrying on with the ones already here."
+fi
 apt-get install -y -qq ca-certificates curl git openssh-client gnupg xz-utils ufw fail2ban unattended-upgrades \
   debian-keyring debian-archive-keyring apt-transport-https >/dev/null
 

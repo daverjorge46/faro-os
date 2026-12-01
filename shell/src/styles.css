@@ -2975,3 +2975,15 @@ button.chat-title {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.agent-editor {
+  width: min(100%, 780px);
+  min-height: 60vh;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: 0.9rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  resize: vertical;
+}
