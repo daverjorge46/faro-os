@@ -3619,3 +3619,46 @@ button.chat-title {
 .web-keys .web-type {
   flex: 1;
 }
+
+.lib-list li:has(.lib-delete) {
+  display: flex;
+  align-items: center;
+}
+
+.lib-list li:has(.lib-delete) > button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.lib-list .lib-delete {
+  flex: none;
+  justify-content: center;
+  width: 44px;
+  height: 63px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 1rem;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.lib-list .lib-delete:hover {
+  opacity: 1;
+}
+
+.viewer-action.danger {
+  color: var(--danger);
+}
+
+.chat-orb.avatar {
+  background: var(--bg-raised);
+  object-fit: cover;
+  box-shadow: 0 0 0 2px var(--lamp), 0 0 14px rgba(255, 181, 71, 0.35);
+}
+
+.chat-orb.avatar.big {
+  box-shadow: 0 0 0 3px var(--lamp), 0 0 36px rgba(255, 181, 71, 0.35);
+}

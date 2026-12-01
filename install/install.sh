@@ -180,6 +180,8 @@ install -d -o faro-agent -g faro-agent -m 0700 /var/lib/faro-agent "$STATE_DIR"
 install -d -o faro -g faro-agent -m 2750 /var/lib/faro-skills
 # Files the owner attaches in the chat: faro-core leaves them here, the agent reads them.
 install -d -o faro -g faro-agent -m 2750 /var/lib/faro-inbox
+# Library deletions: faro-core leaves a request, the agent's account carries it out and answers.
+install -d -o faro -g faro-agent -m 2770 /var/lib/faro-inbox/trash-requests
 install -d -o root -g root -m 0755 "$PREFIX" /etc/faro
 
 log "Installing the agent engine (OpenClaw $ENGINE_VERSION)"
@@ -385,7 +387,8 @@ if [[ -f /etc/caddy/Caddyfile ]] && ! grep -q '^# Managed by the Faro OS install
 fi
 sed "s|__DOMAIN__|$DOMAIN|g" "$TEMPLATES/Caddyfile" > /etc/caddy/Caddyfile
 install -m 0644 "$TEMPLATES/faro-core.service" "$TEMPLATES/faro-engine.service" "$TEMPLATES/faro-root.service" "$TEMPLATES/faro-browser.service" /etc/systemd/system/
-install -m 0755 "$TEMPLATES/faro-browser" /usr/local/bin/faro-browser
+install -m 0755 "$TEMPLATES/faro-browser" "$TEMPLATES/faro-trash" /usr/local/bin/
+install -m 0644 "$TEMPLATES/faro-trash.path" "$TEMPLATES/faro-trash.service" /etc/systemd/system/
 install -m 0755 "$TEMPLATES/faro" /usr/local/bin/faro
 install -m 0755 "$TEMPLATES/faro-sudo" /usr/local/bin/faro-sudo
 if [[ $CAN_UPDATE -eq 1 ]]; then
@@ -427,6 +430,7 @@ log "Starting services"
 rm -f /etc/systemd/system/faro-engine.service.d/exec-isolation.conf
 systemctl daemon-reload
 systemctl enable faro-engine faro-core faro-root faro-browser caddy >/dev/null
+systemctl enable --now faro-trash.path >/dev/null || echo "WARNING: Library deletions will not work; see: systemctl status faro-trash.path"
 systemctl restart faro-core faro-root
 # Not restarted when it is already up: that would close the pages the owner and the agent have open.
 systemctl is-active --quiet faro-browser || systemctl start faro-browser || echo "WARNING: the shared browser did not start; see: journalctl -u faro-browser"

@@ -8,6 +8,7 @@ import type { ApiTarget } from './api.ts';
 import { splitMedia } from './chat-files.ts';
 import { AgentSheet } from './AgentSheet.tsx';
 import { LiveBrowser } from './LiveBrowser.tsx';
+import { Orb } from './Orb.tsx';
 import { Conversations, conversationTitle } from './Conversations.tsx';
 import { Desktop } from './Desktop.tsx';
 import { Library } from './Library.tsx';
@@ -302,6 +303,18 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   }, []);
 
   // Which model answers here, how hard it thinks, and how full its context is.
+  // The agent's own picture, as its identity says; the Faro orb until it has one.
+  const [avatar, setAvatar] = useState('');
+  const loadIdentity = useCallback(() => {
+    const agentNow = /^agent:([^:]+):/.exec(sessionKey.current)?.[1];
+    void gateway.current
+      ?.request<{ avatar?: string }>('agent.identity.get', agentNow ? { agentId: agentNow } : {})
+      .then((identity) => {
+        const picture = identity.avatar ?? '';
+        setAvatar(picture.startsWith('/') && !picture.startsWith('//') ? picture : picture.startsWith('data:image/') ? picture : '');
+      })
+      .catch(() => undefined);
+  }, []);
   const loadSession = useCallback(() => {
     const gw = gateway.current;
     if (!gw) return;
@@ -413,6 +426,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         void gw.request('sessions.subscribe').catch(() => undefined);
         loadHistory();
         loadSession();
+        loadIdentity();
         loadModels();
         loadSkills();
         loadRequests();
@@ -436,7 +450,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       window.removeEventListener('pageshow', wake);
       gw.stop();
     };
-  }, [loadHistory, loadSession, loadModels, loadSkills, loadRequests]);
+  }, [loadHistory, loadSession, loadIdentity, loadModels, loadSkills, loadRequests]);
 
   // Which other AIs have a key in the vault. Only the owner may ask; for anyone else the list stays empty.
   useEffect(() => {
@@ -454,6 +468,51 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     return () => window.clearInterval(timer);
   }, [chat.run, loadRequests]);
   // After each answer the context has grown: read it again.
+  // When the agent opens or changes a page in the shared browser while it works, the Browser
+  // pane comes up by itself on that page, once per piece of work: no link to go and look for.
+  const working = !!chat.run;
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  useEffect(() => {
+    if (!working) return;
+    let live = true;
+    let before: Map<string, string> | null = null;
+    let shown = false;
+    const pageOf = (url: string) => {
+      try {
+        const u = new URL(url);
+        return u.host + u.pathname;
+      } catch {
+        return url;
+      }
+    };
+    const look = async () => {
+      const response = await fetch('/faro/api/browser/tabs').catch(() => null);
+      if (!live || !response) return;
+      if (response.status === 403) return window.clearInterval(timer);
+      if (!response.ok) return;
+      const { tabs } = (await response.json()) as { tabs: Array<{ id: string; url: string }> };
+      const now = new Map(tabs.map((tab) => [tab.id, tab.url]));
+      if (!before) {
+        before = now;
+        return;
+      }
+      const changed = tabs.find((tab) => !before!.has(tab.id) ? tab.url !== 'about:blank' : pageOf(before!.get(tab.id)!) !== pageOf(tab.url));
+      before = now;
+      if (!changed || shown || tabRef.current !== 'chat') return;
+      shown = true;
+      localStorage.setItem('faro.browser-tab', changed.id);
+      chooseBrowseMode('web');
+      setTab('desktop');
+    };
+    void look();
+    const timer = window.setInterval(() => void look(), 2_500);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [working]);
+
   useEffect(() => {
     if (!chat.run && chat.settled) loadSession();
   }, [chat.run, chat.settled, loadSession]);
@@ -895,7 +954,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     <ViewerContext.Provider value={setViewing}>
     <div className="chat">
       <header className="chat-head">
-        <span className={`chat-orb ${run ? 'working' : status}`} aria-hidden="true" />
+        <Orb avatar={avatar} className={run ? 'working' : status} />
         <button type="button" className="chat-title" onClick={() => setDrawer(true)} aria-label={t.convTitle} title={t.convTitle}>
           <strong>
             {agent} <span aria-hidden="true">▾</span>
@@ -917,7 +976,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         <div className="chat-column">
           {loaded && shown.length === 0 && !run && (
             <div className="chat-empty">
-              <span className="chat-orb online big" aria-hidden="true" />
+              <Orb avatar={avatar} className="online big" />
               <h2>{fill(t.chatHello, { agent })}</h2>
               <p className="muted">{t.chatHelloHint}</p>
             </div>
@@ -1136,7 +1195,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         ))}
       {tab === 'plans' && <Plans agent={agent} onAsk={askFromPane} />}
       {tab === 'library' && <Library agent={agent} />}
-      {tab === 'agent' && <AgentSheet agent={agent} online={status === 'online'} onAsk={askFromPane} />}
+      {tab === 'agent' && <AgentSheet agent={agent} avatar={avatar} online={status === 'online'} onAsk={askFromPane} />}
       {viewing && <Viewer file={viewing} onClose={() => setViewing(null)} />}
       {drawer && <Conversations request={fileSource.request} activeKey={sessionKey.current} onPick={openConversation} onGone={() => openConversation('')} onRenamed={loadSession} onClose={() => setDrawer(false)} />}
     </div>

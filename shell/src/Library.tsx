@@ -117,9 +117,22 @@ export function Library({ agent }: { agent: string }) {
     };
   }, [tab, media]);
 
+  // Moved to a trash on the server that keeps 30 days, not erased.
+  const remove = async (entry: Entry) => {
+    const response = await fetch('/faro/api/files/trash', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: entry.path }) });
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    if (!response.ok) throw new Error(body.error ?? String(response.status));
+    setEntries((list) => list?.filter((e) => e.path !== entry.path) ?? null);
+    setMedia((list) => list?.filter((e) => e.path !== entry.path) ?? null);
+  };
+  const removeRow = (entry: Entry) => {
+    if (!confirm(fill(t.libDeleteConfirm, { name: entry.name }))) return;
+    remove(entry).catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'));
+  };
   const open = (entry: Entry) => {
     if (!source) return;
     view({
+      remove: () => remove(entry),
       name: entry.name,
       mime: isText(entry.path) ? 'text/plain' : '',
       url: () => source.request<{ url: string }>('sessions.files.download', { sessionKey: source.sessionKey(), path: entry.path }).then((file) => file.url),
@@ -167,6 +180,11 @@ export function Library({ agent }: { agent: string }) {
                       <span className="muted small">{[entry.kind === 'directory' ? t.libFolder : sizeOf(entry.size), dayOf(entry.updatedAtMs)].filter(Boolean).join(' · ')}</span>
                     </span>
                   </button>
+                  {entry.kind !== 'directory' && (
+                    <button type="button" className="lib-delete" onClick={() => removeRow(entry)} aria-label={fill(t.libDeleteNamed, { name: entry.name })} title={t.libDelete}>
+                      🗑
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

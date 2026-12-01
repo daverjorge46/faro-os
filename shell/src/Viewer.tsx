@@ -2,13 +2,15 @@ import { createContext, useEffect, useRef, useState } from 'react';
 import { isText, kindOf } from './chat-files.ts';
 import { isModel, ModelView } from './ModelView.tsx';
 import { Markdown } from './markdown.tsx';
-import { t } from './i18n.ts';
+import { fill, t } from './i18n.ts';
 
 /** A file to look at without leaving the chat. `url` gives a link that works right now. */
 export interface Viewable {
   name: string;
   mime: string;
   url(): Promise<string>;
+  /** Present when the file can be deleted from here (the Library). */
+  remove?: () => Promise<void>;
 }
 
 export const ViewerContext = createContext<(file: Viewable) => void>(() => undefined);
@@ -63,6 +65,7 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
   const [data, setData] = useState<ArrayBuffer | null>(null);
   const [failed, setFailed] = useState(false);
   const [text, setText] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
   const readable = isText(file.name) || file.mime.startsWith('text/');
   const isPdf = file.mime === 'application/pdf' || /\.pdf$/i.test(file.name);
   const kind = file.mime.startsWith('image/') ? 'image' : file.mime.startsWith('audio/') ? 'audio' : file.mime.startsWith('video/') ? 'video' : kindOf(file.name);
@@ -116,6 +119,24 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
           <a className="viewer-action" href={link} download={file.name}>
             {t.chatOpenFile}
           </a>
+        )}
+        {file.remove && (
+          <button
+            type="button"
+            className="viewer-action danger"
+            disabled={removing}
+            onClick={() => {
+              if (!file.remove || !confirm(fill(t.libDeleteConfirm, { name: file.name }))) return;
+              setRemoving(true);
+              file
+                .remove()
+                .then(onClose)
+                .catch((e: unknown) => alert(e instanceof Error ? e.message : 'error'))
+                .finally(() => setRemoving(false));
+            }}
+          >
+            {t.libDelete}
+          </button>
         )}
         <button type="button" className="viewer-action close" onClick={onClose} aria-label={t.viewerClose}>
           ×

@@ -588,6 +588,32 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
 
     if (route === 'GET /api/hub') return sendJson(res, 200, hubView());
 
+    // ---- files deleted from the Library -------------------------------------------
+    // faro-core cannot reach the agent's workspace. It leaves a request that the agent's own
+    // account carries out (faro-trash), moving the file to a trash kept for 30 days.
+    if (route === 'POST /api/files/trash') {
+      if (!auth.admin) throw new HttpError(403, 'Only the owner deletes the agent\'s files');
+      const requests = config.agentInboxDir ? path.join(config.agentInboxDir, 'trash-requests') : '';
+      if (!requests || !fs.existsSync(requests)) throw new HttpError(409, 'This installation cannot delete files yet. Update it from the menu.');
+      const file = String((await readJson(req)).path ?? '').replace(/^\/+/, '');
+      if (!file || file.length > 1024 || /[\u0000-\u001f]/.test(file) || file.split('/').some((part) => part === '..' || part.startsWith('.'))) {
+        throw new HttpError(400, 'That is not a file in the agent\'s workspace');
+      }
+      const id = randomBytes(12).toString('hex');
+      fs.writeFileSync(path.join(requests, `${id}.req`), `${file}\n`, { mode: 0o640 });
+      const done = path.join(requests, `${id}.done`);
+      for (let waited = 0; waited < 10_000; waited += 250) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        if (!fs.existsSync(done)) continue;
+        const answer = fs.readFileSync(done, 'utf8').trim();
+        fs.rmSync(done, { force: true });
+        if (answer === 'ok') return sendJson(res, 200, { ok: true });
+        throw new HttpError(422, answer.replace(/^error:\s*/, '') || 'not deleted');
+      }
+      fs.rmSync(path.join(requests, `${id}.req`), { force: true });
+      throw new HttpError(504, 'The server did not answer in time; try again');
+    }
+
     // ---- the browser the owner and the agent share ------------------------------
     if (pathname === '/api/browser/tabs' || pathname.startsWith('/api/browser/tabs/')) {
       if (!auth.admin) throw new HttpError(403, 'Only the owner uses the shared browser');

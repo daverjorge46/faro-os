@@ -1,0 +1,8 @@
+[Unit]
+Description=Faro OS Library deletions (requests left by faro-core)
+
+[Path]
+PathExistsGlob=/var/lib/faro-inbox/trash-requests/*.req
+
+[Install]
+WantedBy=multi-user.target

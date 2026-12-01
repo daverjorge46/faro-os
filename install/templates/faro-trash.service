@@ -1,0 +1,17 @@
+[Unit]
+Description=Faro OS Library deletions: move files to the workspace trash
+
+[Service]
+Type=oneshot
+User=faro-agent
+Group=faro-agent
+Environment=HOME=/var/lib/faro-agent
+ExecStart=/usr/local/bin/faro-trash
+NoNewPrivileges=yes
+ProtectHome=tmpfs
+BindPaths=/var/lib/faro-agent
+ProtectSystem=strict
+ReadWritePaths=/var/lib/faro-agent /var/lib/faro-inbox/trash-requests
+InaccessiblePaths=/var/lib/faro /etc/faro
+PrivateTmp=yes
+PrivateNetwork=yes

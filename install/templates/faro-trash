@@ -1,0 +1,31 @@
+#!/bin/bash
+# Files the owner deletes from Faro's Library. faro-core cannot reach the agent's workspace,
+# so it leaves a request (a path relative to the workspace) and this, running as the agent's
+# account, moves the file to a hidden trash in the workspace. The trash keeps 30 days.
+set -uo pipefail
+REQUESTS=/var/lib/faro-inbox/trash-requests
+WS="${FARO_AGENT_WORKSPACE:-/var/lib/faro-agent/state/workspace}"
+TRASH="$WS/.trash"
+ws_real="$(realpath -e -- "$WS")" || exit 0
+
+answer() { printf '%s\n' "$2" > "$REQUESTS/$1.tmp" && mv -f "$REQUESTS/$1.tmp" "$REQUESTS/$1.done"; }
+
+shopt -s nullglob
+for request in "$REQUESTS"/*.req; do
+  id="$(basename "$request" .req)"
+  [[ "$id" =~ ^[a-f0-9]{16,64}$ ]] || { rm -f -- "$request"; continue; }
+  rel="$(head -c 4096 -- "$request" | head -n 1)"
+  rm -f -- "$request"
+  target="$WS/$rel"
+  parent="$(realpath -e -- "$(dirname -- "$target")" 2>/dev/null)" || { answer "$id" "error: not found"; continue; }
+  name="$(basename -- "$target")"
+  case "$parent/" in "$ws_real"/*) ;; *) answer "$id" "error: outside the workspace"; continue ;; esac
+  case "$parent/" in "$ws_real/.trash/"*|"$ws_real/skills/"*|"$ws_real/.git/"*|"$ws_real/faro/") answer "$id" "error: protected"; continue ;; esac
+  if [[ "$parent" == "$ws_real" ]] && [[ "$name" =~ ^(AGENTS|SOUL|IDENTITY|USER|TOOLS|MEMORY|HEARTBEAT|BOOTSTRAP)\.md$ ]]; then answer "$id" "error: protected"; continue; fi
+  [[ "$name" != .* && -f "$parent/$name" && ! -L "$parent/$name" ]] || { answer "$id" "error: not a file"; continue; }
+  day="$TRASH/$(date +%F)"
+  mkdir -p -- "$day" && mv -- "$parent/$name" "$day/$(date +%H%M%S)-$name" && answer "$id" "ok" || answer "$id" "error: could not move it"
+done
+# Emptied after 30 days.
+[[ -d "$TRASH" ]] && find "$TRASH" -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf -- {} + 2>/dev/null
+exit 0

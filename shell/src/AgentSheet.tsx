@@ -4,6 +4,7 @@ import { conversationTitle } from './Conversations.tsx';
 import { fill, t } from './i18n.ts';
 import { Markdown } from './markdown.tsx';
 import { Mail } from './Mail.tsx';
+import { Orb } from './Orb.tsx';
 
 interface Job {
   id: string;
@@ -128,7 +129,7 @@ const IDENTITY = [
  * The agent itself: what it does on its own and when, what it has done,
  * what it was allowed, and the files that say who it is.
  */
-export function AgentSheet({ agent, online, onAsk }: { agent: string; online: boolean; onAsk: (prompt: string) => void }) {
+export function AgentSheet({ agent, avatar, online, onAsk }: { agent: string; avatar: string; online: boolean; onAsk: (prompt: string) => void }) {
   const source = useContext(FileSourceContext);
   const [tab, setTab] = useState<Tab>('activity');
   const [jobs, setJobs] = useState<Job[] | null>(null);
@@ -197,7 +198,7 @@ export function AgentSheet({ agent, online, onAsk }: { agent: string; online: bo
   return (
     <section className="pane">
       <header className="pane-head agent">
-        <span className={`chat-orb big ${online ? 'online' : 'offline'}`} aria-hidden="true" />
+        <Orb avatar={avatar} className={`big ${online ? 'online' : 'offline'}`} />
         <h2>{agent}</h2>
         <p className="muted small">{online ? t.agentOnline : t.chatOffline}</p>
         <div className="pane-tabs" role="tablist">
