@@ -188,11 +188,6 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [muted, setMuted] = useState(false);
   const mutedNow = useRef(false);
-  // The agent is waiting on an answer in this conversation. A new message would make the engine drop its request,
-  // so nothing is sent, typed or spoken, until the card is answered.
-  const held = asks.some((a) => !a.sessionKey || sameSession(a.sessionKey, sessionKey.current || 'main'));
-  const heldNow = useRef(false);
-  heldNow.current = held;
   const switchVoiceLang = () => {
     const next: VoiceLang = voiceLang === 'es-US' ? 'en-US' : 'es-US';
     setVoiceLang(next);
@@ -211,6 +206,11 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const picker = useRef<HTMLInputElement>(null);
   const gateway = useRef<Gateway | null>(null);
   const sessionKey = useRef(stored<string>(SESSION_KEY, ''));
+  // The agent is waiting on an answer in this conversation. A new message would make the engine drop its request,
+  // so nothing is sent, typed or spoken, until the card is answered.
+  const held = asks.some((a) => !a.sessionKey || sameSession(a.sessionKey, sessionKey.current || 'main'));
+  const heldNow = useRef(false);
+  heldNow.current = held;
   const thread = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const box = useRef<HTMLTextAreaElement>(null);
