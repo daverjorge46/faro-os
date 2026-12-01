@@ -188,6 +188,11 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [muted, setMuted] = useState(false);
   const mutedNow = useRef(false);
+  // The agent is waiting on an answer in this conversation. A new message would make the engine drop its request,
+  // so nothing is sent, typed or spoken, until the card is answered.
+  const held = asks.some((a) => !a.sessionKey || sameSession(a.sessionKey, sessionKey.current || 'main'));
+  const heldNow = useRef(false);
+  heldNow.current = held;
   const switchVoiceLang = () => {
     const next: VoiceLang = voiceLang === 'es-US' ? 'en-US' : 'es-US';
     setVoiceLang(next);
@@ -461,6 +466,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
     if ((!draft.trim() && files.length === 0) || uploading || asking) return;
+    if (held && !target) return setNotice(t.askFirst);
     if (target) {
       if (files.length > 0) return setNotice(fill(t.asideNoFiles, { agent }));
       sendAside(draft, target);
@@ -551,7 +557,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     if (!Recognizer || !voiceOn.current) return;
     setVoice('listening');
     // Muted: the conversation stays open, the agent is still heard, and nothing said is taken down.
-    if (mutedNow.current) return;
+    if (mutedNow.current || heldNow.current) return;
     const rec = new Recognizer();
     recognition.current = rec;
     rec.lang = voiceLangNow.current;
@@ -642,6 +648,17 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       setHeard('');
     } else if (voiceOn.current && voice === 'listening') listen();
   };
+
+  // A card came up during a spoken conversation: stop taking down what is said; listen again once it is answered.
+  useEffect(() => {
+    if (!voiceOn.current) return;
+    if (held) {
+      const rec = recognition.current;
+      recognition.current = null;
+      rec?.abort();
+      setHeard('');
+    } else if (voice === 'listening' && !recognition.current) listen();
+  }, [held]);
 
   /** Stops whatever is being said and listens: the person spoke over the agent, or tapped. */
   const interrupt = () => {
@@ -822,7 +839,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
             </div>
           )}
           {voice === 'listening' && heard && <p className="chat-heard">{heard}</p>}
-          <textarea ref={box} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} placeholder={voice === 'listening' ? (muted ? t.callMuted : t.voiceListening) : voice === 'speaking' ? t.callSpeaking : voice === 'waiting' ? fill(t.voiceThinking, { agent }) : fill(t.chatPlaceholder, { agent })} aria-label={fill(t.chatPlaceholder, { agent })} maxLength={32000} />
+          <textarea ref={box} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} placeholder={held ? t.askFirst : voice === 'listening' ? (muted ? t.callMuted : t.voiceListening) : voice === 'speaking' ? t.callSpeaking : voice === 'waiting' ? fill(t.voiceThinking, { agent }) : fill(t.chatPlaceholder, { agent })} aria-label={fill(t.chatPlaceholder, { agent })} maxLength={32000} />
           <div className="chat-actions">
             <input ref={picker} type="file" multiple hidden onChange={(e) => addFiles(e.target.files)} />
             <button type="button" className="chat-icon" onClick={() => picker.current?.click()} aria-label={t.chatAttach} title={t.chatAttach}>

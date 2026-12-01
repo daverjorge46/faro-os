@@ -88,7 +88,8 @@ function AskCard({ ask, request, onDone }: { ask: Ask; request: Request; onDone:
           </div>
         );
       })}
-      {error && <span className="chat-ask-error">{error}</span>}
+      <span className="muted small">{t.askHold}</span>
+      {error && <span className="chat-ask-error">{fill(t.askFailed, { reason: error })}</span>}
       <div className="chat-ask-buttons">
         <button type="button" disabled={busy} onClick={() => resolve({ cancel: true })}>
           {t.askCancel}
