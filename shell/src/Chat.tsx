@@ -1124,7 +1124,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       {tab === 'desktop' && <Desktop agent={agent} />}
       {tab === 'plans' && <Plans agent={agent} onAsk={askFromPane} />}
       {tab === 'library' && <Library agent={agent} />}
-      {tab === 'agent' && <AgentSheet agent={agent} online={status === 'online'} />}
+      {tab === 'agent' && <AgentSheet agent={agent} online={status === 'online'} onAsk={askFromPane} />}
       {viewing && <Viewer file={viewing} onClose={() => setViewing(null)} />}
       {drawer && <Conversations request={fileSource.request} activeKey={sessionKey.current} onPick={openConversation} onGone={() => openConversation('')} onRenamed={loadSession} onClose={() => setDrawer(false)} />}
     </div>

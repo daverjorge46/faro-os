@@ -29,6 +29,7 @@ const AGENT_SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,60}$/;
 const BRAIN_SKILL = 'faro-brain';
 /** Also Faro's own: how the agent hands over files so that Faro's chat shows them. */
 const CHAT_SKILL = 'faro-chat';
+const CLOUD_SKILL = 'faro-cloud';
 const AGENT_SKILL_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,80}$/;
 const MAX_AGENT_SKILL_FILES = 300;
 const MAX_AGENT_SKILL_BYTES = 4 * 1024 * 1024;
@@ -345,7 +346,7 @@ export class Brain {
   agentSkills(): string[] {
     if (!this.agentSkillsDir) return [];
     try {
-      return fs.readdirSync(this.agentSkillsDir).filter((name) => AGENT_SKILL_NAME.test(name) && name !== BRAIN_SKILL && name !== CHAT_SKILL).sort();
+      return fs.readdirSync(this.agentSkillsDir).filter((name) => AGENT_SKILL_NAME.test(name) && name !== BRAIN_SKILL && name !== CHAT_SKILL && name !== CLOUD_SKILL).sort();
     } catch {
       return [];
     }
@@ -379,7 +380,7 @@ export class Brain {
     if (fs.existsSync(source)) {
       for (const name of fs.readdirSync(source).sort()) {
         const from = path.join(source, name);
-        if (!AGENT_SKILL_NAME.test(name) || name === BRAIN_SKILL || name === CHAT_SKILL || !fs.lstatSync(from).isDirectory()) continue;
+        if (!AGENT_SKILL_NAME.test(name) || name === BRAIN_SKILL || name === CHAT_SKILL || name === CLOUD_SKILL || !fs.lstatSync(from).isDirectory()) continue;
         const manifest = path.join(from, 'SKILL.md');
         if (!fs.existsSync(manifest) || !fs.lstatSync(manifest).isFile()) continue;
         walk(from, path.join(this.agentSkillsDir, name), 1);
@@ -398,6 +399,7 @@ export class Brain {
     }
     this.exportBrainSkill();
     this.exportChatSkill();
+    this.exportCloudSkill();
   }
 
   private exportChatSkill(): void {
@@ -425,11 +427,62 @@ export class Brain {
       '- `faro/notes.json`: `{ "id", "title", "body", "updatedAt" }`. Notes in Markdown. Add one when the owner asks you to note something down.',
       '- Make each `id` short and unique (for example a timestamp in base 36).',
       '',
+      '# The owner\'s mail in Faro',
+      '',
+      'Faro has a Mail section that shows `faro/mail.json` from your workspace. Whenever you check the owner\'s mailboxes (when they ask, or on a schedule they set), rewrite that file as a JSON object:',
+      '',
+      '- `{ "updatedAt": <ms since 1970>, "messages": [ { "id", "account", "from", "subject", "date", "summary", "unread", "important" } ] }`. `date` in milliseconds; `summary` one or two plain sentences in the owner\'s language; `important` true only for what needs them (a client, money, a deadline, a person close to them).',
+      '- Keep about the 30 most recent messages that matter; leave out newsletters, promotions and automatic notices unless the owner asked for them.',
+      '- Never put passwords, codes or full message bodies in the file.',
+      '- Never send, delete or archive mail without the owner\'s clear yes in the chat for that message.',
+      '',
       '# Secrets the owner hands you',
       '',
       '- A secret that only web requests to a known host need: ask for it with your secrets tool. The owner types it in a card and you never see it.',
       '- A secret you must read yourself (a mail password for IMAP, a key a command-line tool reads): your secrets tool cannot give you that. Ask the owner to add it in Faro, menu, Key vault, "Secrets the agent reads", under a name in capitals such as GMAIL_APP_PASSWORD. It then exists as the file /var/lib/faro-inbox/secrets/<NAME>.',
       '- Use such a file at the moment of need, for example as a mail client\'s password command (`cat /var/lib/faro-inbox/secrets/GMAIL_APP_PASSWORD`). Never print it, copy it elsewhere, or put it in a conversation, in memory or in a log.',
+      '',
+    ].join('\n');
+    fs.mkdirSync(root, { recursive: true, mode: 0o750 });
+    fs.writeFileSync(path.join(root, 'SKILL.md'), manifest);
+    fs.chmodSync(path.join(root, 'SKILL.md'), 0o640);
+  }
+
+  /** How the agent reaches the owner's cloud storage (Google Drive, Dropbox, OneDrive...) through rclone. */
+  private exportCloudSkill(): void {
+    const root = path.join(this.agentSkillsDir, CLOUD_SKILL);
+    const manifest = [
+      '---',
+      `name: ${CLOUD_SKILL}`,
+      "description: The owner's cloud storage (Google Drive, Dropbox, OneDrive and others) through rclone. Use it to connect a storage account, and to list, read, download, upload, create, move or delete the owner's files there. Read it before any request that mentions Drive, Dropbox, OneDrive or files in the cloud.",
+      '---',
+      '',
+      '# Cloud storage with rclone',
+      '',
+      'rclone is installed on this server. Each account the owner connects is an rclone remote kept in your own `~/.config/rclone/rclone.conf`. See what is connected with `rclone listremotes`.',
+      '',
+      '## Connecting an account (the owner signs in, never you)',
+      '',
+      '1. Pick a short remote name: `gdrive`, `dropbox`, `onedrive` (add a suffix for a second account, e.g. `gdrive-work`).',
+      '2. Start the sign-in in the background so you can read the link:',
+      '   - Google Drive: `rclone config create gdrive drive scope=drive --auth-no-open-browser > /tmp/rclone-auth.log 2>&1 &`',
+      '   - Dropbox: `rclone config create dropbox dropbox --auth-no-open-browser > /tmp/rclone-auth.log 2>&1 &`',
+      '   - OneDrive: `rclone config create onedrive onedrive --auth-no-open-browser > /tmp/rclone-auth.log 2>&1 &`',
+      '3. After a few seconds read `/tmp/rclone-auth.log`: it holds a link `http://127.0.0.1:53682/auth?state=...`. Open that link in Chrome on your desktop with your computer tool, window maximized.',
+      '4. Tell the owner: open Faro, Browser tab, and sign in to the account there. Never type their password or codes yourself.',
+      '5. When the background command has finished, check with `rclone lsd <remote>:` and tell the owner it is connected. For OneDrive rclone may ask which drive to use; pick the personal one unless the owner says otherwise.',
+      '6. Delete `/tmp/rclone-auth.log` afterwards.',
+      '',
+      'Never print or show `rclone.conf` or `rclone config show`: they hold the sign-in tokens. To disconnect an account: `rclone config delete <remote>`, and tell the owner they can also remove the access in that service\'s security settings.',
+      '',
+      '## Working with the files',
+      '',
+      '- Reading is free: `rclone lsf`, `rclone lsl`, `rclone cat`, `rclone copy <remote>:path out/` (then `MEDIA: out/...` to show it in the chat). Google Docs come down as Office files; choose with `--drive-export-formats docx,xlsx,pptx,pdf`.',
+      '- Your own folder in each account is `Faro/` (create it with `rclone mkdir <remote>:Faro`). Put what you make there unless the owner names another place.',
+      '- Uploading or creating new files is fine where the owner asked. Use `rclone copy` or `rclone copyto`, never `rclone sync` without the step below: sync deletes on the other side.',
+      '- **Ask first, every time**, and wait for a clear yes in the chat, before you delete, overwrite, rename or move anything outside `Faro/`, or run `rclone sync`, `rclone move`, `rclone delete`, `rclone deletefile`, `rclone purge` or `rclone rmdir`. Say exactly which files and where. Use `--dry-run` first to show the list when there are many.',
+      '- Deleted files go to the Drive trash and to Dropbox\'s deleted files by default; never pass `--drive-use-trash=false`.',
+      '- Big transfers: add `--progress` and tell the owner how it is going.',
       '',
     ].join('\n');
     fs.mkdirSync(root, { recursive: true, mode: 0o750 });

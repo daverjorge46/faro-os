@@ -3,6 +3,7 @@ import { FileSourceContext } from './ChatFiles.tsx';
 import { conversationTitle } from './Conversations.tsx';
 import { fill, t } from './i18n.ts';
 import { Markdown } from './markdown.tsx';
+import { Mail } from './Mail.tsx';
 
 interface Job {
   id: string;
@@ -31,7 +32,7 @@ interface Run {
   steps: number;
 }
 
-type Tab = 'activity' | 'approvals' | 'identity';
+type Tab = 'activity' | 'mail' | 'approvals' | 'identity';
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const day = (at: number) => {
@@ -127,7 +128,7 @@ const IDENTITY = [
  * The agent itself: what it does on its own and when, what it has done,
  * what it was allowed, and the files that say who it is.
  */
-export function AgentSheet({ agent, online }: { agent: string; online: boolean }) {
+export function AgentSheet({ agent, online, onAsk }: { agent: string; online: boolean; onAsk: (prompt: string) => void }) {
   const source = useContext(FileSourceContext);
   const [tab, setTab] = useState<Tab>('activity');
   const [jobs, setJobs] = useState<Job[] | null>(null);
@@ -200,7 +201,7 @@ export function AgentSheet({ agent, online }: { agent: string; online: boolean }
         <h2>{agent}</h2>
         <p className="muted small">{online ? t.agentOnline : t.chatOffline}</p>
         <div className="pane-tabs" role="tablist">
-          {(['activity', 'approvals', 'identity'] as Tab[]).map((id) => (
+          {(['activity', 'mail', 'approvals', 'identity'] as Tab[]).map((id) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => (setTab(id), setError(''))}>
               {t.agentTabs[id]}
             </button>
@@ -249,6 +250,7 @@ export function AgentSheet({ agent, online }: { agent: string; online: boolean }
             ))}
           </>
         )}
+        {tab === 'mail' && <Mail agent={agent} onAsk={onAsk} />}
         {tab === 'approvals' && (
           <>
             <h3>{t.agentApprovals}</h3>

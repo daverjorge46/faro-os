@@ -164,7 +164,7 @@ fi
 
 log "Installing what the agent's document skills run on"
 # Each on its own, and never fatal: a missing package costs one skill, not the installation.
-for package in python3-docx python3-openpyxl weasyprint poppler-utils tesseract-ocr tesseract-ocr-spa jq; do
+for package in python3-docx python3-openpyxl weasyprint poppler-utils tesseract-ocr tesseract-ocr-spa jq rclone; do
   dpkg -s "$package" >/dev/null 2>&1 || apt-get install -y -qq "$package" >/dev/null 2>&1 \
     || echo "WARNING: could not install $package; skills that need it will stay unavailable."
 done

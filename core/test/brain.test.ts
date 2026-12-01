@@ -232,5 +232,6 @@ test('brain: agent skills in the repository are handed to the engine, as plain f
   assert.match(fs.readFileSync(path.join(skillsDir, 'faro-brain/memory/personas.md'), 'utf8'), /Alvaro/);
   assert.equal(fs.existsSync(path.join(skillsDir, 'faro-brain/skills')), false);
   assert.match(fs.readFileSync(path.join(skillsDir, 'faro-chat/SKILL.md'), 'utf8'), /MEDIA: /);
+  assert.match(fs.readFileSync(path.join(skillsDir, 'faro-cloud/SKILL.md'), 'utf8'), /rclone config create gdrive drive/);
   assert.equal(fs.statSync(path.join(skillsDir, 'faro-brain/memory/personas.md')).mode & 0o777, 0o640);
 });

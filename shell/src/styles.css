@@ -3379,3 +3379,12 @@ button.chat-title {
   background: color-mix(in srgb, var(--lamp) 20%, transparent);
   color: var(--lamp);
 }
+
+.agent-list li.mail-unread strong {
+  color: var(--lamp);
+}
+.mail-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
