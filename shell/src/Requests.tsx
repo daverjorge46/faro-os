@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import type { FormEvent } from 'react';
 import { fill, t } from './i18n.ts';
 
 type Request = <T>(method: string, params?: unknown, timeoutMs?: number) => Promise<T>;
@@ -50,14 +49,15 @@ function AskCard({ ask, request, onDone }: { ask: Ask; request: Request; onDone:
       answers: { answers: Object.fromEntries(Object.entries(given).map(([id, value]) => [id, [value]])) },
       ...(store?.kind === 'secret' ? { secretStoreAllowedHosts: store.allowedHosts ?? [] } : {}),
     });
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    answer(values);
-  };
   const complete = ask.questions.every((q) => (values[q.questionId] ?? '').trim());
+  // Not a form of its own: it sits inside the composer's, and a form within a form makes the browser
+  // reload the page when its button is pressed.
+  const submit = () => {
+    if (complete && !busy) answer(values);
+  };
 
   return (
-    <form className="chat-ask" onSubmit={submit}>
+    <div className="chat-ask">
       {ask.questions.map((q) => {
         const options = (q.options ?? []).map((o) => (typeof o === 'string' ? o : (o.label ?? ''))).filter(Boolean);
         return (
@@ -82,6 +82,11 @@ function AskCard({ ask, request, onDone }: { ask: Ask; request: Request; onDone:
                 spellCheck={false}
                 value={values[q.questionId] ?? ''}
                 onChange={(e) => setValues({ ...values, [q.questionId]: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  submit();
+                }}
                 aria-label={q.question ?? q.header ?? t.askTitle}
               />
             )}
@@ -94,11 +99,11 @@ function AskCard({ ask, request, onDone }: { ask: Ask; request: Request; onDone:
         <button type="button" disabled={busy} onClick={() => resolve({ cancel: true })}>
           {t.askCancel}
         </button>
-        <button type="submit" className="primary" disabled={busy || !complete}>
+        <button type="button" className="primary" disabled={busy || !complete} onClick={submit}>
           {t.askSend}
         </button>
       </div>
-    </form>
+    </div>
   );
 }
 

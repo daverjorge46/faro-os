@@ -18,6 +18,7 @@ import type { Approval, Ask } from './Requests.tsx';
 import { Viewer, ViewerContext } from './Viewer.tsx';
 import type { Viewable } from './Viewer.tsx';
 import { forSpeech, recognitionClass } from './Voice.tsx';
+import { interruption, isStopOnly } from './voice-barge.ts';
 import type { Recognition } from './Voice.tsx';
 
 /**
@@ -173,6 +174,8 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const [draft, setDraft] = useState('');
   const [voice, setVoice] = useState<'off' | 'listening' | 'waiting' | 'speaking'>('off');
   const [dictating, setDictating] = useState(false);
+  const voiceNow = useRef(voice);
+  voiceNow.current = voice;
   const [voiceLang, setVoiceLang] = useState<VoiceLang>(storedVoiceLang);
   const voiceLangNow = useRef(voiceLang);
   voiceLangNow.current = voiceLang;
@@ -552,10 +555,14 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   };
 
   // ---- a call: speech in, the same conversation, the agent's voice out -------------
-  const listen = useCallback(() => {
+  /**
+   * Takes down what the person says. Given what the agent is saying at the moment, it listens over
+   * the agent's voice instead: the person can cut in, and the agent falls silent to hear them.
+   */
+  const listen = useCallback((over?: string) => {
     const Recognizer = recognitionClass();
     if (!Recognizer || !voiceOn.current) return;
-    setVoice('listening');
+    if (over === undefined) setVoice('listening');
     // Muted: the conversation stays open, the agent is still heard, and nothing said is taken down.
     if (mutedNow.current || heldNow.current) return;
     const rec = new Recognizer();
@@ -564,6 +571,8 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     rec.continuous = false;
     rec.interimResults = true;
     let final = '';
+    // Listening over the agent: nothing counts until the person is heard, and not the agent's own voice.
+    let cutIn = over === undefined;
     rec.onresult = (event) => {
       let interim = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -571,7 +580,16 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         if (result.isFinal) final += result[0]!.transcript;
         else interim += result[0]!.transcript;
       }
-      setHeard((final + interim).trim());
+      const text = (final + interim).trim();
+      if (!cutIn) {
+        const kind = interruption(text, over ?? '');
+        if (kind === 'none' || kind === 'echo') return;
+        cutIn = true;
+        player.current?.pause();
+        window.speechSynthesis?.cancel();
+        setVoice('listening');
+      }
+      setHeard(text);
     };
     rec.onerror = (event) => {
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
@@ -581,15 +599,23 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     };
     rec.onend = () => {
       if (!voiceOn.current || recognition.current !== rec) return;
+      if (!cutIn) {
+        // Only the agent was heard. Keep an ear open for as long as it speaks.
+        recognition.current = null;
+        if (voiceNow.current === 'speaking') listen(over);
+        return;
+      }
       const said = final.trim();
       setHeard('');
+      // "Stop", "wait": the agent is quiet now, and that was all that was meant.
+      if (over !== undefined && isStopOnly(said)) return listen();
       // Nothing said: listen again a few times, then hang up rather than chime forever.
       if (!said) return ++silences.current >= 3 ? endVoice() : listen();
       silences.current = 0;
       setVoice('waiting');
       send(`${said}\n\n${SPOKEN_NOTE}`);
     };
-    setVoice('listening');
+    if (over === undefined) setVoice('listening');
     try {
       rec.start();
     } catch {
@@ -665,6 +691,9 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     if (!voiceOn.current || voice !== 'speaking') return;
     player.current?.pause();
     window.speechSynthesis?.cancel();
+    const open = recognition.current;
+    recognition.current = null;
+    open?.abort();
     listen();
   };
 
@@ -677,7 +706,12 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     if (!words) return listen();
     setVoice('speaking');
     const again = () => {
-      if (voiceOn.current) listen();
+      if (!voiceOn.current) return;
+      // The ear kept open while speaking gives way to plain listening.
+      const open = recognition.current;
+      recognition.current = null;
+      open?.abort();
+      listen();
     };
     const browserVoice = () => {
       if (!voiceOn.current) return;
@@ -685,6 +719,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       utterance.lang = voiceLangNow.current;
       utterance.onend = utterance.onerror = again;
       window.speechSynthesis.speak(utterance);
+      listen(words);
     };
     // The agent's own voice, made by the engine; the browser's voice if that fails.
     const gw = gateway.current;
@@ -701,7 +736,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         audio.onerror = browserVoice;
         if (audio.src.startsWith('blob:')) URL.revokeObjectURL(audio.src);
         audio.src = soundUrl(speech.audioBase64, speech.mimeType ?? 'audio/mpeg');
-        audio.play().catch(browserVoice);
+        audio.play().then(() => listen(words), browserVoice);
       })
       .catch(browserVoice);
   }, [voice, chat.run, last, listen]);
@@ -799,13 +834,15 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         </div>
       </div>
 
+      <div className="chat-requests">
+        <Requests asks={asks} approvals={approvals} request={fileSource.request} onDone={loadRequests} />
+      </div>
       <form className="chat-composer" onSubmit={submit}>
         {(notice || dictating) && (
           <p className={`chat-voice-status${notice ? ' warning' : ''}`} aria-live="polite">
             {notice || t.voiceListening}
           </p>
         )}
-        <Requests asks={asks} approvals={approvals} request={fileSource.request} onDone={loadRequests} />
         {offered.length > 0 && (
           <ul className="chat-slash" aria-label={t.slashHint}>
             {offered.map((skill) => (
