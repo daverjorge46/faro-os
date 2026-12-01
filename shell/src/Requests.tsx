@@ -14,7 +14,7 @@ export interface Ask {
     question?: string;
     isSecret?: boolean;
     options?: Array<{ label?: string; description?: string } | string>;
-    secretStore?: { name?: string; reason?: string; allowedHosts?: string[] };
+    secretStore?: { name?: string; kind?: string; reason?: string; allowedHosts?: string[] };
   }>;
 }
 
@@ -43,7 +43,13 @@ function AskCard({ ask, request, onDone }: { ask: Ask; request: Request; onDone:
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'))
       .finally(() => setBusy(false));
   };
-  const answer = (given: Record<string, string>) => resolve({ answers: { answers: Object.fromEntries(Object.entries(given).map(([id, value]) => [id, [value]])) } });
+  // A secret is stored by the engine for the hosts the agent named; the engine wants that list confirmed with the answer.
+  const store = ask.questions[0]?.secretStore;
+  const answer = (given: Record<string, string>) =>
+    resolve({
+      answers: { answers: Object.fromEntries(Object.entries(given).map(([id, value]) => [id, [value]])) },
+      ...(store?.kind === 'secret' ? { secretStoreAllowedHosts: store.allowedHosts ?? [] } : {}),
+    });
   const submit = (event: FormEvent) => {
     event.preventDefault();
     answer(values);
