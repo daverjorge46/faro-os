@@ -36,7 +36,7 @@ const dayLabel = (at: number) => {
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const when = (at: number) => `${dayLabel(at)} ${clock(at)}`;
 /** Jobs the engine or a plugin keeps for itself (memory upkeep and the like). */
-const isSystem = (job: Job) => !!job.declarationKey || /^\[managed-by=/.test(job.description ?? '');
+const isSystem = (job: Job) => /^\[managed-by=/.test(job.description ?? '') || /^[a-z0-9-]+:/.test(job.declarationKey ?? '');
 const requestOf = (job: Job) => {
   const text = job.payload?.message ?? job.payload?.text ?? '';
   return text.startsWith('__') ? '' : text;
