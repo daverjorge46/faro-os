@@ -544,10 +544,29 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const addFiles = (list: FileList | null) => {
     if (!list) return;
     const picked = [...list];
+    if (picker.current) picker.current.value = '';
     const tooBig = picked.find((file) => file.size > 25 * 1024 * 1024);
     if (tooBig) setNotice(fill(t.chatFileTooBig, { name: tooBig.name }));
-    setFiles((current) => [...current, ...picked.filter((file) => file.size <= 25 * 1024 * 1024)].slice(0, 10));
-    if (picker.current) picker.current.value = '';
+    // Phones can hand back a file they cannot actually give (a cloud copy, another app's private
+    // folder): it shows up empty or fails to read. Say so instead of attaching nothing silently.
+    void Promise.all(
+      picked
+        .filter((file) => file.size <= 25 * 1024 * 1024)
+        .map((file) =>
+          file.size === 0
+            ? Promise.resolve(null)
+            : file
+                .slice(0, 1)
+                .arrayBuffer()
+                .then(() => file)
+                .catch(() => null),
+        ),
+    ).then((checked) => {
+      const usable = checked.filter((file): file is File => file !== null);
+      const lost = picked.find((file) => file.size <= 25 * 1024 * 1024 && !usable.includes(file));
+      if (lost) setNotice(fill(t.chatFileUnreadable, { name: lost.name || 'audio' }));
+      if (usable.length) setFiles((current) => [...current, ...usable].slice(0, 10));
+    });
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // Enter sends on a keyboard; on a phone Enter is a new line and the button sends.
