@@ -19,8 +19,6 @@ const ENTER = 0xff0d;
 const BACKSPACE = 0xff08;
 const TAB = 0xff09;
 const ESCAPE = 0xff1b;
-const ALT = 0xffe9;
-const F10 = 0xffc7;
 
 /** A phone, or anything with a narrow screen: the desktop is reshaped to it while in hand. */
 const onPhone = () => matchMedia('(max-width: 760px), (pointer: coarse)').matches;
@@ -42,7 +40,8 @@ async function restoreSize(request: <T>(method: string, params?: unknown) => Pro
     ...(observed.vncPassword ? { credentials: { password: observed.vncPassword } } : {}),
     shared: true,
   });
-  client.viewOnly = true;
+  // Not view-only: a view-only connection is not allowed to ask for a size. Nothing is clicked or typed through it.
+  client.viewOnly = false;
   client.resizeSession = true;
   await new Promise((resolve) => {
     client.addEventListener('connect', () => window.setTimeout(resolve, 1500));
@@ -123,14 +122,6 @@ export function Desktop({ agent }: { agent: string }) {
     };
   }, [source, control, attempt, phone]);
 
-  const maximize = () => {
-    const client = rfb.current;
-    if (!client) return;
-    client.sendKey(ALT, null, true);
-    client.sendKey(F10, null, true);
-    client.sendKey(F10, null, false);
-    client.sendKey(ALT, null, false);
-  };
 
   // A phone has no keys until a text box is focused: what is typed there is sent on, key by key.
   const send = (keysym: number) => {
@@ -196,9 +187,7 @@ export function Desktop({ agent }: { agent: string }) {
             <button type="button" onClick={paste}>
               {t.deskPaste}
             </button>
-            <button type="button" onClick={maximize} title={t.deskMaximize} aria-label={t.deskMaximize}>
-              ⤢
-            </button>
+
           </div>
         )}
         {!(control && phone) && <p className="muted small desk-note">{control ? t.deskControlNote : fill(t.deskWatchNote, { agent })}</p>}
