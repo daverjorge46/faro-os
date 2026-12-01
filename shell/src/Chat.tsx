@@ -545,13 +545,13 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     if (!list) return;
     const picked = [...list];
     if (picker.current) picker.current.value = '';
-    const tooBig = picked.find((file) => file.size > 25 * 1024 * 1024);
+    const tooBig = picked.find((file) => file.size > 200 * 1024 * 1024);
     if (tooBig) setNotice(fill(t.chatFileTooBig, { name: tooBig.name }));
     // Phones can hand back a file they cannot actually give (a cloud copy, another app's private
     // folder): it shows up empty or fails to read. Say so instead of attaching nothing silently.
     void Promise.all(
       picked
-        .filter((file) => file.size <= 25 * 1024 * 1024)
+        .filter((file) => file.size <= 200 * 1024 * 1024)
         .map((file) =>
           file.size === 0
             ? Promise.resolve(null)
@@ -563,7 +563,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         ),
     ).then((checked) => {
       const usable = checked.filter((file): file is File => file !== null);
-      const lost = picked.find((file) => file.size <= 25 * 1024 * 1024 && !usable.includes(file));
+      const lost = picked.find((file) => file.size <= 200 * 1024 * 1024 && !usable.includes(file));
       if (lost) setNotice(fill(t.chatFileUnreadable, { name: lost.name || 'audio' }));
       if (usable.length) setFiles((current) => [...current, ...usable].slice(0, 10));
     });

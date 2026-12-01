@@ -31,7 +31,7 @@ const FLOW_TTL_MS = 5 * 60 * 1000;
 const INVITE_TTL_MS = 5 * 60 * 1000;
 const MAX_BODY_BYTES = 64 * 1024;
 const AGENT_SECRET_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
-const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+const MAX_ATTACHMENT_BYTES = 200 * 1024 * 1024;
 const ATTACHMENT_DAYS = 30;
 const MAX_NAME_LENGTH = 40;
 
@@ -449,14 +449,6 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         // an undecodable name is replaced below
       }
       const name = (path.basename(given.replace(/\\/g, '/')).normalize('NFC').replace(/[^\p{L}\p{N}._ ()-]/gu, '_').replace(/^\.+/, '').slice(-120) || 'file').trim();
-      const chunks: Buffer[] = [];
-      let size = 0;
-      for await (const chunk of req) {
-        size += (chunk as Buffer).length;
-        if (size > MAX_ATTACHMENT_BYTES) throw new HttpError(413, 'That file is larger than 25 MB');
-        chunks.push(chunk as Buffer);
-      }
-      if (size === 0) throw new HttpError(400, 'That file is empty');
       const now = new Date();
       const day = now.toISOString().slice(0, 10);
       // Old days are cleared as new files arrive: this is an inbox, not an archive.
@@ -467,7 +459,22 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       // No chmod on the folder: it inherits the agent's group from the inbox, and must keep doing so.
       fs.mkdirSync(path.join(inbox, day), { recursive: true, mode: 0o750 });
       const file = path.join(inbox, day, `${now.toISOString().slice(11, 19).replace(/:/g, '')}-${randomBytes(3).toString('hex')}-${name}`);
-      fs.writeFileSync(file, Buffer.concat(chunks), { mode: 0o640, flag: 'wx' });
+      // Written as it arrives: audio and video for the agent can be large, and need not sit in memory.
+      const fd = fs.openSync(file, 'wx', 0o640);
+      let size = 0;
+      try {
+        for await (const chunk of req) {
+          size += (chunk as Buffer).length;
+          if (size > MAX_ATTACHMENT_BYTES) throw new HttpError(413, 'That file is larger than 200 MB');
+          fs.writeSync(fd, chunk as Buffer);
+        }
+        if (size === 0) throw new HttpError(400, 'That file is empty');
+      } catch (error) {
+        fs.closeSync(fd);
+        fs.rmSync(file, { force: true });
+        throw error;
+      }
+      fs.closeSync(fd);
       fs.chmodSync(file, 0o640);
       return sendJson(res, 201, { path: file, name, size });
     }
