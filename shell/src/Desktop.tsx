@@ -69,6 +69,7 @@ export function Desktop({ agent }: { agent: string }) {
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
   const resized = useRef(false);
+  const retries = useRef(0);
   const phone = onPhone();
 
   useEffect(() => {
@@ -99,8 +100,20 @@ export function Desktop({ agent }: { agent: string }) {
         client.scaleViewport = true;
         client.focusOnClick = true;
         client.background = 'transparent';
-        client.addEventListener('connect', () => live && setPhase('live'));
-        client.addEventListener('disconnect', () => live && setPhase('ended'));
+        client.addEventListener('connect', () => {
+          if (!live) return;
+          retries.current = 0;
+          setPhase('live');
+        });
+        // A change of the screen's size ends every connection to it: come back on our own, a few times.
+        client.addEventListener('disconnect', () => {
+          if (!live) return;
+          if (retries.current < 3) {
+            retries.current += 1;
+            setPhase('connecting');
+            window.setTimeout(() => live && setAttempt((n) => n + 1), 1200);
+          } else setPhase('ended');
+        });
         client.addEventListener('securityfailure', () => live && setPhase('unavailable'));
         rfb.current = client;
       } catch (e) {
@@ -151,7 +164,7 @@ export function Desktop({ agent }: { agent: string }) {
             {control ? t.deskRelease : phone ? t.deskTakePhone : t.deskTake}
           </button>
         ) : (
-          <button type="button" className="desk-toggle" onClick={() => setAttempt(attempt + 1)}>
+          <button type="button" className="desk-toggle" onClick={() => ((retries.current = 0), setAttempt(attempt + 1))}>
             {t.deskRetry}
           </button>
         )}
