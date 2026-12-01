@@ -12,12 +12,14 @@
     "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {
+    "@google/model-viewer": "^4.4.0",
     "@novnc/novnc": "^1.4.0",
     "@simplewebauthn/browser": "14.0.0",
     "pdfjs-dist": "^4.10.38",
     "qrcode-generator": "^2.0.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "three": "^0.183.2"
   },
   "devDependencies": {
     "@types/react": "^19.1.0",

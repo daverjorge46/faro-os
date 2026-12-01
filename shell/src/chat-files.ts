@@ -11,7 +11,7 @@ const KINDS: Record<string, FileKind> = {
   png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', svg: 'image',
   mp3: 'audio', wav: 'audio', ogg: 'audio', m4a: 'audio', opus: 'audio',
   mp4: 'video', webm: 'video', mov: 'video',
-  pdf: 'document', docx: 'document', xlsx: 'document', pptx: 'document', csv: 'document', zip: 'document',
+  pdf: 'document', docx: 'document', xlsx: 'document', pptx: 'document', csv: 'document', zip: 'document', glb: 'document', gltf: 'document',
 };
 /** Shown only when the agent asks for it with MEDIA:, since answers mention such files all the time. */
 const ON_REQUEST = new Set(['md', 'txt', 'html', 'json']);

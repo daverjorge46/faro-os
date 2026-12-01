@@ -1,5 +1,6 @@
 import { createContext, useEffect, useRef, useState } from 'react';
 import { isText, kindOf } from './chat-files.ts';
+import { isModel, ModelView } from './ModelView.tsx';
 import { Markdown } from './markdown.tsx';
 import { t } from './i18n.ts';
 
@@ -128,7 +129,8 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
         {link && kind === 'audio' && <audio controls autoPlay src={link} />}
         {link && kind === 'video' && <video controls autoPlay playsInline src={link} />}
         {link && text !== null && <div className="viewer-text">{/\.md$/i.test(file.name) ? <Markdown text={text} /> : <pre>{text}</pre>}</div>}
-        {link && !isPdf && text === null && kind === 'document' && <p className="muted">{t.viewerNoPreview}</p>}
+        {link && isModel(file.name) && <ModelView src={link} name={file.name} />}
+        {link && !isPdf && text === null && kind === 'document' && !isModel(file.name) && <p className="muted">{t.viewerNoPreview}</p>}
       </div>
     </div>
   );

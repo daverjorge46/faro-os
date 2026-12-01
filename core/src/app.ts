@@ -110,7 +110,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     "img-src 'self' data: blob:",
     "media-src 'self' blob:",
     "font-src 'self' data: blob:",
-    `connect-src 'self' ${wsUrl.origin}`,
+    `connect-src 'self' blob: ${wsUrl.origin}`,
     "worker-src 'self'",
     "manifest-src 'self'",
     "frame-ancestors 'none'",
