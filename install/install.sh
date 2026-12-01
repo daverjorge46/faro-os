@@ -89,7 +89,10 @@ case "$(dpkg --print-architecture)" in
 esac
 
 log "Installing system packages"
-apt-get update -qq
+# A mirror that does not answer, or another package run holding the lock, must not leave an
+# update waiting for ever: every step here gives up after a while.
+apt-get() { timeout 600 /usr/bin/apt-get -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=1 -o DPkg::Lock::Timeout=120 "$@"; }
+apt-get update -qq || echo "WARNING: could not refresh the package lists; carrying on with the ones already here."
 apt-get install -y -qq ca-certificates curl git openssh-client gnupg xz-utils ufw fail2ban unattended-upgrades \
   debian-keyring debian-archive-keyring apt-transport-https >/dev/null
 

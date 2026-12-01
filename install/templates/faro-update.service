@@ -8,4 +8,4 @@ Type=oneshot
 ExecStart=/opt/faro/src/install/update.sh
 # The installer restarts the Faro services; it must not be killed with them.
 KillMode=process
-TimeoutStartSec=30min
+TimeoutStartSec=20min

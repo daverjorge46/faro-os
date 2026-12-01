@@ -15,7 +15,8 @@ main() {
   [[ -n "$domain" && -d "$src/.git" ]] || { echo "Faro OS update: missing domain or source checkout" >&2; exit 1; }
 
   echo "Faro OS update: fetching"
-  git -C "$src" -c safe.directory="$src" fetch --quiet --depth 1 origin main
+  # With a limit: a stalled connection would otherwise hold every later update back.
+  timeout 180 git -C "$src" -c safe.directory="$src" fetch --quiet --depth 1 origin main
   git -C "$src" -c safe.directory="$src" reset --quiet --hard FETCH_HEAD
 
   echo "Faro OS update: installing $(git -C "$src" -c safe.directory="$src" rev-parse --short HEAD)"
