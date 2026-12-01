@@ -1,5 +1,6 @@
 import { createContext, useEffect, useRef, useState } from 'react';
-import { kindOf } from './chat-files.ts';
+import { isText, kindOf } from './chat-files.ts';
+import { Markdown } from './markdown.tsx';
 import { t } from './i18n.ts';
 
 /** A file to look at without leaving the chat. `url` gives a link that works right now. */
@@ -60,6 +61,8 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
   const [link, setLink] = useState('');
   const [data, setData] = useState<ArrayBuffer | null>(null);
   const [failed, setFailed] = useState(false);
+  const [text, setText] = useState<string | null>(null);
+  const readable = isText(file.name) || file.mime.startsWith('text/');
   const isPdf = file.mime === 'application/pdf' || /\.pdf$/i.test(file.name);
   const kind = file.mime.startsWith('image/') ? 'image' : file.mime.startsWith('audio/') ? 'audio' : file.mime.startsWith('video/') ? 'video' : kindOf(file.name);
 
@@ -76,6 +79,8 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
         const typed = file.mime && body.type !== file.mime ? new Blob([body], { type: file.mime }) : body;
         made = URL.createObjectURL(typed);
         if (isPdf) setData(await typed.arrayBuffer());
+        // Up to a size worth reading on a screen; more than that is for downloading.
+        if (readable && typed.size < 400_000) setText(await typed.text());
         setBlob(typed);
         setLink(made);
       })
@@ -84,7 +89,7 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
       live = false;
       if (made) URL.revokeObjectURL(made);
     };
-  }, [file, isPdf]);
+  }, [file, isPdf, readable]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
@@ -122,7 +127,8 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
         {link && !isPdf && kind === 'image' && <img src={link} alt={file.name} />}
         {link && kind === 'audio' && <audio controls autoPlay src={link} />}
         {link && kind === 'video' && <video controls autoPlay playsInline src={link} />}
-        {link && !isPdf && kind === 'document' && <p className="muted">{t.viewerNoPreview}</p>}
+        {link && text !== null && <div className="viewer-text">{/\.md$/i.test(file.name) ? <Markdown text={text} /> : <pre>{text}</pre>}</div>}
+        {link && !isPdf && text === null && kind === 'document' && <p className="muted">{t.viewerNoPreview}</p>}
       </div>
     </div>
   );

@@ -1,0 +1,209 @@
+import { useContext, useEffect, useState } from 'react';
+import { FileSourceContext } from './ChatFiles.tsx';
+import { conversationTitle } from './Conversations.tsx';
+import { fill, t } from './i18n.ts';
+import { ViewerContext } from './Viewer.tsx';
+
+interface Job {
+  id: string;
+  name?: string;
+  description?: string;
+  enabled?: boolean;
+  schedule?: { kind?: string; expr?: string; tz?: string };
+  state?: { nextRunAtMs?: number; lastRunAtMs?: number; lastStatus?: string };
+}
+
+interface AuditEvent {
+  eventId: string;
+  occurredAt: number;
+  sessionKey?: string;
+  runId?: string;
+  kind?: string;
+  action?: string;
+  status?: string;
+}
+
+interface Run {
+  id: string;
+  at: number;
+  status: string;
+  sessionKey: string;
+  steps: number;
+}
+
+type Tab = 'activity' | 'approvals' | 'identity';
+
+const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const day = (at: number) => {
+  const date = new Date(at);
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) return t.agentToday;
+  if (date.toDateString() === new Date(now.getTime() - 86_400_000).toDateString()) return t.agentYesterday;
+  return date.toLocaleDateString([], { day: 'numeric', month: 'short' });
+};
+
+/** The engine's record, one line per piece of work: when it ended, how, where, and how many steps it took. */
+function runsOf(events: AuditEvent[]): Run[] {
+  const runs = new Map<string, Run>();
+  for (const event of events) {
+    if (!event.runId) continue;
+    const run = runs.get(event.runId) ?? { id: event.runId, at: event.occurredAt, status: '', sessionKey: event.sessionKey ?? '', steps: 0 };
+    run.at = Math.max(run.at, event.occurredAt);
+    if (event.kind === 'agent_run' && event.action?.endsWith('.finished')) run.status = event.status ?? '';
+    else if (event.kind !== 'agent_run') run.steps += 1;
+    runs.set(event.runId, run);
+  }
+  return [...runs.values()].sort((a, b) => b.at - a.at);
+}
+
+const IDENTITY = [
+  { path: 'SOUL.md', title: 'SOUL' },
+  { path: 'MEMORY.md', title: 'MEMORY' },
+  { path: 'IDENTITY.md', title: 'IDENTITY' },
+  { path: 'USER.md', title: 'USER' },
+];
+
+/**
+ * The agent itself: what it does on its own and when, what it has done,
+ * what it was allowed, and the files that say who it is.
+ */
+export function AgentSheet({ agent, online }: { agent: string; online: boolean }) {
+  const source = useContext(FileSourceContext);
+  const view = useContext(ViewerContext);
+  const [tab, setTab] = useState<Tab>('activity');
+  const [jobs, setJobs] = useState<Job[] | null>(null);
+  const [runs, setRuns] = useState<Run[] | null>(null);
+  const [titles, setTitles] = useState<Record<string, string>>({});
+  const [approvals, setApprovals] = useState<Array<Record<string, unknown>> | null>(null);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!source) return;
+    const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'error');
+    if (tab === 'activity') {
+      source.request<{ jobs?: Job[] }>('cron.list', {}).then((r) => setJobs(r.jobs ?? []), fail);
+      source.request<{ events?: AuditEvent[] }>('audit.list', {}).then((r) => setRuns(runsOf(r.events ?? [])), fail);
+      source
+        .request<{ sessions?: Array<Record<string, unknown>> }>('sessions.list', { limit: 200 })
+        .then((r) => setTitles(Object.fromEntries((r.sessions ?? []).map((s) => [String(s.key), conversationTitle(s)]))))
+        .catch(() => undefined);
+    }
+    if (tab === 'approvals') source.request<{ items?: Array<Record<string, unknown>> }>('approval.history', {}).then((r) => setApprovals(r.items ?? []), fail);
+  }, [source, tab]);
+
+  const runNow = (job: Job) => {
+    if (!source) return;
+    setBusy(job.id);
+    source
+      .request('cron.run', { id: job.id })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'))
+      .finally(() => setBusy(''));
+  };
+  const openFile = (path: string) => {
+    if (!source) return;
+    view({ name: path, mime: 'text/plain', url: () => source.request<{ url: string }>('sessions.files.download', { sessionKey: source.sessionKey(), path }).then((file) => file.url) });
+  };
+
+  const days: Array<{ label: string; runs: Run[] }> = [];
+  for (const run of runs ?? []) {
+    const label = day(run.at);
+    const last = days[days.length - 1];
+    if (last && last.label === label) last.runs.push(run);
+    else days.push({ label, runs: [run] });
+  }
+
+  return (
+    <section className="pane">
+      <header className="pane-head agent">
+        <span className={`chat-orb big ${online ? 'online' : 'offline'}`} aria-hidden="true" />
+        <h2>{agent}</h2>
+        <p className="muted small">{online ? t.agentOnline : t.chatOffline}</p>
+        <div className="pane-tabs" role="tablist">
+          {(['activity', 'approvals', 'identity'] as Tab[]).map((id) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => (setTab(id), setError(''))}>
+              {t.agentTabs[id]}
+            </button>
+          ))}
+        </div>
+      </header>
+      <div className="pane-body">
+        {error && <p className="conv-error">{error}</p>}
+        {tab === 'activity' && (
+          <>
+            <h3>{fill(t.agentScheduled, { count: jobs?.length ?? 0 })}</h3>
+            {jobs === null && <p className="muted">{t.loading}</p>}
+            <ul className="agent-list">
+              {jobs?.map((job) => (
+                <li key={job.id} className={job.enabled === false ? 'off' : ''}>
+                  <div>
+                    <strong>{job.name ?? job.id}</strong>
+                    {job.description && <p className="muted small">{job.description}</p>}
+                    <p className="muted small">
+                      {[job.enabled === false ? t.agentPaused : job.state?.nextRunAtMs ? fill(t.agentNext, { when: `${day(job.state.nextRunAtMs)} ${clock(job.state.nextRunAtMs)}` }) : '', job.state?.lastRunAtMs ? fill(t.agentLast, { when: `${day(job.state.lastRunAtMs)} ${clock(job.state.lastRunAtMs)}`, status: job.state.lastStatus ?? '' }) : '']
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </div>
+                  <button type="button" className="agent-run" onClick={() => runNow(job)} disabled={busy === job.id}>
+                    {t.agentRunNow}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {days.map((group) => (
+              <div key={group.label}>
+                <h3>{group.label}</h3>
+                <ul className="agent-list">
+                  {group.runs.map((run) => (
+                    <li key={run.id}>
+                      <div>
+                        <strong>{titles[run.sessionKey] ?? t.agentWork}</strong>
+                        <p className="muted small">{[clock(run.at), run.steps ? fill(t.agentSteps, { count: run.steps }) : '', run.status && run.status !== 'succeeded' ? run.status : ''].filter(Boolean).join(' · ')}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </>
+        )}
+        {tab === 'approvals' && (
+          <>
+            <h3>{t.agentApprovals}</h3>
+            {approvals === null && <p className="muted">{t.loading}</p>}
+            {approvals?.length === 0 && <p className="muted">{t.agentNoApprovals}</p>}
+            <ul className="agent-list">
+              {approvals?.map((item, index) => {
+                const text = (key: string) => (typeof item[key] === 'string' ? (item[key] as string) : '');
+                const at = typeof item.resolvedAtMs === 'number' ? item.resolvedAtMs : typeof item.createdAtMs === 'number' ? item.createdAtMs : 0;
+                return (
+                  <li key={text('id') || index}>
+                    <div>
+                      <strong>{text('title') || text('summary') || text('kind') || text('id')}</strong>
+                      {(text('description') || text('command')) && <p className="muted small">{text('description') || text('command')}</p>}
+                      <p className="muted small">{[text('decision') || text('status'), at ? `${day(at)} ${clock(at)}` : ''].filter(Boolean).join(' · ')}</p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+        {tab === 'identity' && (
+          <>
+            <p className="muted small">{fill(t.agentIdentityIntro, { agent })}</p>
+            <div className="agent-cards">
+              {IDENTITY.map((file) => (
+                <button key={file.path} type="button" className={`agent-card ${file.title.toLowerCase()}`} onClick={() => openFile(file.path)}>
+                  <strong>{file.title}</strong>
+                  <span>{t.agentIdentityNote[file.title as keyof typeof t.agentIdentityNote]}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

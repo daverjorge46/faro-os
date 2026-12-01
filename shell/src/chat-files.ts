@@ -53,3 +53,15 @@ export function splitMedia(text: string): { text: string; files: string[] } {
   for (const match of body.matchAll(TICKED)) add(match[1]!, false);
   return { text: body.replace(/\n{3,}/g, '\n\n').trim(), files };
 }
+
+/** Picture, sound or film, by its name; null for anything else. */
+export function mediaKind(path: string): Exclude<FileKind, 'document'> | null {
+  const kind = KINDS[extension(path)];
+  return kind && kind !== 'document' ? kind : null;
+}
+
+const TEXT = new Set(['md', 'txt', 'json', 'csv', 'log', 'yaml', 'yml', 'toml', 'conf', 'sh', 'py', 'js', 'ts', 'html', 'css', 'xml']);
+/** Readable as it is, with no program of its own. */
+export function isText(path: string): boolean {
+  return TEXT.has(extension(path));
+}

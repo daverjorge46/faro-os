@@ -1,0 +1,189 @@
+import { useContext, useEffect, useState } from 'react';
+import { isText, kindOf, mediaKind, nameOf } from './chat-files.ts';
+import { FileSourceContext } from './ChatFiles.tsx';
+import { fill, t } from './i18n.ts';
+import { ViewerContext } from './Viewer.tsx';
+
+interface Entry {
+  path: string;
+  name: string;
+  kind: 'file' | 'directory';
+  size?: number;
+  updatedAtMs?: number;
+}
+
+interface Listing {
+  browser?: { path?: string; parentPath?: string; entries?: Entry[] };
+}
+
+function sizeOf(bytes?: number): string {
+  if (!bytes) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function dayOf(at?: number): string {
+  return at ? new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' }) : '';
+}
+
+/** The engine's own folders and version control: nothing the owner made or asked for. */
+const hidden = (entry: Entry) => entry.name.startsWith('.');
+
+/** One picture in the grid. Its link is asked for when the tile is drawn, and lasts long enough to load it. */
+function Thumb({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
+  const source = useContext(FileSourceContext);
+  const [url, setUrl] = useState('');
+  const kind = mediaKind(entry.path);
+  useEffect(() => {
+    if (kind !== 'image' || !source) return;
+    let live = true;
+    source
+      .request<{ url?: string }>('sessions.files.download', { sessionKey: source.sessionKey(), path: entry.path })
+      .then((file) => live && file.url && setUrl(file.url))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [source, entry.path, kind]);
+  return (
+    <button type="button" className={`lib-tile ${kind ?? ''}`} onClick={onOpen} aria-label={entry.name} title={entry.name}>
+      {kind === 'image' && url && <img src={url} alt="" loading="lazy" />}
+      {kind === 'video' && <span className="lib-play" aria-hidden="true" />}
+      {kind === 'audio' && <span className="lib-note" aria-hidden="true">♪</span>}
+      {kind !== 'image' && <span className="lib-tile-name">{entry.name}</span>}
+    </button>
+  );
+}
+
+/**
+ * What the agent has made and been given: its workspace, as files to walk
+ * through and as a wall of pictures, sound and film.
+ */
+export function Library({ agent }: { agent: string }) {
+  const source = useContext(FileSourceContext);
+  const view = useContext(ViewerContext);
+  const [tab, setTab] = useState<'files' | 'media'>('files');
+  const [path, setPath] = useState('');
+  const [entries, setEntries] = useState<Entry[] | null>(null);
+  const [media, setMedia] = useState<Entry[] | null>(null);
+  const [error, setError] = useState('');
+
+  const list = (at: string) => {
+    if (!source) return Promise.reject(new Error('offline'));
+    return source.request<Listing>('sessions.files.list', { sessionKey: source.sessionKey(), path: at }).then((result) => (result.browser?.entries ?? []).filter((e) => !hidden(e)));
+  };
+
+  useEffect(() => {
+    if (tab !== 'files') return;
+    let live = true;
+    setEntries(null);
+    setError('');
+    list(path)
+      .then((found) => live && setEntries(found.sort((a, b) => Number(b.kind === 'directory') - Number(a.kind === 'directory') || (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0))))
+      .catch((e: unknown) => live && setError(e instanceof Error ? e.message : 'error'));
+    return () => {
+      live = false;
+    };
+  }, [tab, path]);
+
+  // Pictures, sound and film, wherever in the workspace they are. A walk with a limit: a workspace can be large.
+  useEffect(() => {
+    if (tab !== 'media' || media) return;
+    let live = true;
+    void (async () => {
+      const found: Entry[] = [];
+      const queue: Array<{ at: string; depth: number }> = [{ at: '', depth: 0 }];
+      let calls = 0;
+      while (queue.length > 0 && calls < 40 && found.length < 200) {
+        const { at, depth } = queue.shift()!;
+        calls += 1;
+        let here: Entry[] = [];
+        try {
+          here = await list(at);
+        } catch {
+          continue;
+        }
+        for (const entry of here) {
+          if (entry.kind === 'directory') {
+            if (depth < 3 && entry.name !== 'node_modules') queue.push({ at: entry.path, depth: depth + 1 });
+          } else if (mediaKind(entry.path)) found.push(entry);
+        }
+      }
+      if (live) setMedia(found.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0)).slice(0, 120));
+    })();
+    return () => {
+      live = false;
+    };
+  }, [tab, media]);
+
+  const open = (entry: Entry) => {
+    if (!source) return;
+    view({
+      name: entry.name,
+      mime: isText(entry.path) ? 'text/plain' : '',
+      url: () => source.request<{ url: string }>('sessions.files.download', { sessionKey: source.sessionKey(), path: entry.path }).then((file) => file.url),
+    });
+  };
+  const crumbs = path ? path.split('/') : [];
+
+  return (
+    <section className="pane">
+      <header className="pane-head">
+        <h2>{t.libTitle}</h2>
+        <p className="muted small">{fill(t.libIntro, { agent })}</p>
+        <div className="pane-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === 'files'} className={tab === 'files' ? 'on' : ''} onClick={() => setTab('files')}>
+            {t.libFiles}
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'media'} className={tab === 'media' ? 'on' : ''} onClick={() => setTab('media')}>
+            {t.libMedia}
+          </button>
+        </div>
+      </header>
+      <div className="pane-body">
+        {error && <p className="conv-error">{error}</p>}
+        {tab === 'files' && (
+          <>
+            <nav className="lib-crumbs" aria-label={t.libFiles}>
+              <button type="button" onClick={() => setPath('')}>
+                {t.libRoot}
+              </button>
+              {crumbs.map((part, index) => (
+                <button key={index} type="button" onClick={() => setPath(crumbs.slice(0, index + 1).join('/'))}>
+                  / {part}
+                </button>
+              ))}
+            </nav>
+            {entries === null && !error && <p className="muted">{t.loading}</p>}
+            {entries?.length === 0 && <p className="muted">{t.libEmpty}</p>}
+            <ul className="lib-list">
+              {entries?.map((entry) => (
+                <li key={entry.path}>
+                  <button type="button" onClick={() => (entry.kind === 'directory' ? setPath(entry.path) : open(entry))}>
+                    <span className={`lib-kind ${entry.kind === 'directory' ? 'folder' : kindOf(entry.path)}`}>{entry.kind === 'directory' ? '▸' : (/\.([a-z0-9]+)$/i.exec(entry.name)?.[1] ?? '·').slice(0, 4).toUpperCase()}</span>
+                    <span className="lib-name">
+                      <strong>{nameOf(entry.path)}</strong>
+                      <span className="muted small">{[entry.kind === 'directory' ? t.libFolder : sizeOf(entry.size), dayOf(entry.updatedAtMs)].filter(Boolean).join(' · ')}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {tab === 'media' && (
+          <>
+            {media === null && <p className="muted">{t.loading}</p>}
+            {media?.length === 0 && <p className="muted">{t.libNoMedia}</p>}
+            <div className="lib-grid">
+              {media?.map((entry) => (
+                <Thumb key={entry.path} entry={entry} onOpen={() => open(entry)} />
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

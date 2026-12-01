@@ -6,7 +6,9 @@ import type { ChatMessage, ChatState, ToolStep } from './chat-state.ts';
 import { ask, getHub } from './api.ts';
 import type { ApiTarget } from './api.ts';
 import { splitMedia } from './chat-files.ts';
+import { AgentSheet } from './AgentSheet.tsx';
 import { Conversations, conversationTitle } from './Conversations.tsx';
+import { Library } from './Library.tsx';
 import { FileCards, FileSourceContext } from './ChatFiles.tsx';
 import type { FileSource } from './ChatFiles.tsx';
 import { Gateway } from './gateway.ts';
@@ -181,6 +183,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   voiceLangNow.current = voiceLang;
   const [viewing, setViewing] = useState<Viewable | null>(null);
   const [drawer, setDrawer] = useState(false);
+  const [tab, setTab] = useState<'chat' | 'library' | 'agent'>('chat');
   const [title, setTitle] = useState('');
   const [skills, setSkills] = useState<SkillChoice[]>([]);
   const [others, setOthers] = useState<ApiTarget[]>([]);
@@ -980,6 +983,29 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
           </div>
         </div>
       </form>
+      <nav className="chat-nav" aria-label={state.systemName}>
+        <button type="button" className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')} aria-current={tab === 'chat'}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 5h16v11H9l-5 4z" />
+          </svg>
+          <span>{t.navChat}</span>
+        </button>
+        <button type="button" className={tab === 'library' ? 'on' : ''} onClick={() => setTab('library')} aria-current={tab === 'library'}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 4h7v7H4zM13 13h7v7h-7zM4 13h7v7H4zM16.500 4l3.500 3.500-3.500 3.500-3.500-3.500z" />
+          </svg>
+          <span>{t.navLibrary}</span>
+        </button>
+        <button type="button" className={tab === 'agent' ? 'on' : ''} onClick={() => setTab('agent')} aria-current={tab === 'agent'}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" />
+          </svg>
+          <span>{fill(t.navAgent, { agent })}</span>
+        </button>
+      </nav>
+      {tab === 'library' && <Library agent={agent} />}
+      {tab === 'agent' && <AgentSheet agent={agent} online={status === 'online'} />}
       {viewing && <Viewer file={viewing} onClose={() => setViewing(null)} />}
       {drawer && <Conversations request={fileSource.request} activeKey={sessionKey.current} onPick={openConversation} onGone={() => openConversation('')} onRenamed={loadSession} onClose={() => setDrawer(false)} />}
     </div>
