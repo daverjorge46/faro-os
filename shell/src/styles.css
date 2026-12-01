@@ -3368,3 +3368,14 @@ button.chat-title {
 .chat-nav button span {
   white-space: nowrap;
 }
+
+/* The microphone during a call: open (listening), closed by the owner, or closed while the agent speaks. */
+.chat-icon.mic-switch.open {
+  background: color-mix(in srgb, var(--ok) 22%, transparent);
+  color: var(--ok);
+}
+
+.chat-icon.mic-switch.cut {
+  background: color-mix(in srgb, var(--lamp) 20%, transparent);
+  color: var(--lamp);
+}

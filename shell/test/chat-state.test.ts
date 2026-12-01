@@ -98,17 +98,3 @@ test('what the engine delivers with an answer is kept, from its own links only',
   const done = reduce(emptyChat, { event: 'chat', payload: { sessionKey: KEY, runId: 'm1', state: 'final', message: { content } } }, KEY, 2);
   assert.equal(done.messages.at(-1)?.media?.length, 2);
 });
-
-test('cutting in while the agent speaks: its own voice is not an interruption', async () => {
-  const { interruption, isStopOnly } = await import('../src/voice-barge.ts');
-  const speaking = 'George, el informe de ventas está listo. Lo guardé en la carpeta de salida para que lo revises.';
-  assert.equal(interruption('el informe de ventas está', speaking), 'echo');
-  assert.equal(interruption('para', speaking), 'echo', 'a lone "para" may be the agent\'s own word');
-  assert.equal(interruption('Norton para', speaking), 'stop');
-  assert.equal(interruption('stop', speaking), 'stop');
-  assert.equal(interruption('espera un momento', speaking), 'stop');
-  assert.equal(interruption('no no eso no era lo que quería', speaking), 'speech');
-  assert.equal(interruption('eh', speaking), 'none');
-  assert.equal(isStopOnly('para ya por favor'), true);
-  assert.equal(isStopOnly('para mañana necesito el informe'), false);
-});

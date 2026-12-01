@@ -23,7 +23,6 @@ import type { Approval, Ask } from './Requests.tsx';
 import { Viewer, ViewerContext } from './Viewer.tsx';
 import type { Viewable } from './Viewer.tsx';
 import { forSpeech, recognitionClass } from './Voice.tsx';
-import { interruption, isStopOnly } from './voice-barge.ts';
 import type { Recognition } from './Voice.tsx';
 
 /**
@@ -55,11 +54,13 @@ interface SessionInfo {
 /** How a message says which files came with it: the agent reads the paths, the person sees the names. */
 const ATTACHED_HEADER = '[Attached files: read them from these paths]';
 /** Added to what is said aloud, so the agent knows its answer will be heard. The person never sees it. */
+/** Added when the owner stopped the agent mid-answer to say this. */
+const CUT_IN_NOTE = "[The owner stopped you while you were speaking, to say this. Do not carry on with what you were saying unless they ask: answer this.]";
 const SPOKEN_NOTE = "[Spoken through Faro's chat. Your answer is read aloud in your own voice: answer in the language spoken to you, briefly, in plain sentences, with no lists, tables, code or markdown.]";
 const ATTACHED_LINE = /^📎 (.+) → (\/.+)$/;
 
 function splitAttachments(full: string): { body: string; files: string[] } {
-  const text = full.replace(SPOKEN_NOTE, '').trim();
+  const text = full.replace(SPOKEN_NOTE, '').replace(CUT_IN_NOTE, '').trim();
   const at = text.indexOf(ATTACHED_HEADER);
   if (at < 0) return { body: text, files: [] };
   const files = text
@@ -261,6 +262,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   const dictation = useRef<Recognition | null>(null);
   const player = useRef<HTMLAudioElement | null>(null);
   const silences = useRef(0);
+  const cutIn = useRef(false);
   const wakeLock = useRef<{ release(): Promise<void> } | null>(null);
   const spoken = useRef('');
   const agent = state.agentName;
@@ -598,14 +600,15 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
 
   // ---- a call: speech in, the same conversation, the agent's voice out -------------
   /**
-   * Takes down what the person says. Given what the agent is saying at the moment, it listens over
-   * the agent's voice instead: the person can cut in, and the agent falls silent to hear them.
+   * Takes down what the person says, then sends it. The microphone is only open while the agent is
+   * silent: a phone's speaker is right next to its microphone, and what the agent said was heard back
+   * and sent as if the person had said it. To speak over the agent, the person taps the microphone.
    */
-  const listen = useCallback((over?: string) => {
+  const listen = useCallback(() => {
     const Recognizer = recognitionClass();
     if (!Recognizer || !voiceOn.current) return;
-    if (over === undefined) setVoice('listening');
-    // Muted: the conversation stays open, the agent is still heard, and nothing said is taken down.
+    setVoice('listening');
+    // Muted: the conversation stays open, and nothing is taken down until the microphone is opened again.
     if (mutedNow.current || heldNow.current) return;
     const rec = new Recognizer();
     recognition.current = rec;
@@ -613,8 +616,6 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     rec.continuous = false;
     rec.interimResults = true;
     let final = '';
-    // Listening over the agent: nothing counts until the person is heard, and not the agent's own voice.
-    let cutIn = over === undefined;
     rec.onresult = (event) => {
       let interim = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -622,16 +623,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         if (result.isFinal) final += result[0]!.transcript;
         else interim += result[0]!.transcript;
       }
-      const text = (final + interim).trim();
-      if (!cutIn) {
-        const kind = interruption(text, over ?? '');
-        if (kind === 'none' || kind === 'echo') return;
-        cutIn = true;
-        player.current?.pause();
-        window.speechSynthesis?.cancel();
-        setVoice('listening');
-      }
-      setHeard(text);
+      setHeard((final + interim).trim());
     };
     rec.onerror = (event) => {
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
@@ -641,23 +633,23 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     };
     rec.onend = () => {
       if (!voiceOn.current || recognition.current !== rec) return;
-      if (!cutIn) {
-        // Only the agent was heard. Keep an ear open for as long as it speaks.
-        recognition.current = null;
-        if (voiceNow.current === 'speaking') listen(over);
-        return;
-      }
+      recognition.current = null;
       const said = final.trim();
       setHeard('');
-      // "Stop", "wait": the agent is quiet now, and that was all that was meant.
-      if (over !== undefined && isStopOnly(said)) return listen();
-      // Nothing said: listen again a few times, then hang up rather than chime forever.
-      if (!said) return ++silences.current >= 3 ? endVoice() : listen();
+      // Nothing said: listen again a few times, then close the microphone rather than chime forever.
+      if (!said) {
+        if (++silences.current < 3) return listen();
+        silences.current = 0;
+        mutedNow.current = true;
+        setMuted(true);
+        return;
+      }
       silences.current = 0;
+      const note = cutIn.current ? `${CUT_IN_NOTE}\n${SPOKEN_NOTE}` : SPOKEN_NOTE;
+      cutIn.current = false;
       setVoice('waiting');
-      send(`${said}\n\n${SPOKEN_NOTE}`);
+      send(`${said}\n\n${note}`);
     };
-    if (over === undefined) setVoice('listening');
     try {
       rec.start();
     } catch {
@@ -679,6 +671,14 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     setVoice('off');
   }, []);
   useEffect(() => endVoice, [endVoice]);
+  // While the agent works or speaks the microphone is closed: nothing around it, its own voice included, is taken down.
+  useEffect(() => {
+    if (voice !== 'waiting' && voice !== 'speaking') return;
+    const rec = recognition.current;
+    recognition.current = null;
+    rec?.abort();
+    setHeard('');
+  }, [voice]);
   useEffect(() => () => dictation.current?.abort(), []);
 
   const startCall = () => {
@@ -705,7 +705,13 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     listen();
   };
 
+  /**
+   * The one switch of a call. While the agent speaks, it stops it and opens the microphone. Otherwise
+   * it closes or opens the microphone; closed, nothing around is taken down, and the agent still speaks.
+   */
   const toggleMute = () => {
+    if (!voiceOn.current) return;
+    if (voice === 'speaking') return interrupt();
     const next = !mutedNow.current;
     mutedNow.current = next;
     setMuted(next);
@@ -714,7 +720,10 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       recognition.current = null;
       rec?.abort();
       setHeard('');
-    } else if (voiceOn.current && voice === 'listening') listen();
+    } else if (voice === 'listening') {
+      silences.current = 0;
+      listen();
+    }
   };
 
   // A card came up during a spoken conversation: stop taking down what is said; listen again once it is answered.
@@ -731,11 +740,16 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   /** Stops whatever is being said and listens: the person spoke over the agent, or tapped. */
   const interrupt = () => {
     if (!voiceOn.current || voice !== 'speaking') return;
-    player.current?.pause();
+    if (player.current) {
+      player.current.onended = player.current.onerror = null;
+      player.current.pause();
+    }
     window.speechSynthesis?.cancel();
-    const open = recognition.current;
-    recognition.current = null;
-    open?.abort();
+    // Stopped to be heard: the microphone opens even if it was closed, and the agent is told it was cut off.
+    cutIn.current = true;
+    mutedNow.current = false;
+    setMuted(false);
+    silences.current = 0;
     listen();
   };
 
@@ -747,13 +761,9 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     const words = forSpeech(splitMedia(last.text).text);
     if (!words) return listen();
     setVoice('speaking');
+    // Finished speaking: the microphone opens, unless the person closed it.
     const again = () => {
-      if (!voiceOn.current) return;
-      // The ear kept open while speaking gives way to plain listening.
-      const open = recognition.current;
-      recognition.current = null;
-      open?.abort();
-      listen();
+      if (voiceOn.current && voiceNow.current === 'speaking') listen();
     };
     const browserVoice = () => {
       if (!voiceOn.current) return;
@@ -761,7 +771,6 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
       utterance.lang = voiceLangNow.current;
       utterance.onend = utterance.onerror = again;
       window.speechSynthesis.speak(utterance);
-      listen(words);
     };
     // The agent's own voice, made by the engine; the browser's voice if that fails.
     const gw = gateway.current;
@@ -778,7 +787,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         audio.onerror = browserVoice;
         if (audio.src.startsWith('blob:')) URL.revokeObjectURL(audio.src);
         audio.src = soundUrl(speech.audioBase64, speech.mimeType ?? 'audio/mpeg');
-        audio.play().then(() => listen(words), browserVoice);
+        audio.play().catch(browserVoice);
       })
       .catch(browserVoice);
   }, [voice, chat.run, last, listen]);
@@ -988,10 +997,17 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
               </button>
             )}
 {voice !== 'off' ? (
-              <button type="button" className={`chat-icon${muted ? ' muted' : ''}`} onClick={toggleMute} aria-label={muted ? t.callUnmute : t.callMute} title={muted ? t.callUnmute : t.callMute} aria-pressed={muted}>
+              <button
+                type="button"
+                className={`chat-icon mic-switch${voice === 'speaking' ? ' cut' : muted ? ' muted' : voice === 'listening' ? ' open' : ''}`}
+                onClick={toggleMute}
+                aria-label={voice === 'speaking' ? t.callInterrupt : muted ? t.callUnmute : t.callMute}
+                title={voice === 'speaking' ? t.callInterrupt : muted ? t.callUnmute : t.callMute}
+                aria-pressed={!muted && voice === 'listening'}
+              >
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" />
-                  {muted && <path d="M4 4l16 16" />}
+                  {(muted || voice !== 'listening') && <path d="M4 4l16 16" />}
                 </svg>
               </button>
             ) : (
