@@ -115,6 +115,7 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
     }
   };
   // A one-time code from the engine itself: what the OpenClaw app scans to pair. Not Faro's device code.
+  // 'limited' gives the app both halves it opens: the phone's tools for the agent (node) and its own chat (operator, no admin).
   const connectPhone = async () => {
     setBusy('setup');
     setCopied(false);
@@ -127,7 +128,7 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
       const link = await fetch('/faro/api/phones/link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
       if (!link.ok) throw new Error(String(link.status));
       const { path } = (await link.json()) as { path: string };
-      const r = await gateway.current!.request<{ setupCode?: string; expiresAtMs?: number }>('device.pair.setupCode', { bootstrapProfile: 'node', includeQr: false });
+      const r = await gateway.current!.request<{ setupCode?: string; expiresAtMs?: number }>('device.pair.setupCode', { bootstrapProfile: 'limited', includeQr: false });
       if (!r.setupCode) throw new Error('no setup code');
       const code = withAddress(r.setupCode, `wss://${location.host}${path}`);
       const qr = await QRCode.toDataURL(code, { errorCorrectionLevel: 'M', margin: 1, width: 480 });
