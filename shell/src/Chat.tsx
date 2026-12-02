@@ -219,6 +219,11 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const [viewing, setViewing] = useState<Viewable | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [tab, setTab] = useState<'chat' | 'desktop' | 'plans' | 'library' | 'agent'>('chat');
+  // A light tap under the finger when moving between sections (phones that cannot, ignore it).
+  const goTab = (next: 'chat' | 'desktop' | 'plans' | 'library' | 'agent') => {
+    if (next !== tab) navigator.vibrate?.(8);
+    setTab(next);
+  };
   const openBrowser = useCallback(() => setTab('desktop'), []);
   // The browser tab shows the shared web page; the whole desktop is one tap away.
   const [browseMode, setBrowseMode] = useState<'web' | 'desktop'>(() => (localStorage.getItem('faro.browser-mode') === 'desktop' ? 'desktop' : 'web'));
@@ -325,7 +330,11 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     gw.request<{ sessions?: Array<Record<string, unknown>> }>('sessions.list', { limit: 100 })
       .then((list) => {
         const entry = list.sessions?.find((s) => sameSession(s.key, sessionKey.current || 'main') && (s.isMain === true || s.key === sessionKey.current));
-        if (!entry) return;
+        if (!entry) {
+          // A conversation remembered on this device that no longer exists: back to the main one.
+          if (sessionKey.current && !sameSession(sessionKey.current, 'main') && (list.sessions?.length ?? 0) < 100) setLost(true);
+          return;
+        }
         if (typeof entry.key === 'string') sessionKey.current = entry.key;
         setTitle(conversationTitle(entry));
         setAside(stored<ChatMessage[]>(ASIDE_KEY + sessionKey.current, []));
@@ -388,6 +397,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   }, []);
 
   /** Reads another conversation: everything on screen belongs to the one being left. */
+  const [lost, setLost] = useState(false);
   const openConversation = useCallback(
     (key: string) => {
       setDrawer(false);
@@ -406,6 +416,11 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     },
     [loadHistory, loadSession],
   );
+  useEffect(() => {
+    if (!lost) return;
+    setLost(false);
+    openConversation('');
+  }, [lost, openConversation]);
 
   const patchSession = (patch: Record<string, unknown>) => {
     const gw = gateway.current;
@@ -1018,6 +1033,13 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
               <Orb avatar={avatar} className="online big" />
               <h2>{fill(t.chatHello, { agent })}</h2>
               <p className="muted">{t.chatHelloHint}</p>
+              <div className="chat-starters">
+                {t.setupStarters.map((starter) => (
+                  <button key={starter} type="button" onClick={() => send(fill(starter, { agent }))} disabled={status !== 'online'}>
+                    {fill(starter, { agent })}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           {!loaded && <p className="muted chat-loading">{t.loading}</p>}
@@ -1193,32 +1215,32 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         </div>
       </form>
       <nav className="chat-nav" aria-label={state.systemName}>
-        <button type="button" className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')} aria-current={tab === 'chat'}>
+        <button type="button" className={tab === 'chat' ? 'on' : ''} onClick={() => goTab('chat')} aria-current={tab === 'chat'}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 5h16v11H9l-5 4z" />
           </svg>
           <span>{t.navChat}</span>
         </button>
-        <button type="button" className={tab === 'desktop' ? 'on' : ''} onClick={() => setTab('desktop')} aria-current={tab === 'desktop'}>
+        <button type="button" className={tab === 'desktop' ? 'on' : ''} onClick={() => goTab('desktop')} aria-current={tab === 'desktop'}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 5h18v11H3zM9 20h6M12 16v4" />
           </svg>
           <span>{t.navDesktop}</span>
         </button>
-        <button type="button" className={tab === 'plans' ? 'on' : ''} onClick={() => setTab('plans')} aria-current={tab === 'plans'}>
+        <button type="button" className={tab === 'plans' ? 'on' : ''} onClick={() => goTab('plans')} aria-current={tab === 'plans'}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <rect x="4" y="4" width="16" height="16" rx="3" />
             <path d="M8.500 12.500l2.500 2.500 4.500-5" />
           </svg>
           <span>{t.navPlans}</span>
         </button>
-        <button type="button" className={tab === 'library' ? 'on' : ''} onClick={() => setTab('library')} aria-current={tab === 'library'}>
+        <button type="button" className={tab === 'library' ? 'on' : ''} onClick={() => goTab('library')} aria-current={tab === 'library'}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 4h7v7H4zM13 13h7v7h-7zM4 13h7v7H4zM16.500 4l3.500 3.500-3.500 3.500-3.500-3.500z" />
           </svg>
           <span>{t.navLibrary}</span>
         </button>
-        <button type="button" className={tab === 'agent' ? 'on' : ''} onClick={() => setTab('agent')} aria-current={tab === 'agent'}>
+        <button type="button" className={tab === 'agent' ? 'on' : ''} onClick={() => goTab('agent')} aria-current={tab === 'agent'}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4" />
             <path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" />

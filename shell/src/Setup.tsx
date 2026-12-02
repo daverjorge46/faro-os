@@ -245,7 +245,7 @@ export function Setup({
         {step === 'personality' && (
           <>
             <h1>{fill(t.setupPersonalityTitle, { agent })}</h1>
-            <p className="setup-lead">{t.setupPersonalityLead}</p>
+            <p className="setup-lead">{fill(t.setupPersonalityLead, { agent })}</p>
             <div className="setup-tones">
               {TONES.map((choice) => (
                 <button key={choice} type="button" className={tone === choice ? 'on' : ''} onClick={() => setTone(choice)}>

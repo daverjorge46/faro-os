@@ -4426,3 +4426,143 @@ button.chat-title {
 .setup-again p {
   margin: 2px 0 0;
 }
+
+/* The main action of a screen: the lamp's light. */
+.setup-foot .desk-write,
+.profile-create .desk-write,
+.setup-body .desk-write {
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--lamp), var(--ember));
+  color: var(--on-lamp);
+  font: inherit;
+  font-weight: 600;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--ember) 30%, transparent);
+  cursor: pointer;
+  transition: transform 0.1s, box-shadow 0.2s, opacity 0.2s;
+}
+
+.setup-foot .desk-write:active,
+.profile-create .desk-write:active,
+.setup-body .desk-write:active {
+  transform: scale(0.97);
+}
+
+.setup-foot .desk-write:disabled,
+.profile-create .desk-write:disabled {
+  opacity: 0.55;
+  box-shadow: none;
+}
+
+.profile-create .desk-write {
+  padding: 12px 18px;
+}
+
+/* ---- liveliness ----------------------------------------------------------------- */
+
+/* Each message arrives with a short rise. */
+.chat-row {
+  animation: row-in 0.28s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+@keyframes row-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* The composer glows a little while you write. */
+.composer {
+  transition: border-color 0.15s, box-shadow 0.25s;
+}
+
+.composer:focus-within {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--lamp) 14%, transparent), 0 10px 30px color-mix(in srgb, var(--lamp) 10%, transparent);
+}
+
+/* The section you are in: a lit pill behind its icon. */
+.chat-nav button {
+  position: relative;
+  transition: color 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.chat-nav button svg {
+  position: relative;
+  z-index: 1;
+  transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.25, 1.4);
+}
+
+.chat-nav button::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  width: 52px;
+  height: 30px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--lamp) 16%, transparent);
+  transform: translateX(-50%) scaleX(0.4);
+  opacity: 0;
+  transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.25, 1.2), opacity 0.2s;
+}
+
+.chat-nav button.on::before {
+  transform: translateX(-50%) scaleX(1);
+  opacity: 1;
+}
+
+.chat-nav button:active svg {
+  transform: scale(0.88);
+}
+
+.chat-nav button.on span {
+  font-weight: 600;
+}
+
+/* Panes slide in from below, as on a phone. */
+.pane {
+  animation: pane-in 0.22s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+@keyframes pane-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Things to say when the conversation is empty. */
+.chat-starters {
+  display: grid;
+  gap: 8px;
+  width: min(100%, 420px);
+  margin-top: 18px;
+}
+
+.chat-starters button {
+  padding: 11px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s, transform 0.1s;
+}
+
+.chat-starters button:hover {
+  border-color: var(--lamp);
+}
+
+.chat-starters button:active {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-row,
+  .pane,
+  .setup-body,
+  .profile,
+  .setup-glow {
+    animation: none !important;
+  }
+}
