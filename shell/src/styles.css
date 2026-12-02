@@ -4566,3 +4566,19 @@ button.chat-title {
     animation: none !important;
   }
 }
+
+/* Five tabs on a narrow phone: they scroll sideways instead of squeezing. */
+.pane-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pane-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.pane-tabs button {
+  flex: none;
+  white-space: nowrap;
+}
