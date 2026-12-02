@@ -17,7 +17,17 @@ export interface BridgeOptions {
   clientIp(req: http.IncomingMessage): string;
   /** The engine identity this browser acts as, or undefined when it is not signed in. */
   identityFor(req: http.IncomingMessage): string | undefined;
+  /** Whether the owner lets the engine's own apps (the Android app, paired with the engine) connect. */
+  devicesAllowed?(): boolean;
 }
+
+function withoutUser(headers: Record<string, string>): Record<string, string> {
+  const { 'x-forwarded-user': _user, ...rest } = headers;
+  return rest;
+}
+
+/** Native apps open at most this many connections per address per minute. */
+const DEVICE_UPGRADES_PER_MINUTE = 20;
 
 function isLoopback(ip: string): boolean {
   return ip === '::1' || ip.startsWith('127.') || ip.startsWith('::ffff:127.');
@@ -43,16 +53,32 @@ export function clientIpFor(config: Config, ip: string): string {
 export function attachEngineBridge(options: BridgeOptions): { close(): void } {
   const { server, config } = options;
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES, perMessageDeflate: false });
+  const deviceAttempts = new Map<string, number[]>();
+  const allowDevice = (ip: string) => {
+    const now = Date.now();
+    const recent = (deviceAttempts.get(ip) ?? []).filter((at) => now - at < 60_000);
+    recent.push(now);
+    deviceAttempts.set(ip, recent);
+    if (deviceAttempts.size > 5000) deviceAttempts.clear();
+    return recent.length <= DEVICE_UPGRADES_PER_MINUTE;
+  };
 
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url ?? '/', 'http://faro.invalid');
     // The shared browser's page connections are relayed by their own bridge.
     if (url.pathname.startsWith('/faro/api/browser/cdp/')) return;
     if (url.pathname.startsWith('/faro/')) return refuse(socket, 404, 'Not Found');
-    // Browsers always send Origin on WebSocket upgrades; this blocks cross-site hijacking.
-    if (req.headers.origin !== config.origin) return refuse(socket, 403, 'Forbidden');
-    const user = options.identityFor(req);
-    if (!user) return refuse(socket, 401, 'Unauthorized');
+    const user = req.headers.origin === config.origin ? options.identityFor(req) : undefined;
+    // The engine's own apps (a phone paired with the engine) carry no Faro session and, not
+    // being browsers, no Origin. When the owner allows it they reach the engine stating no
+    // identity at all, and the engine admits only what its own pairing recognises.
+    const device = !user && req.headers.origin === undefined && options.devicesAllowed?.() === true;
+    if (device && !allowDevice(clientIpFor(config, options.clientIp(req)))) return refuse(socket, 429, 'Too Many Requests');
+    if (!user && !device) {
+      // Browsers always send Origin on WebSocket upgrades; this blocks cross-site hijacking.
+      if (req.headers.origin !== config.origin) return refuse(socket, 403, 'Forbidden');
+      return refuse(socket, 401, 'Unauthorized');
+    }
 
     const protocols = (req.headers['sec-websocket-protocol'] ?? '')
       .split(',')
@@ -64,7 +90,8 @@ export function attachEngineBridge(options: BridgeOptions): { close(): void } {
       const upstream = new WebSocket(target, protocols, {
         maxPayload: MAX_FRAME_BYTES,
         perMessageDeflate: false,
-        headers: { origin: config.origin, ...identityHeaders(config, clientIpFor(config, options.clientIp(req)), user) },
+        // A native app: the same forwarding facts, but no user. The engine authenticates it by its pairing.
+        headers: user ? { origin: config.origin, ...identityHeaders(config, clientIpFor(config, options.clientIp(req)), user) } : withoutUser(identityHeaders(config, clientIpFor(config, options.clientIp(req)))),
       });
 
       const queued: Array<{ data: RawData; binary: boolean }> = [];
@@ -81,7 +108,7 @@ export function attachEngineBridge(options: BridgeOptions): { close(): void } {
       // A revoked device must lose its live connection, not just its next one.
       const revalidate = setInterval(() => {
         // Also when the role changed: the connection was opened with the old identity.
-        if (options.identityFor(req) !== user) shutdown(4401, 'session ended');
+        if (user ? options.identityFor(req) !== user : options.devicesAllowed?.() !== true) shutdown(4401, 'session ended');
       }, REVALIDATE_MS);
 
       client.on('message', (data, binary) => {

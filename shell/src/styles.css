@@ -4582,3 +4582,28 @@ button.chat-title {
   flex: none;
   white-space: nowrap;
 }
+
+/* ---- phones -------------------------------------------------------------------- */
+
+.phones h3 {
+  margin: 20px 0 8px;
+}
+
+.phone-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--muted);
+  vertical-align: middle;
+}
+
+.phone-dot.on {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent);
+}
+
+.phones-how li {
+  margin-bottom: 4px;
+}

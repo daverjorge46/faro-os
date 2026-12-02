@@ -1,0 +1,196 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { saveNames } from './api.ts';
+import type { SystemState } from './api.ts';
+import { Gateway } from './gateway.ts';
+import { fill, t } from './i18n.ts';
+
+interface Phone {
+  nodeId: string;
+  displayName?: string;
+  platform?: string;
+  modelIdentifier?: string;
+  version?: string;
+  caps?: string[];
+  commands?: string[];
+  connected?: boolean;
+  paired?: boolean;
+  lastSeenAtMs?: number;
+  lastDisconnectedAtMs?: number;
+  permissions?: Record<string, boolean>;
+}
+
+interface Pending {
+  requestId?: string;
+  nodeId: string;
+  displayName?: string;
+  platform?: string;
+  modelIdentifier?: string;
+}
+
+/** Whether the phone's app has its screen control (Android accessibility) switched on. */
+export const controlsScreen = (phone: Phone) =>
+  (phone.caps ?? []).some((cap) => /screen|accessib|ui/.test(cap)) || (phone.commands ?? []).some((command) => /^(screen|ui|accessibility|input)\./.test(command));
+
+const ago = (at?: number) => (at ? new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+
+/**
+ * Phones paired with the agent through the engine's own app (OpenClaw for
+ * Android): whether they may connect through Faro's door, which are online,
+ * what the agent can do on each, and the screen control that lets it use apps.
+ */
+export function PhonesSection({ state, onState, onError }: { state: SystemState; onState: (next: SystemState) => void; onError: (cause: unknown) => void }) {
+  const gateway = useRef<Gateway | null>(null);
+  const [phones, setPhones] = useState<Phone[] | null>(null);
+  const [pending, setPending] = useState<Pending[]>([]);
+  const [busy, setBusy] = useState('');
+  const [sent, setSent] = useState('');
+
+  const load = useCallback(() => {
+    const gw = gateway.current;
+    if (!gw) return;
+    gw.request<{ nodes?: Phone[] }>('node.list', {})
+      .then((r) => setPhones((r.nodes ?? []).filter((node) => node.platform === 'android' || node.platform === 'ios' || /android|ios/i.test(node.platform ?? ''))))
+      .catch(onError);
+    gw.request<{ pending?: Pending[] }>('node.pair.list', {})
+      .then((r) => setPending(r.pending ?? []))
+      .catch(() => undefined);
+  }, [onError]);
+
+  useEffect(() => {
+    const gw = new Gateway({ onStatus: () => undefined, onEvent: () => undefined, onReady: load });
+    gateway.current = gw;
+    gw.start();
+    const timer = window.setInterval(load, 10_000);
+    return () => {
+      window.clearInterval(timer);
+      gw.stop();
+    };
+  }, [load]);
+
+  const act = async (key: string, method: string, params: Record<string, unknown>) => {
+    setBusy(key);
+    try {
+      await gateway.current?.request(method, params);
+      load();
+      return true;
+    } catch (cause) {
+      onError(cause);
+      return false;
+    } finally {
+      setBusy('');
+    }
+  };
+  const toggle = async () => {
+    setBusy('switch');
+    try {
+      const saved = await saveNames({ engineDevices: !state.engineDevices });
+      onState({ ...state, engineDevices: saved.engineDevices });
+    } catch (cause) {
+      onError(cause);
+    } finally {
+      setBusy('');
+    }
+  };
+  const notify = async (phone: Phone) => {
+    if (await act(`notify-${phone.nodeId}`, 'node.invoke', { nodeId: phone.nodeId, command: 'system.notify', params: { title: state.agentName, body: t.phonesTestBody }, idempotencyKey: crypto.randomUUID() })) {
+      setSent(phone.nodeId);
+    }
+  };
+
+  return (
+    <section className="phones">
+      <p className="muted">{fill(t.phonesIntro, { agent: state.agentName })}</p>
+
+      <div className="setup-again">
+        <div>
+          <strong>{t.phonesAllow}</strong>
+          <p className="muted small">{t.phonesAllowHint}</p>
+        </div>
+        <label className="task-switch" title={t.phonesAllow}>
+          <input type="checkbox" checked={state.engineDevices} disabled={busy === 'switch'} onChange={() => void toggle()} />
+          <span aria-hidden="true" />
+        </label>
+      </div>
+
+      {pending.length > 0 && (
+        <>
+          <h3>{t.phonesPending}</h3>
+          <ul className="task-list">
+            {pending.map((request) => (
+              <li key={request.requestId ?? request.nodeId} className="task">
+                <div className="task-main">
+                  <strong>{request.displayName ?? request.modelIdentifier ?? request.nodeId.slice(0, 8)}</strong>
+                  <p className="muted small">{[request.modelIdentifier, request.platform].filter(Boolean).join(' · ')}</p>
+                </div>
+                <div className="task-actions">
+                  <button type="button" className="agent-run" onClick={() => void act('approve', 'node.pair.approve', { requestId: request.requestId, nodeId: request.nodeId })}>
+                    ✓ {t.phonesApprove}
+                  </button>
+                  <button type="button" className="agent-run danger" onClick={() => void act('reject', 'node.pair.reject', { requestId: request.requestId, nodeId: request.nodeId })}>
+                    {t.phonesReject}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <h3>{t.phonesPaired}</h3>
+      {phones === null && <p className="muted">{t.loading}</p>}
+      {phones?.length === 0 && <p className="muted small">{t.phonesNone}</p>}
+      <ul className="task-list">
+        {phones?.map((phone) => {
+          const screen = controlsScreen(phone);
+          return (
+            <li key={phone.nodeId} className={`task${phone.connected ? '' : ' off'}`}>
+              <div className="task-main">
+                <strong>
+                  <span className={`phone-dot${phone.connected ? ' on' : ''}`} aria-hidden="true" /> {phone.displayName ?? phone.modelIdentifier ?? 'Phone'}
+                </strong>
+                <p className="muted small">
+                  {[phone.modelIdentifier, phone.connected ? t.phonesOnline : fill(t.phonesOffline, { when: ago(phone.lastDisconnectedAtMs ?? phone.lastSeenAtMs) })].filter(Boolean).join(' · ')}
+                </p>
+                <p className="small">{(phone.caps ?? []).map((cap) => t.phonesCaps[cap as keyof typeof t.phonesCaps] ?? cap).join(' · ')}</p>
+                <p className={`small ${screen ? 'task-good' : 'muted'}`}>{screen ? `✓ ${t.phonesScreenOn}` : t.phonesScreenOff}</p>
+                {sent === phone.nodeId && <p className="small task-good">✓ {t.phonesSent}</p>}
+              </div>
+              <div className="task-actions">
+                <button type="button" className="agent-run" disabled={!phone.connected || busy === `notify-${phone.nodeId}`} onClick={() => void notify(phone)}>
+                  🔔 {t.phonesTest}
+                </button>
+                <button
+                  type="button"
+                  className="agent-run"
+                  onClick={() => {
+                    const name = prompt(t.phonesRename, phone.displayName ?? '');
+                    if (name?.trim()) void act('rename', 'node.rename', { nodeId: phone.nodeId, displayName: name.trim() });
+                  }}
+                >
+                  {t.phonesRenameButton}
+                </button>
+                <button
+                  type="button"
+                  className="agent-run danger"
+                  onClick={() => confirm(fill(t.phonesForgetConfirm, { name: phone.displayName ?? '' })) && void act('forget', 'node.pair.remove', { nodeId: phone.nodeId })}
+                >
+                  {t.phonesForget}
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      <h3>{t.phonesHowTitle}</h3>
+      <ol className="setup-steps phones-how">
+        <li>{t.phonesHow1}</li>
+        <li>{t.phonesHow2}</li>
+        <li>{fill(t.phonesHow3, { origin: location.host })}</li>
+        <li>{t.phonesHow4}</li>
+        <li>{fill(t.phonesHow5, { agent: state.agentName })}</li>
+      </ol>
+      <p className="muted small">{t.phonesWarning}</p>
+    </section>
+  );
+}

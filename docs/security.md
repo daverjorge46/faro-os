@@ -92,6 +92,15 @@ Google Drive, Dropbox and OneDrive are connected with rclone by the agent, with 
 - The agent is told to ask before deleting, overwriting, renaming or syncing, and deleted files go to each service's trash. That is an instruction to the agent, not an enforced rule: a steered agent with the token can do whatever the token allows.
 - To cut access, remove the app's access in the service's security settings, or ask the agent to run `rclone config delete <remote>`.
 
+## Phones (the engine's own app)
+
+The OpenClaw app for Android pairs with the engine as a node and lets the agent use the phone: location, notifications, calendar, contacts, camera and, with screen control on, its apps. Such an app has no Faro session, so Faro's door refuses it unless the owner turns on **Menu → Phones → Allow the phone app to connect** (off by default).
+
+- **What the switch opens.** WebSocket upgrades with no `Origin` header (browsers always send one) are relayed to the engine with no identity at all; the engine admits only a phone it has paired and the owner has approved (its pairing credentials have their own authentication path). Browsers without a Faro session are still refused. At most 20 such upgrades per address per minute.
+- **What it exposes.** The engine's connection handshake, to anyone on the internet who omits `Origin`. A stranger can at most ask to pair, which waits for the owner's approval in Faro. A flaw in the engine's own device authentication would be reachable while the switch is on.
+- **Screen control** is switched on in the phone itself (Android accessibility). With it the agent can see and tap anything on the phone; a steered agent could too. Turn it off when not needed.
+- Turning the switch off closes live phone connections within 30 seconds.
+
 ## Library deletions
 
 faro-core cannot reach the agent's workspace. A deletion is a request file faro-core writes to `/var/lib/faro-inbox/trash-requests`; `faro-trash`, running as `faro-agent` with no network and a read-only system, moves the file to the workspace's `.trash/<day>/`, which is emptied after 30 days. It accepts only a plain file inside the workspace, resolved without following links, and refuses the agent's identity files, `faro/` (Plans) and `skills/`. Only an administrator session can ask.

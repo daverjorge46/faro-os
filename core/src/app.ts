@@ -262,6 +262,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         google: users.googleReady(),
         setupDone: setupDone(),
         appIconSource: auth?.admin ? (store.getMeta('app_icon_source') ?? '') : '',
+        engineDevices: !!auth?.admin && store.getMeta('engine_devices') === 'on',
       });
     }
 
@@ -528,9 +529,11 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       const body = await readJson(req);
       if (body.systemName !== undefined) store.setMeta('system_name', cleanName(body.systemName, systemName()));
       if (body.agentName !== undefined) store.setMeta('agent_name', cleanName(body.agentName, agentName()));
+      if (body.engineDevices === true) store.setMeta('engine_devices', 'on');
+      if (body.engineDevices === false) store.deleteMeta('engine_devices');
       if (body.setupDone === true) store.setMeta('setup_done', String(Date.now()));
       if (body.setupDone === false) store.deleteMeta('setup_done');
-      return sendJson(res, 200, { systemName: systemName(), agentName: agentName(), setupDone: setupDone() });
+      return sendJson(res, 200, { systemName: systemName(), agentName: agentName(), setupDone: setupDone(), engineDevices: store.getMeta('engine_devices') === 'on' });
     }
 
     // ---- updates -------------------------------------------------------------
@@ -923,6 +926,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       const auth = authenticate(req);
       return auth ? engineIdentity(auth) : undefined;
     },
+    devicesAllowed: () => store.getMeta('engine_devices') === 'on',
   });
 
   return {

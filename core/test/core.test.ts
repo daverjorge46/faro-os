@@ -104,7 +104,7 @@ test('http: state, origin checks, auth gates and enrollment guards', async (t) =
   t.after(() => app.close());
 
   const state = await (await fetch(`${base}/faro/api/state`)).json();
-  assert.deepEqual(state, { systemName: 'Faro OS', agentName: 'Lumen', claimed: false, authenticated: false, device: null, admin: false, user: null, google: false, setupDone: false, appIconSource: '' });
+  assert.deepEqual(state, { systemName: 'Faro OS', agentName: 'Lumen', claimed: false, authenticated: false, device: null, admin: false, user: null, google: false, setupDone: false, appIconSource: '', engineDevices: false });
 
   assert.equal((await post(base, '/faro/api/logout', {}, { origin: 'https://evil.example' })).status, 403);
   assert.equal((await fetch(`${base}/faro/api/devices`)).status, 401);
@@ -258,6 +258,15 @@ test('bridge: only a signed-in, same-origin browser reaches the engine, as the o
   assert.equal(seen[0]?.['x-forwarded-host'], 'localhost:8787');
   assert.equal(seen[0]?.cookie, undefined, 'the session cookie is not forwarded');
   assert.equal(paths[0], '/any/engine/path?x=1', 'the path is relayed as is');
+
+  // The engine's own apps (no Origin, no session) only when the owner allows them, and never as anyone.
+  assert.equal(await rejected({}), 403, 'native apps are off by default');
+  app.store.setMeta('engine_devices', 'on');
+  assert.equal(await rejected({ 'x-forwarded-user': 'attacker@evil.example' }), 101, 'a native app reaches the engine');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(seen.at(-1)?.['x-forwarded-user'], undefined, 'a native app states no identity: the engine checks its pairing');
+  assert.equal(await rejected({ origin: 'https://evil.example' }), 403, 'a browser without a session is still refused');
+  app.store.deleteMeta('engine_devices');
 
   // A revoked device cannot open a new bridge.
   app.store.deleteCredential('cred-1');
