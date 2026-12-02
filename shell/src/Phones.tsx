@@ -15,6 +15,7 @@ interface Phone {
   connected?: boolean;
   paired?: boolean;
   lastSeenAtMs?: number;
+  lastConnectedAtMs?: number;
   lastDisconnectedAtMs?: number;
   permissions?: Record<string, boolean>;
 }
@@ -194,10 +195,10 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
                   <p className="muted small">{[request.modelIdentifier, request.platform].filter(Boolean).join(' · ')}</p>
                 </div>
                 <div className="task-actions">
-                  <button type="button" className="agent-run" onClick={() => void act('approve', `${request.kind}.pair.approve`, request.kind === 'device' ? { requestId: request.requestId } : { requestId: request.requestId, nodeId: request.nodeId })}>
+                  <button type="button" className="agent-run" onClick={() => void act('approve', `${request.kind}.pair.approve`, { requestId: request.requestId })}>
                     ✓ {t.phonesApprove}
                   </button>
-                  <button type="button" className="agent-run danger" onClick={() => void act('reject', `${request.kind}.pair.reject`, request.kind === 'device' ? { requestId: request.requestId } : { requestId: request.requestId, nodeId: request.nodeId })}>
+                  <button type="button" className="agent-run danger" onClick={() => void act('reject', `${request.kind}.pair.reject`, { requestId: request.requestId })}>
                     {t.phonesReject}
                   </button>
                 </div>
@@ -220,7 +221,7 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
                   <span className={`phone-dot${phone.connected ? ' on' : ''}`} aria-hidden="true" /> {phone.displayName ?? phone.modelIdentifier ?? 'Phone'}
                 </strong>
                 <p className="muted small">
-                  {[phone.modelIdentifier, phone.connected ? t.phonesOnline : fill(t.phonesOffline, { when: ago(phone.lastDisconnectedAtMs ?? phone.lastSeenAtMs) })].filter(Boolean).join(' · ')}
+                  {[phone.modelIdentifier, phone.connected ? t.phonesOnline : phone.lastConnectedAtMs || phone.lastDisconnectedAtMs ? fill(t.phonesOffline, { when: ago(phone.lastDisconnectedAtMs ?? phone.lastConnectedAtMs) }) : t.phonesNotYet].filter(Boolean).join(' · ')}
                 </p>
                 <p className="small">{(phone.caps ?? []).map((cap) => t.phonesCaps[cap as keyof typeof t.phonesCaps] ?? cap).join(' · ')}</p>
                 <p className={`small ${screen ? 'task-good' : 'muted'}`}>{screen ? `✓ ${t.phonesScreenOn}` : t.phonesScreenOff}</p>
