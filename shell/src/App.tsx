@@ -63,7 +63,7 @@ function Control({ state, onStateChange, onSignedOut }: { state: SystemState; on
   if (!requested) {
     return (
       <>
-        <Chat state={state} pendingApprovals={root?.pending.length ?? 0} />
+        <Chat state={state} onStateChange={onStateChange} pendingApprovals={root?.pending.length ?? 0} />
         <RootApproval requests={root?.pending ?? []} agentName={state.agentName} onAnswered={refreshRoot} />
       </>
     );

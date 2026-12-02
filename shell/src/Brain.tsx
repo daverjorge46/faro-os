@@ -86,7 +86,7 @@ export function BrainSection({ brain, agentName, onChange, onError }: { brain: B
         <form className="settings" onSubmit={connect}>
           <label>
             <span>{t.brainRepo}</span>
-            <input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="daver/faro-brain" autoCapitalize="none" autoComplete="off" spellCheck={false} required />
+            <input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="your-name/faro-brain" autoCapitalize="none" autoComplete="off" spellCheck={false} required />
           </label>
           <button className="button primary" type="submit" disabled={busy}>
             {t.brainConnect}

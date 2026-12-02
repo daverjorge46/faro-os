@@ -178,7 +178,7 @@ export class Brain {
   /** Names the repository and makes sure this server has a key to show for it. */
   async setRepo(repo: unknown): Promise<void> {
     if (typeof repo !== 'string' || !REPO_PATTERN.test(repo) || repo.includes('..')) {
-      throw new BrainError(400, 'Write the repository as owner/name, for example daver/faro-brain');
+      throw new BrainError(400, 'Write the repository as owner/name, for example your-name/faro-brain');
     }
     await this.serial(async () => {
       if (!fs.existsSync(this.keyFile)) {

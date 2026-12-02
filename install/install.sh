@@ -13,7 +13,7 @@ ENGINE_VERSION="2026.11.3"
 
 DOMAIN=""
 SYSTEM_NAME="Faro OS"
-AGENT_NAME="Norton"
+AGENT_NAME="Lumen"
 SKIP_FIREWALL=0
 IMPORT_ENGINE=""
 KEEP_SSH_PASSWORDS=0
@@ -28,7 +28,7 @@ Usage: sudo $0 --domain <host> [options]
 
   --domain <host>        Public hostname that already points at this server (required)
   --system-name <name>   Default system name   (default: "Faro OS", editable later)
-  --agent-name <name>    Default agent name    (default: "Norton", editable later)
+  --agent-name <name>    Default agent name    (default: "Lumen", editable later)
   --skip-firewall        Do not configure ufw (use if your provider firewall is managed elsewhere)
   --import-engine <dir>  Move an existing OpenClaw state directory (for example /home/you/.openclaw)
                          into Faro OS: the agent keeps its identity, memory, sessions and sign-ins.

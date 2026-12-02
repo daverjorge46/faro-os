@@ -67,7 +67,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     engineUser: env.FARO_ENGINE_USER ?? 'owner@faro.local',
     engineMemberUser: env.FARO_ENGINE_MEMBER_USER ?? 'member@faro.local',
     defaultSystemName: env.FARO_SYSTEM_NAME?.trim() || 'Faro OS',
-    defaultAgentName: env.FARO_AGENT_NAME?.trim() || 'Norton',
+    defaultAgentName: env.FARO_AGENT_NAME?.trim() || 'Lumen',
     rootSocket: env.FARO_ROOT_SOCKET?.trim() || (dev ? null : '/run/faro/core.sock'),
     versionFile: env.FARO_VERSION_FILE?.trim() || (dev ? null : '/opt/faro/VERSION'),
     updateApi: env.FARO_UPDATE_API?.trim().replace(/\/+$/, '') || 'https://api.github.com',

@@ -9,6 +9,7 @@ import { splitMedia } from './chat-files.ts';
 import { AgentSheet } from './AgentSheet.tsx';
 import { LiveBrowser } from './LiveBrowser.tsx';
 import { Orb } from './Orb.tsx';
+import { AgentProfile } from './AgentProfile.tsx';
 import { Conversations, conversationTitle } from './Conversations.tsx';
 import { Desktop } from './Desktop.tsx';
 import { Library } from './Library.tsx';
@@ -202,7 +203,7 @@ function Bubble({ message }: { message: ChatMessage }) {
   );
 }
 
-export function Chat({ state, pendingApprovals }: { state: SystemState; pendingApprovals: number }) {
+export function Chat({ state, onStateChange, pendingApprovals }: { state: SystemState; onStateChange: (next: SystemState) => void; pendingApprovals: number }) {
   const [chat, setChat] = useState<ChatState>(emptyChat);
   const [status, setStatus] = useState<GatewayStatus>('connecting');
   const [loaded, setLoaded] = useState(false);
@@ -305,6 +306,8 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
   // Which model answers here, how hard it thinks, and how full its context is.
   // The agent's own picture, as its identity says; the Faro orb until it has one.
   const [avatar, setAvatar] = useState('');
+  const [profile, setProfile] = useState(false);
+  const [sheetStart, setSheetStart] = useState<'activity' | 'identity' | 'dreams'>('activity');
   const loadIdentity = useCallback(() => {
     const agentNow = /^agent:([^:]+):/.exec(sessionKey.current)?.[1];
     void gateway.current
@@ -953,8 +956,29 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
     <OpenBrowserContext.Provider value={openBrowser}>
     <ViewerContext.Provider value={setViewing}>
     <div className="chat">
+      {profile && gateway.current && (
+        <AgentProfile
+          state={state}
+          agentId={/^agent:([^:]+):/.exec(sessionKey.current)?.[1] ?? 'main'}
+          avatar={avatar}
+          models={models}
+          request={(method, params) => gateway.current!.request(method, params)}
+          onClose={() => setProfile(false)}
+          onChanged={(next) => {
+            if (next.avatar !== undefined) setAvatar(next.avatar.startsWith('/') || next.avatar.startsWith('data:image/') ? next.avatar : '');
+            if (next.agentName) onStateChange({ ...state, agentName: next.agentName });
+          }}
+          onOpenSheet={(sheet) => {
+            setProfile(false);
+            setSheetStart(sheet);
+            setTab('agent');
+          }}
+        />
+      )}
       <header className="chat-head">
-        <Orb avatar={avatar} className={run ? 'working' : status} />
+        <button type="button" className="chat-avatar" onClick={() => setProfile(true)} aria-label={fill(t.profileTitle, { agent })} title={fill(t.profileTitle, { agent })}>
+          <Orb avatar={avatar} className={voice === 'speaking' ? 'speaking' : voice === 'listening' ? 'listening' : run ? 'working' : status} />
+        </button>
         <button type="button" className="chat-title" onClick={() => setDrawer(true)} aria-label={t.convTitle} title={t.convTitle}>
           <strong>
             {agent} <span aria-hidden="true">▾</span>
@@ -1195,7 +1219,7 @@ export function Chat({ state, pendingApprovals }: { state: SystemState; pendingA
         ))}
       {tab === 'plans' && <Plans agent={agent} onAsk={askFromPane} />}
       {tab === 'library' && <Library agent={agent} />}
-      {tab === 'agent' && <AgentSheet agent={agent} avatar={avatar} online={status === 'online'} onAsk={askFromPane} />}
+      {tab === 'agent' && <AgentSheet key={sheetStart} start={sheetStart} agent={agent} avatar={avatar} online={status === 'online'} onAsk={askFromPane} onProfile={() => setProfile(true)} />}
       {viewing && <Viewer file={viewing} onClose={() => setViewing(null)} />}
       {drawer && <Conversations request={fileSource.request} activeKey={sessionKey.current} onPick={openConversation} onGone={() => openConversation('')} onRenamed={loadSession} onClose={() => setDrawer(false)} />}
     </div>

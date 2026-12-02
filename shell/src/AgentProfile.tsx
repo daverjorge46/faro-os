@@ -1,0 +1,240 @@
+import { useEffect, useRef, useState } from 'react';
+import { saveNames } from './api.ts';
+import type { SystemState } from './api.ts';
+import { fill, t } from './i18n.ts';
+import { Orb } from './Orb.tsx';
+
+type Request = <T>(method: string, params: Record<string, unknown>) => Promise<T>;
+
+interface Identity {
+  name: string;
+  emoji: string;
+  avatar: string;
+  model: string;
+}
+
+/** A picture made square and small enough to store with the agent: 512 pixels, WebP when the browser can. */
+async function squareImage(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const side = Math.min(bitmap.width, bitmap.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('canvas');
+  context.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, 512, 512);
+  bitmap.close();
+  const webp = canvas.toDataURL('image/webp', 0.88);
+  return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png');
+}
+
+/**
+ * Who the agent is, at a tap on its picture: its name, picture and emoji, its
+ * main model, and the way to its personality, voice and dreams. Changes go to
+ * the engine (so every surface sees them) and to Faro.
+ */
+export function AgentProfile({
+  state,
+  agentId,
+  avatar,
+  request,
+  onClose,
+  onChanged,
+  onOpenSheet,
+  models,
+}: {
+  models: Array<{ value: string; label: string }>;
+  state: SystemState;
+  agentId: string;
+  avatar: string;
+  request: Request;
+  onClose: () => void;
+  onChanged: (next: { avatar?: string; agentName?: string }) => void;
+  onOpenSheet: (tab: 'identity' | 'dreams') => void;
+}) {
+  const [identity, setIdentity] = useState<Identity>({ name: state.agentName, emoji: '', avatar, model: '' });
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [prompt, setPrompt] = useState('');
+  const [creating, setCreating] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const admin = state.admin;
+
+  useEffect(() => {
+    request<{ agents?: Array<{ id: string; identity?: { emoji?: string }; model?: { primary?: string } }> }>('agents.list', {})
+      .then((list) => {
+        const mine = list.agents?.find((a) => a.id === agentId);
+        setIdentity((now) => ({ ...now, emoji: mine?.identity?.emoji ?? '', model: mine?.model?.primary ?? '' }));
+      })
+      .catch(() => undefined);
+  }, [agentId, request]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const update = async (what: string, params: Record<string, unknown>) => {
+    setBusy(what);
+    setError('');
+    try {
+      await request('agents.update', { agentId, ...params });
+      const fresh = await request<{ avatar?: string }>('agent.identity.get', { agentId }).catch(() => ({ avatar: undefined }));
+      if (fresh.avatar !== undefined) onChanged({ avatar: fresh.avatar });
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'error');
+      return false;
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const saveName = async () => {
+    const name = identity.name.trim();
+    if (!name || name === state.agentName) return;
+    if (await update('name', { name })) {
+      const saved = await saveNames({ agentName: name }).catch((e: unknown) => {
+        setError(e instanceof Error ? e.message : 'error');
+        return null;
+      });
+      if (saved) onChanged({ agentName: saved.agentName });
+    }
+  };
+  const upload = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      await update('avatar', { avatar: await squareImage(file) });
+    } catch {
+      setError(t.profileBadImage);
+    }
+  };
+  const create = async () => {
+    if (!prompt.trim()) return;
+    setBusy('generate');
+    setError('');
+    try {
+      await request('agents.avatar.generate', { agentId, prompt: prompt.trim() });
+      const fresh = await request<{ avatar?: string }>('agent.identity.get', { agentId });
+      if (fresh.avatar) onChanged({ avatar: fresh.avatar });
+      setCreating(false);
+      setPrompt('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'error');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  return (
+    <div className="profile-backdrop" onClick={onClose} role="presentation">
+      <section className="profile" role="dialog" aria-modal="true" aria-label={fill(t.profileTitle, { agent: state.agentName })} onClick={(event) => event.stopPropagation()}>
+        <span className="profile-grip" aria-hidden="true" />
+        <button type="button" className="profile-close" onClick={onClose} aria-label={t.viewerClose}>
+          ×
+        </button>
+        <div className="profile-hero">
+          <button type="button" className="profile-avatar" onClick={() => admin && picker.current?.click()} disabled={!admin || busy === 'avatar'} aria-label={t.profileUpload}>
+            <Orb avatar={avatar} className={`online huge${busy === 'avatar' || busy === 'generate' ? ' working' : ''}`} />
+            {admin && <span className="profile-avatar-edit" aria-hidden="true">✎</span>}
+          </button>
+          <h2>
+            {identity.emoji && <span className="profile-emoji">{identity.emoji} </span>}
+            {state.agentName}
+          </h2>
+          <p className="muted small">{fill(t.profileSubtitle, { system: state.systemName })}</p>
+        </div>
+
+        <input ref={picker} type="file" accept="image/*" hidden onChange={(event) => void upload(event.target.files?.[0])} />
+        {error && <p className="conv-error">{error}</p>}
+
+        {admin && (
+          <>
+            <div className="profile-actions">
+              <button type="button" className="desk-toggle" onClick={() => picker.current?.click()} disabled={!!busy}>
+                {busy === 'avatar' ? t.profileSaving : t.profileUpload}
+              </button>
+              <button type="button" className="desk-toggle" onClick={() => setCreating(!creating)} disabled={!!busy}>
+                ✨ {t.profileCreate}
+              </button>
+            </div>
+            {creating && (
+              <form
+                className="profile-create"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void create();
+                }}
+              >
+                <textarea rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={t.profileCreateHint} />
+                <button type="submit" className="desk-write" disabled={!prompt.trim() || busy === 'generate'}>
+                  {busy === 'generate' ? t.profileCreating : t.profileCreateGo}
+                </button>
+              </form>
+            )}
+
+            <label className="profile-field">
+              <span>{t.profileName}</span>
+              <span className="profile-inline">
+                <input value={identity.name} maxLength={40} onChange={(e) => setIdentity({ ...identity, name: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && void saveName()} />
+                <button type="button" className="desk-toggle" onClick={() => void saveName()} disabled={busy === 'name' || !identity.name.trim() || identity.name.trim() === state.agentName}>
+                  {busy === 'name' ? t.profileSaving : t.profileSave}
+                </button>
+              </span>
+            </label>
+
+            <label className="profile-field">
+              <span>{t.profileEmoji}</span>
+              <span className="profile-inline">
+                <input value={identity.emoji} maxLength={16} onChange={(e) => setIdentity({ ...identity, emoji: e.target.value })} placeholder="🦊" />
+                <button type="button" className="desk-toggle" onClick={() => void update('emoji', { emoji: identity.emoji.trim() })} disabled={busy === 'emoji'}>
+                  {busy === 'emoji' ? t.profileSaving : t.profileSave}
+                </button>
+              </span>
+            </label>
+
+            {models.length > 0 && (
+              <label className="profile-field">
+                <span>{t.profileModel}</span>
+                <select
+                  value={identity.model}
+                  disabled={busy === 'model'}
+                  onChange={(event) => {
+                    const model = event.target.value;
+                    setIdentity({ ...identity, model });
+                    void update('model', { model });
+                  }}
+                >
+                  {identity.model && !models.some((m) => m.value === identity.model) && <option value={identity.model}>{identity.model}</option>}
+                  {models.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+                <small className="muted">{t.profileModelHint}</small>
+              </label>
+            )}
+          </>
+        )}
+
+        <nav className="profile-links">
+          <button type="button" onClick={() => onOpenSheet('identity')}>
+            <strong>{t.profilePersonality}</strong>
+            <span className="muted small">{fill(t.profilePersonalityHint, { agent: state.agentName })}</span>
+          </button>
+          <button type="button" onClick={() => onOpenSheet('dreams')}>
+            <strong>{t.agentTabs.dreams}</strong>
+            <span className="muted small">{fill(t.dreamsIntro, { agent: state.agentName })}</span>
+          </button>
+          {admin && (
+            <a href="/faro/?section=voice">
+              <strong>{t.voiceSettings}</strong>
+              <span className="muted small">{fill(t.voiceSettingsHint, { agent: state.agentName })}</span>
+            </a>
+          )}
+        </nav>
+      </section>
+    </div>
+  );
+}

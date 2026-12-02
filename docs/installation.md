@@ -26,7 +26,7 @@ Options:
 |---|---|
 | `--domain <host>` | Public hostname. Required. |
 | `--system-name <name>` | Default system name, editable later. Default `Faro OS`. |
-| `--agent-name <name>` | Default agent name, editable later. Default `Norton`. |
+| `--agent-name <name>` | Default agent name, editable later and asked for at first sign-in. Default `Lumen`. |
 | `--skip-firewall` | Leave `ufw` alone, for servers whose firewall is managed elsewhere. |
 | `--import-engine <dir>` | Move an existing OpenClaw state directory into Faro OS. First install only. See below. |
 | `--keep-ssh-passwords` | Leave SSH password login as it is. Remembered for later updates. |

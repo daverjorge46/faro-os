@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { describe, parseCron, upcoming } from '../src/schedule.ts';
+import { dreamsOf } from '../src/dreams.ts';
 
 const words = { daily: 'daily {time}', weekly: '{days} {time}', monthly: 'day {day} {time}', everyMinutes: 'every {n} min', everyHours: 'every {n} h', once: 'once {when}', custom: 'cron {expr}', weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] };
 
@@ -26,4 +27,9 @@ test('in words', () => {
   assert.match(describe({ kind: 'cron', expr: '0 9 * * 1-5' }, words), /^Mon, Tue, Wed, Thu, Fri /);
   assert.match(describe({ kind: 'cron', expr: '0 3 1 * *' }, words), /^day 1 /);
   assert.match(describe({ kind: 'cron', expr: '0 10 * * *' }, words), /^daily /);
+});
+
+test('the dream diary, newest first', () => {
+  const diary = '# Dream Diary\n\n<!-- openclaw:dreaming:diary:start -->\n---\n\n*November 24, 2026 at 3:00 AM UTC*\n\nFirst dream.\n\n---\n\n*November 25, 2026 at 3:00 AM UTC*\n\nSecond *dream*.\n<!-- openclaw:dreaming:diary:end -->\n';
+  assert.deepEqual(dreamsOf(diary), [{ when: 'November 25, 2026 at 3:00 AM UTC', body: 'Second *dream*.' }, { when: 'November 24, 2026 at 3:00 AM UTC', body: 'First dream.' }]);
 });
