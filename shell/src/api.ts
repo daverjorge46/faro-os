@@ -22,6 +22,8 @@ export interface SystemState {
   google: boolean;
   /** Whether the owner has been through the first-run guide (or the system predates it). */
   setupDone: boolean;
+  /** The agent picture the installed app's icon was last drawn from (administrator only). */
+  appIconSource: string;
 }
 
 export interface Invite {

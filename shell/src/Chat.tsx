@@ -11,6 +11,7 @@ import { LiveBrowser } from './LiveBrowser.tsx';
 import { Orb } from './Orb.tsx';
 import { AgentProfile } from './AgentProfile.tsx';
 import { Setup } from './Setup.tsx';
+import { publishAppIcon } from './app-icon.ts';
 import { Conversations, conversationTitle } from './Conversations.tsx';
 import { Desktop } from './Desktop.tsx';
 import { Library } from './Library.tsx';
@@ -313,6 +314,16 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // The agent's own picture, as its identity says; the Faro orb until it has one.
   const [avatar, setAvatar] = useState('');
   const [profile, setProfile] = useState(false);
+  // The installed app wears the agent's picture: redrawn whenever the picture changes.
+  const iconFor = useRef('');
+  useEffect(() => {
+    if (!state.admin || !avatar.startsWith('/') || avatar === state.appIconSource || iconFor.current === avatar) return;
+    iconFor.current = avatar;
+    publishAppIcon(avatar).then(
+      () => onStateChange({ ...state, appIconSource: avatar }),
+      () => undefined,
+    );
+  }, [avatar, state, onStateChange]);
   const [sheetStart, setSheetStart] = useState<'activity' | 'identity' | 'dreams'>('activity');
   const loadIdentity = useCallback(() => {
     const agentNow = /^agent:([^:]+):/.exec(sessionKey.current)?.[1];

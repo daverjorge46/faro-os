@@ -33,6 +33,8 @@ const INVITE_TTL_MS = 5 * 60 * 1000;
 const MAX_BODY_BYTES = 64 * 1024;
 const AGENT_SECRET_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
 const MAX_ATTACHMENT_BYTES = 200 * 1024 * 1024;
+/** The installed app's icons, as Faro's shell names them. */
+const APP_ICONS = ['icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'] as const;
 const ATTACHMENT_DAYS = 30;
 const MAX_NAME_LENGTH = 40;
 
@@ -259,6 +261,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         user: auth?.user ? { email: auth.user.email, name: auth.user.name } : null,
         google: users.googleReady(),
         setupDone: setupDone(),
+        appIconSource: auth?.admin ? (store.getMeta('app_icon_source') ?? '') : '',
       });
     }
 
@@ -594,6 +597,30 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
 
     if (route === 'GET /api/hub') return sendJson(res, 200, hubView());
 
+    // ---- the app's icon -------------------------------------------------------------
+    // Drawn by the owner's browser from the agent's picture (Faro has no image tools of its own),
+    // checked to be PNGs of the right size, and served publicly as the installed app's icon.
+    if (route === 'PUT /api/app-icon') {
+      const body = await readJson(req);
+      const icons = (body.icons ?? {}) as Record<string, unknown>;
+      const decoded: Array<[string, Buffer]> = [];
+      for (const name of APP_ICONS) {
+        const data = String(icons[name] ?? '');
+        const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(data);
+        if (!match) throw new HttpError(400, `Missing or invalid ${name}`);
+        const png = Buffer.from(match[1]!, 'base64');
+        const size = Number(/(\d+)\.png$/.exec(name)![1]);
+        if (png.length > 1_500_000 || png.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' || png.readUInt32BE(16) !== size || png.readUInt32BE(20) !== size) {
+          throw new HttpError(400, `${name} is not a ${size}×${size} PNG`);
+        }
+        decoded.push([name, png]);
+      }
+      fs.mkdirSync(appIconDir, { recursive: true, mode: 0o750 });
+      for (const [name, png] of decoded) fs.writeFileSync(path.join(appIconDir, name), png, { mode: 0o640 });
+      store.setMeta('app_icon_source', String(body.source ?? '').slice(0, 300));
+      return sendJson(res, 200, { ok: true });
+    }
+
     // ---- files deleted from the Library -------------------------------------------
     // faro-core cannot reach the agent's workspace. It leaves a request that the agent's own
     // account carries out (faro-trash), moving the file to a trash kept for 30 days.
@@ -754,6 +781,41 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     throw new HttpError(404, 'Not found');
   }
 
+  const appIconDir = path.join(config.dataDir, 'app-icon');
+  const appIconVersion = () => {
+    try {
+      return String(Math.floor(fs.statSync(path.join(appIconDir, 'icon-512.png')).mtimeMs));
+    } catch {
+      return '';
+    }
+  };
+
+  /** The app as phones install it: named after the agent, with its picture as the icon once there is one. */
+  function sendManifest(req: http.IncomingMessage, res: http.ServerResponse): void {
+    const agent = agentName();
+    const v = appIconVersion();
+    const q = v ? `?v=${v}` : '';
+    const body = JSON.stringify({
+      id: '/faro-os',
+      name: `${agent} · ${systemName()}`,
+      short_name: agent.length <= 12 ? agent : agent.slice(0, 12),
+      description: systemName(),
+      start_url: '/faro/',
+      scope: '/',
+      display: 'standalone',
+      background_color: '#0b0f1a',
+      theme_color: '#0b0f1a',
+      icons: [
+        { src: `/faro/icon-192.png${q}`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: `/faro/icon-512.png${q}`, sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: `/faro/icon-maskable-512.png${q}`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ...(v ? [] : [{ src: '/faro/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }]),
+      ],
+    });
+    res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-cache' });
+    res.end(req.method === 'HEAD' ? undefined : body);
+  }
+
   function serveStatic(req: http.IncomingMessage, res: http.ServerResponse, pathname: string): void {
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
     let relative: string;
@@ -798,6 +860,13 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return void res.end();
     }
 
+    // One installable app on this address, Faro's: the engine's own manifest would offer a second
+    // app over the same pages, and phones then ask which one should open them.
+    if ((pathname === '/manifest.webmanifest' || pathname === '/manifest.json') && (req.method === 'GET' || req.method === 'HEAD')) {
+      setFaroHeaders(res);
+      return sendManifest(req, res);
+    }
+
     if (!pathname.startsWith('/faro/')) {
       // The engine's interface, for signed-in devices only.
       const auth = authenticate(req);
@@ -818,27 +887,14 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     setFaroHeaders(res);
     const local = pathname.slice('/faro'.length); // "/api/…" or a shell path
 
-    // The installable app, named after this system. Public: a phone reads it before signing in.
-    if (local === '/manifest.webmanifest' && (req.method === 'GET' || req.method === 'HEAD')) {
-      const name = systemName();
-      const body = JSON.stringify({
-        id: '/faro-os',
-        name,
-        short_name: name.length <= 12 ? name : 'Faro',
-        start_url: '/faro/',
-        scope: '/',
-        display: 'standalone',
-        background_color: '#0b0f1a',
-        theme_color: '#0b0f1a',
-        icons: [
-          { src: '/faro/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: '/faro/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: '/faro/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-          { src: '/faro/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
-        ],
-      });
-      res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-cache' });
-      return void res.end(req.method === 'HEAD' ? undefined : body);
+    // The installable app. Public: a phone reads it before signing in.
+    if (local === '/manifest.webmanifest' && (req.method === 'GET' || req.method === 'HEAD')) return sendManifest(req, res);
+    // The app's icons: the agent's picture once the owner has one, Faro's light until then.
+    const icon = APP_ICONS.find((name) => local === `/${name}`);
+    if (icon && (req.method === 'GET' || req.method === 'HEAD') && fs.existsSync(path.join(appIconDir, icon))) {
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' });
+      if (req.method === 'HEAD') return void res.end();
+      return void fs.createReadStream(path.join(appIconDir, icon)).pipe(res);
     }
     const run = local.startsWith('/api/')
       ? handleApi(req, res, local)
