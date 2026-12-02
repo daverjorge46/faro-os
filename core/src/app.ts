@@ -211,7 +211,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     }
   }
 
-  async function readJson(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+  async function readJson(req: http.IncomingMessage, limit = MAX_BODY_BYTES): Promise<Record<string, unknown>> {
     if (!(req.headers['content-type'] ?? '').startsWith('application/json')) {
       throw new HttpError(415, 'Expected application/json');
     }
@@ -219,7 +219,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     let size = 0;
     for await (const chunk of req) {
       size += (chunk as Buffer).length;
-      if (size > MAX_BODY_BYTES) throw new HttpError(413, 'Request body too large');
+      if (size > limit) throw new HttpError(413, 'Request body too large');
       chunks.push(chunk as Buffer);
     }
     try {
@@ -601,7 +601,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     // Drawn by the owner's browser from the agent's picture (Faro has no image tools of its own),
     // checked to be PNGs of the right size, and served publicly as the installed app's icon.
     if (route === 'PUT /api/app-icon') {
-      const body = await readJson(req);
+      const body = await readJson(req, 6 * 1024 * 1024);
       const icons = (body.icons ?? {}) as Record<string, unknown>;
       const decoded: Array<[string, Buffer]> = [];
       for (const name of APP_ICONS) {
