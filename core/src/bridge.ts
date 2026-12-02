@@ -17,14 +17,15 @@ export interface BridgeOptions {
   clientIp(req: http.IncomingMessage): string;
   /** The engine identity this browser acts as, or undefined when it is not signed in. */
   identityFor(req: http.IncomingMessage): string | undefined;
-  /** Whether the owner lets the engine's own apps (the Android app, paired with the engine) connect. */
-  devicesAllowed?(): boolean;
+  /**
+   * The engine identity a phone's private address stands for (the owner), or undefined when
+   * phones are off or the key is not one the owner handed out.
+   */
+  phoneIdentity?(key: string): string | undefined;
 }
 
-function withoutUser(headers: Record<string, string>): Record<string, string> {
-  const { 'x-forwarded-user': _user, ...rest } = headers;
-  return rest;
-}
+/** A phone's private address: the OpenClaw app reaches the engine only through one of these. */
+export const PHONE_PATH = '/faro-phone/';
 
 /** Native apps open at most this many connections per address per minute. */
 const DEVICE_UPGRADES_PER_MINUTE = 20;
@@ -68,13 +69,14 @@ export function attachEngineBridge(options: BridgeOptions): { close(): void } {
     // The shared browser's page connections are relayed by their own bridge.
     if (url.pathname.startsWith('/faro/api/browser/cdp/')) return;
     if (url.pathname.startsWith('/faro/')) return refuse(socket, 404, 'Not Found');
-    const user = req.headers.origin === config.origin ? options.identityFor(req) : undefined;
-    // The engine's own apps (a phone paired with the engine) carry no Faro session and, not
-    // being browsers, no Origin. When the owner allows it they reach the engine stating no
-    // identity at all, and the engine admits only what its own pairing recognises.
-    const device = !user && req.headers.origin === undefined && options.devicesAllowed?.() === true;
-    if (device && !allowDevice(clientIpFor(config, options.clientIp(req)))) return refuse(socket, 429, 'Too Many Requests');
-    if (!user && !device) {
+    // A phone (the engine's OpenClaw app) has no Faro session. Faro gave it a private address
+    // with a key in its pairing code; that key stands for the owner, as a session would, and the
+    // engine still checks the phone's own signed device identity and pairing.
+    const phoneKey = url.pathname.startsWith(PHONE_PATH) ? url.pathname.slice(PHONE_PATH.length) : undefined;
+    if (phoneKey !== undefined && !allowDevice(clientIpFor(config, options.clientIp(req)))) return refuse(socket, 429, 'Too Many Requests');
+    const user = phoneKey !== undefined ? options.phoneIdentity?.(phoneKey) : req.headers.origin === config.origin ? options.identityFor(req) : undefined;
+    if (!user) {
+      if (phoneKey !== undefined) return refuse(socket, 401, 'Unauthorized');
       // Browsers always send Origin on WebSocket upgrades; this blocks cross-site hijacking.
       if (req.headers.origin !== config.origin) return refuse(socket, 403, 'Forbidden');
       return refuse(socket, 401, 'Unauthorized');
@@ -86,12 +88,13 @@ export function attachEngineBridge(options: BridgeOptions): { close(): void } {
       .filter(Boolean);
 
     wss.handleUpgrade(req, socket, head, (client) => {
-      const target = `${config.engineUrl.replace(/\/+$/, '')}${url.pathname}${url.search}`;
+      // A phone's address leads to the engine's own front door; the key stays with Faro.
+      const target = `${config.engineUrl.replace(/\/+$/, '')}${phoneKey !== undefined ? '/' : url.pathname}${url.search}`;
       const upstream = new WebSocket(target, protocols, {
         maxPayload: MAX_FRAME_BYTES,
         perMessageDeflate: false,
         // A native app: the same forwarding facts, but no user. The engine authenticates it by its pairing.
-        headers: user ? { origin: config.origin, ...identityHeaders(config, clientIpFor(config, options.clientIp(req)), user) } : withoutUser(identityHeaders(config, clientIpFor(config, options.clientIp(req)))),
+        headers: { origin: config.origin, ...identityHeaders(config, clientIpFor(config, options.clientIp(req)), user) },
       });
 
       const queued: Array<{ data: RawData; binary: boolean }> = [];
@@ -108,7 +111,8 @@ export function attachEngineBridge(options: BridgeOptions): { close(): void } {
       // A revoked device must lose its live connection, not just its next one.
       const revalidate = setInterval(() => {
         // Also when the role changed: the connection was opened with the old identity.
-        if (user ? options.identityFor(req) !== user : options.devicesAllowed?.() !== true) shutdown(4401, 'session ended');
+        const still = phoneKey !== undefined ? options.phoneIdentity?.(phoneKey) : options.identityFor(req);
+        if (still !== user) shutdown(4401, 'session ended');
       }, REVALIDATE_MS);
 
       client.on('message', (data, binary) => {

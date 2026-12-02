@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -259,14 +260,22 @@ test('bridge: only a signed-in, same-origin browser reaches the engine, as the o
   assert.equal(seen[0]?.cookie, undefined, 'the session cookie is not forwarded');
   assert.equal(paths[0], '/any/engine/path?x=1', 'the path is relayed as is');
 
-  // The engine's own apps (no Origin, no session) only when the owner allows them, and never as anyone.
-  assert.equal(await rejected({}), 403, 'native apps are off by default');
+  // Phones (the engine's OpenClaw app) only through a private address Faro handed out, while allowed.
+  assert.equal(await rejected({}), 403, 'no Origin and no address: refused');
+  const key = 'k'.repeat(43);
+  app.store.setMeta('phone_keys', JSON.stringify([createHash('sha256').update(key).digest('hex')]));
+  assert.equal(await rejected({}, `/faro-phone/${key}`), 401, 'phones are off by default');
   app.store.setMeta('engine_devices', 'on');
-  assert.equal(await rejected({ 'x-forwarded-user': 'attacker@evil.example' }), 101, 'a native app reaches the engine');
+  assert.equal(await rejected({}, '/faro-phone/not-a-key'), 401, 'an unknown address is refused');
+  assert.equal(await rejected({}), 403, 'with phones on, no Origin without an address is still refused');
+  const before = seen.length;
+  assert.equal(await rejected({ 'x-forwarded-user': 'attacker@evil.example' }, `/faro-phone/${key}`), 101, 'the phone reaches the engine');
   await new Promise((resolve) => setTimeout(resolve, 100));
-  assert.equal(seen.at(-1)?.['x-forwarded-user'], undefined, 'a native app states no identity: the engine checks its pairing');
-  assert.equal(await rejected({ origin: 'https://evil.example' }), 403, 'a browser without a session is still refused');
+  assert.equal(seen.length, before + 1);
+  assert.equal(seen.at(-1)?.['x-forwarded-user'], 'owner@faro.local', 'the address stands for the owner; the engine checks the phone itself');
+  assert.equal(paths.at(-1), '/', 'the key never reaches the engine');
   app.store.deleteMeta('engine_devices');
+  assert.equal(await rejected({}, `/faro-phone/${key}`), 401, 'turning phones off closes the address');
 
   // A revoked device cannot open a new bridge.
   app.store.deleteCredential('cred-1');

@@ -1,7 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -171,6 +171,16 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   }
 
   const sharedBrowser = new SharedBrowser(config);
+  // Keys of the private addresses handed to phones, kept as hashes.
+  const hashKey = (key: string) => createHash('sha256').update(key).digest('hex');
+  const phoneKeys = (): string[] => {
+    try {
+      const list = JSON.parse(store.getMeta('phone_keys') ?? '[]') as unknown;
+      return Array.isArray(list) ? list.filter((k): k is string => typeof k === 'string') : [];
+    } catch {
+      return [];
+    }
+  };
   const engineIdentity = (auth: Auth) => (auth.admin ? config.engineUser : config.engineMemberUser);
 
   function sessionCookie(token: string, maxAgeSeconds: number): string {
@@ -600,6 +610,18 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
 
     if (route === 'GET /api/hub') return sendJson(res, 200, hubView());
 
+    // ---- phones: private addresses for the engine's OpenClaw app ---------------------
+    if (route === 'POST /api/phones/link') {
+      const key = randomBytes(32).toString('base64url');
+      // The newest twenty are kept: old pairing codes that were never used stop working.
+      store.setMeta('phone_keys', JSON.stringify([...phoneKeys(), hashKey(key)].slice(-20)));
+      return sendJson(res, 201, { path: `/faro-phone/${key}` });
+    }
+    if (route === 'DELETE /api/phones/links') {
+      store.deleteMeta('phone_keys');
+      return sendJson(res, 200, { ok: true });
+    }
+
     // ---- the app's icon -------------------------------------------------------------
     // Drawn by the owner's browser from the agent's picture (Faro has no image tools of its own),
     // checked to be PNGs of the right size, and served publicly as the installed app's icon.
@@ -926,7 +948,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       const auth = authenticate(req);
       return auth ? engineIdentity(auth) : undefined;
     },
-    devicesAllowed: () => store.getMeta('engine_devices') === 'on',
+    // A phone's private address stands for the owner while phones are allowed and its key is current.
+    phoneIdentity: (key) => (store.getMeta('engine_devices') === 'on' && phoneKeys().includes(hashKey(key)) ? config.engineUser : undefined),
   });
 
   return {

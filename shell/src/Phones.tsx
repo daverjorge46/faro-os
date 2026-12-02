@@ -3,6 +3,8 @@ import { saveNames } from './api.ts';
 import type { SystemState } from './api.ts';
 import { Gateway } from './gateway.ts';
 import { fill, t } from './i18n.ts';
+import QRCode from 'qrcode';
+import { withAddress } from './pairing-code.ts';
 
 interface Phone {
   nodeId: string;
@@ -121,9 +123,15 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
         const saved = await saveNames({ engineDevices: true });
         onState({ ...state, engineDevices: saved.engineDevices });
       }
-      const r = await gateway.current!.request<{ setupCode?: string; qrDataUrl?: string; expiresAtMs?: number }>('device.pair.setupCode', { bootstrapProfile: 'node', includeQr: true });
+      // The phone's own private address, which Faro recognises as the owner's on every connection.
+      const link = await fetch('/faro/api/phones/link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      if (!link.ok) throw new Error(String(link.status));
+      const { path } = (await link.json()) as { path: string };
+      const r = await gateway.current!.request<{ setupCode?: string; expiresAtMs?: number }>('device.pair.setupCode', { bootstrapProfile: 'node', includeQr: false });
       if (!r.setupCode) throw new Error('no setup code');
-      setSetup({ code: r.setupCode, qr: r.qrDataUrl?.startsWith('data:image/') ? r.qrDataUrl : '', expiresAt: r.expiresAtMs ?? Date.now() + 10 * 60_000 });
+      const code = withAddress(r.setupCode, `wss://${location.host}${path}`);
+      const qr = await QRCode.toDataURL(code, { errorCorrectionLevel: 'M', margin: 1, width: 480 });
+      setSetup({ code, qr, expiresAt: r.expiresAtMs ?? Date.now() + 10 * 60_000 });
       setNow(Date.now());
     } catch (cause) {
       onError(cause);
@@ -263,6 +271,16 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
         <li>{fill(t.phonesHow5, { agent: state.agentName })}</li>
       </ol>
       <p className="muted small">{t.phonesWarning}</p>
+      <button
+        type="button"
+        className="agent-run danger"
+        onClick={() => {
+          if (!confirm(t.phonesRevokeConfirm)) return;
+          void fetch('/faro/api/phones/links', { method: 'DELETE' }).then((r) => !r.ok && onError(new Error(String(r.status))), onError);
+        }}
+      >
+        {t.phonesRevoke}
+      </button>
     </section>
   );
 }

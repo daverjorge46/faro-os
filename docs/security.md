@@ -94,12 +94,13 @@ Google Drive, Dropbox and OneDrive are connected with rclone by the agent, with 
 
 ## Phones (the engine's own app)
 
-The OpenClaw app for Android pairs with the engine as a node and lets the agent use the phone: location, notifications, calendar, contacts, camera and, with screen control on, its apps. Such an app has no Faro session, so Faro's door refuses it unless the owner turns on **Menu → Phones → Allow the phone app to connect** (off by default).
+The OpenClaw app for Android pairs with the engine as a node and lets the agent use the phone: location, notifications, calendar, contacts, camera and, with screen control on, its apps. Such an app has no Faro session, and in trusted-proxy mode the engine gives it no lasting credential of its own: the proxy must vouch for it on every connection. Faro does that through a **private address per phone**.
 
-- **What the switch opens.** WebSocket upgrades with no `Origin` header (browsers always send one) are relayed to the engine with no identity at all; the engine admits only a phone it has paired and the owner has approved (its pairing credentials have their own authentication path). Browsers without a Faro session are still refused. At most 20 such upgrades per address per minute.
-- **What it exposes.** The engine's connection handshake, to anyone on the internet who omits `Origin`. A stranger can at most ask to pair, which waits for the owner's approval in Faro. A flaw in the engine's own device authentication would be reachable while the switch is on.
+- **Off by default.** Nothing gets in until the owner turns on **Menu → Phones → Allow the phone app to connect**; turning it off closes every phone's connection within 30 seconds.
+- **The private address.** "Connect a phone" asks Faro for a random 256-bit key (stored hashed; the newest 20 are kept) and puts `wss://<domain>/faro-phone/<key>` in the engine's one-time pairing code in place of the plain address. A connection to that address is relayed to the engine as the owner, as a signed-in browser would be; the key itself never reaches the engine. Any other upgrade without a Faro session and the system's `Origin` is refused.
+- **The engine still checks the phone.** It verifies the phone's signed device identity, and a new phone waits for the owner's approval (twice: as a device and as a node) in Faro.
+- **What the key is.** A bearer secret inside the app and in the pairing code: whoever has it reaches the engine as the owner. It is shown only to the owner, once, and is not logged by Faro. **Menu → Phones → Close every phone address** revokes all of them.
 - **Screen control** is switched on in the phone itself (Android accessibility). With it the agent can see and tap anything on the phone; a steered agent could too. Turn it off when not needed.
-- Turning the switch off closes live phone connections within 30 seconds.
 
 ## Library deletions
 
