@@ -4626,3 +4626,59 @@ button.chat-title {
 .setup-again .task-switch {
   flex: none;
 }
+
+.phones-connect {
+  width: 100%;
+  margin-top: 12px;
+  padding: 14px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--lamp), var(--ember));
+  color: var(--on-lamp);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.phones-setup {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg-raised);
+  text-align: center;
+}
+
+.phones-setup img {
+  padding: 10px;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.phones-setup .profile-inline {
+  width: 100%;
+}
+
+.phones-setup input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lamp);
+  font: inherit;
+  cursor: pointer;
+}

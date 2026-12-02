@@ -423,6 +423,12 @@ export function Panel({
 
         {section === 'devices' && (
           <section>
+            <p className="muted small">
+              {t.devicesNotPhones}{' '}
+              <button type="button" className="link-button" onClick={() => open('phones')}>
+                {t.phones} →
+              </button>
+            </p>
             <ul className="devices">
               {devices.map((device) => (
                 <li key={device.id}>

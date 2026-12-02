@@ -44,6 +44,15 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
   const [pending, setPending] = useState<Pending[]>([]);
   const [busy, setBusy] = useState('');
   const [sent, setSent] = useState('');
+  const [setup, setSetup] = useState<{ code: string; qr: string; expiresAt: number } | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!setup) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [setup]);
 
   const load = useCallback(() => {
     const gw = gateway.current;
@@ -91,6 +100,27 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
       setBusy('');
     }
   };
+  // A one-time code from the engine itself: what the OpenClaw app scans to pair. Not Faro's device code.
+  const connectPhone = async () => {
+    setBusy('setup');
+    setCopied(false);
+    try {
+      if (!state.engineDevices) {
+        const saved = await saveNames({ engineDevices: true });
+        onState({ ...state, engineDevices: saved.engineDevices });
+      }
+      const r = await gateway.current!.request<{ setupCode?: string; qrDataUrl?: string; expiresAtMs?: number }>('device.pair.setupCode', { bootstrapProfile: 'node', includeQr: true });
+      if (!r.setupCode) throw new Error('no setup code');
+      setSetup({ code: r.setupCode, qr: r.qrDataUrl?.startsWith('data:image/') ? r.qrDataUrl : '', expiresAt: r.expiresAtMs ?? Date.now() + 10 * 60_000 });
+      setNow(Date.now());
+    } catch (cause) {
+      onError(cause);
+    } finally {
+      setBusy('');
+    }
+  };
+  const left = setup ? Math.max(0, Math.round((setup.expiresAt - now) / 1000)) : 0;
+
   const notify = async (phone: Phone) => {
     if (await act(`notify-${phone.nodeId}`, 'node.invoke', { nodeId: phone.nodeId, command: 'system.notify', params: { title: state.agentName, body: t.phonesTestBody }, idempotencyKey: crypto.randomUUID() })) {
       setSent(phone.nodeId);
@@ -111,6 +141,36 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
           <span aria-hidden="true" />
         </label>
       </div>
+
+      <button type="button" className="phones-connect" onClick={() => void connectPhone()} disabled={busy === 'setup'}>
+        📱 {busy === 'setup' ? t.loading : t.phonesConnect}
+      </button>
+      {setup && (
+        <div className="phones-setup">
+          {left > 0 ? (
+            <>
+              <p className="small">
+                <strong>{t.phonesScan}</strong>
+              </p>
+              {setup.qr && <img src={setup.qr} alt={t.phonesQrAlt} width={240} height={240} />}
+              <p className="muted small">{t.phonesOrCopy}</p>
+              <div className="profile-inline">
+                <input readOnly value={setup.code} onFocus={(e) => e.target.select()} aria-label={t.phonesCode} />
+                <button
+                  type="button"
+                  className="desk-toggle"
+                  onClick={() => void navigator.clipboard?.writeText(setup.code).then(() => setCopied(true), () => undefined)}
+                >
+                  {copied ? '✓' : t.phonesCopy}
+                </button>
+              </div>
+              <p className="muted small">{fill(t.phonesExpires, { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` })}</p>
+            </>
+          ) : (
+            <p className="muted small">{t.phonesExpired}</p>
+          )}
+        </div>
+      )}
 
       {pending.length > 0 && (
         <>
