@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_description">Permite que tu agente de Faro vea la pantalla de este teléfono y use sus apps cuando se lo pidas: leer lo que hay en pantalla, hacer capturas, tocar, deslizar, escribir y abrir apps. Solo habla con tu propio servidor Faro, nunca lee campos de contraseña y no entra en apps de códigos, contraseñas ni dinero. Puedes pausarlo cuando quieras desde su notificación.</string>
+    <string name="intro">Permite que tu agente de Faro use las apps de este teléfono cuando se lo pidas.</string>
+    <string name="agent_default">Tu agente</string>
+    <string name="step_link">1. Vincula este teléfono con Faro</string>
+    <string name="link_hint">En Faro abre Teléfonos → Conectar Faro Phone y toca el enlace en este teléfono, o cópialo y pégalo aquí.</string>
+    <string name="link_paste">Pegar enlace</string>
+    <string name="link_save">Vincular</string>
+    <string name="link_saved">Vinculado a %1$s</string>
+    <string name="link_bad">Ese no es un enlace de Faro Phone. Cópialo desde Faro → Teléfonos → Conectar Faro Phone.</string>
+    <string name="step_access">2. Activa Faro Phone en Accesibilidad</string>
+    <string name="open_settings">Abrir ajustes de Accesibilidad</string>
+    <string name="restricted_help">En Accesibilidad, abre Apps descargadas → Faro Phone y actívalo. Si Android dice que el ajuste está restringido: abre Información de la app, toca ⋮ arriba a la derecha, elige «Permitir ajustes restringidos» y vuelve a intentarlo.</string>
+    <string name="open_app_info">Abrir información de la app</string>
+    <string name="step_control">3. Control</string>
+    <string name="status_unpaired">Aún no está vinculado</string>
+    <string name="status_off">Vinculado. Ahora activa el servicio de accesibilidad.</string>
+    <string name="status_connecting">Conectando…</string>
+    <string name="status_online">Conectado: %1$s puede usar este teléfono</string>
+    <string name="status_paused">En pausa</string>
+    <string name="status_refused">Faro rechazó este enlace. Crea uno nuevo en Faro → Teléfonos.</string>
+    <string name="status_offline">Sin conexión, reintentando…</string>
+    <string name="pause">Pausar</string>
+    <string name="resume">Reanudar</string>
+    <string name="unlink">Desvincular este teléfono</string>
+    <string name="private_note">Faro Phone solo habla con tu servidor Faro. Nunca lee campos de contraseña, se niega a escribir en ellos y no entra en apps de autenticación, gestores de contraseñas, carteras ni bancos.</string>
+    <string name="notif_channel">Estado de Faro Phone</string>
+    <string name="notif_on">%1$s puede usar este teléfono</string>
+    <string name="notif_paused">En pausa: %1$s no puede usar este teléfono</string>
+</resources>

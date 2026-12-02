@@ -1,0 +1,220 @@
+import { useCallback, useEffect, useState } from 'react';
+import QRCode from 'qrcode';
+import { saveNames } from './api.ts';
+import type { SystemState } from './api.ts';
+import { fill, t } from './i18n.ts';
+
+interface Build {
+  state: 'none' | 'needs-licence' | 'building' | 'ready' | 'failed';
+  apk: boolean;
+  version?: string;
+  size?: number;
+  at?: number;
+  fingerprint?: string;
+}
+
+interface AppPhone {
+  id: string;
+  model: string;
+  android: string;
+  version: string;
+  connectedAt: number;
+  lastCommandAt: number | null;
+}
+
+const LICENCE_URL = 'https://developer.android.com/studio/terms';
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(`/faro/api/phones/${path}`, init);
+  const body = (await r.json().catch(() => ({}))) as T & { error?: string };
+  if (!r.ok) throw new Error(body.error ?? String(r.status));
+  return body;
+}
+const post = <T,>(path: string, body: unknown = {}) => call<T>(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+/**
+ * Faro Phone: the Android app this server builds for itself, which lets the agent see the
+ * phone's screen and use its apps. Build it, install it, link it, switch it on.
+ */
+export function FaroPhoneCard({ state, onState, onError }: { state: SystemState; onState: (next: SystemState) => void; onError: (cause: unknown) => void }) {
+  const [build, setBuild] = useState<Build | null>(null);
+  const [phones, setPhones] = useState<AppPhone[]>([]);
+  const [accept, setAccept] = useState(false);
+  const [busy, setBusy] = useState('');
+  const [log, setLog] = useState<string | null>(null);
+  const [link, setLink] = useState<{ link: string; qr: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [shot, setShot] = useState<{ id: string; src: string } | null>(null);
+  const android = /android/i.test(navigator.userAgent);
+
+  const load = useCallback(() => {
+    call<{ build: Build; phones: AppPhone[] }>('app')
+      .then((r) => {
+        setBuild(r.build);
+        setPhones(r.phones);
+      })
+      .catch(() => setBuild({ state: 'none', apk: false }));
+  }, []);
+
+  useEffect(() => {
+    load();
+    const timer = window.setInterval(load, build?.state === 'building' ? 5000 : 15000);
+    return () => window.clearInterval(timer);
+  }, [load, build?.state]);
+
+  useEffect(() => {
+    if (log === null) return;
+    const refresh = () => call<{ log: string }>('app/log').then((r) => setLog(r.log), () => undefined);
+    refresh();
+    if (build?.state !== 'building') return;
+    const timer = window.setInterval(refresh, 5000);
+    return () => window.clearInterval(timer);
+  }, [log === null, build?.state]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const run = async (key: string, task: () => Promise<void>) => {
+    setBusy(key);
+    try {
+      await task();
+    } catch (cause) {
+      onError(cause);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const startBuild = () =>
+    run('build', async () => {
+      await post('app/build', { acceptLicence: true });
+      setBuild((b) => ({ ...(b ?? { apk: false }), state: 'building' }));
+      window.setTimeout(load, 3000);
+    });
+
+  const makeLink = () =>
+    run('link', async () => {
+      if (!state.engineDevices) {
+        const saved = await saveNames({ engineDevices: true });
+        onState({ ...state, engineDevices: saved.engineDevices });
+      }
+      const r = await post<{ link: string }>('app-link');
+      setLink({ link: r.link, qr: await QRCode.toDataURL(r.link, { errorCorrectionLevel: 'M', margin: 1, width: 420 }) });
+      setCopied(false);
+    });
+
+  const look = (phone: AppPhone) =>
+    run(`look-${phone.id}`, async () => {
+      const r = await post<{ data: string; mime: string }>('app/cmd', { phone: phone.id, cmd: 'screenshot' });
+      setShot({ id: phone.id, src: `data:${r.mime};base64,${r.data}` });
+    });
+
+  const state_ = build?.state ?? 'none';
+  const ready = build?.apk === true;
+
+  return (
+    <div className="faro-phone">
+      <h3>📲 {fill(t.fpTitle, { agent: state.agentName })}</h3>
+      <p className="muted small">{fill(t.fpIntro, { agent: state.agentName })}</p>
+
+      {/* 1. The app: built here, signed with this server's own key */}
+      {!ready && state_ !== 'building' && (
+        <div className="fp-step">
+          <strong>{t.fpBuildTitle}</strong>
+          <p className="muted small">{t.fpBuildWhy}</p>
+          {state_ === 'failed' && <p className="small task-bad">{t.fpBuildFailed}</p>}
+          <label className="fp-accept small">
+            <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} />
+            <span>
+              {t.fpLicence}{' '}
+              <a href={LICENCE_URL} target="_blank" rel="noreferrer">
+                {t.fpLicenceLink}
+              </a>
+            </span>
+          </label>
+          <button type="button" className="phones-connect" disabled={!accept || busy === 'build'} onClick={() => void startBuild()}>
+            🛠️ {state_ === 'failed' ? t.fpRetry : t.fpBuild}
+          </button>
+        </div>
+      )}
+      {state_ === 'building' && (
+        <div className="fp-step">
+          <strong>
+            <span className="fp-spinner" aria-hidden="true" /> {t.fpBuilding}
+          </strong>
+          <p className="muted small">{t.fpBuildingHint}</p>
+        </div>
+      )}
+      {(state_ === 'building' || state_ === 'failed' || log !== null) && (
+        <button type="button" className="desk-toggle small" onClick={() => setLog(log === null ? '' : null)}>
+          {log === null ? t.fpShowLog : t.fpHideLog}
+        </button>
+      )}
+      {log !== null && <pre className="fp-log">{log.split('\n').slice(-40).join('\n') || '…'}</pre>}
+
+      {ready && (
+        <>
+          <div className="fp-step">
+            <strong>1. {t.fpStepInstall}</strong>
+            <p className="muted small">{fill(t.fpInstallHint, { version: build?.version ?? '' })}</p>
+            <a className="phones-connect" href="/faro/api/phones/app/apk" download="faro-phone.apk">
+              ⬇️ {t.fpDownload}
+            </a>
+            {!android && <p className="muted small">{fill(t.fpOpenOnPhone, { host: location.host })}</p>}
+          </div>
+
+          <div className="fp-step">
+            <strong>2. {t.fpStepLink}</strong>
+            <button type="button" className="phones-connect" disabled={busy === 'link'} onClick={() => void makeLink()}>
+              🔗 {busy === 'link' ? t.loading : t.fpLink}
+            </button>
+            {link && (
+              <div className="phones-setup">
+                {android ? (
+                  <a className="phones-connect" href={link.link}>
+                    {t.fpOpenLink}
+                  </a>
+                ) : (
+                  <img src={link.qr} alt={t.fpLinkQr} width={220} height={220} />
+                )}
+                <p className="muted small">{android ? t.fpLinkHintPhone : t.fpLinkHintDesk}</p>
+                <div className="profile-inline">
+                  <input readOnly value={link.link} onFocus={(e) => e.target.select()} aria-label={t.fpLinkQr} />
+                  <button type="button" className="desk-toggle" onClick={() => void navigator.clipboard?.writeText(link.link).then(() => setCopied(true), () => undefined)}>
+                    {copied ? '✓' : t.phonesCopy}
+                  </button>
+                </div>
+                <p className="muted small">{t.fpLinkPrivate}</p>
+              </div>
+            )}
+          </div>
+
+          <div className="fp-step">
+            <strong>3. {t.fpStepAccess}</strong>
+            <p className="muted small">{t.fpAccessHint}</p>
+          </div>
+        </>
+      )}
+
+      {phones.length > 0 && (
+        <ul className="task-list">
+          {phones.map((phone) => (
+            <li key={phone.id} className="task">
+              <div className="task-main">
+                <strong>
+                  <span className="phone-dot on" aria-hidden="true" /> {phone.model}
+                </strong>
+                <p className="muted small">{[phone.android && `Android ${phone.android}`, `Faro Phone ${phone.version}`, fill(t.fpReady, { agent: state.agentName })].filter(Boolean).join(' · ')}</p>
+                {shot?.id === phone.id && <img className="fp-shot" src={shot.src} alt={t.fpLook} />}
+              </div>
+              <div className="task-actions">
+                <button type="button" className="agent-run" disabled={busy === `look-${phone.id}`} onClick={() => void look(phone)}>
+                  👁️ {t.fpLook}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {ready && phones.length === 0 && <p className="muted small">{t.fpNoPhone}</p>}
+      {ready && phones.length > 0 && <p className="small">{fill(t.fpTry, { agent: state.agentName })}</p>}
+    </div>
+  );
+}

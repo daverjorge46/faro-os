@@ -68,6 +68,8 @@ export function attachEngineBridge(options: BridgeOptions): { close(): void } {
     const url = new URL(req.url ?? '/', 'http://faro.invalid');
     // The shared browser's page connections are relayed by their own bridge.
     if (url.pathname.startsWith('/faro/api/browser/cdp/')) return;
+    // Faro Phone talks to Faro itself (phone.ts), never to the engine.
+    if (url.pathname.startsWith('/faro-phone-app/')) return;
     if (url.pathname.startsWith('/faro/')) return refuse(socket, 404, 'Not Found');
     // A phone (the engine's OpenClaw app) has no Faro session. Faro gave it a private address
     // with a key in its pairing code; that key stands for the owner, as a session would, and the

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Faro Phone</string>
+    <string name="service_name">Faro Phone</string>
+    <string name="service_description">Lets your Faro agent see this phone\'s screen and use its apps when you ask it to: read what is on screen, take screenshots, tap, swipe, type and open apps. It talks only to your own Faro server, never reads password fields and stays out of authenticator, password and money apps. Pause it any time from its notification.</string>
+    <string name="intro">Lets your Faro agent use this phone\'s apps when you ask it to.</string>
+    <string name="agent_default">Your agent</string>
+    <string name="step_link">1. Link this phone to Faro</string>
+    <string name="link_hint">In Faro open Phones → Connect Faro Phone, then tap the link on this phone or copy it and paste it here.</string>
+    <string name="link_input_hint">farophone://pair?url=…</string>
+    <string name="link_paste">Paste link</string>
+    <string name="link_save">Link</string>
+    <string name="link_saved">Linked to %1$s</string>
+    <string name="link_bad">That is not a Faro Phone link. Copy it from Faro → Phones → Connect Faro Phone.</string>
+    <string name="step_access">2. Turn on Faro Phone in Accessibility</string>
+    <string name="open_settings">Open Accessibility settings</string>
+    <string name="restricted_help">In Accessibility, open Downloaded apps → Faro Phone and turn it on. If Android says the setting is restricted: open App info, tap ⋮ at the top right, choose “Allow restricted settings”, then try again.</string>
+    <string name="open_app_info">Open App info</string>
+    <string name="step_control">3. Control</string>
+    <string name="status_unpaired">Not linked yet</string>
+    <string name="status_off">Linked. Now turn on the accessibility service.</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_online">Connected: %1$s can use this phone</string>
+    <string name="status_paused">Paused</string>
+    <string name="status_refused">Faro refused this link. Make a new one in Faro → Phones.</string>
+    <string name="status_offline">Offline, retrying…</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="unlink">Unlink this phone</string>
+    <string name="private_note">Faro Phone talks only to your Faro server. It never reads password fields, refuses to type into them, and stays out of authenticator, password-manager, wallet and banking apps.</string>
+    <string name="notif_channel">Faro Phone status</string>
+    <string name="notif_on">%1$s can use this phone</string>
+    <string name="notif_paused">Paused: %1$s can\'t use this phone</string>
+</resources>

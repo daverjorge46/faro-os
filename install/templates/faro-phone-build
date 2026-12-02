@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Builds the Faro Phone Android app on this server, signed with this server's own key.
+# Runs as faro-build. Leaves the app, its log and a status file in /var/lib/faro-build/out,
+# where faro-core (group faro) reads them. The signing key never leaves /var/lib/faro-build/keys.
+set -euo pipefail
+umask 027
+
+SRC=/opt/faro/phone-src
+BASE=/var/lib/faro-build
+OUT="$BASE/out"
+TOOLS="$BASE/tools"
+KEYS="$BASE/keys"
+WORK="$BASE/work"
+SDK="$TOOLS/android-sdk"
+GRADLE_VERSION=8.10.2
+GRADLE="$TOOLS/gradle-$GRADLE_VERSION/bin/gradle"
+CMDLINE_ZIP=commandlinetools-linux-11076708_latest.zip
+
+REQUESTS="$BASE/requests"
+mkdir -p "$OUT"
+install -d -m 0700 "$TOOLS" "$KEYS"
+
+status() { # state [extra json fields]
+  printf '{"state":"%s","at":%s%s}\n' "$1" "$(date +%s)000" "${2:-}" > "$OUT/status.json.tmp"
+  mv "$OUT/status.json.tmp" "$OUT/status.json"
+}
+
+# Faro asks for a build by leaving a file here (the owner pressed Build and accepted the licence).
+force=${1:-}
+if [[ -f "$REQUESTS/build" ]]; then
+  grep -q '^accept-android-sdk-licence$' "$REQUESTS/build" && touch "$BASE/licence-accepted"
+  rm -f "$REQUESTS/build"
+  force=--force
+fi
+if [[ ! -f "$BASE/licence-accepted" ]]; then
+  status needs-licence
+  echo "Faro Phone is built only after the owner accepts the Android SDK licence in Faro → Phones."
+  exit 0
+fi
+[[ -d "$SRC" ]] || { echo "No Faro Phone source at $SRC"; exit 1; }
+source_hash=$(cd "$SRC" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)
+if [[ "$force" != "--force" && -f "$OUT/faro-phone.apk" && "$(cat "$OUT/source-hash" 2>/dev/null)" == "$source_hash" ]]; then
+  echo "Faro Phone is up to date ($source_hash)"
+  exit 0
+fi
+
+exec > "$OUT/build.log" 2>&1
+status building
+trap 'status failed; echo "BUILD FAILED"' ERR
+echo "Building Faro Phone from $SRC ($source_hash) on $(date -u)"
+
+if [[ ! -x "$GRADLE" ]]; then
+  echo "Downloading Gradle $GRADLE_VERSION"
+  tmp=$(mktemp -d)
+  curl -fsSL -o "$tmp/gradle.zip" "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip"
+  curl -fsSL -o "$tmp/gradle.zip.sha256" "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip.sha256"
+  echo "$(cat "$tmp/gradle.zip.sha256")  $tmp/gradle.zip" | sha256sum -c -
+  unzip -q "$tmp/gradle.zip" -d "$TOOLS"
+  rm -rf "$tmp"
+fi
+
+if [[ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]]; then
+  echo "Downloading the Android command-line tools"
+  tmp=$(mktemp -d)
+  curl -fsSL -o "$tmp/tools.zip" "https://dl.google.com/android/repository/$CMDLINE_ZIP"
+  echo "sha256 $(sha256sum "$tmp/tools.zip" | cut -c1-64)"
+  mkdir -p "$SDK/cmdline-tools"
+  unzip -q "$tmp/tools.zip" -d "$tmp/unpacked"
+  rm -rf "$SDK/cmdline-tools/latest"
+  mv "$tmp/unpacked/cmdline-tools" "$SDK/cmdline-tools/latest"
+  rm -rf "$tmp"
+fi
+SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+if [[ ! -d "$SDK/platforms/android-35" || ! -d "$SDK/build-tools/34.0.0" ]]; then
+  echo "Installing the Android 15 platform and build tools"
+  # Accepted by the owner in Faro → Phones before the first build (see licence-accepted).
+  yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses >/dev/null || true
+  "$SDKMANAGER" --sdk_root="$SDK" "platforms;android-35" "build-tools;34.0.0" | grep -v '^\[=*' || true
+fi
+
+if [[ ! -f "$KEYS/faro-phone.jks" ]]; then
+  echo "Creating this server's signing key"
+  head -c 24 /dev/urandom | base64 | tr -d '/+=' > "$KEYS/password"
+  chmod 0600 "$KEYS/password"
+  FARO_PHONE_KEYSTORE_PASSWORD=$(cat "$KEYS/password") keytool -genkeypair -noprompt \
+    -keystore "$KEYS/faro-phone.jks" -storetype PKCS12 -alias faro-phone -keyalg RSA -keysize 3072 -validity 36500 \
+    -dname "CN=Faro Phone, O=$(hostname -f 2>/dev/null || hostname)" \
+    -storepass:env FARO_PHONE_KEYSTORE_PASSWORD -keypass:env FARO_PHONE_KEYSTORE_PASSWORD
+  chmod 0600 "$KEYS/faro-phone.jks"
+fi
+
+code=$(( $(cat "$BASE/version-code" 2>/dev/null || echo 0) + 1 ))
+rm -rf "$WORK"
+cp -a "$SRC" "$WORK"
+echo "sdk.dir=$SDK" > "$WORK/local.properties"
+cd "$WORK"
+FARO_PHONE_KEYSTORE="$KEYS/faro-phone.jks" \
+FARO_PHONE_KEYSTORE_PASSWORD=$(cat "$KEYS/password") \
+FARO_PHONE_VERSION_CODE=$code \
+FARO_PHONE_VERSION_NAME="0.1.$code" \
+GRADLE_USER_HOME="$TOOLS/gradle-home" \
+ANDROID_HOME="$SDK" \
+  "$GRADLE" --no-daemon --console=plain --warning-mode=summary assembleRelease
+
+apk="$WORK/app/build/outputs/apk/release/app-release.apk"
+[[ -f "$apk" ]] || { echo "Gradle finished but left no app"; false; }
+cp "$apk" "$OUT/faro-phone.apk.tmp"
+chmod 0640 "$OUT/faro-phone.apk.tmp"
+mv "$OUT/faro-phone.apk.tmp" "$OUT/faro-phone.apk"
+echo "$code" > "$BASE/version-code"
+echo "$source_hash" > "$OUT/source-hash"
+fingerprint=$(keytool -list -keystore "$KEYS/faro-phone.jks" -storepass:file "$KEYS/password" -alias faro-phone 2>/dev/null | grep -o 'SHA-256.*' | sed 's/.*: //' || true)
+rm -rf "$WORK"
+trap - ERR
+status ready ",\"version\":\"0.1.$code\",\"size\":$(stat -c %s "$OUT/faro-phone.apk"),\"fingerprint\":\"$fingerprint\""
+echo "Faro Phone 0.1.$code is ready"

@@ -1,0 +1,278 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { WebSocket, WebSocketServer } from 'ws';
+import type { Config } from './config.ts';
+
+/**
+ * Faro Phone: the owner's own Android app, which lets the agent see and use the phone.
+ *
+ * The app keeps one outbound WebSocket to /faro-phone-app/<key>. The key comes from the
+ * link the owner opened on the phone; only its hash is stored. The agent reaches the phone
+ * through a local socket that only the agent's group can open, never through the internet.
+ */
+
+export const PHONE_APP_PATH = '/faro-phone-app/';
+const MAX_FRAME_BYTES = 16 * 1024 * 1024;
+const REVALIDATE_MS = 30_000;
+const UPGRADES_PER_MINUTE = 20;
+const KEEP_SHOTS = 40;
+
+export const PHONE_COMMANDS = ['info', 'apps', 'open', 'screenshot', 'tree', 'tap', 'longpress', 'swipe', 'scroll', 'type', 'key'] as const;
+export type PhoneCommand = (typeof PHONE_COMMANDS)[number];
+
+export interface PhoneView {
+  id: string;
+  model: string;
+  android: string;
+  version: string;
+  screen: { w: number; h: number } | null;
+  connectedAt: number;
+  lastCommandAt: number | null;
+}
+
+interface Pending {
+  resolve(value: Record<string, unknown>): void;
+  reject(error: Error): void;
+  timer: NodeJS.Timeout;
+}
+
+interface Connected {
+  ws: WebSocket;
+  keyHash: string;
+  view: PhoneView;
+  pending: Map<string, Pending>;
+}
+
+export class PhoneError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export interface PhoneOptions {
+  server: http.Server;
+  config: Config;
+  clientIp(req: http.IncomingMessage): string;
+  /** The stored hash of this key when it may connect now (phones on, key current), else undefined. */
+  keyHashFor(key: string): string | undefined;
+  agentName(): string;
+  /** Where the agent's local socket and screenshots go; empty turns the agent side off (tests). */
+  inboxDir: string;
+}
+
+export function isPhoneCommand(value: unknown): value is PhoneCommand {
+  return typeof value === 'string' && (PHONE_COMMANDS as readonly string[]).includes(value);
+}
+
+function str(value: unknown, max = 80): string {
+  return typeof value === 'string' ? value.slice(0, max) : '';
+}
+
+export class PhoneChannel {
+  private readonly phones = new Map<string, Connected>();
+  private readonly wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES, perMessageDeflate: false });
+  private readonly attempts = new Map<string, number[]>();
+  private readonly revalidate: NodeJS.Timeout;
+  private agentSocket: http.Server | undefined;
+  private readonly options: PhoneOptions;
+
+  constructor(options: PhoneOptions) {
+    this.options = options;
+    options.server.on('upgrade', (req, socket, head) => {
+      const url = new URL(req.url ?? '/', 'http://faro.invalid');
+      if (!url.pathname.startsWith(PHONE_APP_PATH)) return;
+      const refuse = (status: number, reason: string) => socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+      // The app sends no Origin; a page in some browser would, and has no business here.
+      if (req.headers.origin && req.headers.origin !== options.config.origin) return refuse(403, 'Forbidden');
+      if (!this.allow(options.clientIp(req))) return refuse(429, 'Too Many Requests');
+      const keyHash = options.keyHashFor(url.pathname.slice(PHONE_APP_PATH.length));
+      if (!keyHash) return refuse(401, 'Unauthorized');
+      this.wss.handleUpgrade(req, socket, head, (ws) => this.adopt(ws, keyHash, url.pathname.slice(PHONE_APP_PATH.length)));
+    });
+    // A link the owner closed, or phones switched off, ends the live connection too.
+    this.revalidate = setInterval(() => {
+      for (const phone of this.phones.values()) if (!this.stillAllowed(phone)) phone.ws.close(4401, 'link closed');
+    }, REVALIDATE_MS);
+    this.revalidate.unref();
+    if (options.inboxDir) this.openAgentSocket();
+  }
+
+  private keys = new Map<WebSocket, string>();
+
+  private stillAllowed(phone: Connected): boolean {
+    const key = this.keys.get(phone.ws);
+    return key !== undefined && this.options.keyHashFor(key) === phone.keyHash;
+  }
+
+  private allow(ip: string): boolean {
+    const now = Date.now();
+    const recent = (this.attempts.get(ip) ?? []).filter((at) => now - at < 60_000);
+    recent.push(now);
+    this.attempts.set(ip, recent);
+    if (this.attempts.size > 5000) this.attempts.clear();
+    return recent.length <= UPGRADES_PER_MINUTE;
+  }
+
+  private adopt(ws: WebSocket, keyHash: string, key: string): void {
+    const id = keyHash.slice(0, 10);
+    // The same phone reconnecting replaces its old connection.
+    this.phones.get(id)?.ws.close(4000, 'replaced');
+    const phone: Connected = {
+      ws,
+      keyHash,
+      pending: new Map(),
+      view: { id, model: 'Android', android: '', version: '', screen: null, connectedAt: Date.now(), lastCommandAt: null },
+    };
+    this.keys.set(ws, key);
+    this.phones.set(id, phone);
+    ws.send(JSON.stringify({ type: 'welcome', agent: this.options.agentName() }));
+
+    ws.on('message', (data, binary) => {
+      if (binary) return;
+      let msg: Record<string, unknown>;
+      try {
+        msg = JSON.parse(data.toString('utf8')) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+      if (msg.type === 'hello') {
+        const screen = msg.screen as { w?: unknown; h?: unknown } | undefined;
+        phone.view.model = str(msg.model) || 'Android';
+        phone.view.android = str(msg.android, 20);
+        phone.view.version = str(msg.version, 20);
+        phone.view.screen = typeof screen?.w === 'number' && typeof screen?.h === 'number' ? { w: screen.w, h: screen.h } : null;
+        return;
+      }
+      if (msg.type === 'res' && typeof msg.id === 'string') {
+        const waiting = phone.pending.get(msg.id);
+        if (!waiting) return;
+        phone.pending.delete(msg.id);
+        clearTimeout(waiting.timer);
+        if (msg.ok === true) waiting.resolve((msg.result ?? {}) as Record<string, unknown>);
+        else waiting.reject(new PhoneError(502, str(msg.error, 300) || 'the phone could not do that'));
+      }
+    });
+    const gone = () => {
+      this.keys.delete(ws);
+      if (this.phones.get(id)?.ws === ws) this.phones.delete(id);
+      for (const waiting of phone.pending.values()) {
+        clearTimeout(waiting.timer);
+        waiting.reject(new PhoneError(503, 'the phone disconnected'));
+      }
+      phone.pending.clear();
+    };
+    ws.on('close', gone);
+    ws.on('error', gone);
+  }
+
+  list(): PhoneView[] {
+    return [...this.phones.values()].map((p) => ({ ...p.view }));
+  }
+
+  /** Sends one command to a phone (the only one connected, when no id is given). */
+  command(phoneId: string | undefined, cmd: PhoneCommand, args: Record<string, unknown> = {}, timeoutMs = 20_000): Promise<Record<string, unknown>> {
+    const phones = [...this.phones.values()];
+    const phone = phoneId ? this.phones.get(phoneId) : phones.length === 1 ? phones[0] : undefined;
+    if (!phone) {
+      if (phoneId) return Promise.reject(new PhoneError(404, 'that phone is not connected'));
+      return Promise.reject(new PhoneError(phones.length ? 409 : 503, phones.length ? 'several phones are connected: say which one' : 'no phone is connected; open Faro Phone on the phone'));
+    }
+    if (phone.ws.readyState !== WebSocket.OPEN) return Promise.reject(new PhoneError(503, 'the phone disconnected'));
+    const id = randomBytes(8).toString('hex');
+    phone.view.lastCommandAt = Date.now();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        phone.pending.delete(id);
+        reject(new PhoneError(504, 'the phone did not answer in time'));
+      }, timeoutMs);
+      phone.pending.set(id, { resolve, reject, timer });
+      phone.ws.send(JSON.stringify({ type: 'cmd', id, cmd, args }));
+    });
+  }
+
+  /** Disconnects every phone (the owner closed all links). */
+  disconnectAll(): void {
+    for (const phone of this.phones.values()) phone.ws.close(4401, 'link closed');
+  }
+
+  // ---- the agent's side: a local socket only the agent's group can open ---------------------
+
+  get socketPath(): string {
+    return path.join(this.options.inboxDir, 'phone.sock');
+  }
+
+  private get shotsDir(): string {
+    return path.join(this.options.inboxDir, 'phone-shots');
+  }
+
+  /** Saves a screenshot where the agent can open it, and forgets old ones. */
+  saveShot(base64: string): string {
+    fs.mkdirSync(this.shotsDir, { recursive: true, mode: 0o750 });
+    const file = path.join(this.shotsDir, `${new Date().toISOString().replace(/[:.]/g, '-')}.jpg`);
+    fs.writeFileSync(file, Buffer.from(base64, 'base64'), { mode: 0o640 });
+    const shots = fs.readdirSync(this.shotsDir).filter((f) => f.endsWith('.jpg')).sort();
+    for (const old of shots.slice(0, Math.max(0, shots.length - KEEP_SHOTS))) fs.rmSync(path.join(this.shotsDir, old), { force: true });
+    return file;
+  }
+
+  private openAgentSocket(): void {
+    const socketPath = this.socketPath;
+    fs.rmSync(socketPath, { force: true });
+    const server = http.createServer((req, res) => {
+      const reply = (status: number, body: unknown) => {
+        res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify(body));
+      };
+      void this.handleAgent(req)
+        .then((body) => reply(200, body))
+        .catch((error: unknown) => reply(error instanceof PhoneError ? error.status : 500, { error: error instanceof Error ? error.message : 'error' }));
+    });
+    server.on('error', (error) => console.error('[faro-core] phone socket:', error.message));
+    server.listen(socketPath, () => {
+      // Group: the inbox is setgid to the agent's group, so the agent may connect and nobody else.
+      fs.chmodSync(socketPath, 0o660);
+    });
+    this.agentSocket = server;
+  }
+
+  private async handleAgent(req: http.IncomingMessage): Promise<unknown> {
+    const url = new URL(req.url ?? '/', 'http://phone.invalid');
+    if (req.method === 'GET' && url.pathname === '/phones') return { phones: this.list() };
+    if (req.method !== 'POST' || url.pathname !== '/cmd') throw new PhoneError(404, 'GET /phones or POST /cmd');
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += (chunk as Buffer).length;
+      if (size > 64 * 1024) throw new PhoneError(413, 'too large');
+      chunks.push(chunk as Buffer);
+    }
+    let body: Record<string, unknown>;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as Record<string, unknown>;
+    } catch {
+      throw new PhoneError(400, 'malformed JSON');
+    }
+    if (!isPhoneCommand(body.cmd)) throw new PhoneError(400, `cmd is one of ${PHONE_COMMANDS.join(', ')}`);
+    const args = body.args && typeof body.args === 'object' && !Array.isArray(body.args) ? (body.args as Record<string, unknown>) : {};
+    const result = await this.command(typeof body.phone === 'string' ? body.phone : undefined, body.cmd, args);
+    if (body.cmd === 'screenshot' && typeof result.data === 'string') {
+      const { data, ...rest } = result;
+      return { ...rest, file: this.saveShot(data) };
+    }
+    return result;
+  }
+
+  close(): void {
+    clearInterval(this.revalidate);
+    for (const phone of this.phones.values()) phone.ws.terminate();
+    this.wss.close();
+    if (this.agentSocket) {
+      this.agentSocket.close();
+      fs.rmSync(this.socketPath, { force: true });
+    }
+  }
+}

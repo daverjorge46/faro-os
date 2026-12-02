@@ -34,6 +34,7 @@ Alrededor del agente:
 - **Secretos fuera del chat.** Cuando el agente necesita una contraseña (la de aplicación del correo, por ejemplo), la escribes en una tarjeta o en la bóveda; nunca aparece en la conversación.
 - **Tus cuentas.** Suscripción de ChatGPT o Claude, niveles gratuitos o claves de API; el motor pasa al siguiente modelo cuando uno falla. Una bóveda guarda las claves API cifradas en el servidor.
 - **Tu almacenamiento en la nube.** Google Drive, Dropbox u OneDrive, que conectas tú desde el navegador compartido (con [rclone](https://rclone.org)); el agente pregunta antes de borrar o sobrescribir nada.
+- **Tu móvil (Android).** Faro Phone, una pequeña app que tu servidor crea y firma solo para ti, deja que el agente mire la pantalla del móvil y use sus apps cuando se lo pides: abrir, tocar, desplazarse, escribir. No entra en contraseñas, autenticadores, carteras ni bancos, y se pausa desde su notificación. La app OpenClaw añade ubicación, notificaciones, calendario, contactos y cámara.
 - **Un cerebro común a todas las IA.** Contexto, memoria y habilidades en un repositorio Git privado tuyo, que recibe el agente y cada tarea que Faro manda a otra IA.
 - **Tema claro y oscuro, tamaño de letra** y **actualizaciones con un toque**.
 
@@ -74,6 +75,7 @@ Guía completa, con todo lo que el instalador cambia en la máquina: [docs/insta
 | Almacenamiento en la nube | Google Drive y Dropbox conectados por el agente en el servidor real. |
 | Actualizaciones desde la interfaz | Funciona: el servidor real se actualiza así varias veces al día. |
 | Instalador | Se ejecuta en cada actualización del servidor real. **Aún no se ha hecho una instalación limpia de esta versión en una máquina nueva.** |
+| Faro Phone (el agente usa las apps del móvil) | **Nuevo.** La parte del servidor probada (el canal del móvil, el comando del agente, el servicio de compilación). La app **aún no se ha compilado en un servidor ni probado en un móvil real**. |
 | Datos separados para cada persona | **Sin hacer.** Las personas que añadas comparten el mismo agente, sus archivos y su memoria. Ver [docs/security.md](docs/security.md). |
 | Notificaciones con la aplicación cerrada | Sin hacer. |
 

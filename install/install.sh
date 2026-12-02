@@ -164,7 +164,7 @@ fi
 
 log "Installing what the agent's document skills run on"
 # Each on its own, and never fatal: a missing package costs one skill, not the installation.
-for package in python3-docx python3-openpyxl weasyprint poppler-utils tesseract-ocr tesseract-ocr-spa jq rclone; do
+for package in python3-docx python3-openpyxl weasyprint poppler-utils tesseract-ocr tesseract-ocr-spa jq rclone openjdk-17-jdk-headless unzip; do
   dpkg -s "$package" >/dev/null 2>&1 || apt-get install -y -qq "$package" >/dev/null 2>&1 \
     || echo "WARNING: could not install $package; skills that need it will stay unavailable."
 done
@@ -182,6 +182,11 @@ install -d -o faro -g faro-agent -m 2750 /var/lib/faro-skills
 install -d -o faro -g faro-agent -m 2750 /var/lib/faro-inbox
 # Library deletions: faro-core leaves a request, the agent's account carries it out and answers.
 install -d -o faro -g faro-agent -m 2770 /var/lib/faro-inbox/trash-requests
+# Faro Phone is built here by its own account, which sees nothing else of Faro: the build
+# runs code downloaded from Google and Gradle. faro-core reads the result and asks for builds.
+id faro-build >/dev/null 2>&1 || useradd --system --home-dir /var/lib/faro-build --shell /usr/sbin/nologin faro-build
+install -d -o faro-build -g faro -m 0750 /var/lib/faro-build /var/lib/faro-build/out
+install -d -o faro-build -g faro -m 2770 /var/lib/faro-build/requests
 install -d -o root -g root -m 0755 "$PREFIX" /etc/faro
 
 log "Installing the agent engine (OpenClaw $ENGINE_VERSION)"
@@ -389,6 +394,13 @@ sed "s|__DOMAIN__|$DOMAIN|g" "$TEMPLATES/Caddyfile" > /etc/caddy/Caddyfile
 install -m 0644 "$TEMPLATES/faro-core.service" "$TEMPLATES/faro-engine.service" "$TEMPLATES/faro-root.service" "$TEMPLATES/faro-browser.service" /etc/systemd/system/
 install -m 0755 "$TEMPLATES/faro-browser" "$TEMPLATES/faro-trash" /usr/local/bin/
 install -m 0644 "$TEMPLATES/faro-trash.path" "$TEMPLATES/faro-trash.service" /etc/systemd/system/
+install -m 0755 "$TEMPLATES/faro-phone-build" /usr/local/bin/
+install -m 0644 "$TEMPLATES/faro-phone-build.path" "$TEMPLATES/faro-phone-build.service" /etc/systemd/system/
+rm -rf /opt/faro/phone-src.new
+cp -a "$REPO_DIR/phone" /opt/faro/phone-src.new
+rm -rf /opt/faro/phone-src.new/.gradle /opt/faro/phone-src.new/build /opt/faro/phone-src.new/app/build /opt/faro/phone-src.new/local.properties
+chown -R root:root /opt/faro/phone-src.new && chmod -R u=rwX,go=rX /opt/faro/phone-src.new
+rm -rf /opt/faro/phone-src && mv /opt/faro/phone-src.new /opt/faro/phone-src
 install -m 0755 "$TEMPLATES/faro" /usr/local/bin/faro
 install -m 0755 "$TEMPLATES/faro-sudo" /usr/local/bin/faro-sudo
 if [[ $CAN_UPDATE -eq 1 ]]; then
@@ -431,6 +443,9 @@ rm -f /etc/systemd/system/faro-engine.service.d/exec-isolation.conf
 systemctl daemon-reload
 systemctl enable faro-engine faro-core faro-root faro-browser caddy >/dev/null
 systemctl enable --now faro-trash.path >/dev/null || echo "WARNING: Library deletions will not work; see: systemctl status faro-trash.path"
+systemctl enable --now faro-phone-build.path >/dev/null || echo "WARNING: Faro Phone cannot be built; see: systemctl status faro-phone-build.path"
+# After an update, rebuilt in the background when its source changed (only once the owner chose to build it).
+[[ -f /var/lib/faro-build/licence-accepted ]] && systemctl start --no-block faro-phone-build
 systemctl restart faro-core faro-root
 # Not restarted when it is already up: that would close the pages the owner and the agent have open.
 systemctl is-active --quiet faro-browser || systemctl start faro-browser || echo "WARNING: the shared browser did not start; see: journalctl -u faro-browser"

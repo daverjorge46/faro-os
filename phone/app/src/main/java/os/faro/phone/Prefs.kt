@@ -1,0 +1,42 @@
+package os.faro.phone
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.Uri
+
+/** Small shared state between the screen and the accessibility service. */
+object Prefs {
+    const val URL = "url"
+    const val PAUSED = "paused"
+    const val STATUS = "status"
+    const val AGENT = "agent"
+
+    fun of(c: Context): SharedPreferences = c.getSharedPreferences("faro-phone", Context.MODE_PRIVATE)
+
+    fun url(c: Context): String? = of(c).getString(URL, null)
+    fun paused(c: Context): Boolean = of(c).getBoolean(PAUSED, false)
+    fun status(c: Context): String = of(c).getString(STATUS, "off") ?: "off"
+    fun agent(c: Context): String? = of(c).getString(AGENT, null)?.takeIf { it.isNotBlank() }
+
+    fun setUrl(c: Context, url: String?) = of(c).edit().putString(URL, url).apply()
+    fun setPaused(c: Context, paused: Boolean) = of(c).edit().putBoolean(PAUSED, paused).apply()
+    fun setStatus(c: Context, status: String) = of(c).edit().putString(STATUS, status).apply()
+    fun setAgent(c: Context, name: String) = of(c).edit().putString(AGENT, name).apply()
+
+    /**
+     * Accepts the link Faro shows (farophone://pair?url=wss://host/faro-phone-app/<key>)
+     * or the bare wss address. Returns the wss address, or null when it is not a Faro Phone link.
+     */
+    fun parseLink(raw: String): String? {
+        val text = raw.trim()
+        val candidate = if (text.startsWith("farophone://")) {
+            try { Uri.parse(text).getQueryParameter("url") } catch (e: Exception) { null }
+        } else text
+        if (candidate == null) return null
+        val uri = try { Uri.parse(candidate) } catch (e: Exception) { return null }
+        if (uri.scheme != "wss" || uri.host.isNullOrBlank()) return null
+        val path = uri.path ?: return null
+        if (!Regex("^/faro-phone-app/[A-Za-z0-9_-]{20,}$").matches(path)) return null
+        return candidate
+    }
+}

@@ -1,0 +1,588 @@
+package os.faro.phone
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.Path
+import android.graphics.Rect
+import android.hardware.display.DisplayManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import android.util.DisplayMetrics
+import android.view.Display
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * Lets the Faro agent see and use this phone.
+ *
+ * Keeps one outbound WebSocket to the owner's own Faro server and answers its commands:
+ * {"type":"cmd","id":"…","cmd":"tap","args":{…}} → {"type":"res","id":"…","ok":true,"result":{…}}
+ */
+class FaroAccessibilityService : AccessibilityService() {
+
+    private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor()
+    private val http = OkHttpClient.Builder()
+        .pingInterval(25, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .build()
+    private var socket: WebSocket? = null
+    private var generation = 0
+    private var attempt = 0
+    private var lastAction = ""
+    private lateinit var prefs: SharedPreferences
+
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        when (key) {
+            Prefs.URL, Prefs.PAUSED -> main.post { restart() }
+            Prefs.AGENT -> main.post { notifyState() }
+        }
+    }
+
+    private val pauseReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            Prefs.setPaused(context, intent.getBooleanExtra(EXTRA_PAUSED, true))
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        prefs = Prefs.of(this)
+        prefs.registerOnSharedPreferenceChangeListener(prefListener)
+        val filter = IntentFilter(ACTION_PAUSE)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(pauseReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(pauseReceiver, filter)
+        }
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW)
+        )
+        restart()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+
+    override fun onInterrupt() {}
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        shutdown()
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        shutdown()
+        worker.shutdown()
+        super.onDestroy()
+    }
+
+    private var shut = false
+    private fun shutdown() {
+        if (shut) return
+        shut = true
+        generation++
+        socket?.close(1000, "service off")
+        socket = null
+        try { prefs.unregisterOnSharedPreferenceChangeListener(prefListener) } catch (_: Exception) {}
+        try { unregisterReceiver(pauseReceiver) } catch (_: Exception) {}
+        Prefs.setStatus(this, "off")
+        getSystemService(NotificationManager::class.java).cancel(NOTIF_ID)
+    }
+
+    // ---- connection -------------------------------------------------------------------------
+
+    private fun restart() {
+        if (shut) return
+        generation++
+        socket?.close(1000, "restart")
+        socket = null
+        attempt = 0
+        connect()
+    }
+
+    private fun connect() {
+        val url = Prefs.url(this)
+        when {
+            url.isNullOrBlank() -> { setStatus("unpaired"); return }
+            Prefs.paused(this) -> { setStatus("paused"); return }
+        }
+        val gen = generation
+        setStatus("connecting")
+        val request = Request.Builder().url(url!!).build()
+        socket = http.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                main.post {
+                    if (gen != generation) return@post
+                    attempt = 0
+                    setStatus("online")
+                    webSocket.send(hello().toString())
+                }
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                main.post { if (gen == generation) handle(webSocket, text) }
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                main.post { if (gen == generation) retry(code) }
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                main.post { if (gen == generation) retry(response?.code ?: 0) }
+            }
+        })
+    }
+
+    private fun retry(code: Int) {
+        socket = null
+        generation++
+        val gen = generation
+        val refused = code == 401 || code == 403 || code == 404 || code == 4401 || code == 4403
+        setStatus(if (refused) "refused" else "offline")
+        attempt++
+        val delay = if (refused) 5 * 60_000L else minOf(60_000L, 1000L shl minOf(attempt, 6))
+        main.postDelayed({ if (gen == generation && !shut) connect() }, delay)
+    }
+
+    private fun hello(): JSONObject {
+        val size = screenSize()
+        return JSONObject()
+            .put("type", "hello")
+            .put("app", "faro-phone")
+            .put("version", appVersion())
+            .put("model", Build.MANUFACTURER + " " + Build.MODEL)
+            .put("android", Build.VERSION.RELEASE)
+            .put("sdk", Build.VERSION.SDK_INT)
+            .put("screen", JSONObject().put("w", size.first).put("h", size.second))
+    }
+
+    private fun setStatus(status: String) {
+        Prefs.setStatus(this, status)
+        notifyState()
+    }
+
+    private fun notifyState() {
+        if (shut) return
+        val agent = Prefs.agent(this) ?: getString(R.string.agent_default)
+        val paused = Prefs.paused(this)
+        val status = Prefs.status(this)
+        val nm = getSystemService(NotificationManager::class.java)
+        if (status == "unpaired") { nm.cancel(NOTIF_ID); return }
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+        )
+        val toggle = PendingIntent.getBroadcast(
+            this, 1,
+            Intent(ACTION_PAUSE).setPackage(packageName).putExtra(EXTRA_PAUSED, !paused),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val title = when {
+            paused -> getString(R.string.notif_paused, agent)
+            status == "online" -> getString(R.string.notif_on, agent)
+            status == "refused" -> getString(R.string.status_refused)
+            else -> getString(R.string.status_offline)
+        }
+        val builder = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_faro)
+            .setContentTitle(title)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(
+                Notification.Action.Builder(
+                    null,
+                    getString(if (paused) R.string.resume else R.string.pause),
+                    toggle
+                ).build()
+            )
+        if (lastAction.isNotEmpty() && !paused) builder.setContentText(lastAction)
+        try { nm.notify(NOTIF_ID, builder.build()) } catch (_: SecurityException) {}
+    }
+
+    // ---- commands ---------------------------------------------------------------------------
+
+    private fun handle(ws: WebSocket, text: String) {
+        val msg = try { JSONObject(text) } catch (e: Exception) { return }
+        when (msg.optString("type")) {
+            "welcome" -> {
+                val agent = msg.optString("agent")
+                if (agent.isNotBlank()) Prefs.setAgent(this, agent.take(40))
+                return
+            }
+            "cmd" -> {}
+            else -> return
+        }
+        val id = msg.optString("id")
+        val cmd = msg.optString("cmd")
+        val args = msg.optJSONObject("args") ?: JSONObject()
+        val done: (JSONObject?, String?) -> Unit = { result, error ->
+            val out = JSONObject().put("type", "res").put("id", id).put("ok", error == null)
+            if (error != null) out.put("error", error) else out.put("result", result ?: JSONObject())
+            ws.send(out.toString())
+        }
+        if (Prefs.paused(this)) { done(null, "paused on the phone"); return }
+        lastAction = cmd
+        notifyState()
+        try {
+            run(cmd, args, done)
+        } catch (e: Exception) {
+            done(null, e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    private fun run(cmd: String, args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        // Navigation away from a private app is always allowed; everything else is not.
+        val free = cmd == "info" || cmd == "apps" || cmd == "key" || cmd == "open"
+        if (!free) {
+            val fg = foreground()
+            if (fg != null && isPrivate(fg)) { done(null, "private app on screen ($fg): Faro Phone does not look at or use it"); return }
+        }
+        when (cmd) {
+            "info" -> done(info(), null)
+            "apps" -> done(JSONObject().put("apps", apps()), null)
+            "open" -> open(args, done)
+            "screenshot" -> screenshot(args, done)
+            "tree" -> done(tree(args.optInt("limit", 300)), null)
+            "tap" -> tap(args, 60L, done)
+            "longpress" -> tap(args, 700L, done)
+            "swipe" -> swipe(args, done)
+            "scroll" -> scroll(args, done)
+            "type" -> type(args, done)
+            "key" -> key(args, done)
+            else -> done(null, "unknown command: $cmd")
+        }
+    }
+
+    private fun info(): JSONObject {
+        val size = screenSize()
+        return hello().put("type", "info")
+            .put("package", foreground() ?: JSONObject.NULL)
+            .put("screen", JSONObject().put("w", size.first).put("h", size.second))
+    }
+
+    private fun apps(): JSONArray {
+        val pm = packageManager
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        @Suppress("DEPRECATION")
+        val found = pm.queryIntentActivities(launcher, 0)
+        val out = JSONArray()
+        found.map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+            .distinctBy { it.first }
+            .sortedBy { it.second.lowercase() }
+            .forEach { (pkg, label) ->
+                out.put(JSONObject().put("package", pkg).put("name", label).put("private", isPrivate(pkg)))
+            }
+        return out
+    }
+
+    private fun open(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        var pkg = args.optString("package")
+        if (pkg.isBlank()) {
+            val name = args.optString("name").trim().lowercase()
+            if (name.isBlank()) { done(null, "give package or name"); return }
+            val list = apps()
+            for (i in 0 until list.length()) {
+                val app = list.getJSONObject(i)
+                if (app.getString("name").lowercase() == name) { pkg = app.getString("package"); break }
+            }
+            if (pkg.isBlank()) for (i in 0 until list.length()) {
+                val app = list.getJSONObject(i)
+                if (app.getString("name").lowercase().contains(name)) { pkg = app.getString("package"); break }
+            }
+            if (pkg.isBlank()) { done(null, "no app called \"$name\""); return }
+        }
+        if (isPrivate(pkg)) { done(null, "$pkg is on the private list"); return }
+        val intent = packageManager.getLaunchIntentForPackage(pkg)
+        if (intent == null) { done(null, "$pkg cannot be opened"); return }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        startActivity(intent)
+        done(JSONObject().put("opened", pkg), null)
+    }
+
+    private fun screenshot(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val maxSide = args.optInt("maxSide", 1280).coerceIn(320, 2400)
+        val quality = args.optInt("quality", 70).coerceIn(30, 95)
+        takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : AccessibilityService.TakeScreenshotCallback {
+            override fun onSuccess(shot: AccessibilityService.ScreenshotResult) {
+                try {
+                    val hardware = Bitmap.wrapHardwareBuffer(shot.hardwareBuffer, shot.colorSpace)
+                    val soft = hardware?.copy(Bitmap.Config.ARGB_8888, false)
+                    shot.hardwareBuffer.close()
+                    if (soft == null) { done(null, "screenshot could not be read"); return }
+                    val w = soft.width
+                    val h = soft.height
+                    val scale = minOf(1f, maxSide.toFloat() / maxOf(w, h))
+                    val img = if (scale < 1f) Bitmap.createScaledBitmap(soft, (w * scale).toInt(), (h * scale).toInt(), true) else soft
+                    val bytes = ByteArrayOutputStream()
+                    img.compress(Bitmap.CompressFormat.JPEG, quality, bytes)
+                    done(
+                        JSONObject()
+                            .put("mime", "image/jpeg")
+                            .put("data", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP))
+                            .put("width", img.width)
+                            .put("height", img.height)
+                            .put("screen", JSONObject().put("w", w).put("h", h))
+                            .put("package", foreground() ?: JSONObject.NULL),
+                        null
+                    )
+                } catch (e: Exception) {
+                    done(null, "screenshot failed: ${e.message}")
+                }
+            }
+
+            override fun onFailure(errorCode: Int) {
+                val why = when (errorCode) {
+                    AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW -> "the app on screen blocks screenshots"
+                    AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT -> "too soon after the last screenshot, wait a second"
+                    else -> "error $errorCode"
+                }
+                done(null, "screenshot failed: $why")
+            }
+        })
+    }
+
+    private data class Found(val node: AccessibilityNodeInfo, val label: String, val bounds: Rect)
+
+    /** Every visible, meaningful node on screen, top windows first. */
+    private fun visibleNodes(limit: Int): List<Found> {
+        val out = ArrayList<Found>()
+        val roots = try {
+            windows.sortedByDescending { it.layer }.mapNotNull { it.root }
+        } catch (e: Exception) { emptyList() }
+        val list = roots.ifEmpty { listOfNotNull(rootInActiveWindow) }
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        for (root in list) {
+            if (isPrivate(root.packageName?.toString())) continue
+            stack.addLast(root)
+            while (stack.isNotEmpty() && out.size < limit) {
+                val node = stack.removeLast()
+                for (i in node.childCount - 1 downTo 0) node.getChild(i)?.let { stack.addLast(it) }
+                if (!node.isVisibleToUser) continue
+                val b = Rect()
+                node.getBoundsInScreen(b)
+                if (b.isEmpty) continue
+                val label = labelOf(node)
+                if (label.isEmpty() && !node.isClickable && !node.isEditable && !node.isScrollable) continue
+                out.add(Found(node, label, b))
+            }
+            stack.clear()
+        }
+        return out
+    }
+
+    private fun labelOf(node: AccessibilityNodeInfo): String {
+        if (node.isPassword) return "•••"
+        val text = node.text?.toString()?.trim().orEmpty()
+        val desc = node.contentDescription?.toString()?.trim().orEmpty()
+        val hint = if (Build.VERSION.SDK_INT >= 26) node.hintText?.toString()?.trim().orEmpty() else ""
+        return listOf(text, desc, hint).filter { it.isNotEmpty() }.distinct().joinToString(" · ").take(200)
+    }
+
+    private fun tree(limit: Int): JSONObject {
+        val nodes = visibleNodes(limit.coerceIn(20, 800))
+        val arr = JSONArray()
+        nodes.forEachIndexed { i, f ->
+            val o = JSONObject().put("i", i)
+            if (f.label.isNotEmpty()) o.put("label", f.label)
+            f.node.viewIdResourceName?.substringAfter(":id/")?.let { o.put("id", it) }
+            f.node.className?.toString()?.substringAfterLast('.')?.let { o.put("type", it) }
+            o.put("b", JSONArray().put(f.bounds.left).put(f.bounds.top).put(f.bounds.right).put(f.bounds.bottom))
+            if (f.node.isClickable) o.put("click", true)
+            if (f.node.isEditable) o.put("edit", true)
+            if (f.node.isScrollable) o.put("scroll", true)
+            if (f.node.isCheckable) o.put("checked", f.node.isChecked)
+            if (f.node.isFocused) o.put("focused", true)
+            arr.put(o)
+        }
+        val size = screenSize()
+        return JSONObject()
+            .put("package", foreground() ?: JSONObject.NULL)
+            .put("screen", JSONObject().put("w", size.first).put("h", size.second))
+            .put("nodes", arr)
+    }
+
+    private fun findByText(text: String, index: Int): Found? {
+        val want = text.trim().lowercase()
+        if (want.isEmpty()) return null
+        val nodes = visibleNodes(800)
+        val exact = nodes.filter { f -> f.label.lowercase().split(" · ").any { it == want } }
+        val loose = nodes.filter { it.label.lowercase().contains(want) }
+        val pool = exact.ifEmpty { loose }
+        return pool.getOrNull(index)
+    }
+
+    private fun tap(args: JSONObject, ms: Long, done: (JSONObject?, String?) -> Unit) {
+        if (args.has("x") && args.has("y")) {
+            val x = args.getDouble("x").toFloat()
+            val y = args.getDouble("y").toFloat()
+            gesture(Path().apply { moveTo(x, y) }, ms, JSONObject().put("x", x).put("y", y), done)
+            return
+        }
+        val text = args.optString("text")
+        val found = findByText(text, args.optInt("index", 0))
+        if (found == null) { done(null, "nothing on screen matches \"$text\""); return }
+        val result = JSONObject().put("tapped", found.label)
+            .put("b", JSONArray().put(found.bounds.left).put(found.bounds.top).put(found.bounds.right).put(found.bounds.bottom))
+        if (ms < 300) {
+            var target: AccessibilityNodeInfo? = found.node
+            while (target != null && !target.isClickable) target = target.parent
+            if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { done(result, null); return }
+        }
+        val x = found.bounds.exactCenterX()
+        val y = found.bounds.exactCenterY()
+        gesture(Path().apply { moveTo(x, y) }, ms, result, done)
+    }
+
+    private fun swipe(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val path = Path().apply {
+            moveTo(args.getDouble("x1").toFloat(), args.getDouble("y1").toFloat())
+            lineTo(args.getDouble("x2").toFloat(), args.getDouble("y2").toFloat())
+        }
+        gesture(path, args.optLong("ms", 300L).coerceIn(50L, 3000L), JSONObject(), done)
+    }
+
+    private fun scroll(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val (w, h) = screenSize()
+        val cx = w / 2f
+        val cy = h / 2f
+        val dy = h * 0.3f
+        val dx = w * 0.35f
+        val path = Path()
+        when (args.optString("direction", "down")) {
+            "down" -> { path.moveTo(cx, cy + dy); path.lineTo(cx, cy - dy) }
+            "up" -> { path.moveTo(cx, cy - dy); path.lineTo(cx, cy + dy) }
+            "left" -> { path.moveTo(cx - dx, cy); path.lineTo(cx + dx, cy) }
+            "right" -> { path.moveTo(cx + dx, cy); path.lineTo(cx - dx, cy) }
+            else -> { done(null, "direction is up, down, left or right"); return }
+        }
+        gesture(path, 350L, JSONObject(), done)
+    }
+
+    private fun gesture(path: Path, ms: Long, result: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val stroke = GestureDescription.StrokeDescription(path, 0, ms)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        val accepted = dispatchGesture(gesture, object : AccessibilityService.GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) { done(result, null) }
+            override fun onCancelled(gestureDescription: GestureDescription?) { done(null, "gesture was interrupted") }
+        }, main)
+        if (!accepted) done(null, "Android refused the gesture")
+    }
+
+    private fun type(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val text = args.optString("text")
+        val target = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
+            ?: visibleNodes(800).firstOrNull { it.node.isEditable && it.node.isFocused }?.node
+            ?: visibleNodes(800).firstOrNull { it.node.isEditable }?.node
+        if (target == null) { done(null, "no text field on screen; tap one first"); return }
+        if (target.isPassword) { done(null, "password fields are for the owner to fill in, not the agent"); return }
+        val current = if (args.optBoolean("append", false)) target.text?.toString().orEmpty() else ""
+        val bundle = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, current + text)
+        }
+        if (!target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, bundle)) {
+            done(null, "this field does not accept text from accessibility"); return
+        }
+        if (args.optBoolean("submit", false)) {
+            target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+        }
+        done(JSONObject().put("typed", text.length), null)
+    }
+
+    private fun key(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val action = when (args.optString("name")) {
+            "back" -> GLOBAL_ACTION_BACK
+            "home" -> GLOBAL_ACTION_HOME
+            "recents" -> GLOBAL_ACTION_RECENTS
+            "notifications" -> GLOBAL_ACTION_NOTIFICATIONS
+            "quicksettings" -> GLOBAL_ACTION_QUICK_SETTINGS
+            "lock" -> GLOBAL_ACTION_LOCK_SCREEN
+            else -> { done(null, "key is back, home, recents, notifications, quicksettings or lock"); return }
+        }
+        if (performGlobalAction(action)) done(JSONObject(), null) else done(null, "Android refused the key")
+    }
+
+    // ---- helpers ----------------------------------------------------------------------------
+
+    private fun foreground(): String? = try {
+        rootInActiveWindow?.packageName?.toString()
+    } catch (e: Exception) { null }
+
+    private fun isPrivate(pkg: String?): Boolean {
+        if (pkg == null) return false
+        if (pkg == packageName) return false
+        return PRIVATE_APPS.any { pkg == it || pkg.startsWith("$it.") } ||
+            PRIVATE_WORDS.any { pkg.contains(it) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun screenSize(): Pair<Int, Int> {
+        val display = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        val m = DisplayMetrics()
+        display.getRealMetrics(m)
+        return m.widthPixels to m.heightPixels
+    }
+
+    private fun appVersion(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+    } catch (e: Exception) { "?" }
+
+    companion object {
+        const val ACTION_PAUSE = "os.faro.phone.PAUSE"
+        const val EXTRA_PAUSED = "paused"
+        private const val CHANNEL = "faro-phone"
+        private const val NOTIF_ID = 1
+
+        /** Apps the agent never looks at or uses: codes, passwords, money. */
+        val PRIVATE_APPS = listOf(
+            "com.google.android.apps.authenticator2",
+            "com.azure.authenticator",
+            "com.authy.authy",
+            "com.duosecurity.duomobile",
+            "org.fedorahosted.freeotp",
+            "com.beemdevelopment.aegis",
+            "com.x8bit.bitwarden",
+            "com.agilebits.onepassword",
+            "com.lastpass.lpandroid",
+            "com.dashlane",
+            "keepass2android",
+            "com.kunzisoft.keepass",
+            "proton.android.pass",
+            "com.google.android.apps.walletnfcrel",
+            "com.paypal.android.p2pmobile",
+            "com.venmo",
+            "com.squareup.cash",
+            "com.coinbase.android",
+            "com.binance.dev",
+            "io.metamask",
+        )
+        val PRIVATE_WORDS = listOf("bank", "banco", "wallet", "authenticator", "password")
+    }
+}

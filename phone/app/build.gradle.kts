@@ -1,0 +1,46 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+// Built on each Faro server by faro-phone-build, signed with that server's own key.
+android {
+    namespace = "os.faro.phone"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "os.faro.phone"
+        minSdk = 30 // taking screenshots from an accessibility service
+        targetSdk = 35
+        versionCode = (System.getenv("FARO_PHONE_VERSION_CODE") ?: "1").toInt()
+        versionName = System.getenv("FARO_PHONE_VERSION_NAME") ?: "0.1"
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file(System.getenv("FARO_PHONE_KEYSTORE") ?: "missing.jks")
+            storePassword = System.getenv("FARO_PHONE_KEYSTORE_PASSWORD")
+            keyAlias = "faro-phone"
+            keyPassword = System.getenv("FARO_PHONE_KEYSTORE_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+}

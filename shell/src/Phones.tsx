@@ -5,6 +5,7 @@ import { Gateway } from './gateway.ts';
 import { fill, t } from './i18n.ts';
 import QRCode from 'qrcode';
 import { withAddress } from './pairing-code.ts';
+import { FaroPhoneCard } from './FaroPhone.tsx';
 
 interface Phone {
   nodeId: string;
@@ -32,16 +33,13 @@ interface Pending {
   modelIdentifier?: string;
 }
 
-/** Whether the phone's app has its screen control (Android accessibility) switched on. */
-export const controlsScreen = (phone: Phone) =>
-  (phone.caps ?? []).some((cap) => /screen|accessib|ui/.test(cap)) || (phone.commands ?? []).some((command) => /^(screen|ui|accessibility|input)\./.test(command));
 
 const ago = (at?: number) => (at ? new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 
 /**
  * Phones paired with the agent through the engine's own app (OpenClaw for
  * Android): whether they may connect through Faro's door, which are online,
- * what the agent can do on each, and the screen control that lets it use apps.
+ * what the agent can do on each. Using the phone's apps is Faro Phone's job (FaroPhone.tsx).
  */
 export function PhonesSection({ state, onState, onError }: { state: SystemState; onState: (next: SystemState) => void; onError: (cause: unknown) => void }) {
   const gateway = useRef<Gateway | null>(null);
@@ -163,6 +161,9 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
         </label>
       </div>
 
+      <FaroPhoneCard state={state} onState={onState} onError={onError} />
+
+      <h3>{t.phonesOpenclawTitle}</h3>
       <button type="button" className="phones-connect" onClick={() => void connectPhone()} disabled={busy === 'setup'}>
         📱 {busy === 'setup' ? t.loading : t.phonesConnect}
       </button>
@@ -222,7 +223,6 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
       {phones?.length === 0 && <p className="muted small">{t.phonesNone}</p>}
       <ul className="task-list">
         {phones?.map((phone) => {
-          const screen = controlsScreen(phone);
           return (
             <li key={phone.nodeId} className={`task${phone.connected ? '' : ' off'}`}>
               <div className="task-main">
@@ -233,7 +233,6 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
                   {[phone.modelIdentifier, phone.connected ? t.phonesOnline : phone.lastConnectedAtMs || phone.lastDisconnectedAtMs ? fill(t.phonesOffline, { when: ago(phone.lastDisconnectedAtMs ?? phone.lastConnectedAtMs) }) : t.phonesNotYet].filter(Boolean).join(' · ')}
                 </p>
                 <p className="small">{(phone.caps ?? []).map((cap) => t.phonesCaps[cap as keyof typeof t.phonesCaps] ?? cap).join(' · ')}</p>
-                <p className={`small ${screen ? 'task-good' : 'muted'}`}>{screen ? `✓ ${t.phonesScreenOn}` : t.phonesScreenOff}</p>
                 {sent === phone.nodeId && <p className="small task-good">✓ {t.phonesSent}</p>}
               </div>
               <div className="task-actions">

@@ -1,0 +1,9 @@
+[Unit]
+Description=Faro OS: build Faro Phone when the owner asks
+
+[Path]
+PathExists=/var/lib/faro-build/requests/build
+Unit=faro-phone-build.service
+
+[Install]
+WantedBy=multi-user.target

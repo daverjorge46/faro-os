@@ -15,6 +15,7 @@ import type { Credential } from './store.ts';
 import { RateLimiter } from './ratelimit.ts';
 import { attachEngineBridge, clientIpFor } from './bridge.ts';
 import { attachBrowserBridge, browsableUrl, BrowserUnavailable, SharedBrowser } from './browser.ts';
+import { PhoneChannel, PhoneError, isPhoneCommand } from './phone.ts';
 import { proxyToEngine } from './proxy.ts';
 import { RootAccess, isValidArgv, startRootSocket } from './root.ts';
 import { Updater, fetchLatestFromGitHub } from './update.ts';
@@ -179,6 +180,25 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return Array.isArray(list) ? list.filter((k): k is string => typeof k === 'string') : [];
     } catch {
       return [];
+    }
+  };
+  // Keys of the Faro Phone app links, kept apart: they reach Faro's phone channel, not the engine.
+  const phoneAppKeys = (): string[] => {
+    try {
+      const list = JSON.parse(store.getMeta('phone_app_keys') ?? '[]') as unknown;
+      return Array.isArray(list) ? list.filter((k): k is string => typeof k === 'string') : [];
+    } catch {
+      return [];
+    }
+  };
+  const phonesOn = () => store.getMeta('engine_devices') === 'on';
+  /** What faro-phone-build last reported: building, ready or failed, with the app's version. */
+  const phoneBuild = (): Record<string, unknown> => {
+    try {
+      const status = JSON.parse(fs.readFileSync(path.join(config.phoneBuildDir, 'status.json'), 'utf8')) as Record<string, unknown>;
+      return { ...status, apk: fs.existsSync(path.join(config.phoneBuildDir, 'faro-phone.apk')) };
+    } catch {
+      return { state: 'none', apk: false };
     }
   };
   const engineIdentity = (auth: Auth) => (auth.admin ? config.engineUser : config.engineMemberUser);
@@ -619,7 +639,71 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     }
     if (route === 'DELETE /api/phones/links') {
       store.deleteMeta('phone_keys');
+      store.deleteMeta('phone_app_keys');
+      phones.disconnectAll();
       return sendJson(res, 200, { ok: true });
+    }
+
+    // ---- Faro Phone: the app this server builds, and the phones running it --------------
+    if (route === 'GET /api/phones/app') {
+      return sendJson(res, 200, { build: phoneBuild(), phones: phones.list(), on: phonesOn() });
+    }
+    if (route === 'POST /api/phones/app-link') {
+      if (!phonesOn()) throw new HttpError(409, 'Turn on phones first');
+      const key = randomBytes(32).toString('base64url');
+      store.setMeta('phone_app_keys', JSON.stringify([...phoneAppKeys(), hashKey(key)].slice(-20)));
+      const url = `${config.origin.replace(/^http/, 'ws')}/faro-phone-app/${key}`;
+      return sendJson(res, 201, { url, link: `farophone://pair?url=${encodeURIComponent(url)}` });
+    }
+    if (route === 'GET /api/phones/app/apk') {
+      const apk = path.join(config.phoneBuildDir, 'faro-phone.apk');
+      let stat: fs.Stats;
+      try {
+        stat = fs.statSync(apk);
+      } catch {
+        throw new HttpError(404, 'The app has not been built yet');
+      }
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.android.package-archive',
+        'Content-Length': String(stat.size),
+        'Content-Disposition': 'attachment; filename="faro-phone.apk"',
+        'Cache-Control': 'no-store',
+      });
+      fs.createReadStream(apk).pipe(res);
+      return;
+    }
+    if (route === 'POST /api/phones/app/build') {
+      const body = await readJson(req);
+      // Building downloads Google's Android SDK, which has its own licence: the owner accepts it here.
+      if (body.acceptLicence !== true) throw new HttpError(400, 'The Android SDK licence must be accepted to build the app');
+      const requests = path.join(path.dirname(config.phoneBuildDir), 'requests');
+      try {
+        fs.writeFileSync(path.join(requests, 'build'), 'accept-android-sdk-licence\n', { mode: 0o660 });
+      } catch {
+        throw new HttpError(503, 'This server cannot build the app; re-run the installer');
+      }
+      return sendJson(res, 202, { ok: true });
+    }
+    if (route === 'GET /api/phones/app/log') {
+      let log = '';
+      try {
+        log = fs.readFileSync(path.join(config.phoneBuildDir, 'build.log'), 'utf8');
+      } catch {
+        /* not built yet */
+      }
+      return sendJson(res, 200, { log: log.slice(-20_000) });
+    }
+    if (route === 'POST /api/phones/app/cmd') {
+      const body = await readJson(req);
+      // From the owner's screen only the harmless ones: a look, never a touch.
+      if (!isPhoneCommand(body.cmd) || !['info', 'screenshot'].includes(body.cmd)) throw new HttpError(400, 'cmd is info or screenshot');
+      try {
+        const result = await phones.command(typeof body.phone === 'string' ? body.phone : undefined, body.cmd, body.cmd === 'screenshot' ? { maxSide: 900 } : {});
+        return sendJson(res, 200, result);
+      } catch (error) {
+        if (error instanceof PhoneError) throw new HttpError(error.status, error.message);
+        throw error;
+      }
     }
 
     // ---- the app's icon -------------------------------------------------------------
@@ -935,6 +1019,17 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     });
   });
 
+  const phones = new PhoneChannel({
+    server,
+    config,
+    clientIp,
+    agentName,
+    inboxDir: config.agentInboxDir,
+    keyHashFor: (key) => {
+      const hash = hashKey(key);
+      return phonesOn() && phoneAppKeys().includes(hash) ? hash : undefined;
+    },
+  });
   const browserBridge = attachBrowserBridge({
     server,
     config,
@@ -962,6 +1057,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     async close() {
       bridge.close();
       browserBridge.close();
+      phones.close();
       root.close();
       if (rootSocket) {
         rootSocket.closeAllConnections();

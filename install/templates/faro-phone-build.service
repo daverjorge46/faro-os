@@ -1,0 +1,30 @@
+[Unit]
+Description=Faro OS: build the Faro Phone Android app for this server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=faro-build
+Group=faro-build
+Environment=HOME=/var/lib/faro-build
+ExecStart=/usr/local/bin/faro-phone-build
+TimeoutStartSec=60min
+# A background job on a shared server: last in line, and boxed in.
+Nice=15
+CPUWeight=20
+IOWeight=20
+MemoryMax=3G
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/faro-build
+InaccessiblePaths=/var/lib/faro /etc/faro /var/lib/faro-agent /var/lib/faro-inbox /var/lib/faro-skills
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=

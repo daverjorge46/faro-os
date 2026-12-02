@@ -94,13 +94,23 @@ Google Drive, Dropbox and OneDrive are connected with rclone by the agent, with 
 
 ## Phones (the engine's own app)
 
-The OpenClaw app for Android pairs with the engine as a node and lets the agent use the phone: location, notifications, calendar, contacts, camera and, with screen control on, its apps. Such an app has no Faro session, and in trusted-proxy mode the engine gives it no lasting credential of its own: the proxy must vouch for it on every connection. Faro does that through a **private address per phone**.
+The OpenClaw app for Android pairs with the engine as a node and lets the agent use the phone's location, notifications, calendar, contacts and camera. It has no screen control; that is Faro Phone's job (next section). Such an app has no Faro session, and in trusted-proxy mode the engine gives it no lasting credential of its own: the proxy must vouch for it on every connection. Faro does that through a **private address per phone**.
 
 - **Off by default.** Nothing gets in until the owner turns on **Menu → Phones → Allow the phone app to connect**; turning it off closes every phone's connection within 30 seconds.
 - **The private address.** "Connect a phone" asks Faro for a random 256-bit key (stored hashed; the newest 20 are kept) and puts `wss://<domain>/faro-phone/<key>` in the engine's one-time pairing code in place of the plain address. A connection to that address is relayed to the engine as the owner, as a signed-in browser would be; the key itself never reaches the engine. Any other upgrade without a Faro session and the system's `Origin` is refused.
 - **The engine still checks the phone.** It verifies the phone's signed device identity, and a new phone waits for the owner's approval (twice: as a device and as a node) in Faro.
 - **What the key is.** A bearer secret inside the app and in the pairing code: whoever has it reaches the engine as the owner. It is shown only to the owner, once, and is not logged by Faro. **Menu → Phones → Close every phone address** revokes all of them.
-- **Screen control** is switched on in the phone itself (Android accessibility). With it the agent can see and tap anything on the phone; a steered agent could too. Turn it off when not needed.
+## Faro Phone (the agent uses the phone's apps)
+
+Faro Phone is a small Android app in `phone/`. It is an accessibility service: it can read the screen, take screenshots, tap, swipe, type and open apps, and it does so only on commands from the owner's own Faro server.
+
+- **Built on the owner's server, signed with the owner's key.** No one publishes it. `faro-phone-build` runs as its own account (`faro-build`), boxed in by systemd: it sees none of Faro's data, the agent's files or `/etc/faro`, because it runs code downloaded from Google and Gradle. The signing key and its password stay in `/var/lib/faro-build/keys` (0700). Android refuses an update signed with another key, so nobody else can replace the app.
+- **Only after the owner asks.** The first build downloads Google's Android SDK, whose licence the owner accepts in **Menu → Phones** before Faro asks for the build. The installer rebuilds it afterwards only when that was done and the source changed.
+- **One outbound connection.** The app connects to `wss://<domain>/faro-phone-app/<key>` and nothing else. The key (256 random bits, stored hashed, newest 20 kept) comes from a link the owner makes in Faro; it is the app's only credential, and it reaches Faro, not the engine. The phones switch and **Close every phone address** apply to it too, within 30 seconds.
+- **The agent's side is local.** The agent sends commands through `/var/lib/faro-inbox/phone.sock`, which only the agent's group can open; screenshots come back as files in `/var/lib/faro-inbox/phone-shots` (the newest 40 kept). From the owner's screen Faro only lets the owner look (screenshot, info), never touch.
+- **What the app refuses.** It never reports the text of password fields and refuses to type into them; it does not look at or use authenticator, password-manager, wallet or banking apps (a fixed list plus package names containing bank, wallet, authenticator or password); it answers nothing while paused. Its notification shows that the agent can use the phone, the last command, and a Pause button.
+- **What is still possible.** Anything else on screen: messages, photos, mail, other apps. A steered agent could read or tap them. The `faro-phone` skill tells the agent to ask before anything that sends, posts, buys, pays, deletes or changes settings, but a skill is guidance, not a lock. Pause it, or turn it off in Accessibility, when not needed.
+- **Sideloaded.** Android 13 and later hide accessibility for sideloaded apps until the owner chooses **App info → ⋮ → Allow restricted settings**. That is Android protecting the owner from exactly this kind of app; it is expected.
 
 ## Library deletions
 

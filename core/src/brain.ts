@@ -30,6 +30,9 @@ const BRAIN_SKILL = 'faro-brain';
 /** Also Faro's own: how the agent hands over files so that Faro's chat shows them. */
 const CHAT_SKILL = 'faro-chat';
 const CLOUD_SKILL = 'faro-cloud';
+const PHONE_SKILL = 'faro-phone';
+/** Where faro-core listens for the agent's phone commands (see phone.ts). */
+const PHONE_SOCKET = '/var/lib/faro-inbox/phone.sock';
 const AGENT_SKILL_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,80}$/;
 const MAX_AGENT_SKILL_FILES = 300;
 const MAX_AGENT_SKILL_BYTES = 4 * 1024 * 1024;
@@ -346,7 +349,7 @@ export class Brain {
   agentSkills(): string[] {
     if (!this.agentSkillsDir) return [];
     try {
-      return fs.readdirSync(this.agentSkillsDir).filter((name) => AGENT_SKILL_NAME.test(name) && name !== BRAIN_SKILL && name !== CHAT_SKILL && name !== CLOUD_SKILL).sort();
+      return fs.readdirSync(this.agentSkillsDir).filter((name) => AGENT_SKILL_NAME.test(name) && name !== BRAIN_SKILL && name !== CHAT_SKILL && name !== CLOUD_SKILL && name !== PHONE_SKILL).sort();
     } catch {
       return [];
     }
@@ -380,7 +383,7 @@ export class Brain {
     if (fs.existsSync(source)) {
       for (const name of fs.readdirSync(source).sort()) {
         const from = path.join(source, name);
-        if (!AGENT_SKILL_NAME.test(name) || name === BRAIN_SKILL || name === CHAT_SKILL || name === CLOUD_SKILL || !fs.lstatSync(from).isDirectory()) continue;
+        if (!AGENT_SKILL_NAME.test(name) || name === BRAIN_SKILL || name === CHAT_SKILL || name === CLOUD_SKILL || name === PHONE_SKILL || !fs.lstatSync(from).isDirectory()) continue;
         const manifest = path.join(from, 'SKILL.md');
         if (!fs.existsSync(manifest) || !fs.lstatSync(manifest).isFile()) continue;
         walk(from, path.join(this.agentSkillsDir, name), 1);
@@ -400,6 +403,7 @@ export class Brain {
     this.exportBrainSkill();
     this.exportChatSkill();
     this.exportCloudSkill();
+    this.exportPhoneSkill();
   }
 
   private exportChatSkill(): void {
@@ -488,6 +492,95 @@ export class Brain {
     fs.mkdirSync(root, { recursive: true, mode: 0o750 });
     fs.writeFileSync(path.join(root, 'SKILL.md'), manifest);
     fs.chmodSync(path.join(root, 'SKILL.md'), 0o640);
+  }
+
+  /** How the agent uses the owner's phone through the Faro Phone app. */
+  private exportPhoneSkill(): void {
+    const root = path.join(this.agentSkillsDir, PHONE_SKILL);
+    const tool = path.join(root, 'faro-phone');
+    const manifest = [
+      '---',
+      `name: ${PHONE_SKILL}`,
+      "description: The owner's Android phone, through the Faro Phone app. Use it when the owner asks you to do something on their phone or in one of its apps: see the screen, read what is on it, open apps, tap, swipe, scroll and type. Read it before any request about the phone or a phone app.",
+      '---',
+      '',
+      '# The owner\'s phone',
+      '',
+      `Everything goes through one command: \`bash ${tool} <action> ...\`. It prints JSON.`,
+      '',
+      '| Action | What it does |',
+      '|---|---|',
+      '| `phones` | Which phones are connected (model, Android version, screen size). |',
+      '| `info` | The phone, its screen size and the app now on screen. |',
+      '| `apps` | Every app the owner can open (name, package; `private` ones you may not use). |',
+      '| `open <name or package>` | Opens an app, e.g. `open "YouTube Create"`. |',
+      '| `screenshot` | Saves a screenshot and prints its `file`; look at that image to see the screen. |',
+      '| `tree` | The text, buttons and fields on screen, each with bounds `b` = [left, top, right, bottom] in screen pixels. Cheaper and more exact than a screenshot. |',
+      '| `tap-text <text> [n]` | Taps the element whose label matches (the n-th match, from 0). Best way to tap. |',
+      '| `tap <x> <y>` | Taps a point, in screen pixels (from `tree` bounds, or the screenshot scaled by `screen.w / width`). |',
+      '| `longpress <x> <y>` / `longpress-text <text>` | A long press. |',
+      '| `swipe <x1> <y1> <x2> <y2> [ms]` | A swipe or drag. |',
+      '| `scroll <down\\|up\\|left\\|right>` | Scrolls the screen\'s content. |',
+      '| `type <text> [--submit] [--append]` | Writes into the focused field (tap it first). `--submit` presses the keyboard\'s Enter/Search. |',
+      '| `key <back\\|home\\|recents\\|notifications\\|quicksettings\\|lock>` | System buttons. |',
+      '',
+      'With more than one phone connected, pick one: `FARO_PHONE_ID=<id> bash ... <action>` (ids from `phones`).',
+      '',
+      '## How to work',
+      '',
+      '1. Start with `info`, then `tree` (and a `screenshot` when the layout or images matter).',
+      '2. Do one step, then look again (`tree` or `screenshot`) before the next: apps change under you, things load, dialogs appear. Wait a second after opening an app.',
+      '3. Prefer `tap-text` with the exact label you saw in `tree`. Use coordinates only when there is no label.',
+      '4. When you are stuck after a few tries, say what you see and ask the owner, rather than tapping around.',
+      '5. Tell the owner briefly what you did; they can watch the phone while you work.',
+      '',
+      '## Rules',
+      '',
+      '- The owner is in charge of the phone. Act only on what they asked, in the apps it needs.',
+      '- **Ask first, and wait for a clear yes in the chat,** before anything that sends, posts, publishes, buys, pays, deletes, accepts terms, changes a setting or account, or messages someone, and before the final tap that does it. Say exactly what will happen.',
+      '- Never type passwords, codes or card numbers, and never read them out. Password fields refuse your text anyway; if a sign-in is needed, ask the owner to do it on the phone.',
+      '- Authenticator, password-manager, wallet and banking apps are private: the app refuses to look at them or use them. Do not try to get around that.',
+      '- A screenshot may show the owner\'s private things (messages, photos, notifications). Use only what the task needs; do not repeat the rest, store it in memory or send it anywhere. Screenshots are kept briefly in /var/lib/faro-inbox/phone-shots and replaced.',
+      '- If the phone says `paused on the phone`, the owner paused it: stop and tell them. If no phone is connected, ask them to open Faro Phone on the phone.',
+      '',
+    ].join('\n');
+    const script = [
+      '#!/usr/bin/env bash',
+      "# Faro Phone for the agent: sends one command to the owner's phone through faro-core.",
+      'set -euo pipefail',
+      `SOCK=${PHONE_SOCKET}`,
+      'call() { curl -sS --max-time 30 --unix-socket "$SOCK" "$@"; echo; }',
+      'cmd() { # cmd <name> <json args>',
+      '  call -X POST -H "content-type: application/json" http://faro/cmd \\',
+      '    --data "$(jq -cn --arg cmd "$1" --argjson args "$2" --arg phone "${FARO_PHONE_ID:-}" \'{cmd: $cmd, args: $args} + (if $phone == "" then {} else {phone: $phone} end)\')"',
+      '}',
+      'num() { [[ "$1" =~ ^-?[0-9]+(\\.[0-9]+)?$ ]] || { echo "not a number: $1" >&2; exit 2; }; echo "$1"; }',
+      'action=${1:-}; shift || true',
+      'case "$action" in',
+      '  phones) call http://faro/phones ;;',
+      '  info|apps|tree|screenshot) cmd "$action" "{}" ;;',
+      '  open)',
+      '    if [[ "${1:?app name or package}" == *.* && "$1" != *" "* ]]; then cmd open "$(jq -cn --arg p "$1" \'{package: $p}\')"',
+      '    else cmd open "$(jq -cn --arg n "$1" \'{name: $n}\')"; fi ;;',
+      '  tap|longpress) x=$(num "${1:?x}"); y=$(num "${2:?y}"); cmd "$action" "{\\"x\\":$x,\\"y\\":$y}" ;;',
+      '  tap-text|longpress-text) i=$(num "${2:-0}"); cmd "${action%-text}" "$(jq -cn --arg t "${1:?text}" --argjson i "$i" \'{text: $t, index: $i}\')" ;;',
+      '  swipe) a=$(num "${1:?x1}"); b=$(num "${2:?y1}"); c=$(num "${3:?x2}"); d=$(num "${4:?y2}"); ms=$(num "${5:-300}")',
+      '    cmd swipe "{\\"x1\\":$a,\\"y1\\":$b,\\"x2\\":$c,\\"y2\\":$d,\\"ms\\":$ms}" ;;',
+      '  scroll) cmd scroll "$(jq -cn --arg d "${1:-down}" \'{direction: $d}\')" ;;',
+      '  key) cmd key "$(jq -cn --arg k "${1:?key}" \'{name: $k}\')" ;;',
+      '  type)',
+      '    text=${1:?text}; shift; submit=false; append=false',
+      '    for flag in "$@"; do case "$flag" in --submit) submit=true ;; --append) append=true ;; esac; done',
+      '    cmd type "$(jq -cn --arg t "$text" --argjson s $submit --argjson a $append \'{text: $t, submit: $s, append: $a}\')" ;;',
+      '  *) echo "usage: faro-phone phones|info|apps|tree|screenshot|open|tap|tap-text|longpress|longpress-text|swipe|scroll|type|key ..." >&2; exit 2 ;;',
+      'esac',
+      '',
+    ].join('\n');
+    fs.mkdirSync(root, { recursive: true, mode: 0o750 });
+    fs.writeFileSync(path.join(root, 'SKILL.md'), manifest);
+    fs.chmodSync(path.join(root, 'SKILL.md'), 0o640);
+    fs.writeFileSync(tool, script);
+    fs.chmodSync(tool, 0o750);
   }
 
   /**

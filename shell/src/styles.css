@@ -4682,3 +4682,79 @@ button.chat-title {
   font: inherit;
   cursor: pointer;
 }
+
+/* ---- Faro Phone ----------------------------------------------------------------- */
+
+.faro-phone {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 18px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--lamp) 35%, var(--line));
+  border-radius: 20px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--lamp) 9%, var(--bg-raised)), var(--bg-raised));
+}
+
+.faro-phone h3 {
+  margin: 0;
+}
+
+.fp-step {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+
+.fp-step .phones-connect {
+  justify-self: start;
+  text-decoration: none;
+}
+
+.fp-accept {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.fp-accept input {
+  margin-top: 3px;
+}
+
+.fp-log {
+  max-height: 240px;
+  overflow: auto;
+  margin: 0;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--bg);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.fp-shot {
+  display: block;
+  max-width: min(260px, 100%);
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.fp-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--line);
+  border-top-color: var(--lamp);
+  border-radius: 50%;
+  vertical-align: -1px;
+  animation: fp-spin 0.9s linear infinite;
+}
+
+@keyframes fp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

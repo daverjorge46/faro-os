@@ -38,6 +38,7 @@ Around the agent:
 - **Secrets without the chat.** When the agent needs a password (a mail app password, say), you type it in a card or in the key vault; it never appears in the conversation.
 - **Your accounts.** A ChatGPT or Claude subscription, free tiers or API keys; the engine moves to the next model when one fails. A vault keeps API keys encrypted on the server.
 - **Your cloud storage.** Google Drive, Dropbox or OneDrive, connected by you through the shared browser (with [rclone](https://rclone.org)); the agent asks before deleting or overwriting anything.
+- **Your phone (Android).** Faro Phone, a small app your server builds and signs for you alone, lets the agent look at your phone's screen and use its apps when you ask: open, tap, scroll, type. It stays out of passwords, authenticators, wallets and banks, and pauses from its notification. The OpenClaw app adds location, notifications, calendar, contacts and camera.
 - **A brain shared by every AI.** Context, memory and skills in a private Git repository of yours, given to the agent and to every task Faro sends elsewhere.
 - **Light and dark themes, text size**, and **updates with one tap**.
 
@@ -99,6 +100,7 @@ Full guide, including what the installer changes on the machine: [docs/installat
 | Cloud storage | Google Drive and Dropbox connected by the agent on the live server. |
 | Updates from the interface | Working: the live server is updated this way many times a day. |
 | Installer | Re-run on every update of the live server. **A clean install of this version on a fresh machine has not been done yet.** |
+| Faro Phone (the agent uses the phone's apps) | **New.** Server side tested (the phone channel, the agent's command, the build service). The app itself has **not yet been built on a server or run on a real phone**. |
 | Separate data for each person | **Not built.** People you add share the same agent, its files and memory. See [docs/security.md](docs/security.md). |
 | Notifications when the app is closed | Not built. |
 
@@ -112,6 +114,7 @@ The plan is in [docs/roadmap.md](docs/roadmap.md).
 | [`shell/`](shell) | Faro's app under `/faro/` (React): the chat, the panes, sign-in and system pages; and `overlay.js`, the layer added to the engine's own interface. |
 | [`root/`](root) | `faro-root`, the one privileged daemon, and `faro-sudo`, the command the agent uses to ask for root. No dependencies. |
 | [`install/`](install) | The installer and its systemd, Caddy and engine templates, including the shared browser (`faro-browser`) and the Library's trash (`faro-trash`). |
+| [`phone/`](phone) | Faro Phone, the Android app (Kotlin, no AndroidX), built on each server by `faro-phone-build`. |
 | [`docs/`](docs) | Architecture, installation, security model, roadmap. |
 
 ## Development
