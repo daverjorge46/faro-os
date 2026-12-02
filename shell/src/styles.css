@@ -4607,3 +4607,22 @@ button.chat-title {
 .phones-how li {
   margin-bottom: 4px;
 }
+
+/* An off switch still reads as a switch. */
+.task-switch span {
+  border: 1px solid color-mix(in srgb, var(--muted) 45%, var(--line));
+  background: color-mix(in srgb, var(--muted) 22%, var(--bg-raised));
+}
+
+.task-switch span::after {
+  background: var(--bg);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.task-switch input:checked + span {
+  border-color: transparent;
+}
+
+.setup-again .task-switch {
+  flex: none;
+}
