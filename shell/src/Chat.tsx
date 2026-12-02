@@ -10,6 +10,7 @@ import { AgentSheet } from './AgentSheet.tsx';
 import { LiveBrowser } from './LiveBrowser.tsx';
 import { Orb } from './Orb.tsx';
 import { AgentProfile } from './AgentProfile.tsx';
+import { Setup } from './Setup.tsx';
 import { Conversations, conversationTitle } from './Conversations.tsx';
 import { Desktop } from './Desktop.tsx';
 import { Library } from './Library.tsx';
@@ -956,6 +957,20 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     <OpenBrowserContext.Provider value={openBrowser}>
     <ViewerContext.Provider value={setViewing}>
     <div className="chat">
+      {state.admin && !state.setupDone && status === 'online' && gateway.current && (
+        <Setup
+          state={state}
+          agentId={/^agent:([^:]+):/.exec(sessionKey.current)?.[1] ?? 'main'}
+          avatar={avatar}
+          request={(method, params) => gateway.current!.request(method, params)}
+          onAvatar={(next) => setAvatar(next)}
+          onDone={(next, firstMessage) => {
+            onStateChange(next);
+            loadIdentity();
+            if (firstMessage) send(firstMessage);
+          }}
+        />
+      )}
       {profile && gateway.current && (
         <AgentProfile
           state={state}

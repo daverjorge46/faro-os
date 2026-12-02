@@ -76,7 +76,7 @@ cd faro-os
 sudo ./install/install.sh --domain faro.example.com
 ```
 
-The installer prints a one-time link. Open it on your phone or computer, name your system and your agent, and create your passkey. Then open **Menu → Models and accounts** and connect at least one account so the agent can answer.
+The installer prints a one-time link. Open it on your phone or computer, name your system and your agent, and create your passkey. A short set-up guide follows: your agent's name, picture and personality, connecting a model account (a ChatGPT or Claude subscription, a free tier or an API key) so it can think, and installing Faro on your phone.
 
 Full guide, including what the installer changes on the machine: [docs/installation.md](docs/installation.md).
 

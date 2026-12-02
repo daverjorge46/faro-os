@@ -473,6 +473,22 @@ export function Panel({
               </select>
             </label>
             <Appearance />
+            <div className="setup-again">
+              <div>
+                <strong>{t.setupAgain}</strong>
+                <p className="muted small">{t.setupAgainHint}</p>
+              </div>
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  sessionStorage.removeItem('faro.setup-step');
+                  void saveNames({ setupDone: false }).then(() => location.assign('/faro/'), (e: unknown) => report(e instanceof Error ? e.message : String(e)));
+                }}
+              >
+                {t.setupStart}
+              </button>
+            </div>
           </section>
         )}
 

@@ -20,6 +20,8 @@ export interface SystemState {
   user: { email: string; name: string | null } | null;
   /** Whether this server offers sign-in with Google. */
   google: boolean;
+  /** Whether the owner has been through the first-run guide (or the system predates it). */
+  setupDone: boolean;
 }
 
 export interface Invite {
@@ -53,8 +55,8 @@ export const logout = () => call<{ ok: true }>('POST', '/api/logout', {});
 export const listDevices = () => call<{ devices: Device[] }>('GET', '/api/devices').then((r) => r.devices);
 export const removeDevice = (id: string) => call<{ ok: true }>('DELETE', `/api/devices/${encodeURIComponent(id)}`);
 export const createInvite = () => call<Invite>('POST', '/api/devices/invite', {});
-export const saveNames = (names: { systemName?: string; agentName?: string }) =>
-  call<{ systemName: string; agentName: string }>('PATCH', '/api/settings', names);
+export const saveNames = (names: { systemName?: string; agentName?: string; setupDone?: boolean }) =>
+  call<{ systemName: string; agentName: string; setupDone: boolean }>('PATCH', '/api/settings', names);
 
 type RegistrationOptions = Parameters<typeof startRegistration>[0]['optionsJSON'];
 type AuthenticationOptions = Parameters<typeof startAuthentication>[0]['optionsJSON'];

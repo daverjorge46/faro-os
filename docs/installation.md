@@ -56,7 +56,7 @@ Afterwards the agent runs as `faro-agent` and cannot see `/home`, so files it ke
 
 1. The installer ends by printing a one-time link and code, valid for 30 minutes. Open the link on your phone or computer.
 2. Choose the system name and the agent's name, and create your passkey.
-3. You land in Faro's chat with the agent. Open **Menu (☰) → Models and accounts** and connect at least one model account; until you do, the agent has nothing to think with. A model good at using tools (a ChatGPT or Claude subscription, or a comparable API model) makes the difference between an agent that does things and one that only talks.
+3. A set-up guide opens: the system's language and look, the agent's name, picture and personality, a model account, and the phone. Connect at least one model account when it asks (it opens **Advanced → Settings → Models** in a new tab); until you do, the agent has nothing to think with. A model good at using tools (a ChatGPT or Claude subscription, or a comparable API model) makes the difference between an agent that does things and one that only talks.
 4. On a phone, add Faro to the home screen from the browser's menu: it opens like an app.
 5. The menu holds devices, people, the key vault, voice, appearance and updates. The engine's own interface is under **Advanced**.
 6. To let the agent use the shared browser with its browser tool, ask it once: *"connect your browser tool to Faro's shared browser"*. Its notes tell it how.
@@ -123,7 +123,7 @@ journalctl -u faro-core -u faro-engine -u faro-root -u faro-browser -n 100 --no-
 - **The page does not load over HTTPS.** Check that the DNS record points at the server and that ports 80 and 443 are open; Caddy issues the certificate once the name resolves (`journalctl -u caddy`).
 - **"Reconnecting" in the interface.** `faro-engine` is not running or still starting; it takes around 20 seconds after boot.
 - **`npm warn install-scripts … esbuild` during install.** Harmless: the interface still builds.
-- **The agent answers with an authentication error.** No model account is connected: Menu → Models and accounts.
+- **The agent answers with an authentication error.** No model account is connected: **Advanced → Settings → Models** (or run the set-up guide again from Menu → Settings).
 - **Browser says the shared browser is not running.** `systemctl status faro-browser`; on ARM64 there is no Chrome to run.
 - **Deleting a file in the Library times out.** `systemctl status faro-trash.path faro-trash`.
 

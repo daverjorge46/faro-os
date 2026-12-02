@@ -121,6 +121,9 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
 
   const systemName = () => store.getMeta('system_name') ?? config.defaultSystemName;
   const agentName = () => store.getMeta('agent_name') ?? config.defaultAgentName;
+  // The first-run guide is for new systems: one that already has devices when this version starts has been set up.
+  if (store.getMeta('setup_done') === undefined && store.countCredentials() > 0) store.setMeta('setup_done', 'existing');
+  const setupDone = () => store.getMeta('setup_done') !== undefined;
   const isClaimed = () => store.countCredentials() > 0;
 
   function clientIp(req: http.IncomingMessage): string {
@@ -255,6 +258,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         admin: !!auth?.admin,
         user: auth?.user ? { email: auth.user.email, name: auth.user.name } : null,
         google: users.googleReady(),
+        setupDone: setupDone(),
       });
     }
 
@@ -521,7 +525,9 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       const body = await readJson(req);
       if (body.systemName !== undefined) store.setMeta('system_name', cleanName(body.systemName, systemName()));
       if (body.agentName !== undefined) store.setMeta('agent_name', cleanName(body.agentName, agentName()));
-      return sendJson(res, 200, { systemName: systemName(), agentName: agentName() });
+      if (body.setupDone === true) store.setMeta('setup_done', String(Date.now()));
+      if (body.setupDone === false) store.deleteMeta('setup_done');
+      return sendJson(res, 200, { systemName: systemName(), agentName: agentName(), setupDone: setupDone() });
     }
 
     // ---- updates -------------------------------------------------------------

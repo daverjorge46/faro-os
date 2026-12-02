@@ -121,7 +121,7 @@ Tests: `core/test/hub.test.ts`.
 - **Updating runs the repository's code as root.** "Update now" pulls the `main` branch of the repository the server was installed from and runs its installer as root. Whoever can push to that repository can run code on servers whose owners press the button. Updates never start by themselves, and the agent cannot start one: the request needs a passkey session.
 - **The installer trusts** the Ubuntu, Caddy and npm package sources and nodejs.org (checksum verified, signature not verified).
 - **Voice uses the browser's speech services.** Speech recognition in Chrome, Edge and Safari normally sends audio to the browser vendor. Answers are spoken by the device's own voice, or, if you choose a Microsoft neural voice, by Microsoft's public Edge speech service, which then receives the text of each spoken answer.
-- **Model providers see your conversations.** Whatever you connect in Models and accounts receives the prompts and the content the agent reads.
+- **Model providers see your conversations.** Whatever model account you connect receives the prompts and the content the agent reads.
 - **One agent for everyone you add.** See [Sign in with Google](#sign-in-with-google-optional): members share the agent, its files, memory, brain and sign-ins.
 
 ## Tests

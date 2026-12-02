@@ -1558,6 +1558,7 @@ a.button {
 
 .chat-orb {
   position: relative;
+  display: block;
   flex: none;
   width: 38px;
   height: 38px;
@@ -4147,4 +4148,281 @@ button.chat-title {
   .chat-orb::after {
     animation: none !important;
   }
+}
+
+/* ---- first-run guide --------------------------------------------------------- */
+
+.setup {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: var(--bg);
+  overflow: hidden;
+  animation: profile-fade 0.3s ease-out;
+}
+
+.setup-glow {
+  position: absolute;
+  inset: -30% -20% auto;
+  height: 70%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--lamp) 30%, transparent), transparent);
+  filter: blur(30px);
+  opacity: 0.55;
+  pointer-events: none;
+  animation: setup-drift 9s ease-in-out infinite alternate;
+}
+
+@keyframes setup-drift {
+  from { transform: translateX(-6%) scale(1); }
+  to { transform: translateX(6%) scale(1.08); }
+}
+
+.setup-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: calc(14px + env(safe-area-inset-top)) 20px 6px;
+}
+
+.setup-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.setup-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--line);
+  transition: width 0.3s, background 0.3s;
+}
+
+.setup-dots span.done {
+  background: color-mix(in srgb, var(--lamp) 55%, var(--line));
+}
+
+.setup-dots span.on {
+  width: 26px;
+  background: var(--lamp);
+}
+
+.setup-skip {
+  padding: 6px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.setup-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: min(100%, 520px);
+  margin: 0 auto;
+  padding: 18px 22px 24px;
+  overflow-y: auto;
+  text-align: center;
+  animation: setup-in 0.35s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+@keyframes setup-in {
+  from { opacity: 0; transform: translateX(18px); }
+  to { opacity: 1; transform: none; }
+}
+
+.setup-body h1 {
+  margin: 4px 0 0;
+  font-size: clamp(1.5rem, 6vw, 2rem);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.setup-lead {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.setup-choice {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.setup-choice legend {
+  width: 100%;
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.setup-choice button,
+.setup-starters button {
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, transform 0.1s;
+}
+
+.setup-choice button:active,
+.setup-tones button:active,
+.setup-starters button:active {
+  transform: scale(0.97);
+}
+
+.setup-choice button.on {
+  border-color: var(--lamp);
+  background: color-mix(in srgb, var(--lamp) 16%, var(--bg-raised));
+  font-weight: 600;
+}
+
+.setup-field {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+}
+
+.setup-field > span {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.setup-field input,
+.setup-field textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.setup-field input:focus,
+.setup-field textarea:focus {
+  outline: none;
+  border-color: var(--lamp);
+}
+
+.setup-tones {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.setup-tones button {
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, transform 0.1s;
+}
+
+.setup-tones button span {
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.setup-tones button.on {
+  border-color: var(--lamp);
+  background: color-mix(in srgb, var(--lamp) 14%, var(--bg-raised));
+  box-shadow: 0 0 0 1px var(--lamp);
+}
+
+.setup-ok {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--ok) 60%, var(--line));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ok) 12%, var(--bg-raised));
+}
+
+.setup-ok strong {
+  color: var(--ok);
+}
+
+.setup-steps {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 0 0 0 22px;
+  text-align: left;
+  line-height: 1.45;
+}
+
+.setup-link {
+  text-decoration: none;
+}
+
+.setup-starters {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.setup-starters button {
+  border-radius: 16px;
+  text-align: left;
+}
+
+.setup-foot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: min(100%, 520px);
+  margin: 0 auto;
+  padding: 12px 22px calc(16px + env(safe-area-inset-bottom));
+}
+
+.setup-foot .desk-write {
+  min-width: 140px;
+  padding: 12px 22px;
+  font-size: 1rem;
+}
+
+.setup-again {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.setup-again p {
+  margin: 2px 0 0;
 }

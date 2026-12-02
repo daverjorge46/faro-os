@@ -51,7 +51,7 @@ cd faro-os
 sudo ./install/install.sh --domain faro.ejemplo.com
 ```
 
-El instalador imprime un enlace de un solo uso. Ábrelo en el móvil o en el ordenador, pon nombre a tu sistema y a tu agente, y crea tu passkey. Después entra en **Menú → Modelos y cuentas** y conecta al menos una cuenta para que el agente pueda responder.
+El instalador imprime un enlace de un solo uso. Ábrelo en el móvil o en el ordenador, pon nombre a tu sistema y a tu agente, y crea tu passkey. Después te guía un asistente corto: el nombre, la foto y la personalidad de tu agente, conectar una cuenta de modelos (suscripción de ChatGPT o Claude, nivel gratuito o clave de API) para que pueda pensar, e instalar Faro en el móvil.
 
 Guía completa, con todo lo que el instalador cambia en la máquina: [docs/installation.md](docs/installation.md) (en inglés).
 
