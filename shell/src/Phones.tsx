@@ -20,6 +20,8 @@ interface Phone {
 }
 
 interface Pending {
+  /** Which of the engine's lists the request is in: phones pairing as devices or as nodes. */
+  kind: 'device' | 'node';
   requestId?: string;
   nodeId: string;
   displayName?: string;
@@ -60,8 +62,17 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
     gw.request<{ nodes?: Phone[] }>('node.list', {})
       .then((r) => setPhones((r.nodes ?? []).filter((node) => node.platform === 'android' || node.platform === 'ios' || /android|ios/i.test(node.platform ?? ''))))
       .catch(onError);
-    gw.request<{ pending?: Pending[] }>('node.pair.list', {})
-      .then((r) => setPending(r.pending ?? []))
+    // A phone asks to pair in one of two lists, depending on the app's version: show both.
+    Promise.all([
+      gw.request<{ pending?: Array<Record<string, unknown>> }>('device.pair.list', {}).catch(() => ({ pending: [] })),
+      gw.request<{ pending?: Array<Record<string, unknown>> }>('node.pair.list', {}).catch(() => ({ pending: [] })),
+    ])
+      .then(([devices, nodes]) =>
+        setPending([
+          ...(devices.pending ?? []).map((r) => ({ ...(r as object), kind: 'device' as const, nodeId: String(r.deviceId ?? r.nodeId ?? r.requestId) })),
+          ...(nodes.pending ?? []).map((r) => ({ ...(r as object), kind: 'node' as const, nodeId: String(r.nodeId ?? r.requestId) })),
+        ] as Pending[]),
+      )
       .catch(() => undefined);
   }, [onError]);
 
@@ -183,10 +194,10 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
                   <p className="muted small">{[request.modelIdentifier, request.platform].filter(Boolean).join(' · ')}</p>
                 </div>
                 <div className="task-actions">
-                  <button type="button" className="agent-run" onClick={() => void act('approve', 'node.pair.approve', { requestId: request.requestId, nodeId: request.nodeId })}>
+                  <button type="button" className="agent-run" onClick={() => void act('approve', `${request.kind}.pair.approve`, request.kind === 'device' ? { requestId: request.requestId } : { requestId: request.requestId, nodeId: request.nodeId })}>
                     ✓ {t.phonesApprove}
                   </button>
-                  <button type="button" className="agent-run danger" onClick={() => void act('reject', 'node.pair.reject', { requestId: request.requestId, nodeId: request.nodeId })}>
+                  <button type="button" className="agent-run danger" onClick={() => void act('reject', `${request.kind}.pair.reject`, request.kind === 'device' ? { requestId: request.requestId } : { requestId: request.requestId, nodeId: request.nodeId })}>
                     {t.phonesReject}
                   </button>
                 </div>
