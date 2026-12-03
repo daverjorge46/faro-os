@@ -164,7 +164,7 @@ fi
 
 log "Installing what the agent's document skills run on"
 # Each on its own, and never fatal: a missing package costs one skill, not the installation.
-for package in python3-docx python3-openpyxl weasyprint poppler-utils tesseract-ocr tesseract-ocr-spa jq rclone openjdk-17-jdk-headless unzip; do
+for package in python3-docx python3-openpyxl weasyprint poppler-utils tesseract-ocr tesseract-ocr-spa jq rclone openjdk-17-jdk-headless unzip python3-venv; do
   dpkg -s "$package" >/dev/null 2>&1 || apt-get install -y -qq "$package" >/dev/null 2>&1 \
     || echo "WARNING: could not install $package; skills that need it will stay unavailable."
 done
@@ -399,6 +399,17 @@ install -m 0755 "$TEMPLATES/faro-browser" "$TEMPLATES/faro-trash" /usr/local/bin
 install -m 0644 "$TEMPLATES/faro-trash.path" "$TEMPLATES/faro-trash.service" /etc/systemd/system/
 install -m 0755 "$TEMPLATES/faro-phone-build" /usr/local/bin/
 install -m 0644 "$TEMPLATES/faro-phone-build.path" "$TEMPLATES/faro-phone-build.service" /etc/systemd/system/
+# Speech to text on this server (faster-whisper, MIT; open Whisper models): what the owner says
+# in a spoken conversation is turned into text here, not by an outside service.
+id faro-stt >/dev/null 2>&1 || useradd --system --home-dir /var/lib/faro-stt --shell /usr/sbin/nologin faro-stt
+install -d -o faro-stt -g faro-stt -m 0750 /var/lib/faro-stt
+if [[ ! -x /opt/faro/stt-venv/bin/python3 ]] || ! /opt/faro/stt-venv/bin/python3 -c "import faster_whisper" 2>/dev/null; then
+  log "Installing speech to text (faster-whisper)"
+  { python3 -m venv /opt/faro/stt-venv && /opt/faro/stt-venv/bin/pip install --quiet --disable-pip-version-check "faster-whisper>=1.1,<2"; } \
+    || echo "WARNING: speech to text could not be installed; spoken conversations fall back to the browser's recognition"
+fi
+install -m 0755 "$TEMPLATES/faro-stt" /usr/local/bin/faro-stt
+install -m 0644 "$TEMPLATES/faro-stt.service" /etc/systemd/system/
 # The skills every Faro OS ships with; faro-core hands them to the agent (the brain's own win by name).
 rm -rf "$PREFIX/skills.new"
 cp -a "$REPO_DIR/skills" "$PREFIX/skills.new"
@@ -453,6 +464,9 @@ systemctl daemon-reload
 systemctl enable faro-engine faro-core faro-root faro-browser caddy >/dev/null
 systemctl enable --now faro-trash.path >/dev/null || echo "WARNING: Library deletions will not work; see: systemctl status faro-trash.path"
 systemctl enable --now faro-phone-build.path >/dev/null || echo "WARNING: Faro Phone cannot be built; see: systemctl status faro-phone-build.path"
+if [[ -x /opt/faro/stt-venv/bin/python3 ]]; then
+  systemctl enable faro-stt >/dev/null && systemctl restart faro-stt || echo "WARNING: speech to text did not start; see: systemctl status faro-stt"
+fi
 # After an update, rebuilt in the background when its source changed (only once the owner chose to build it).
 [[ -f /var/lib/faro-build/licence-accepted ]] && systemctl start --no-block faro-phone-build
 systemctl restart faro-core faro-root

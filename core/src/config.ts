@@ -17,6 +17,8 @@ export interface Config {
   agentInboxDir: string;
   /** Where faro-phone-build leaves the Faro Phone app, its log and its status. */
   phoneBuildDir: string;
+  /** faro-stt's socket: speech to text on this server. */
+  sttSocket: string;
   /** Built shell (PWA) directory served as static files. */
   shellDir: string;
   /** Loopback WebSocket URL of the agent engine gateway. */
@@ -65,6 +67,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dataDir: path.resolve(env.FARO_DATA_DIR ?? '/var/lib/faro'),
     agentSkillsDir: env.FARO_AGENT_SKILLS_DIR ? path.resolve(env.FARO_AGENT_SKILLS_DIR) : '',
     defaultSkillsDir: path.resolve(env.FARO_DEFAULT_SKILLS_DIR ?? '/opt/faro/skills'),
+    sttSocket: env.FARO_STT_SOCKET ?? '/run/faro-stt/stt.sock',
     phoneBuildDir: path.resolve(env.FARO_PHONE_BUILD_DIR ?? '/var/lib/faro-build/out'),
     agentInboxDir: env.FARO_AGENT_INBOX_DIR ? path.resolve(env.FARO_AGENT_INBOX_DIR) : '',
     shellDir: path.resolve(env.FARO_SHELL_DIR ?? '/opt/faro/shell'),

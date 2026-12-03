@@ -1,0 +1,91 @@
+#!/opt/faro/stt-venv/bin/python3
+"""Faro OS speech-to-text: turns what the owner says into text, on this server.
+
+Listens on a Unix socket only faro-core can open (group faro). POST /transcribe with the
+audio as the body (WAV, WebM, Ogg...) and ?lang=es; answers {"text": "..."}.
+Uses faster-whisper (MIT) with an open Whisper model; nothing leaves the server.
+"""
+import json
+import os
+import socketserver
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler
+from urllib.parse import parse_qs, urlparse
+
+SOCKET = os.environ.get("FARO_STT_SOCKET", "/run/faro-stt/stt.sock")
+MODEL = os.environ.get("FARO_STT_MODEL", "small")
+THREADS = int(os.environ.get("FARO_STT_THREADS", str(max(1, (os.cpu_count() or 2) - 1))))
+MAX_BYTES = 12 * 1024 * 1024
+
+_model = None
+_lock = threading.Lock()
+
+
+def model():
+    global _model
+    if _model is None:
+        from faster_whisper import WhisperModel
+
+        _model = WhisperModel(MODEL, device="cpu", compute_type="int8", cpu_threads=THREADS, download_root=os.environ.get("FARO_STT_MODELS", "/var/lib/faro-stt/models"))
+    return _model
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+    def reply(self, status, body):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if urlparse(self.path).path == "/health":
+            return self.reply(200, {"ok": True, "model": MODEL, "loaded": _model is not None})
+        self.reply(404, {"error": "not found"})
+
+    def do_POST(self):
+        url = urlparse(self.path)
+        if url.path != "/transcribe":
+            return self.reply(404, {"error": "not found"})
+        length = int(self.headers.get("content-length") or 0)
+        if length <= 0 or length > MAX_BYTES:
+            return self.reply(413, {"error": "audio missing or too large"})
+        audio = self.rfile.read(length)
+        lang = (parse_qs(url.query).get("lang") or [""])[0].split("-")[0].lower() or None
+        started = time.time()
+        with tempfile.NamedTemporaryFile(suffix=".audio") as file:
+            file.write(audio)
+            file.flush()
+            try:
+                with _lock:
+                    segments, info = model().transcribe(file.name, language=lang, beam_size=1, vad_filter=False, condition_on_previous_text=False)
+                    text = " ".join(s.text.strip() for s in segments).strip()
+            except Exception as error:  # noqa: BLE001 - reported to faro-core
+                return self.reply(500, {"error": str(error)[:200]})
+        self.reply(200, {"text": text, "language": info.language, "seconds": round(time.time() - started, 2)})
+
+
+class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    daemon_threads = True
+
+    def get_request(self):
+        request, _ = super().get_request()
+        return request, ("faro-core", 0)
+
+
+if __name__ == "__main__":
+    try:
+        os.unlink(SOCKET)
+    except FileNotFoundError:
+        pass
+    server = Server(SOCKET, Handler)
+    os.chmod(SOCKET, 0o660)
+    # Load the model now, not on the first sentence.
+    threading.Thread(target=model, daemon=True).start()
+    server.serve_forever()

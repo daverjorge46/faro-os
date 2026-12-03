@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ask } from './api.ts';
 import type { TaskRecord } from './api.ts';
 import { fill, lang, t } from './i18n.ts';
+import { serverSpeech, StreamRecognition } from './stream-mic.ts';
 
 /**
  * A spoken conversation with the agent, by turns: the browser turns speech into
@@ -26,6 +27,8 @@ export interface Recognition extends EventTarget {
 }
 
 export function recognitionClass(): (new () => Recognition) | undefined {
+  // This server turns speech into text itself: one open microphone, no chimes, music keeps playing.
+  if (serverSpeech()) return StreamRecognition;
   const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition;
 }

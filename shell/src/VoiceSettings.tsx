@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Gateway } from './gateway.ts';
 import { fill, t } from './i18n.ts';
+import { PAUSES, pauseMs, setPauseMs } from './stream-mic.ts';
 
 interface VoiceConfig {
   speakerVoice: string;
@@ -41,6 +42,7 @@ export function VoiceSection({ agentName, onError }: { agentName: string; onErro
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const player = useRef<HTMLAudioElement | null>(null);
+  const [pause, setPause] = useState(pauseMs());
 
   useEffect(() => {
     const gw = new Gateway({
@@ -111,6 +113,23 @@ export function VoiceSection({ agentName, onError }: { agentName: string; onErro
   return (
     <form className="settings voice-settings" onSubmit={submit}>
       <p className="muted">{fill(t.voiceIntro, { agent: agentName })}</p>
+      <label>
+        <span>{t.voicePause}</span>
+        <select
+          value={pause}
+          onChange={(e) => {
+            const next = Number(e.target.value);
+            setPause(next);
+            setPauseMs(next);
+          }}
+        >
+          {PAUSES.map((ms) => (
+            <option key={ms} value={ms}>
+              {fill(t.voicePauseOption, { seconds: (ms / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 }) })}
+            </option>
+          ))}
+        </select>
+      </label>
       <label>
         <span>{t.voiceName}</span>
         <select value={voice.speakerVoice} onChange={(e) => setVoice({ ...voice, speakerVoice: e.target.value })}>

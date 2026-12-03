@@ -195,6 +195,24 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     }
   };
   const phonesOn = () => store.getMeta('engine_devices') === 'on';
+  /** One request to faro-stt over its private socket. */
+  const sttCall = (method: string, target: string, body?: Buffer): Promise<{ status: number; body: Record<string, unknown> }> =>
+    new Promise((resolve, reject) => {
+      const request = http.request({ socketPath: config.sttSocket, method, path: target, timeout: 60_000, headers: body ? { 'content-type': 'application/octet-stream', 'content-length': String(body.length) } : {} }, (response) => {
+        let text = '';
+        response.on('data', (c) => (text += c));
+        response.on('end', () => {
+          try {
+            resolve({ status: response.statusCode ?? 0, body: JSON.parse(text || '{}') as Record<string, unknown> });
+          } catch {
+            reject(new Error('bad answer'));
+          }
+        });
+      });
+      request.on('timeout', () => request.destroy(new Error('timeout')));
+      request.on('error', reject);
+      request.end(body);
+    });
   const phoneBuildRequest = () => path.join(path.dirname(config.phoneBuildDir), 'requests', 'build');
   /** What systemd says about the build: whether its trigger is armed, and how the last run ended. */
   const unitState = (unit: string, props: string): Promise<Record<string, string>> =>
@@ -497,8 +515,35 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     const auth = authenticate(req);
     if (!auth) throw new HttpError(401, 'Sign in first');
     // Members talk to the agent and use the single box. The machine is the administrator's.
-    const MEMBER_ROUTES = ['GET /api/hub', 'POST /api/ask', 'DELETE /api/ask/history'];
+    const MEMBER_ROUTES = ['GET /api/hub', 'POST /api/ask', 'DELETE /api/ask/history', 'GET /api/voice/stt', 'POST /api/voice/transcribe'];
     if (!auth.admin && !MEMBER_ROUTES.includes(route)) throw new HttpError(403, 'Only the administrator can do that');
+
+    // ---- speech to text, on this server (faro-stt) ---------------------------
+    if (route === 'GET /api/voice/stt') {
+      return sendJson(res, 200, await sttCall('GET', '/health').then(
+        (r) => ({ available: r.status === 200, ...r.body }),
+        () => ({ available: false }),
+      ));
+    }
+    if (route === 'POST /api/voice/transcribe') {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += (chunk as Buffer).length;
+        if (size > 12 * 1024 * 1024) throw new HttpError(413, 'Too long: speak in shorter turns');
+        chunks.push(chunk as Buffer);
+      }
+      if (!size) throw new HttpError(400, 'No audio');
+      const lang = String(new URL(req.url ?? '/', 'http://faro.invalid').searchParams.get('lang') ?? '').replace(/[^A-Za-z-]/g, '').slice(0, 10);
+      let reply: { status: number; body: Record<string, unknown> };
+      try {
+        reply = await sttCall('POST', `/transcribe?lang=${encodeURIComponent(lang)}`, Buffer.concat(chunks));
+      } catch {
+        throw new HttpError(503, 'Speech to text is not running on this server');
+      }
+      if (reply.status !== 200) throw new HttpError(502, String(reply.body.error ?? 'Speech to text failed'));
+      return sendJson(res, 200, { text: typeof reply.body.text === 'string' ? reply.body.text : '' });
+    }
 
     // ---- files attached in the chat -----------------------------------------
     // Left where the agent can read them and nothing else can; the chat then tells the agent the path.

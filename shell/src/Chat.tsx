@@ -29,6 +29,7 @@ import { Viewer, ViewerContext } from './Viewer.tsx';
 import type { Viewable } from './Viewer.tsx';
 import { forSpeech, recognitionClass } from './Voice.tsx';
 import type { Recognition } from './Voice.tsx';
+import { probeServerSpeech, releaseMicrophone } from './stream-mic.ts';
 
 /**
  * Faro's chat: the one conversation with the resident agent. It is the agent's
@@ -283,6 +284,11 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const wakeLock = useRef<{ release(): Promise<void> } | null>(null);
   const spoken = useRef('');
   const agent = state.agentName;
+  // Whether this server transcribes speech itself; known after one quick check.
+  const [, setServerSpeech] = useState(false);
+  useEffect(() => {
+    void probeServerSpeech().then(setServerSpeech);
+  }, []);
   const canTalk = !!recognitionClass() && 'speechSynthesis' in window;
 
   // ---- the live channel -------------------------------------------------------
@@ -702,6 +708,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     rec.onend = () => {
       if (dictation.current === rec) dictation.current = null;
       setDictating(false);
+      if (!voiceOn.current) releaseMicrophone();
       box.current?.focus();
     };
     dictation.current = rec;
@@ -802,6 +809,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
 
   const endVoice = useCallback(() => {
     voiceOn.current = false;
+    releaseMicrophone();
     mutedNow.current = false;
     setMuted(false);
     recognition.current?.abort();
