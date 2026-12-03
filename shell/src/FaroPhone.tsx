@@ -5,7 +5,8 @@ import type { SystemState } from './api.ts';
 import { fill, t } from './i18n.ts';
 
 interface Build {
-  state: 'none' | 'needs-licence' | 'building' | 'ready' | 'failed';
+  state: 'none' | 'needs-licence' | 'building' | 'ready' | 'failed' | 'stuck';
+  diagnostics?: { requested: boolean; service: Record<string, string>; trigger: Record<string, string> };
   apk: boolean;
   version?: string;
   size?: number;
@@ -45,6 +46,7 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
   const [link, setLink] = useState<{ link: string; qr: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [shot, setShot] = useState<{ id: string; src: string } | null>(null);
+  const [problem, setProblem] = useState('');
   const android = /android/i.test(navigator.userAgent);
 
   const load = useCallback(() => {
@@ -82,12 +84,19 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
     }
   };
 
-  const startBuild = () =>
-    run('build', async () => {
+  const startBuild = async () => {
+    setBusy('build');
+    setProblem('');
+    try {
       await post('app/build', { acceptLicence: true });
       setBuild((b) => ({ ...(b ?? { apk: false }), state: 'building' }));
       window.setTimeout(load, 3000);
-    });
+    } catch (cause) {
+      setProblem(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy('');
+    }
+  };
 
   const makeLink = () =>
     run('link', async () => {
@@ -120,6 +129,13 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
           <strong>{t.fpBuildTitle}</strong>
           <p className="muted small">{t.fpBuildWhy}</p>
           {state_ === 'failed' && <p className="small task-bad">{t.fpBuildFailed}</p>}
+          {state_ === 'stuck' && <p className="small task-bad">{t.fpBuildStuck}</p>}
+          {problem && <p className="small task-bad">{fill(t.fpBuildProblem, { problem })}</p>}
+          {(state_ === 'stuck' || problem) && build?.diagnostics && (
+            <code className="fp-diag">
+              {`request ${build.diagnostics.requested ? 'waiting' : 'none'} · trigger ${build.diagnostics.trigger.ActiveState ?? build.diagnostics.trigger.error ?? '?'} · build ${build.diagnostics.service.ActiveState ?? '?'}/${build.diagnostics.service.Result ?? build.diagnostics.service.error ?? '?'} (exit ${build.diagnostics.service.ExecMainStatus ?? '?'})`}
+            </code>
+          )}
           <label className="fp-accept small">
             <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} />
             <span>
@@ -142,7 +158,7 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
           <p className="muted small">{t.fpBuildingHint}</p>
         </div>
       )}
-      {(state_ === 'building' || state_ === 'failed' || log !== null) && (
+      {(state_ === 'building' || state_ === 'failed' || state_ === 'stuck' || log !== null) && (
         <button type="button" className="desk-toggle small" onClick={() => setLog(log === null ? '' : null)}>
           {log === null ? t.fpShowLog : t.fpHideLog}
         </button>

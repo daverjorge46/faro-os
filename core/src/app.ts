@@ -1,5 +1,6 @@
 import http from 'node:http';
 import fs from 'node:fs';
+import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import {
@@ -192,14 +193,34 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     }
   };
   const phonesOn = () => store.getMeta('engine_devices') === 'on';
+  const phoneBuildRequest = () => path.join(path.dirname(config.phoneBuildDir), 'requests', 'build');
+  /** What systemd says about the build: whether its trigger is armed, and how the last run ended. */
+  const unitState = (unit: string, props: string): Promise<Record<string, string>> =>
+    new Promise((resolve) => {
+      execFile('systemctl', ['show', unit, '-p', props], { timeout: 3000 }, (error, stdout) => {
+        if (error) return resolve({ error: error.message.slice(0, 200) });
+        resolve(Object.fromEntries(stdout.trim().split('\n').filter(Boolean).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)])));
+      });
+    });
   /** What faro-phone-build last reported: building, ready or failed, with the app's version. */
-  const phoneBuild = (): Record<string, unknown> => {
+  const phoneBuild = async (): Promise<Record<string, unknown>> => {
+    const [service, trigger] = await Promise.all([
+      unitState('faro-phone-build.service', 'ActiveState,SubState,Result,ExecMainStatus,LoadState'),
+      unitState('faro-phone-build.path', 'ActiveState,LoadState'),
+    ]);
+    const requested = fs.existsSync(phoneBuildRequest());
+    const diagnostics = { requested, service, trigger };
+    let status: Record<string, unknown> = { state: 'none' };
     try {
-      const status = JSON.parse(fs.readFileSync(path.join(config.phoneBuildDir, 'status.json'), 'utf8')) as Record<string, unknown>;
-      return { ...status, apk: fs.existsSync(path.join(config.phoneBuildDir, 'faro-phone.apk')) };
+      status = JSON.parse(fs.readFileSync(path.join(config.phoneBuildDir, 'status.json'), 'utf8')) as Record<string, unknown>;
     } catch {
-      return { state: 'none', apk: false };
+      /* never ran */
     }
+    // Asked for and not finished yet counts as building, so the screen does not fall back to "Build".
+    const running = service.ActiveState === 'activating' || service.ActiveState === 'active';
+    const state = running || (requested && status.state !== 'building') ? 'building' : status.state;
+    const stuck = requested && !running && trigger.ActiveState !== 'active';
+    return { ...status, state: stuck ? 'stuck' : state, apk: fs.existsSync(path.join(config.phoneBuildDir, 'faro-phone.apk')), diagnostics };
   };
   const engineIdentity = (auth: Auth) => (auth.admin ? config.engineUser : config.engineMemberUser);
 
@@ -646,7 +667,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
 
     // ---- Faro Phone: the app this server builds, and the phones running it --------------
     if (route === 'GET /api/phones/app') {
-      return sendJson(res, 200, { build: phoneBuild(), phones: phones.list(), on: phonesOn() });
+      return sendJson(res, 200, { build: await phoneBuild(), phones: phones.list(), on: phonesOn() });
     }
     if (route === 'POST /api/phones/app-link') {
       if (!phonesOn()) throw new HttpError(409, 'Turn on phones first');
@@ -678,9 +699,12 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       if (body.acceptLicence !== true) throw new HttpError(400, 'The Android SDK licence must be accepted to build the app');
       const requests = path.join(path.dirname(config.phoneBuildDir), 'requests');
       try {
-        fs.writeFileSync(path.join(requests, 'build'), 'accept-android-sdk-licence\n', { mode: 0o660 });
-      } catch {
-        throw new HttpError(503, 'This server cannot build the app; re-run the installer');
+        const file = path.join(requests, 'build');
+        fs.writeFileSync(file, 'accept-android-sdk-licence\n');
+        // The build runs as another account (group faro): it must be able to read this.
+        fs.chmodSync(file, 0o664);
+      } catch (error) {
+        throw new HttpError(503, `This server cannot ask for the build (${error instanceof Error ? error.message : 'error'}); re-run the installer`);
       }
       return sendJson(res, 202, { ok: true });
     }

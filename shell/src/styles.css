@@ -4761,3 +4761,12 @@ button.chat-title {
     transform: rotate(360deg);
   }
 }
+
+.fp-diag {
+  display: block;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 11px;
+  word-break: break-word;
+}
