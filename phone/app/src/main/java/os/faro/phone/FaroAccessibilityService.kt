@@ -52,7 +52,9 @@ import java.util.concurrent.TimeUnit
  * Keeps one outbound WebSocket to the owner's own Faro server and answers its commands:
  * {"type":"cmd","id":"…","cmd":"tap","args":{…}} → {"type":"res","id":"…","ok":true,"result":{…}}
  */
-class FaroAccessibilityService : AccessibilityService() {
+class FaroAccessibilityService : AccessibilityService(), CallHost {
+
+    override val ctx: Context get() = this
 
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -495,7 +497,7 @@ class FaroAccessibilityService : AccessibilityService() {
         }
     }
 
-    fun conversationChanged(on: Boolean) {
+    override fun conversationChanged(on: Boolean) {
         Prefs.setTalking(this, on)
         if (!on) Prefs.setCallState(this, "off")
         // Faro sends the agent's answers as its own voice while a call is on.
@@ -504,7 +506,7 @@ class FaroAccessibilityService : AccessibilityService() {
         else if (bubble.shown) strip(getString(R.string.conv_ended), null)
     }
 
-    fun conversationListening() {
+    override fun conversationListening() {
         main.post { if (!speakingNow) strip("🎤 " + getString(R.string.conv_listening, agentName)) }
     }
 
@@ -539,19 +541,19 @@ class FaroAccessibilityService : AccessibilityService() {
     }
 
     /** The owner spoke over the agent: its voice stops, and the phrase being said is taken down. */
-    fun bargeIn() {
+    override fun bargeIn() {
         conversation.stopVoice()
         tts?.stop()
         speakingNow = false
         strip("🎤 " + getString(R.string.conv_hearing))
     }
 
-    fun conversationHearing() {
+    override fun conversationHearing() {
         main.post { strip("🎤 " + getString(R.string.conv_hearing)) }
     }
 
     /** A phrase the owner said, sent to Faro to be turned into text and passed to the agent. */
-    fun sendSpeech(wav: ByteArray) {
+    override fun sendSpeech(wav: ByteArray) {
         main.post {
             val ws = socket
             if (ws == null) { strip(getString(R.string.status_offline), null); return@post }
@@ -565,7 +567,7 @@ class FaroAccessibilityService : AccessibilityService() {
         }
     }
 
-    fun conversationProblem(message: String) {
+    override fun conversationProblem(message: String) {
         main.post { strip("⚠️ $message", null) }
     }
 

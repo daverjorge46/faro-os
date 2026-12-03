@@ -32,8 +32,8 @@ class VoiceActivity : Activity() {
     }
 
     private fun begin() {
-        if (FaroAccessibilityService.instance == null) {
-            Toast.makeText(this, getString(R.string.status_off), Toast.LENGTH_LONG).show()
+        if (Prefs.url(this).isNullOrBlank()) {
+            Toast.makeText(this, getString(R.string.call_needs_link), Toast.LENGTH_LONG).show()
         } else {
             startForegroundService(Intent(this, FaroVoiceService::class.java))
         }

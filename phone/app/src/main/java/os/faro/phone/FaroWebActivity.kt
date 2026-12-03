@@ -211,8 +211,8 @@ class FaroWebActivity : Activity() {
 
     /** Starts the app's own call (Faro is in front, so Android lets it use the microphone from now on, in the background too). */
     private fun startNativeCall() {
-        if (FaroAccessibilityService.instance == null) {
-            Toast.makeText(this, getString(R.string.call_needs_service), Toast.LENGTH_LONG).show()
+        if (Prefs.url(this).isNullOrBlank()) {
+            Toast.makeText(this, getString(R.string.call_needs_link), Toast.LENGTH_LONG).show()
             startActivity(Intent(this, MainActivity::class.java))
             return
         }
@@ -335,7 +335,7 @@ class FaroWebActivity : Activity() {
         @JavascriptInterface
         fun endCall() {
             if (!fromFaro()) return
-            FaroAccessibilityService.instance?.endConversation()
+            FaroVoiceService.end(this@FaroWebActivity)
         }
 
         /** off, listening, thinking, working or speaking. */

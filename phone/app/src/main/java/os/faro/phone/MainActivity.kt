@@ -164,7 +164,7 @@ class MainActivity : Activity() {
     }
 
     private fun talk() {
-        if (Prefs.talking(this)) FaroAccessibilityService.instance?.endConversation()
+        if (Prefs.talking(this)) FaroVoiceService.end(this)
         else startActivity(Intent(this, VoiceActivity::class.java))
     }
 

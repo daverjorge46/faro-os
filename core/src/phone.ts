@@ -32,6 +32,8 @@ export interface PhoneView {
   lastCommandAt: number | null;
   /** A call with the agent is on in Faro Phone. */
   inCall: boolean;
+  /** False when the phone connected only to talk (its phone control is off). */
+  control: boolean;
 }
 
 interface Pending {
@@ -147,7 +149,7 @@ export class PhoneChannel {
       ws,
       keyHash,
       pending: new Map(),
-      view: { id, model: 'Android', android: '', version: '', screen: null, connectedAt: Date.now(), lastCommandAt: null, inCall: false },
+      view: { id, model: 'Android', android: '', version: '', screen: null, connectedAt: Date.now(), lastCommandAt: null, inCall: false, control: true },
     };
     this.keys.set(ws, key);
     this.phones.set(id, phone);
@@ -167,6 +169,7 @@ export class PhoneChannel {
         phone.view.model = str(msg.model) || 'Android';
         phone.view.android = str(msg.android, 20);
         phone.view.version = str(msg.version, 20);
+        phone.view.control = msg.control !== false;
         phone.view.screen = typeof screen?.w === 'number' && typeof screen?.h === 'number' ? { w: screen.w, h: screen.h } : null;
         return;
       }

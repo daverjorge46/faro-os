@@ -21,6 +21,8 @@ interface AppPhone {
   version: string;
   connectedAt: number;
   lastCommandAt: number | null;
+  /** False while the phone is connected only for a call (its phone control is off). */
+  control?: boolean;
 }
 
 const LICENCE_URL = 'https://developer.android.com/studio/terms';
@@ -234,7 +236,7 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
                 <strong>
                   <span className="phone-dot on" aria-hidden="true" /> {phone.model}
                 </strong>
-                <p className="muted small">{[phone.android && `Android ${phone.android}`, `Faro Phone ${phone.version}`, fill(t.fpReady, { agent: state.agentName })].filter(Boolean).join(' · ')}</p>
+                <p className="muted small">{[phone.android && `Android ${phone.android}`, phone.version && `Faro Phone ${phone.version}`, fill(phone.control === false ? t.fpCallOnly : t.fpReady, { agent: state.agentName })].filter(Boolean).join(' · ')}</p>
                 {shot?.id === phone.id && <img className="fp-shot" src={shot.src} alt={t.fpLook} />}
               </div>
               <div className="task-actions">

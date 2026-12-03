@@ -21,7 +21,7 @@ class FaroVoiceService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_END) {
-            FaroAccessibilityService.instance?.endConversation()
+            endCall()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -46,12 +46,26 @@ class FaroVoiceService : Service() {
             return START_NOT_STICKY
         }
         val service = FaroAccessibilityService.instance
-        if (service == null) stopSelf() else service.beginConversation()
+        if (service != null) {
+            service.beginConversation()
+        } else {
+            // Phone control is off: the call gets a line of its own, just to talk.
+            if (link == null) link = CallLink(this) { stopSelf() }.also { it.start() }
+        }
         return START_NOT_STICKY
     }
 
-    override fun onDestroy() {
+    /** The call in this service, if it has its own line. */
+    private var link: CallLink? = null
+
+    private fun endCall() {
+        link?.end()
+        link = null
         FaroAccessibilityService.instance?.endConversation()
+    }
+
+    override fun onDestroy() {
+        endCall()
         super.onDestroy()
     }
 
@@ -59,6 +73,12 @@ class FaroVoiceService : Service() {
         private const val CHANNEL = "faro-voice"
         private const val NOTIF_ID = 2
         const val ACTION_END = "os.faro.phone.END_CONVERSATION"
+
+        /** Ends the call, whichever line it is on. */
+        fun end(context: Context) {
+            FaroAccessibilityService.instance?.endConversation()
+            stop(context)
+        }
 
         fun stop(context: Context) {
             context.stopService(Intent(context, FaroVoiceService::class.java))

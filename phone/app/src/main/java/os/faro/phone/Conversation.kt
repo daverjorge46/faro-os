@@ -29,7 +29,7 @@ import kotlin.math.sqrt
  * Like any call, it puts the phone in call mode: Bluetooth headphones switch to their call
  * profile, so music pauses or sounds lower until the call ends.
  */
-class Conversation(private val service: FaroAccessibilityService) {
+class Conversation(private val host: CallHost) {
 
     var active = false
         private set
@@ -38,14 +38,14 @@ class Conversation(private val service: FaroAccessibilityService) {
     private var player: MediaPlayer? = null
     private var playerDone: (() -> Unit)? = null
     private val main = Handler(Looper.getMainLooper())
-    private val audio = service.getSystemService(AudioManager::class.java)
+    private val audio = host.ctx.getSystemService(AudioManager::class.java)
     private var previousMode = AudioManager.MODE_NORMAL
 
     fun start() {
         if (active) return
         active = true
         enterCall()
-        service.conversationChanged(true)
+        host.conversationChanged(true)
         thread = Thread({ listen() }, "faro-call").also { it.start() }
     }
 
@@ -56,7 +56,7 @@ class Conversation(private val service: FaroAccessibilityService) {
         thread = null
         stopVoice()
         leaveCall()
-        service.conversationChanged(false)
+        host.conversationChanged(false)
     }
 
     /** The phone's own text-to-speech started (fallback voice): the microphone keeps listening for interruptions. */
@@ -102,7 +102,7 @@ class Conversation(private val service: FaroAccessibilityService) {
             mime.contains("webm") -> "webm"
             else -> "mp3"
         }
-        val file = File(service.cacheDir, "voice.$ext")
+        val file = File(host.ctx.cacheDir, "voice.$ext")
         try {
             file.writeBytes(bytes)
             val p = MediaPlayer()
@@ -159,13 +159,13 @@ class Conversation(private val service: FaroAccessibilityService) {
         val recorder = try {
             AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, rate))
         } catch (e: SecurityException) {
-            service.conversationProblem(service.getString(R.string.mic_permission))
+            host.conversationProblem(host.ctx.getString(R.string.mic_permission))
             main.post { stop() }
             return
         }
         if (recorder.state != AudioRecord.STATE_INITIALIZED) {
             recorder.release()
-            service.conversationProblem(service.getString(R.string.mic_unavailable))
+            host.conversationProblem(host.ctx.getString(R.string.mic_unavailable))
             main.post { stop() }
             return
         }
@@ -184,7 +184,7 @@ class Conversation(private val service: FaroAccessibilityService) {
         var voice = 0.0 // how loud the owner speaks in this phrase
         try {
             recorder.startRecording()
-            service.conversationListening()
+            host.conversationListening()
             while (active && !Thread.currentThread().isInterrupted) {
                 val n = recorder.read(frame, 0, frame.size)
                 if (n <= 0) continue
@@ -211,7 +211,7 @@ class Conversation(private val service: FaroAccessibilityService) {
                         phraseMs = 0
                         voice = level
                         // The owner spoke over the agent: it stops and listens.
-                        if (talking) main.post { service.bargeIn() } else service.conversationHearing()
+                        if (talking) main.post { host.bargeIn() } else host.conversationHearing()
                     }
                     continue
                 }
@@ -220,16 +220,16 @@ class Conversation(private val service: FaroAccessibilityService) {
                 voice = if (level > voice) level else maxOf(level, voice * 0.999)
                 val quietBelow = maxOf(maxOf(floor * 3.0, 220.0) * 0.8, voice * 0.28)
                 quietMs = if (level > quietBelow) 0 else quietMs + 20
-                if (quietMs >= Prefs.pauseMs(service) || phraseMs >= 25_000) {
+                if (quietMs >= Prefs.pauseMs(host.ctx) || phraseMs >= 25_000) {
                     inPhrase = false
                     loud = 0
-                    if (phraseMs - quietMs >= 350) service.sendSpeech(wav(phrase, rate))
-                    else service.conversationListening()
+                    if (phraseMs - quietMs >= 350) host.sendSpeech(wav(phrase, rate))
+                    else host.conversationListening()
                     phrase.clear()
                 }
             }
         } catch (e: Exception) {
-            service.conversationProblem(service.getString(R.string.mic_error, -1))
+            host.conversationProblem(host.ctx.getString(R.string.mic_error, -1))
         } finally {
             try { recorder.stop() } catch (_: Exception) {}
             echo?.release()
