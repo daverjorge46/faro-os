@@ -62,4 +62,12 @@
     <string name="waiting_agent">%1$s is on it…</string>
     <string name="ask_failed">Could not send it: %1$s</string>
     <string name="voice_lang">Language you speak: %1$s</string>
+    <string name="bubble_end">■ End</string>
+    <string name="agent_doing">%1$s: %2$s</string>
+    <string name="conv_listening">%1$s is listening</string>
+    <string name="conv_hint">Just talk. The microphone pauses while the agent speaks.</string>
+    <string name="conv_ended">Conversation ended</string>
+    <string name="conv_start">🎤 Talk with %1$s</string>
+    <string name="voice_channel">Conversation with the agent</string>
+    <string name="voice_notif">Talking with %1$s</string>
 </resources>

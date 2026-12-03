@@ -211,6 +211,9 @@ class MainActivity : Activity() {
         root.addView(settingsBlock)
 
         root.addView(heading(getString(R.string.step_control)))
+        root.addView(button(getString(R.string.conv_start, Prefs.agent(this) ?: getString(R.string.agent_default))) {
+            startActivity(Intent(this, VoiceActivity::class.java))
+        })
         pauseButton = button("") { Prefs.setPaused(this, !Prefs.paused(this)) }
         unlinkButton = button(getString(R.string.unlink)) {
             Prefs.setUrl(this, null)

@@ -68,7 +68,10 @@ class FaroAccessibilityService : AccessibilityService() {
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
-            Prefs.URL, Prefs.PAUSED -> main.post { restart() }
+            Prefs.URL, Prefs.PAUSED -> main.post {
+                if (Prefs.paused(this)) endConversation()
+                restart()
+            }
             Prefs.AGENT -> main.post { notifyState() }
         }
     }
@@ -91,19 +94,7 @@ class FaroAccessibilityService : AccessibilityService() {
             registerReceiver(pauseReceiver, filter)
         }
         val nm = getSystemService(NotificationManager::class.java)
-        tts = TextToSpeech(this) { status ->
-            ttsReady = status == TextToSpeech.SUCCESS
-            if (ttsReady) {
-                tts?.setAudioAttributes(
-                    android.media.AudioAttributes.Builder()
-                        .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
-                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                pendingSpeech?.let { (text, lang) -> main.post { speak(text, lang) } }
-            }
-            pendingSpeech = null
-        }
+        setUpVoice()
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW)
         )
@@ -135,9 +126,7 @@ class FaroAccessibilityService : AccessibilityService() {
         try { prefs.unregisterOnSharedPreferenceChangeListener(prefListener) } catch (_: Exception) {}
         try { unregisterReceiver(pauseReceiver) } catch (_: Exception) {}
         if (instance === this) instance = null
-        removeOverlay()
-        tts?.shutdown()
-        tts = null
+        tearDownVoice()
         Prefs.setStatus(this, "off")
         getSystemService(NotificationManager::class.java).cancel(NOTIF_ID)
     }
@@ -267,12 +256,7 @@ class FaroAccessibilityService : AccessibilityService() {
                 return
             }
             "asked" -> {
-                if (msg.optBoolean("ok")) {
-                    val waiting = getString(R.string.waiting_agent, Prefs.agent(this) ?: getString(R.string.agent_default))
-                    showOverlay(overlayText?.text?.toString().orEmpty().ifBlank { waiting }, 120_000L, waiting)
-                } else {
-                    showOverlay(getString(R.string.ask_failed, msg.optString("error")), 8_000L)
-                }
+                if (!msg.optBoolean("ok")) strip("⚠️ " + getString(R.string.ask_failed, msg.optString("error")), null)
                 return
             }
             "cmd" -> {}
@@ -296,24 +280,76 @@ class FaroAccessibilityService : AccessibilityService() {
         }
     }
 
-    /**
-     * Runs a command with the bubble in step: it says what the agent is doing, and steps
-     * aside for commands that look at or touch the screen, so it is neither seen nor tapped.
-     */
+    // ---- the strip, the voice and the conversation ------------------------------------------
+
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var pendingSpeech: Pair<String, String>? = null
+    private val agentName: String get() = Prefs.agent(this) ?: getString(R.string.agent_default)
+    lateinit var conversation: Conversation
+        private set
+    private lateinit var bubble: Bubble
+    private var lastLine: String? = null
+    /** Without a conversation, the strip goes away a while after the agent stops using the phone. */
+    private val idle = Runnable { if (!conversation.active) bubble.remove() }
+
+    private fun setUpVoice() {
+        conversation = Conversation(this)
+        bubble = Bubble(
+            this,
+            onTalk = { if (conversation.active) endConversation() else startConversation() },
+            onFaro = { openFaro() },
+            onClose = { endConversation(); bubble.remove() },
+        )
+        tts = TextToSpeech(this) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) {
+                tts?.setAudioAttributes(
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) { main.post { spoken() } }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) { main.post { spoken() } }
+                    override fun onStop(utteranceId: String?, interrupted: Boolean) { main.post { spoken() } }
+                })
+                pendingSpeech?.let { (text, lang) -> main.post { speak(text, lang) } }
+            }
+            pendingSpeech = null
+        }
+    }
+
+    private fun tearDownVoice() {
+        if (!::bubble.isInitialized) return
+        conversation.stop()
+        FaroVoiceService.stop(this)
+        bubble.remove()
+        tts?.shutdown()
+        tts = null
+    }
+
+    private fun strip(state: String, line: String? = lastLine) {
+        lastLine = line
+        bubble.show(state, line, conversation.active)
+        main.removeCallbacks(idle)
+        if (!conversation.active) main.postDelayed(idle, 90_000L)
+    }
+
+    /** Runs a command and says what the agent is doing; the strip lets the agent's touches through. */
     private fun run(cmd: String, args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         if (cmd == "say") { say(args, done); return }
-        val action = describe(cmd, args)
-        val aside = cmd in SCREEN_COMMANDS && overlay?.visibility == View.VISIBLE
-        val finish: (JSONObject?, String?) -> Unit = { result, error ->
-            main.post { if (action != null) showOverlay(lastSaid ?: action, if (lastSaid != null) 12_000L else 5_000L, action) }
-            done(result, error)
+        describe(cmd, args)?.let { action ->
+            if (!speakingNow) strip("⚙️ " + getString(R.string.agent_doing, agentName, action))
         }
-        if (aside) {
-            overlay?.visibility = View.GONE
-            main.postDelayed({ execute(cmd, args, finish) }, 150)
-        } else {
-            if (action != null && cmd !in SCREEN_COMMANDS) showOverlay(lastSaid ?: action, 5_000L, action)
-            execute(cmd, args, finish)
+        val touches = cmd in TOUCH_COMMANDS
+        if (touches) bubble.passThrough(true)
+        execute(cmd, args) { result, error ->
+            if (touches) main.post { bubble.passThrough(false) }
+            done(result, error)
         }
     }
 
@@ -327,157 +363,19 @@ class FaroAccessibilityService : AccessibilityService() {
         else -> null
     }
 
-    // ---- the bubble: what the agent is doing and saying, over whatever app is open ----------
+    private var speakingNow = false
 
-    private var overlay: LinearLayout? = null
-    private var overlayTitle: TextView? = null
-    private var overlayText: TextView? = null
-    private var overlayAction: TextView? = null
-    private var lastSaid: String? = null
-    private val hideOverlay = Runnable {
-        overlay?.visibility = View.GONE
-        lastSaid = null
-    }
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
-    private var pendingSpeech: Pair<String, String>? = null
-
-    private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)
-
-    private fun ensureOverlay(): LinearLayout? {
-        overlay?.let { return it }
-        if (!Prefs.bubble(this)) return null
-        val wm = getSystemService(WindowManager::class.java)
-        val pad = dp(12f).toInt()
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad + pad / 3, pad, pad + pad / 3, pad)
-            background = GradientDrawable().apply {
-                cornerRadius = dp(20f)
-                setColor(0xF00B0F1A.toInt())
-                setStroke(dp(1f).toInt(), 0x88FFB547.toInt())
-            }
-            elevation = dp(10f)
-            visibility = View.GONE
-        }
-        val title = TextView(this).apply {
-            setTextColor(0xFFFFB547.toInt())
-            textSize = 13f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-        }
-        val text = TextView(this).apply {
-            setTextColor(0xFFF3F4F6.toInt())
-            textSize = 15f
-            maxLines = 5
-            setPadding(0, dp(2f).toInt(), 0, 0)
-        }
-        val action = TextView(this).apply {
-            setTextColor(0xFF9CA3AF.toInt())
-            textSize = 12f
-            maxLines = 1
-            setPadding(0, dp(4f).toInt(), 0, 0)
-        }
-        fun chip(label: String, onClick: () -> Unit) = TextView(this).apply {
-            this.text = label
-            setTextColor(0xFFFFB547.toInt())
-            textSize = 13f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(0, dp(8f).toInt(), dp(18f).toInt(), 0)
-            setOnClickListener { onClick() }
-        }
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(chip(getString(R.string.bubble_talk)) { startListening() })
-        row.addView(chip(getString(R.string.bubble_faro)) { openFaro() })
-        row.addView(chip(getString(R.string.pause)) { Prefs.setPaused(this, true); hideOverlay.run() })
-        row.addView(chip(getString(R.string.bubble_hide)) { hideOverlay.run() })
-        box.addView(title)
-        box.addView(text)
-        box.addView(action)
-        box.addView(row)
-        val width = minOf(resources.displayMetrics.widthPixels - dp(24f).toInt(), dp(420f).toInt())
-        val params = WindowManager.LayoutParams(
-            width,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            val saved = Prefs.bubbleAt(this@FaroAccessibilityService)
-            x = saved?.first ?: ((resources.displayMetrics.widthPixels - width) / 2)
-            y = saved?.second ?: dp(44f).toInt()
-        }
-        // Drag it anywhere; a tap keeps it on screen longer. The buttons keep their own taps.
-        var downX = 0f
-        var downY = 0f
-        var startX = 0
-        var startY = 0
-        var moved = false
-        box.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> {
-                    downX = event.rawX; downY = event.rawY; startX = params.x; startY = params.y; moved = false
-                    main.removeCallbacks(hideOverlay)
-                }
-                android.view.MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - downX
-                    val dy = event.rawY - downY
-                    if (!moved && Math.abs(dx) + Math.abs(dy) > dp(8f)) moved = true
-                    if (moved) {
-                        params.x = (startX + dx).toInt().coerceIn(0, maxOf(0, resources.displayMetrics.widthPixels - box.width))
-                        params.y = (startY + dy).toInt().coerceIn(0, maxOf(0, resources.displayMetrics.heightPixels - box.height))
-                        try { wm.updateViewLayout(box, params) } catch (_: Exception) {}
-                    }
-                }
-                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
-                    if (moved) Prefs.setBubbleAt(this, params.x, params.y)
-                    main.postDelayed(hideOverlay, 30_000L)
-                }
-            }
-            true
-        }
-        return try {
-            wm.addView(box, params)
-            overlay = box
-            overlayTitle = title
-            overlayText = text
-            overlayAction = action
-            box
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    private fun showOverlay(text: String, keepMs: Long, action: String? = null) {
-        val box = ensureOverlay() ?: return
-        overlayTitle?.text = Prefs.agent(this) ?: getString(R.string.agent_default)
-        overlayText?.text = text
-        overlayAction?.text = if (action != null && action != text) "· $action" else ""
-        overlayAction?.visibility = if (overlayAction?.text.isNullOrEmpty()) View.GONE else View.VISIBLE
-        box.visibility = View.VISIBLE
-        main.removeCallbacks(hideOverlay)
-        main.postDelayed(hideOverlay, keepMs)
-    }
-
-    private fun removeOverlay() {
-        main.removeCallbacks(hideOverlay)
-        overlay?.let { try { getSystemService(WindowManager::class.java).removeView(it) } catch (_: Exception) {} }
-        overlay = null
-    }
-
-    /** The agent talks to the owner while it works: shown in the bubble and, if wanted, spoken. */
+    /** The agent talks to the owner: shown in the strip and, if wanted, read aloud. */
     private fun say(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
-        val text = args.optString("text").trim().take(500)
+        val text = args.optString("text").trim().take(700)
         if (text.isEmpty()) { done(null, "nothing to say"); return }
-        lastSaid = text
-        showOverlay(text, maxOf(8_000L, text.length * 90L))
-        val wanted = args.optBoolean("speak", true)
+        strip("🔊 $agentName", text)
         val voice = when {
-            !wanted -> "quiet"
+            !args.optBoolean("speak", true) -> "quiet"
             !Prefs.voice(this) -> "voice off in the app"
             else -> speak(text, args.optString("lang"))
         }
-        done(JSONObject().put("shown", overlay != null).put("voice", voice), null)
+        done(JSONObject().put("shown", bubble.shown).put("voice", voice), null)
     }
 
     /** Speaks, or says why it could not. */
@@ -489,38 +387,76 @@ class FaroAccessibilityService : AccessibilityService() {
         }
         var note = "spoken"
         val tag = lang.ifBlank { Prefs.voiceLang(this) }
-        run {
-            val result = engine.setLanguage(Locale.forLanguageTag(tag))
-            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                engine.setLanguage(Locale.getDefault())
-                note = "spoken in the phone's language: no voice installed for $tag"
-            }
+        val result = engine.setLanguage(Locale.forLanguageTag(tag))
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            engine.setLanguage(Locale.getDefault())
+            note = "spoken in the phone's language: no voice installed for $tag"
         }
+        conversation.speakingStarted()
+        speakingNow = true
         val queued = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "faro-say")
-        return if (queued == TextToSpeech.SUCCESS) note else "the phone's voice engine refused to speak"
+        if (queued != TextToSpeech.SUCCESS) {
+            spoken()
+            return "the phone's voice engine refused to speak"
+        }
+        return note
     }
 
-    /** Opens the voice panel over the current app. */
-    private fun startListening() {
-        if (socket == null) { showOverlay(getString(R.string.status_offline), 6_000L); return }
+    private fun spoken() {
+        if (!speakingNow) return
+        speakingNow = false
+        conversation.speakingDone()
+    }
+
+    /** From the strip: open the invisible starter, which may start listening in the background. */
+    fun startConversation() {
+        if (socket == null) { strip(getString(R.string.status_offline), null); return }
         val intent = Intent(this, VoiceActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
-        try { startActivity(intent) } catch (_: Exception) { showOverlay(getString(R.string.mic_unavailable), 6_000L) }
+        try { startActivity(intent) } catch (_: Exception) { strip(getString(R.string.mic_unavailable), null) }
     }
 
-    /** The owner starts talking: the agent's voice stops. */
-    fun quiet() {
-        main.post { tts?.stop() }
+    /** Called by FaroVoiceService once the microphone may be used. */
+    fun beginConversation() {
+        main.post {
+            if (Prefs.paused(this)) { FaroVoiceService.stop(this); return@post }
+            conversation.start()
+        }
     }
 
-    /** What the owner said in the voice panel, sent to the agent's chat through Faro. */
+    fun endConversation() {
+        main.post {
+            conversation.stop()
+            tts?.stop()
+            speakingNow = false
+            FaroVoiceService.stop(this)
+        }
+    }
+
+    fun conversationChanged(on: Boolean) {
+        if (on) strip("🎤 " + getString(R.string.conv_listening, agentName), getString(R.string.conv_hint))
+        else if (bubble.shown) strip(getString(R.string.conv_ended), null)
+    }
+
+    fun conversationListening() {
+        if (!speakingNow) strip("🎤 " + getString(R.string.conv_listening, agentName))
+    }
+
+    fun conversationPartial(text: String) {
+        strip("🎤 " + getString(R.string.conv_listening, agentName), getString(R.string.you_said, text))
+    }
+
+    fun conversationProblem(message: String) {
+        main.post { strip("⚠️ $message", null) }
+    }
+
+    /** What the owner said, sent to the agent's chat through Faro. */
     fun ask(text: String) {
         main.post {
             val ws = socket
-            if (ws == null) { showOverlay(getString(R.string.status_offline), 6_000L); return@post }
+            if (ws == null) { strip(getString(R.string.status_offline), null); return@post }
             ws.send(JSONObject().put("type", "ask").put("text", text.take(2000)).toString())
-            lastSaid = null
-            showOverlay(getString(R.string.you_said, text), 120_000L, getString(R.string.sending))
+            strip("💭 " + getString(R.string.waiting_agent, agentName), getString(R.string.you_said, text))
         }
     }
 
@@ -528,7 +464,6 @@ class FaroAccessibilityService : AccessibilityService() {
         val host = Prefs.url(this)?.let { Uri.parse(it).host } ?: return
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://$host/faro/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try { startActivity(intent) } catch (_: Exception) {}
-        hideOverlay.run()
     }
 
     private fun execute(cmd: String, args: JSONObject, done: (JSONObject?, String?) -> Unit) {
@@ -862,7 +797,7 @@ class FaroAccessibilityService : AccessibilityService() {
             "io.metamask",
         )
         val PRIVATE_WORDS = listOf("bank", "banco", "wallet", "authenticator", "password")
-        /** Commands that look at or touch the screen: the bubble steps aside for them. */
-        val SCREEN_COMMANDS = setOf("screenshot", "tree", "tap", "longpress", "swipe", "scroll", "type")
+        /** Commands that touch the screen: the strip lets them through. */
+        val TOUCH_COMMANDS = setOf("tap", "longpress", "swipe", "scroll")
     }
 }
