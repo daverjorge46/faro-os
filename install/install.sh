@@ -185,7 +185,10 @@ install -d -o faro -g faro-agent -m 2770 /var/lib/faro-inbox/trash-requests
 # Faro Phone is built here by its own account, which sees nothing else of Faro: the build
 # runs code downloaded from Google and Gradle. faro-core reads the result and asks for builds.
 id faro-build >/dev/null 2>&1 || useradd --system --home-dir /var/lib/faro-build --shell /usr/sbin/nologin faro-build
-install -d -o faro-build -g faro -m 0750 /var/lib/faro-build /var/lib/faro-build/out
+install -d -o faro-build -g faro -m 0750 /var/lib/faro-build
+# setgid: what the build leaves here belongs to group faro, so faro-core can read it.
+install -d -o faro-build -g faro -m 2750 /var/lib/faro-build/out
+find /var/lib/faro-build/out -maxdepth 1 -type f -exec chgrp faro {} + -exec chmod g+r {} +
 install -d -o faro-build -g faro -m 2770 /var/lib/faro-build/requests
 install -d -o root -g root -m 0755 "$PREFIX" /etc/faro
 

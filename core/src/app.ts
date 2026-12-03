@@ -676,13 +676,14 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       const url = `${config.origin.replace(/^http/, 'ws')}/faro-phone-app/${key}`;
       return sendJson(res, 201, { url, link: `farophone://pair?url=${encodeURIComponent(url)}` });
     }
-    if (route === 'GET /api/phones/app/apk') {
+    if (route === 'GET /api/phones/app/apk' || route === 'HEAD /api/phones/app/apk') {
       const apk = path.join(config.phoneBuildDir, 'faro-phone.apk');
       let stat: fs.Stats;
       try {
         stat = fs.statSync(apk);
+        fs.accessSync(apk, fs.constants.R_OK);
       } catch {
-        throw new HttpError(404, 'The app has not been built yet');
+        throw new HttpError(404, 'The app has not been built yet, or Faro cannot read it; re-run the installer');
       }
       res.writeHead(200, {
         'Content-Type': 'application/vnd.android.package-archive',
@@ -690,7 +691,12 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         'Content-Disposition': 'attachment; filename="faro-phone.apk"',
         'Cache-Control': 'no-store',
       });
-      fs.createReadStream(apk).pipe(res);
+      const stream = fs.createReadStream(apk);
+      stream.on('error', (error) => {
+        console.error('[faro-core] Faro Phone download:', error.message);
+        res.destroy();
+      });
+      stream.pipe(res);
       return;
     }
     if (route === 'POST /api/phones/app/build') {
