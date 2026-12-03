@@ -200,6 +200,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   };
   const phonesOn = () => store.getMeta('engine_devices') === 'on';
   /** The last transcriptions (when, from where, how long the phrase and the wait were; never what was said). */
+  const callTrace: string[] = [];
   const voiceLog: Array<{ at: number; from: string; audioKB: number; ms: number; chars?: number; error?: string }> = [];
   const transcribe = async (audio: Buffer, lang: string, from: string): Promise<string> => {
     const started = Date.now();
@@ -597,7 +598,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     const auth = authenticate(req);
     if (!auth) throw new HttpError(401, 'Sign in first');
     // Members talk to the agent and use the single box. The machine is the administrator's.
-    const MEMBER_ROUTES = ['GET /api/hub', 'POST /api/ask', 'DELETE /api/ask/history', 'GET /api/voice/stt', 'POST /api/voice/transcribe'];
+    const MEMBER_ROUTES = ['GET /api/hub', 'POST /api/ask', 'DELETE /api/ask/history', 'GET /api/voice/stt', 'POST /api/voice/transcribe', 'POST /api/voice/trace'];
     if (!auth.admin && !MEMBER_ROUTES.includes(route)) throw new HttpError(403, 'Only the administrator can do that');
 
     // ---- speech to text, on this server (faro-stt) ---------------------------
@@ -608,7 +609,16 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
           () => ({ available: false }),
         )),
         recent: voiceLog,
+        trace: callTrace.slice(-120),
       });
+    }
+    // The trail of a spoken call on a phone (events only), to understand calls that hang up.
+    if (route === 'POST /api/voice/trace') {
+      const body = await readJson(req);
+      const events = Array.isArray(body.events) ? body.events.filter((e): e is string => typeof e === 'string').slice(0, 60) : [];
+      for (const event of events) callTrace.push(`${auth.admin ? '' : 'member '}${event.slice(0, 160)}`);
+      callTrace.splice(0, Math.max(0, callTrace.length - 300));
+      return sendJson(res, 200, { ok: true });
     }
     if (route === 'POST /api/voice/transcribe') {
       const chunks: Buffer[] = [];

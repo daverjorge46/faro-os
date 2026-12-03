@@ -30,6 +30,7 @@ import type { Viewable } from './Viewer.tsx';
 import { forSpeech, recognitionClass } from './Voice.tsx';
 import type { Recognition } from './Voice.tsx';
 import { probeServerSpeech, releaseMicrophone } from './stream-mic.ts';
+import { trace } from './voice-trace.ts';
 
 /**
  * Faro's chat: the one conversation with the resident agent. It is the agent's
@@ -746,7 +747,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     setVoice('listening');
     // Faro is not on screen (the agent opened another app): the phone would cut the microphone
     // and the call would seem to hang up. It waits instead, and listens again on return.
-    if (document.visibilityState === 'hidden') return;
+    if (document.visibilityState === 'hidden') return void trace('listen: waits, Faro off screen');
+    trace(`listen${grace ? ' (grace)' : ''}${mutedNow.current ? ' muted' : ''}${heldNow.current ? ' held' : ''}`);
     // Muted: the conversation stays open, and nothing is taken down until the microphone is opened again.
     if (mutedNow.current || heldNow.current) {
       // Muted mid-phrase: what was already said still goes out.
@@ -786,12 +788,14 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       setHeard([carry.current, final + interim].filter(Boolean).join(' ').trim());
     };
     rec.onerror = (event) => {
+      trace(`recognition error: ${event.error}`);
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
         setNotice(t.voiceDenied);
         endVoice();
       }
     };
     rec.onend = () => {
+      trace(`recognition ended${recognition.current !== rec ? ' (replaced)' : ''} final=${final.trim().length} carry=${carry.current.length} silences=${silences.current}`);
       if (!voiceOn.current || recognition.current !== rec) return;
       recognition.current = null;
       clearTimeout(graceTimer);
@@ -806,6 +810,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       if (!said) {
         if (++silences.current < 3) return listen();
         silences.current = 0;
+        trace('microphone closed after three silences');
         mutedNow.current = true;
         setMuted(true);
         return;
@@ -825,6 +830,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   }, [send]);
 
   const endVoice = useCallback(() => {
+    if (voiceOn.current) trace('call ended');
+    sessionStorage.removeItem('faro.call');
     voiceOn.current = false;
     releaseMicrophone();
     mutedNow.current = false;
@@ -851,6 +858,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
 
   const startCall = () => {
     if (voiceOn.current) return;
+    trace('call started');
+    sessionStorage.setItem('faro.call', '1');
     if (!canTalk) {
       void probeServerSpeech(true).then((ready) => (ready ? (setServerSpeech(true), startCallRef.current?.()) : setNotice(t.voiceUnsupported)));
       return;
@@ -931,7 +940,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   useEffect(() => {
     if (voice !== 'waiting' || chat.run || !last || last.role !== 'assistant' || spoken.current === last.id || spokenText.current === last.text) return;
     // Off screen the phone would not play it: it is read when Faro comes back.
-    if (document.visibilityState === 'hidden') return;
+    if (document.visibilityState === 'hidden') return void trace('answer waits: Faro off screen');
+    trace('speaking the answer');
     spoken.current = last.id;
     spokenText.current = last.text;
     const words = forSpeech(splitMedia(last.text).text);
@@ -960,14 +970,26 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       .catch(() => new Promise((resolve) => window.setTimeout(resolve, 900)).then(speak))
       .then((speech) => {
         if (!voiceOn.current) return;
-        if (!speech.audioBase64) return browserVoice();
+        if (!speech.audioBase64) {
+          trace('engine voice: no audio, browser voice');
+          return browserVoice();
+        }
         audio.onended = again;
-        audio.onerror = browserVoice;
+        audio.onerror = () => {
+          trace('engine voice: audio error, browser voice');
+          browserVoice();
+        };
         if (audio.src.startsWith('blob:')) URL.revokeObjectURL(audio.src);
         audio.src = soundUrl(speech.audioBase64, speech.mimeType ?? 'audio/mpeg');
-        audio.play().catch(browserVoice);
+        audio.play().catch((error: unknown) => {
+          trace(`engine voice: play refused (${error instanceof Error ? error.name : 'error'}), browser voice`);
+          browserVoice();
+        });
       })
-      .catch(browserVoice);
+      .catch((error: unknown) => {
+        trace(`engine voice failed: ${error instanceof Error ? error.message : 'error'}`);
+        browserVoice();
+      });
   }, [voice, chat.run, last, listen]);
 
   // ---- a call survives Faro going to the background -------------------------------
@@ -976,6 +998,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // agent answered meanwhile, then listens again.
   resumeCall.current = (attempt = 0) => {
     const gw = gateway.current;
+    trace(`resume call (attempt ${attempt})${voiceOn.current ? '' : ': no call on'}${gw ? '' : ': no line'}`);
     if (!gw || !voiceOn.current) return;
     const lock = (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock;
     void lock
@@ -992,6 +1015,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         const messages = fromHistory(history.messages);
         const latest = messages[messages.length - 1];
         const answered = latest?.role === 'assistant' && (!latest.at || latest.at >= lastAskAt.current - 1000);
+        trace(`resume: answered=${answered} new=${!!latest && latest.text !== spokenText.current} state=${voiceNow.current}`);
         // An answer that arrived while away also ends the run this screen was still showing.
         setChat((current) => ({ ...current, messages, stale: false, ...(answered ? { run: null } : {}) }));
         if (answered && latest.text !== spokenText.current) setVoice('waiting');
@@ -999,7 +1023,11 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         else listen();
       })
       // Coming back, the line is often still reconnecting: try again shortly.
-      .catch(() => (attempt < 4 ? void window.setTimeout(() => resumeCall.current(attempt + 1), 1500) : listen()));
+      .catch((error: unknown) => {
+        trace(`resume: history failed (${error instanceof Error ? error.message : 'error'})`);
+        if (attempt < 4) window.setTimeout(() => resumeCall.current(attempt + 1), 1500);
+        else listen();
+      });
   };
   useEffect(() => {
     const away = () => {
