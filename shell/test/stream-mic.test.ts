@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { toWav } from './stream-mic.ts';
+import { toWav } from '../src/stream-mic.ts';
 
 test('a phrase becomes 16 kHz mono WAV for the speech model', async () => {
   const second = new Float32Array(48_000).map((_, i) => Math.sin(i / 10) * 0.5);
