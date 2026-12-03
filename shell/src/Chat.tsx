@@ -1148,6 +1148,9 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           </strong>
           <span className="muted small">{status === 'online' ? (run ? t.chatWorking : title || state.systemName) : status === 'connecting' ? t.chatConnecting : t.chatOffline}</span>
         </button>
+        <a className="chat-head-link" href={agentId ? `/chat/${encodeURIComponent(agentId)}` : '/chat'}>
+          {t.chatAdvanced}
+        </a>
         {nativeCall && (
           // Inside the app the call is the app's own, and it lives up here, always in reach.
           <button
@@ -1163,9 +1166,6 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             </svg>
           </button>
         )}
-        <a className="chat-head-link" href={agentId ? `/chat/${encodeURIComponent(agentId)}` : '/chat'}>
-          {t.chatAdvanced}
-        </a>
         <a className="chat-head-button" href="/faro/?section=menu" aria-label={t.chatMenu}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M4 7h16M4 12h16M4 17h16" />
