@@ -68,7 +68,7 @@ export class PhoneVoice {
   private askedAt = 0;
   private lastFinalAt = 0;
   /** For the owner's diagnostics: whether the agent's answers are being heard here. */
-  readonly seen = { connected: false, chatEvents: 0, finals: 0, lastFinalAt: 0 };
+  readonly seen = { connected: false, chatEvents: 0, finals: 0, lastFinalAt: 0, lastError: '' };
   private readonly config: Config;
   private readonly phones: PhoneChannel;
 
@@ -125,7 +125,13 @@ export class PhoneVoice {
           this.seen.connected = true;
           return this.request('sessions.subscribe', {}).catch(() => undefined);
         })
-        .catch(() => ws.close());
+        .catch((error: unknown) => {
+          this.seen.lastError = `connect: ${error instanceof Error ? error.message : String(error)}`.slice(0, 200);
+          ws.close();
+        });
+    });
+    ws.on('unexpected-response', (_req, res) => {
+      this.seen.lastError = `http ${res.statusCode}`;
     });
     ws.on('message', (data) => {
       let frame: Raw;
@@ -145,9 +151,10 @@ export class PhoneVoice {
       }
       if (frame.type === 'event' && frame.event === 'chat') this.onChat((frame.payload ?? {}) as Raw);
     });
-    ws.on('close', () => {
+    ws.on('close', (code, reason) => {
       if (this.ws !== ws) return;
       this.seen.connected = false;
+      if (code !== 1000) this.seen.lastError ||= `closed ${code} ${reason.toString().slice(0, 120)}`;
       this.ws = undefined;
       for (const waiting of this.pending.values()) {
         clearTimeout(waiting.timer);
@@ -158,7 +165,9 @@ export class PhoneVoice {
       this.retry = setTimeout(() => this.open(), Math.min(30_000, 1000 * 2 ** this.attempt++));
       this.retry.unref();
     });
-    ws.on('error', () => undefined);
+    ws.on('error', (error) => {
+      this.seen.lastError ||= `socket: ${error.message}`.slice(0, 200);
+    });
   }
 
   private onChat(payload: Raw): void {
