@@ -67,4 +67,7 @@
     <string name="conv_start">🎤 Hablar con %1$s</string>
     <string name="voice_channel">Conversación con el agente</string>
     <string name="voice_notif">Hablando con %1$s</string>
+    <string name="conv_hearing">Te oigo…</string>
+    <string name="conv_transcribing">Entendido, lo paso a texto…</string>
+    <string name="voice_pause">Pausa antes de enviar: %1$.1f s</string>
 </resources>

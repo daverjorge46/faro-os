@@ -107,6 +107,8 @@ export class PhoneChannel {
   private keys = new Map<WebSocket, string>();
   /** Where what the owner says in the phone's bubble goes (the agent's chat). */
   onAsk: ((text: string) => Promise<void>) | undefined;
+  /** Turns a phrase recorded on the phone into text (faro-stt). */
+  onTranscribe: ((audio: Buffer, lang: string) => Promise<string>) | undefined;
   private readonly recent: Array<{ at: number; result: string }> = [];
 
   /** The last connection attempts, so the owner can see why a phone does not connect. */
@@ -130,7 +132,7 @@ export class PhoneChannel {
     recent.push(now);
     this.attempts.set(ip, recent);
     if (this.attempts.size > 5000) this.attempts.clear();
-    return recent.length <= UPGRADES_PER_MINUTE;
+    return recent.length <= (ip.startsWith('ask:') ? 40 : UPGRADES_PER_MINUTE);
   }
 
   private adopt(ws: WebSocket, keyHash: string, key: string): void {
@@ -162,6 +164,26 @@ export class PhoneChannel {
         phone.view.android = str(msg.android, 20);
         phone.view.version = str(msg.version, 20);
         phone.view.screen = typeof screen?.w === 'number' && typeof screen?.h === 'number' ? { w: screen.w, h: screen.h } : null;
+        return;
+      }
+      if (msg.type === 'ask-audio' && typeof msg.data === 'string') {
+        const heard = (text: string) => ws.send(JSON.stringify({ type: 'heard', text }));
+        const fail = (error: string) => ws.send(JSON.stringify({ type: 'asked', ok: false, error }));
+        if (!this.onTranscribe || !this.onAsk) return fail('not available');
+        if (!this.allow(`ask:${id}`)) return fail('too many messages, wait a minute');
+        const audio = Buffer.from(msg.data, 'base64');
+        if (!audio.length || audio.length > 12 * 1024 * 1024) return fail('audio missing or too long');
+        phone.view.lastCommandAt = Date.now();
+        const ask = this.onAsk;
+        this.onTranscribe(audio, str(msg.lang, 10))
+          .then(async (text) => {
+            const said = text.trim();
+            heard(said);
+            if (!said) return;
+            this.note('ask: spoken on the phone');
+            await ask(said);
+          })
+          .catch((error: unknown) => fail(error instanceof Error ? error.message : 'error'));
         return;
       }
       if (msg.type === 'ask' && typeof msg.text === 'string') {

@@ -259,6 +259,12 @@ class FaroAccessibilityService : AccessibilityService() {
                 if (!msg.optBoolean("ok")) strip("⚠️ " + getString(R.string.ask_failed, msg.optString("error")), null)
                 return
             }
+            "heard" -> {
+                val heard = msg.optString("text")
+                if (heard.isBlank()) conversationListening()
+                else strip("💭 " + getString(R.string.waiting_agent, agentName), getString(R.string.you_said, heard))
+                return
+            }
             "cmd" -> {}
             else -> return
         }
@@ -443,11 +449,26 @@ class FaroAccessibilityService : AccessibilityService() {
     }
 
     fun conversationListening() {
-        if (!speakingNow) strip("🎤 " + getString(R.string.conv_listening, agentName))
+        main.post { if (!speakingNow) strip("🎤 " + getString(R.string.conv_listening, agentName)) }
     }
 
-    fun conversationPartial(text: String) {
-        strip("🎤 " + getString(R.string.conv_listening, agentName), getString(R.string.you_said, text))
+    fun conversationHearing() {
+        main.post { strip("🎤 " + getString(R.string.conv_hearing)) }
+    }
+
+    /** A phrase the owner said, sent to Faro to be turned into text and passed to the agent. */
+    fun sendSpeech(wav: ByteArray) {
+        main.post {
+            val ws = socket
+            if (ws == null) { strip(getString(R.string.status_offline), null); return@post }
+            ws.send(
+                JSONObject().put("type", "ask-audio")
+                    .put("lang", Prefs.voiceLang(this))
+                    .put("data", android.util.Base64.encodeToString(wav, android.util.Base64.NO_WRAP))
+                    .toString()
+            )
+            strip("💭 " + getString(R.string.conv_transcribing))
+        }
     }
 
     fun conversationProblem(message: String) {

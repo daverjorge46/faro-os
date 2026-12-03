@@ -1109,6 +1109,15 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   });
   const phoneVoice = new PhoneVoice(config, phones);
   phones.onAsk = (text) => phoneVoice.ask(text);
+  phones.onTranscribe = async (audio, lang) => {
+    const reply = await sttCall('POST', `/transcribe?lang=${encodeURIComponent(lang.replace(/[^A-Za-z-]/g, ''))}`, audio).catch(() => {
+      throw new Error('speech to text is not running on this server');
+    });
+    if (reply.status !== 200) throw new Error(String(reply.body.error ?? 'speech to text failed'));
+    const text = typeof reply.body.text === 'string' ? reply.body.text.trim() : '';
+    // Whisper sometimes "hears" a stock line in noise or music; those are not the owner.
+    return /^[.…\s]*$/.test(text) || /amara\.org|suscr[ií]bete|subt[ií]tulos/i.test(text) ? '' : text;
+  };
   if (options.phoneVoice ?? !config.dev) phoneVoice.start();
   const browserBridge = attachBrowserBridge({
     server,

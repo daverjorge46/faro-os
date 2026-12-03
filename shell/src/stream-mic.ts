@@ -60,7 +60,10 @@ async function openMicrophone(): Promise<Microphone> {
   if (mic) return mic;
   opening ??= (async () => {
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+      // No echo cancellation or other voice effects: on Android they switch the phone into call mode,
+      // which takes music off Bluetooth headphones and plays it on the speaker. The agent's own voice
+      // is not heard back anyway: the conversation stops listening while it speaks.
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
     });
     const context = new AudioContext();
     const source = context.createMediaStreamSource(stream);

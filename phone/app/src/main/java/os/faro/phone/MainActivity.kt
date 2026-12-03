@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var unlinkButton: Button
     private lateinit var voiceButton: Button
     private lateinit var langButton: Button
+    private lateinit var pauseLenButton: Button
     private lateinit var settingsBlock: View
     private lateinit var testResult: TextView
 
@@ -138,6 +139,7 @@ class MainActivity : Activity() {
         unlinkButton.visibility = if (url != null) View.VISIBLE else View.GONE
         voiceButton.text = getString(if (Prefs.voice(this)) R.string.voice_on else R.string.voice_off)
         langButton.text = getString(R.string.voice_lang, if (Prefs.voiceLang(this).startsWith("es")) "Español" else "English")
+        pauseLenButton.text = getString(R.string.voice_pause, Prefs.pauseMs(this) / 1000.0)
     }
 
     private fun buildUi(): View {
@@ -224,6 +226,11 @@ class MainActivity : Activity() {
         langButton = button("") { Prefs.setVoiceLang(this, if (Prefs.voiceLang(this).startsWith("es")) "en-US" else "es-ES") }
         root.addView(voiceButton)
         root.addView(langButton)
+        pauseLenButton = button("") {
+            val steps = listOf(1000, 1500, 2200, 3000)
+            Prefs.setPauseMs(this, steps[(steps.indexOf(Prefs.pauseMs(this)) + 1) % steps.size])
+        }
+        root.addView(pauseLenButton)
         root.addView(button(getString(R.string.voice_test)) { testVoice() })
         root.addView(unlinkButton)
         root.addView(body(getString(R.string.private_note)).apply { setPadding(0, dp(18), 0, 0); alpha = 0.75f })

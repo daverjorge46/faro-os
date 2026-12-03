@@ -28,6 +28,9 @@ object Prefs {
     fun setVoiceLang(c: Context, tag: String) = of(c).edit().putString(VOICE_LANG, tag).apply()
     fun bubbleAt(c: Context): Pair<Int, Int>? = of(c).let { if (it.contains("bubble-x")) it.getInt("bubble-x", 0) to it.getInt("bubble-y", 0) else null }
     fun setBubbleAt(c: Context, x: Int, y: Int) = of(c).edit().putInt("bubble-x", x).putInt("bubble-y", y).apply()
+    /** Silence that ends a phrase in a spoken conversation. */
+    fun pauseMs(c: Context): Int = of(c).getInt("pause-ms", 1500)
+    fun setPauseMs(c: Context, ms: Int) = of(c).edit().putInt("pause-ms", ms).apply()
     fun agent(c: Context): String? = of(c).getString(AGENT, null)?.takeIf { it.isNotBlank() }
 
     fun setUrl(c: Context, url: String?) = of(c).edit().putString(URL, url).apply()
