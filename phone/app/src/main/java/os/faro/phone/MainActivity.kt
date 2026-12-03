@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var talkButton: android.widget.ImageView
     private lateinit var talkLabel: TextView
     private lateinit var talkCard: LinearLayout
+    private lateinit var openFaroButton: View
     private lateinit var settingsBlock: View
     private lateinit var testResult: TextView
 
@@ -129,6 +130,7 @@ class MainActivity : Activity() {
         linkInfo.text = if (url != null) "✓ " + getString(R.string.link_saved, Uri.parse(url).host ?: "?") else getString(R.string.link_hint)
         linkInfo.setTextColor(if (url != null) Style.OK else Style.MUTED)
         settingsBlock.visibility = if (on) View.GONE else View.VISIBLE
+        openFaroButton.visibility = if (url != null) View.VISIBLE else View.GONE
         val online = url != null && on && !Prefs.paused(this) && Prefs.status(this) == "online"
         status.text = when {
             url == null -> getString(R.string.status_unpaired)
@@ -198,6 +200,11 @@ class MainActivity : Activity() {
         header.addView(heading)
         root.addView(header)
         root.addView(Style.body(c, getString(R.string.intro)).apply { setPadding(0, Style.dp(c, 12f), 0, 0) })
+        openFaroButton = Style.button(c, getString(R.string.open_faro), "primary") {
+            startActivity(Intent(c, FaroWebActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            finish()
+        }
+        root.addView(openFaroButton)
 
         // Talk: the one big button.
         talkCard = Style.card(c).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(pad, pad + pad / 2, pad, pad + pad / 2) }

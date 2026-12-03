@@ -1,0 +1,297 @@
+package os.faro.phone
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.DownloadManager
+import android.content.ActivityNotFoundException
+import android.content.ContentValues
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Base64
+import android.view.View
+import android.view.WindowInsets
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
+
+/**
+ * Faro itself, inside Faro Phone: the same pages as in the browser, served by the owner's
+ * server, so every improvement to Faro shows up here without a new app. What a web page
+ * cannot do on a phone (keep talking in the background, use other apps) the app adds.
+ */
+class FaroWebActivity : Activity() {
+
+    private lateinit var web: WebView
+    private var host: String = ""
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingPermission: PermissionRequest? = null
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val url = Prefs.url(this)?.let { Uri.parse(it) }
+        if (url?.host == null) {
+            // Not linked yet: the setup screen first.
+            startActivity(Intent(this, MainActivity::class.java))
+            finish()
+            return
+        }
+        host = url.host!!
+        window.statusBarColor = Style.BG
+        window.navigationBarColor = Style.BG
+
+        web = WebView(this)
+        web.setBackgroundColor(Style.BG)
+        val settings = web.settings
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.mediaPlaybackRequiresUserGesture = false
+        settings.setSupportMultipleWindows(false)
+        settings.userAgentString = settings.userAgentString + " FaroPhone/" + appVersion()
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
+            WebSettingsCompat.setWebAuthenticationSupport(settings, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP)
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
+
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val target = request.url
+                // Faro's own pages stay here; everything else opens where it belongs.
+                if ((target.scheme == "https" || target.scheme == "http") && target.host == host) return false
+                if (target.scheme == "farophone") {
+                    startActivity(Intent(this@FaroWebActivity, MainActivity::class.java).setData(target))
+                    return true
+                }
+                openOutside(target)
+                return true
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) {
+                runOnUiThread { grant(request) }
+            }
+
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                fileCallback?.onReceiveValue(null)
+                fileCallback = callback
+                val intent = params.createIntent().apply {
+                    if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
+                return try {
+                    startActivityForResult(intent, PICK_FILES)
+                    true
+                } catch (e: ActivityNotFoundException) {
+                    fileCallback = null
+                    false
+                }
+            }
+        }
+        web.setDownloadListener { link, userAgent, disposition, mime, _ -> download(link, userAgent, disposition, mime) }
+        web.addJavascriptInterface(Bridge(), "FaroPhone")
+
+        val frame = FrameLayout(this)
+        frame.setBackgroundColor(Style.BG)
+        frame.addView(web)
+        // Android 15 draws under the status and navigation bars and the keyboard: keep Faro clear of them.
+        frame.setOnApplyWindowInsetsListener { v, insets ->
+            val bars = insets.getInsets(WindowInsets.Type.systemBars())
+            val ime = insets.getInsets(WindowInsets.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            insets
+        }
+        setContentView(frame)
+
+        if (savedInstanceState != null) web.restoreState(savedInstanceState)
+        else web.loadUrl(intent?.data?.takeIf { it.host == host }?.toString() ?: "https://$host/faro/")
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.data?.takeIf { it.host == host }?.let { web.loadUrl(it.toString()) }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::web.isInitialized) web.saveState(outState)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::web.isInitialized) web.onResume()
+    }
+
+    override fun onPause() {
+        if (::web.isInitialized) {
+            web.onPause()
+            CookieManager.getInstance().flush()
+        }
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        if (::web.isInitialized) web.destroy()
+        super.onDestroy()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (::web.isInitialized && web.canGoBack()) web.goBack()
+        else moveTaskToBack(true)
+    }
+
+    // ---- what a page asks the phone for ------------------------------------------------------
+
+    /** The microphone for spoken conversations; the camera is not used by Faro. */
+    private fun grant(request: PermissionRequest) {
+        if (request.origin.host != host) return request.deny()
+        val audio = request.resources.filter { it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }.toTypedArray()
+        if (audio.isEmpty()) return request.deny()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            request.grant(audio)
+        } else {
+            pendingPermission?.deny()
+            pendingPermission = request
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), ASK_MIC)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != ASK_MIC) return
+        val request = pendingPermission ?: return
+        pendingPermission = null
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+        else request.deny()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_FILES) return
+        val callback = fileCallback ?: return
+        fileCallback = null
+        if (resultCode != RESULT_OK || data == null) return callback.onReceiveValue(null)
+        val clip = data.clipData
+        val picked = if (clip != null) Array(clip.itemCount) { clip.getItemAt(it).uri } else data.data?.let { arrayOf(it) }
+        callback.onReceiveValue(picked)
+    }
+
+    private fun openOutside(target: Uri) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            Toast.makeText(this, target.toString(), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Files from Faro go to Downloads, with the owner's session for Faro's own addresses. */
+    private fun download(link: String, userAgent: String, disposition: String?, mime: String?) {
+        val target = Uri.parse(link)
+        if (target.scheme == "blob" || target.scheme == "data") {
+            // Made by the page itself: the page hands the bytes over.
+            web.evaluateJavascript(
+                """(async () => { try {
+                    const blob = await (await fetch(${jsString(link)})).blob();
+                    const reader = new FileReader();
+                    reader.onload = () => FaroPhone.saveFile(reader.result.split(',')[1] || '', ${jsString(guessName(link, disposition, mime))}, blob.type || ${jsString(mime ?: "application/octet-stream")});
+                    reader.readAsDataURL(blob);
+                } catch (e) { FaroPhone.saveFailed(String(e)); } })();""",
+                null
+            )
+            return
+        }
+        if (target.scheme != "https" && target.scheme != "http") return
+        val name = guessName(link, disposition, mime)
+        val request = DownloadManager.Request(target)
+            .setTitle(name)
+            .setMimeType(mime)
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+            .addRequestHeader("User-Agent", userAgent)
+        if (target.host == host) CookieManager.getInstance().getCookie(link)?.let { request.addRequestHeader("Cookie", it) }
+        getSystemService(DownloadManager::class.java).enqueue(request)
+        Toast.makeText(this, getString(R.string.downloading, name), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun guessName(link: String, disposition: String?, mime: String?): String =
+        URLUtil.guessFileName(link, disposition, mime).replace(Regex("[\\\\/:*?\"<>|]"), "_")
+
+    private fun jsString(value: String): String = org.json.JSONObject.quote(value)
+
+    private fun saveBytes(base64: String, name: String, mime: String) {
+        try {
+            val bytes = Base64.decode(base64, Base64.DEFAULT)
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.MIME_TYPE, mime)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw IllegalStateException("no room")
+            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            contentResolver.update(uri, values, null, null)
+            Toast.makeText(this, getString(R.string.downloaded, name), Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, getString(R.string.download_failed), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** What Faro's pages may ask of the app. Only Faro's own pages ever load here. */
+    inner class Bridge {
+        private fun fromFaro(): Boolean = Uri.parse(webUrl()).host == host
+
+        private fun webUrl(): String {
+            var current = ""
+            val done = java.util.concurrent.CountDownLatch(1)
+            runOnUiThread { current = web.url.orEmpty(); done.countDown() }
+            done.await(1, java.util.concurrent.TimeUnit.SECONDS)
+            return current
+        }
+
+        @JavascriptInterface
+        fun version(): String = appVersion()
+
+        @JavascriptInterface
+        fun openSettings() {
+            if (!fromFaro()) return
+            runOnUiThread { startActivity(Intent(this@FaroWebActivity, MainActivity::class.java)) }
+        }
+
+        @JavascriptInterface
+        fun saveFile(base64: String, name: String, mime: String) {
+            if (!fromFaro()) return
+            runOnUiThread { saveBytes(base64, name, mime) }
+        }
+
+        @JavascriptInterface
+        fun saveFailed(reason: String) {
+            runOnUiThread { Toast.makeText(this@FaroWebActivity, getString(R.string.download_failed), Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    private fun appVersion(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+    } catch (e: Exception) { "?" }
+
+    companion object {
+        private const val PICK_FILES = 11
+        private const val ASK_MIC = 12
+    }
+}

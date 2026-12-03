@@ -43,4 +43,6 @@ android {
 
 dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Passkeys inside the app's Faro screen (WebView WebAuthn).
+    implementation("androidx.webkit:webkit:1.14.0")
 }

@@ -31,14 +31,25 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
+        <!-- Faro itself, from the owner's server: what the app opens to. -->
         <activity
-            android:name=".MainActivity"
+            android:name=".FaroWebActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
             android:exported="true"
-            android:launchMode="singleTask">
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
+
+        <!-- Faro Phone's own settings: link, accessibility, voice, pause. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/settings_title"
+            android:launchMode="singleTask">
             <!-- The pairing link Faro shows: farophone://pair?url=wss://... -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

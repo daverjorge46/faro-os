@@ -119,6 +119,8 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
       setShot({ id: phone.id, src: `data:${r.mime};base64,${r.data}` });
     });
 
+  // Running inside Faro Phone itself: its own settings are one tap away.
+  const app = (window as unknown as { FaroPhone?: { openSettings(): void; version(): string } }).FaroPhone;
   const state_ = build?.state ?? 'none';
   const ready = build?.apk === true;
 
@@ -126,6 +128,14 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
     <div className="faro-phone">
       <h3>📲 {fill(t.fpTitle, { agent: state.agentName })}</h3>
       <p className="muted small">{fill(t.fpIntro, { agent: state.agentName })}</p>
+      {app && (
+        <div className="fp-step">
+          <strong>{fill(t.fpInsideApp, { version: app.version() })}</strong>
+          <button type="button" className="phones-connect" onClick={() => app.openSettings()}>
+            ⚙️ {t.fpAppSettings}
+          </button>
+        </div>
+      )}
 
       {/* 1. The app: built here, signed with this server's own key */}
       {!ready && state_ !== 'building' && (

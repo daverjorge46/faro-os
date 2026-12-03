@@ -72,4 +72,9 @@
     <string name="voice_pause">Pausa antes de enviar: %1$.1f s</string>
     <string name="conv_end_with">Terminar la conversación</string>
     <string name="voice_title">Voz</string>
+    <string name="settings_title">Ajustes de Faro Phone</string>
+    <string name="open_faro">Abrir Faro</string>
+    <string name="downloading">Descargando %1$s…</string>
+    <string name="downloaded">Guardado en Descargas: %1$s</string>
+    <string name="download_failed">No se pudo guardar el archivo.</string>
 </resources>

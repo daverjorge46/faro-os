@@ -213,6 +213,25 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       request.on('error', reject);
       request.end(body);
     });
+  /** The SHA-256 fingerprint of the key this server signs Faro Phone with ("AB:CD:..."), once built. */
+  const phoneAppFingerprint = (): string | undefined => {
+    try {
+      const status = JSON.parse(fs.readFileSync(path.join(config.phoneBuildDir, 'status.json'), 'utf8')) as { fingerprint?: unknown };
+      return typeof status.fingerprint === 'string' && /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/i.test(status.fingerprint) ? status.fingerprint.toUpperCase() : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  /**
+   * Passkeys used inside Faro Phone come from the app, not from a web page: their origin is the
+   * app's signing key. Only this server's own app, so only its own key, is accepted.
+   */
+  const webAuthnOrigins = (): string[] => {
+    const fingerprint = phoneAppFingerprint();
+    if (!fingerprint) return [config.origin];
+    const key = Buffer.from(fingerprint.replace(/:/g, ''), 'hex').toString('base64url');
+    return [config.origin, `android:apk-key-hash:${key}`];
+  };
   const phoneBuildRequest = () => path.join(path.dirname(config.phoneBuildDir), 'requests', 'build');
   /** What systemd says about the build: whether its trigger is armed, and how the last run ended. */
   const unitState = (unit: string, props: string): Promise<Record<string, string>> =>
@@ -369,7 +388,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         verification = await verifyRegistrationResponse({
           response: body.response as Parameters<typeof verifyRegistrationResponse>[0]['response'],
           expectedChallenge: flow.challenge,
-          expectedOrigin: config.origin,
+          expectedOrigin: webAuthnOrigins(),
           expectedRPID: config.rpId,
           requireUserVerification: true,
         });
@@ -417,7 +436,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         verification = await verifyAuthenticationResponse({
           response,
           expectedChallenge: flow.challenge,
-          expectedOrigin: config.origin,
+          expectedOrigin: webAuthnOrigins(),
           expectedRPID: config.rpId,
           requireUserVerification: true,
           credential: {
@@ -1051,6 +1070,21 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     if ((pathname === '/manifest.webmanifest' || pathname === '/manifest.json') && (req.method === 'GET' || req.method === 'HEAD')) {
       setFaroHeaders(res);
       return sendManifest(req, res);
+    }
+
+    // Tells Android that Faro Phone, signed by this server, may use this site's passkeys.
+    if (pathname === '/.well-known/assetlinks.json' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const fingerprint = phoneAppFingerprint();
+      const links = fingerprint
+        ? [
+            {
+              relation: ['delegate_permission/common.handle_all_urls', 'delegate_permission/common.get_login_creds'],
+              target: { namespace: 'android_app', package_name: 'os.faro.phone', sha256_cert_fingerprints: [fingerprint] },
+            },
+          ]
+        : [];
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=300' });
+      return void res.end(req.method === 'HEAD' ? undefined : JSON.stringify(links));
     }
 
     if (!pathname.startsWith('/faro/')) {

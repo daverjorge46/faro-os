@@ -488,8 +488,8 @@ class FaroAccessibilityService : AccessibilityService() {
     }
 
     private fun openFaro() {
-        val host = Prefs.url(this)?.let { Uri.parse(it).host } ?: return
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://$host/faro/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent = Intent(this, FaroWebActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         try { startActivity(intent) } catch (_: Exception) {}
     }
 
@@ -582,9 +582,9 @@ class FaroAccessibilityService : AccessibilityService() {
 
     /** Back to Faro when the agent is done with the phone. */
     private fun backToFaro(done: (JSONObject?, String?) -> Unit) {
-        val host = Prefs.url(this)?.let { Uri.parse(it).host }
-        if (host == null) { done(null, "not linked"); return }
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://$host/faro/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (Prefs.url(this) == null) { done(null, "not linked"); return }
+        val intent = Intent(this, FaroWebActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         try { startActivity(intent) } catch (e: Exception) { done(null, "could not open Faro"); return }
         main.postDelayed({ done(JSONObject().put("faro", faroVisible()), null) }, 800)
     }
@@ -593,7 +593,7 @@ class FaroAccessibilityService : AccessibilityService() {
     private fun faroVisible(): Boolean = try {
         windows.any { w ->
             w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION &&
-                (w.root?.packageName?.toString()?.let { it.startsWith("org.chromium.webapk") || it == "com.android.chrome" } ?: false)
+                (w.root?.packageName?.toString()?.let { it == packageName || it.startsWith("org.chromium.webapk") || it == "com.android.chrome" } ?: false)
         }
     } catch (e: Exception) { false }
 
