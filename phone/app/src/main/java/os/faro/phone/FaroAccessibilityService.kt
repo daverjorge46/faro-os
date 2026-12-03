@@ -677,42 +677,27 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     private var returnTo: String? = null
     private val idleReturn = Runnable { if (returnTo != null) backToFaro { _, _ -> } }
 
-    /** Back to the Faro the owner was in (the installed web app, the browser, or this app's) when the agent is done. */
+    /** Back to Faro when the agent is done: this app, never the browser. */
     private fun backToFaro(done: (JSONObject?, String?) -> Unit) {
-        val host = Prefs.url(this)?.let { Uri.parse(it).host }
-        if (host == null) { done(null, "not linked"); return }
+        if (Prefs.url(this).isNullOrBlank()) { done(null, "not linked"); return }
         val origin = returnTo
         returnTo = null
         main.removeCallbacks(idleReturn)
         if (origin == null && faroVisible()) { done(JSONObject().put("faro", true), null); return }
-        val intent = when {
-            origin == packageName -> Intent(this, FaroWebActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-            origin != null && origin.startsWith("org.chromium.webapk") -> packageManager.getLaunchIntentForPackage(origin)
-            else -> null
-        } ?: installedFaro(host) // the installed Faro app runs inside Chrome, so Chrome is what shows in front
-            ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://$host/faro/"))
+        // Always this app's own Faro (it comes back as it was, call included). Only someone who
+        // still uses Faro installed from Chrome, and was in it, goes back there. Never the browser.
+        val webApk = origin?.takeIf { it.startsWith("org.chromium.webapk") }?.let { packageManager.getLaunchIntentForPackage(it) }
+        val intent = webApk ?: Intent(this, FaroWebActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try { startActivity(intent) } catch (e: Exception) { done(null, "could not open Faro"); return }
         main.postDelayed({ done(JSONObject().put("faro", faroVisible()), null) }, 900)
     }
 
-    /** The Faro installed from the browser (a WebAPK), opened on its own window, if there is one. */
-    private fun installedFaro(host: String): Intent? {
-        val view = Intent(Intent.ACTION_VIEW, Uri.parse("https://$host/faro/"))
-        @Suppress("DEPRECATION")
-        val handlers = packageManager.queryIntentActivities(view, 0)
-        val webApk = handlers.firstOrNull { it.activityInfo.packageName.startsWith("org.chromium.webapk") } ?: return null
-        // As if its icon were tapped: the open window comes back as it was. Opening the address
-        // instead loads the page again, and a call in progress is lost.
-        return packageManager.getLaunchIntentForPackage(webApk.activityInfo.packageName)
-            ?: view.setPackage(webApk.activityInfo.packageName)
-    }
-
-    /** Faro (the installed web app, or the browser it runs in) is visible somewhere on screen. */
+    /** Faro (this app, or a Faro installed from Chrome) is visible somewhere on screen. Chrome itself is not Faro. */
     private fun faroVisible(): Boolean = try {
         windows.any { w ->
             w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION &&
-                (w.root?.packageName?.toString()?.let { it == packageName || it.startsWith("org.chromium.webapk") || it == "com.android.chrome" } ?: false)
+                (w.root?.packageName?.toString()?.let { it == packageName || it.startsWith("org.chromium.webapk") } ?: false)
         }
     } catch (e: Exception) { false }
 
