@@ -354,7 +354,7 @@ class FaroAccessibilityService : AccessibilityService() {
             setPadding(0, dp(4f).toInt(), 0, 0)
         }
         fun chip(label: String, onClick: () -> Unit) = TextView(this).apply {
-            text = label
+            this.text = label
             setTextColor(0xFFFFB547.toInt())
             textSize = 13f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
