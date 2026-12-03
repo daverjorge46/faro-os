@@ -19,7 +19,7 @@ const REVALIDATE_MS = 30_000;
 const UPGRADES_PER_MINUTE = 20;
 const KEEP_SHOTS = 40;
 
-export const PHONE_COMMANDS = ['info', 'apps', 'open', 'screenshot', 'tree', 'tap', 'longpress', 'swipe', 'scroll', 'type', 'key', 'say'] as const;
+export const PHONE_COMMANDS = ['info', 'apps', 'open', 'screenshot', 'tree', 'tap', 'longpress', 'swipe', 'scroll', 'type', 'key', 'say', 'done'] as const;
 export type PhoneCommand = (typeof PHONE_COMMANDS)[number];
 
 export interface PhoneView {
@@ -224,7 +224,7 @@ export class PhoneChannel {
       phone.pending.set(id, {
         resolve: (value) => {
           // What the owner may want to know, never what is on the screen or what was said.
-          log(cmd === 'say' ? `ok (${String(value.voice ?? '')})` : 'ok');
+          log(cmd === 'say' ? `ok (${String(value.voice ?? '')})` : cmd === 'open' ? `ok (${value.split ? 'beside Faro' : 'full screen'})` : 'ok');
           resolve(value);
         },
         reject: (error) => {

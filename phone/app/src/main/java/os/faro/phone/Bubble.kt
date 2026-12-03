@@ -60,7 +60,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
             orientation = LinearLayout.VERTICAL
             setPadding(pad + pad / 3, pad * 2 / 3, pad + pad / 3, pad * 2 / 3)
             background = GradientDrawable().apply {
-                cornerRadius = dp(18f)
+                cornerRadius = dp(22f)
                 setColor(0xF20B0F1A.toInt())
                 setStroke(dp(1f).toInt(), 0x88FFB547.toInt())
             }
@@ -75,7 +75,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         lineView = TextView(service).apply {
             setTextColor(0xFFF3F4F6.toInt())
             textSize = 14f
-            maxLines = 3
+            maxLines = 2
             setPadding(0, dp(2f).toInt(), 0, 0)
         }
         fun chip(label: String, onClick: () -> Unit) = TextView(service).apply {
@@ -96,9 +96,11 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         b.addView(row)
 
         val metrics = service.resources.displayMetrics
-        val width = minOf(metrics.widthPixels - dp(24f).toInt(), dp(380f).toInt())
+        val width = minOf(metrics.widthPixels - dp(24f).toInt(), dp(280f).toInt())
+        stateView.maxWidth = width
+        lineView.maxWidth = width
         val p = WindowManager.LayoutParams(
-            width,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -106,8 +108,8 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             val saved = Prefs.bubbleAt(service)
-            x = saved?.first ?: ((metrics.widthPixels - width) / 2)
-            y = saved?.second ?: dp(44f).toInt()
+            x = saved?.first ?: (metrics.widthPixels - width - dp(12f).toInt())
+            y = saved?.second ?: (metrics.heightPixels * 0.62f).toInt()
         }
 
         var downX = 0f

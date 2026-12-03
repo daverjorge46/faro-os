@@ -343,7 +343,7 @@ class FaroAccessibilityService : AccessibilityService() {
     private fun run(cmd: String, args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         if (cmd == "say") { say(args, done); return }
         describe(cmd, args)?.let { action ->
-            if (!speakingNow) strip("⚙️ " + getString(R.string.agent_doing, agentName, action))
+            if (conversation.active && !speakingNow) strip("⚙️ " + getString(R.string.agent_doing, agentName, action))
         }
         val touches = cmd in TOUCH_COMMANDS
         if (touches) bubble.passThrough(true)
@@ -369,7 +369,11 @@ class FaroAccessibilityService : AccessibilityService() {
     private fun say(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         val text = args.optString("text").trim().take(700)
         if (text.isEmpty()) { done(null, "nothing to say"); return }
-        strip("🔊 $agentName", text)
+        if (args.optBoolean("relay") && !conversation.active && faroVisible()) {
+            done(JSONObject().put("voice", "Faro is on screen"), null)
+            return
+        }
+        if (conversation.active || !faroVisible()) strip("🔊 $agentName", text)
         val voice = when {
             !args.optBoolean("speak", true) -> "quiet"
             !Prefs.voice(this) -> "voice off in the app"
@@ -468,7 +472,7 @@ class FaroAccessibilityService : AccessibilityService() {
 
     private fun execute(cmd: String, args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         // Navigation away from a private app is always allowed; everything else is not.
-        val free = cmd == "info" || cmd == "apps" || cmd == "key" || cmd == "open"
+        val free = cmd == "info" || cmd == "apps" || cmd == "key" || cmd == "open" || cmd == "done"
         if (!free) {
             val fg = foreground()
             if (fg != null && isPrivate(fg)) { done(null, "private app on screen ($fg): Faro Phone does not look at or use it"); return }
@@ -485,6 +489,7 @@ class FaroAccessibilityService : AccessibilityService() {
             "scroll" -> scroll(args, done)
             "type" -> type(args, done)
             "key" -> key(args, done)
+            "done" -> backToFaro(done)
             else -> done(null, "unknown command: $cmd")
         }
     }
@@ -531,9 +536,48 @@ class FaroAccessibilityService : AccessibilityService() {
         val intent = packageManager.getLaunchIntentForPackage(pkg)
         if (intent == null) { done(null, "$pkg cannot be opened"); return }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        startActivity(intent)
-        done(JSONObject().put("opened", pkg), null)
+        // With Faro on screen, the app opens beside it (split screen), so the owner keeps
+        // talking in Faro while the agent works in the other half.
+        val beside = args.optBoolean("split", true) && faroVisible()
+        if (!beside) {
+            startActivity(intent)
+            done(JSONObject().put("opened", pkg).put("split", false), null)
+            return
+        }
+        val launchBeside = {
+            intent.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+            try { startActivity(intent) } catch (_: Exception) {}
+            main.postDelayed({ done(JSONObject().put("opened", pkg).put("split", inSplit()), null) }, 1200)
+        }
+        if (inSplit()) {
+            launchBeside()
+        } else {
+            performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
+            main.postDelayed({ launchBeside() }, 900)
+        }
     }
+
+    /** Back to Faro when the agent is done with the phone. */
+    private fun backToFaro(done: (JSONObject?, String?) -> Unit) {
+        val host = Prefs.url(this)?.let { Uri.parse(it).host }
+        if (host == null) { done(null, "not linked"); return }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://$host/faro/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { startActivity(intent) } catch (e: Exception) { done(null, "could not open Faro"); return }
+        main.postDelayed({ done(JSONObject().put("faro", faroVisible()), null) }, 800)
+    }
+
+    /** Faro (the installed web app, or the browser it runs in) is visible somewhere on screen. */
+    private fun faroVisible(): Boolean = try {
+        windows.any { w ->
+            w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION &&
+                (w.root?.packageName?.toString()?.let { it.startsWith("org.chromium.webapk") || it == "com.android.chrome" } ?: false)
+        }
+    } catch (e: Exception) { false }
+
+    /** Two apps on screen at once. */
+    private fun inSplit(): Boolean = try {
+        windows.count { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION } >= 2
+    } catch (e: Exception) { false }
 
     private fun screenshot(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         val maxSide = args.optInt("maxSide", 1280).coerceIn(320, 2400)

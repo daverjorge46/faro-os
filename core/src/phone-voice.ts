@@ -163,7 +163,7 @@ export class PhoneVoice {
     if (payload.state === 'final') text = speakable(textOf((payload.message as Raw | undefined)?.content));
     else if (payload.state === 'error') text = 'No pude terminar. / I could not finish.';
     if (!text) return;
-    this.phones.command(undefined, 'say', { text, lang: languageOf(text) }).catch(() => undefined);
+    this.phones.command(undefined, 'say', { text, lang: languageOf(text), relay: true }).catch(() => undefined);
   }
 
   private request(method: string, params: unknown, timeoutMs = 20_000): Promise<unknown> {
