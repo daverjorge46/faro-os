@@ -122,6 +122,10 @@ class FaroWebActivity : Activity() {
         // the page lays itself out exactly as in Chrome, with no margins added by the app.
         setContentView(frame)
 
+        // Notifications when the agent finishes or needs the owner.
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), ASK_NOTIFY)
+        }
         when {
             signInBack(intent?.data) -> Unit
             savedInstanceState != null -> web.restoreState(savedInstanceState)
@@ -364,6 +368,7 @@ class FaroWebActivity : Activity() {
         private const val PICK_FILES = 11
         private const val ASK_MIC = 12
         private const val ASK_CALL = 13
+        private const val ASK_NOTIFY = 14
 
         /** Faro is the app in front (the call's pill stays off it). */
         @Volatile

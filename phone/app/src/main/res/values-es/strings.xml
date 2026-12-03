@@ -78,4 +78,7 @@
     <string name="downloaded">Guardado en Descargas: %1$s</string>
     <string name="download_failed">No se pudo guardar el archivo.</string>
     <string name="call_needs_service">Primero activa Faro Phone en Accesibilidad: la llamada funciona desde ahí.</string>
+    <string name="notif_agent_channel">Mensajes del agente</string>
+    <string name="notif_approval">%1$s necesita tu aprobación</string>
+    <string name="notif_question">%1$s tiene una pregunta para ti</string>
 </resources>

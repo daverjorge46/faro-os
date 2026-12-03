@@ -260,6 +260,10 @@ class FaroAccessibilityService : AccessibilityService() {
                 if (!msg.optBoolean("ok")) strip("⚠️ " + getString(R.string.ask_failed, msg.optString("error")), null)
                 return
             }
+            "notify" -> {
+                notifyOwner(msg.optString("kind"), msg.optString("body"))
+                return
+            }
             "voice" -> {
                 // The agent's own voice, made by Faro's engine, during a call.
                 if (!conversation.active) return
@@ -502,6 +506,36 @@ class FaroAccessibilityService : AccessibilityService() {
 
     fun conversationListening() {
         main.post { if (!speakingNow) strip("🎤 " + getString(R.string.conv_listening, agentName)) }
+    }
+
+    /** The agent finished or needs the owner: a notification, unless Faro is already on screen. */
+    private fun notifyOwner(kind: String, body: String) {
+        if (FaroWebActivity.onScreen) return
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(AGENT_CHANNEL, getString(R.string.notif_agent_channel), NotificationManager.IMPORTANCE_HIGH)
+        )
+        val open = PendingIntent.getActivity(
+            this, 4,
+            Intent(this, FaroWebActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+        val approval = kind == "approval"
+        val text = when {
+            approval && body == "question" -> getString(R.string.notif_question, agentName)
+            approval -> getString(R.string.notif_approval, agentName)
+            else -> body
+        }
+        val notification = Notification.Builder(this, AGENT_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notif)
+            .setContentTitle(agentName)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setCategory(if (approval) Notification.CATEGORY_REMINDER else Notification.CATEGORY_MESSAGE)
+            .build()
+        try { nm.notify(if (approval) 11 else 10, notification) } catch (_: SecurityException) {}
     }
 
     /** The owner spoke over the agent: its voice stops, and the phrase being said is taken down. */
@@ -921,6 +955,7 @@ class FaroAccessibilityService : AccessibilityService() {
         const val ACTION_PAUSE = "os.faro.phone.PAUSE"
         const val EXTRA_PAUSED = "paused"
         private const val CHANNEL = "faro-phone"
+        private const val AGENT_CHANNEL = "faro-agent"
         private const val NOTIF_ID = 1
 
         /** Apps the agent never looks at or uses: codes, passwords, money. */

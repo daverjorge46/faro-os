@@ -230,6 +230,12 @@ export class PhoneChannel {
     ws.on('error', gone);
   }
 
+  /** A notification for every connected phone (the app shows it only when Faro is not on screen). */
+  notify(message: { kind: 'done' | 'approval'; title: string; body: string }): void {
+    const text = JSON.stringify({ type: 'notify', ...message });
+    for (const p of this.phones.values()) if (p.ws.readyState === WebSocket.OPEN) p.ws.send(text);
+  }
+
   /** Some phone is in a call with the agent. */
   inCall(): boolean {
     return [...this.phones.values()].some((p) => p.view.inCall && p.ws.readyState === WebSocket.OPEN);

@@ -68,13 +68,15 @@ export class PhoneVoice {
   private askedAt = 0;
   private lastFinalAt = 0;
   /** For the owner's diagnostics: whether the agent's answers are being heard here. */
-  readonly seen = { connected: false, chatEvents: 0, finals: 0, lastFinalAt: 0, lastError: '' };
+  readonly seen = { connected: false, chatEvents: 0, finals: 0, lastFinalAt: 0, lastError: '', lastSpeech: '' };
   private readonly config: Config;
   private readonly phones: PhoneChannel;
+  private readonly agentName: () => string;
 
-  constructor(config: Config, phones: PhoneChannel) {
+  constructor(config: Config, phones: PhoneChannel, agentName: () => string = () => 'Faro') {
     this.config = config;
     this.phones = phones;
+    this.agentName = agentName;
   }
 
   start(): void {
@@ -118,7 +120,8 @@ export class PhoneVoice {
         maxProtocol: 9,
         client: { id: 'openclaw-control-ui', version: '2.0.0', platform: 'node', mode: 'ui' },
         role: 'operator',
-        scopes: ['operator.read', 'operator.write'],
+        // The owner's own scopes (as Faro's chat has): the voice itself (tts.speak) needs them.
+        scopes: ['operator.read', 'operator.write', 'operator.admin'],
         caps: ['chat', 'messages', 'sessions'],
         userAgent: 'faro-os phone voice',
       })
@@ -152,6 +155,9 @@ export class PhoneVoice {
         return;
       }
       if (frame.type === 'event' && frame.event === 'chat') this.onChat((frame.payload ?? {}) as Raw);
+      if (frame.type === 'event' && typeof frame.event === 'string' && /^(question|exec\.approval|plugin\.approval)\.requested$/.test(frame.event)) {
+        this.phones.notify({ kind: 'approval', title: this.agentName(), body: frame.event.startsWith('question') ? 'question' : 'approval' });
+      }
     });
     ws.on('close', (code, reason) => {
       if (this.ws !== ws) return;
@@ -175,6 +181,11 @@ export class PhoneVoice {
   private onChat(payload: Raw): void {
     if (typeof payload.sessionKey === 'string' && payload.sessionKey) this.sessionKey = payload.sessionKey;
     const finished = payload.state === 'final' || payload.state === 'error' || payload.state === 'aborted';
+    // The agent finished: a notification on the phone (shown only when Faro is not on screen).
+    if (payload.state === 'final' && !this.phones.inCall()) {
+      const said = speakable(textOf((payload.message as Raw | undefined)?.content));
+      if (said) this.phones.notify({ kind: 'done', title: this.agentName(), body: said.slice(0, 240) });
+    }
     this.seen.chatEvents++;
     if (finished) {
       this.seen.finals++;
@@ -207,11 +218,13 @@ export class PhoneVoice {
     try {
       const speech = (await this.request('tts.speak', { text: text.slice(0, 2500) }, 45_000)) as { audioBase64?: string; mimeType?: string };
       if (speech.audioBase64) {
+        this.seen.lastSpeech = `agent voice ${new Date().toISOString()}`;
         this.phones.toCall({ type: 'voice', text, lang, data: speech.audioBase64, mime: speech.mimeType ?? 'audio/mpeg' });
         return;
       }
-    } catch {
-      /* the phone's own voice below */
+      this.seen.lastSpeech = 'engine returned no audio';
+    } catch (error) {
+      this.seen.lastSpeech = `engine voice failed: ${error instanceof Error ? error.message : 'error'}`.slice(0, 200);
     }
     this.phones.toCall({ type: 'voice', text, lang, data: '' });
   }

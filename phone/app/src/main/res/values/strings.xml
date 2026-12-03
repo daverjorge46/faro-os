@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Faro Phone</string>
     <string name="service_name">Faro Phone</string>
     <string name="service_description">Lets your Faro agent see this phone\'s screen and use its apps when you ask it to: read what is on screen, take screenshots, tap, swipe, type and open apps. It talks only to your own Faro server, never reads password fields and stays out of authenticator, password and money apps. Pause it any time from its notification.</string>
     <string name="intro">Lets your Faro agent use this phone\'s apps when you ask it to.</string>
@@ -81,4 +80,7 @@
     <string name="downloaded">Saved to Downloads: %1$s</string>
     <string name="download_failed">The file could not be saved.</string>
     <string name="call_needs_service">Turn on Faro Phone in Accessibility first: the call runs in it.</string>
+    <string name="notif_agent_channel">Messages from the agent</string>
+    <string name="notif_approval">%1$s needs your approval</string>
+    <string name="notif_question">%1$s has a question for you</string>
 </resources>

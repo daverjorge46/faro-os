@@ -261,6 +261,33 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     const key = Buffer.from(fingerprint.replace(/:/g, ''), 'hex').toString('base64url');
     return [config.origin, `android:apk-key-hash:${key}`];
   };
+  /**
+   * Faro Phone wears the agent's name and picture: when either changes, they go to the build
+   * (which runs only once the owner has chosen to build the app), and a new version follows.
+   */
+  const brandPhoneApp = (): void => {
+    try {
+      const base = path.dirname(config.phoneBuildDir);
+      if (!fs.existsSync(path.join(base, 'licence-accepted'))) return;
+      const iconFile = ['icon-maskable-512.png', 'icon-512.png'].map((f) => path.join(appIconDir, f)).find((f) => fs.existsSync(f));
+      const icon = iconFile ? fs.readFileSync(iconFile) : undefined;
+      const name = agentName().trim().slice(0, 30) || 'Faro';
+      const signature = createHash('sha256').update(name).update(icon ?? Buffer.alloc(0)).digest('hex');
+      if (store.getMeta('phone_brand') === signature) return;
+      const requests = path.join(base, 'requests');
+      const put = (file: string, data: string | Buffer) => {
+        fs.writeFileSync(path.join(requests, file), data);
+        // Read by the build's own account, which is not in Faro's group.
+        fs.chmodSync(path.join(requests, file), 0o644);
+      };
+      put('brand.json', JSON.stringify({ name }));
+      if (icon) put('icon.png', icon);
+      put('build', 'rebuild\n');
+      store.setMeta('phone_brand', signature);
+    } catch (error) {
+      console.warn('[faro-core] Faro Phone brand:', error instanceof Error ? error.message : error);
+    }
+  };
   const phoneBuildRequest = () => path.join(path.dirname(config.phoneBuildDir), 'requests', 'build');
   /** What systemd says about the build: whether its trigger is armed, and how the last run ended. */
   const unitState = (unit: string, props: string): Promise<Record<string, string>> =>
@@ -892,6 +919,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       fs.mkdirSync(appIconDir, { recursive: true, mode: 0o750 });
       for (const [name, png] of decoded) fs.writeFileSync(path.join(appIconDir, name), png, { mode: 0o640 });
       store.setMeta('app_icon_source', String(body.source ?? '').slice(0, 300));
+      brandPhoneApp();
       return sendJson(res, 200, { ok: true });
     }
 
@@ -1210,8 +1238,17 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return phonesOn() && phoneAppKeys().includes(hash) ? hash : undefined;
     },
   });
-  const phoneVoice = new PhoneVoice(config, phones);
+  const phoneVoice = new PhoneVoice(config, phones, agentName);
   phones.onAsk = (text) => phoneVoice.ask(text);
+  setTimeout(brandPhoneApp, 10_000).unref();
+  setInterval(brandPhoneApp, 10 * 60_000).unref();
+  // faro-sudo asks the owner: the phone says so too.
+  let rootPending = 0;
+  root.subscribe(() => {
+    const now = (root.snapshot() as { pending?: unknown[] }).pending?.length ?? 0;
+    if (now > rootPending) phones.notify({ kind: 'approval', title: agentName(), body: 'root' });
+    rootPending = now;
+  });
   phones.onTranscribe = (audio, lang) => transcribe(audio, lang, 'phone');
   if (options.phoneVoice ?? !config.dev) phoneVoice.start();
   const browserBridge = attachBrowserBridge({

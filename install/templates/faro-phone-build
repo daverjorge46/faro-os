@@ -25,6 +25,13 @@ status() { # state [extra json fields]
   mv "$OUT/status.json.tmp" "$OUT/status.json"
 }
 
+BRAND="$BASE/brand"
+install -d -m 0700 "$BRAND"
+# Faro leaves the agent's name and picture here: the app wears them (taken over, so they persist).
+for item in brand.json icon.png; do
+  if [[ -f "$REQUESTS/$item" ]]; then cp "$REQUESTS/$item" "$BRAND/$item.new" && mv "$BRAND/$item.new" "$BRAND/$item"; rm -f "$REQUESTS/$item"; fi
+done
+
 # Faro asks for a build by leaving a file here (the owner pressed Build and accepted the licence).
 force=${1:-}
 if [[ -f "$REQUESTS/build" ]]; then
@@ -38,7 +45,7 @@ if [[ ! -f "$BASE/licence-accepted" ]]; then
   exit 0
 fi
 [[ -d "$SRC" ]] || { echo "No Faro Phone source at $SRC"; exit 1; }
-source_hash=$(cd "$SRC" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)
+source_hash=$( { cd "$SRC" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum; cat "$BRAND"/brand.json "$BRAND"/icon.png 2>/dev/null | sha256sum; } | sha256sum | cut -c1-16)
 if [[ "$force" != "--force" && -f "$OUT/faro-phone.apk" && "$(cat "$OUT/source-hash" 2>/dev/null)" == "$source_hash" ]]; then
   echo "Faro Phone is up to date ($source_hash)"
   exit 0
@@ -93,11 +100,24 @@ code=$(( $(cat "$BASE/version-code" 2>/dev/null || echo 0) + 1 ))
 rm -rf "$WORK"
 cp -a "$SRC" "$WORK"
 echo "sdk.dir=$SDK" > "$WORK/local.properties"
+app_name="Faro"
+if [[ -f "$BRAND/brand.json" ]]; then
+  app_name=$(jq -r '.name // "Faro"' "$BRAND/brand.json" 2>/dev/null | tr -d '\000-\037<>&"' | cut -c1-30)
+  [[ -n "$app_name" ]] || app_name="Faro"
+fi
+# The agent's picture (a PNG) becomes the launcher icon's foreground.
+if [[ -f "$BRAND/icon.png" ]] && [[ "$(head -c 8 "$BRAND/icon.png" | od -An -tx1 | tr -d ' \n')" == "89504e470d0a1a0a" ]]; then
+  rm -f "$WORK/app/src/main/res/drawable/ic_launcher_fg.xml"
+  install -D -m 0644 "$BRAND/icon.png" "$WORK/app/src/main/res/drawable-nodpi/ic_launcher_fg.png"
+  echo "Icon: the agent's picture"
+fi
+echo "Name: $app_name"
 cd "$WORK"
 FARO_PHONE_KEYSTORE="$KEYS/faro-phone.jks" \
 FARO_PHONE_KEYSTORE_PASSWORD=$(cat "$KEYS/password") \
 FARO_PHONE_VERSION_CODE=$code \
 FARO_PHONE_VERSION_NAME="0.1.$code" \
+FARO_PHONE_APP_NAME="$app_name" \
 GRADLE_USER_HOME="$TOOLS/gradle-home" \
 ANDROID_HOME="$SDK" \
   "$GRADLE" --no-daemon --console=plain --warning-mode=summary assembleRelease
@@ -112,5 +132,5 @@ echo "$source_hash" > "$OUT/source-hash"
 fingerprint=$(keytool -list -keystore "$KEYS/faro-phone.jks" -storepass:file "$KEYS/password" -alias faro-phone 2>/dev/null | grep -o 'SHA-256.*' | sed 's/.*: //' || true)
 rm -rf "$WORK"
 trap - ERR
-status ready ",\"version\":\"0.1.$code\",\"size\":$(stat -c %s "$OUT/faro-phone.apk"),\"fingerprint\":\"$fingerprint\""
+status ready ",\"name\":$(jq -Rn --arg n "$app_name" '$n'),\"version\":\"0.1.$code\",\"size\":$(stat -c %s "$OUT/faro-phone.apk"),\"fingerprint\":\"$fingerprint\""
 echo "Faro Phone 0.1.$code is ready"

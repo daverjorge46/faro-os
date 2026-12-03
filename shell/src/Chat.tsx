@@ -1326,14 +1326,19 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             )}
             <button
               type="button"
-              className={`chat-icon${(nativeCall ? appCall !== 'off' : voice !== 'off') ? ' active' : ''}`}
+              className={`chat-icon${nativeCall ? ' app-call' : ''}${(nativeCall ? appCall !== 'off' : voice !== 'off') ? ' active' : ''}`}
               onClick={nativeCall ? toggleAppCall : voice === 'off' ? startCall : endVoice}
               aria-label={(nativeCall ? appCall === 'off' : voice === 'off') ? fill(t.voiceStart, { agent }) : t.voiceStop}
               title={(nativeCall ? appCall === 'off' : voice === 'off') ? fill(t.voiceStart, { agent }) : t.voiceStop}
               aria-pressed={nativeCall ? appCall !== 'off' : voice !== 'off'}
             >
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3" />
+                {nativeCall ? (
+                  // A handset: in the app this is a real call, which goes on in the background.
+                  <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" />
+                ) : (
+                  <path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3" />
+                )}
               </svg>
             </button>
             {(run || voice === 'speaking') && (
