@@ -399,6 +399,12 @@ install -m 0755 "$TEMPLATES/faro-browser" "$TEMPLATES/faro-trash" /usr/local/bin
 install -m 0644 "$TEMPLATES/faro-trash.path" "$TEMPLATES/faro-trash.service" /etc/systemd/system/
 install -m 0755 "$TEMPLATES/faro-phone-build" /usr/local/bin/
 install -m 0644 "$TEMPLATES/faro-phone-build.path" "$TEMPLATES/faro-phone-build.service" /etc/systemd/system/
+# The skills every Faro OS ships with; faro-core hands them to the agent (the brain's own win by name).
+rm -rf "$PREFIX/skills.new"
+cp -a "$REPO_DIR/skills" "$PREFIX/skills.new"
+find "$PREFIX/skills.new" -name __pycache__ -prune -exec rm -rf {} +
+chown -R root:root "$PREFIX/skills.new" && chmod -R u=rwX,go=rX "$PREFIX/skills.new"
+rm -rf "$PREFIX/skills" && mv "$PREFIX/skills.new" "$PREFIX/skills"
 rm -rf /opt/faro/phone-src.new
 cp -a "$REPO_DIR/phone" /opt/faro/phone-src.new
 rm -rf /opt/faro/phone-src.new/.gradle /opt/faro/phone-src.new/build /opt/faro/phone-src.new/app/build /opt/faro/phone-src.new/local.properties

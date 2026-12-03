@@ -1,0 +1,200 @@
+/* PDF — default stylesheet
+ *
+ * One polished default. No per-case variants. The agent builds a
+ * structured content tree (title/sections/tables/callouts); this
+ * stylesheet translates structure to pixels with oficio.
+ *
+ * Palette rule: sober neutral base; House accents (#E85D04 orange,
+ * #D29922 gold) used at most twice per page — typically the top rule
+ * + one H2 underline or one call-out.
+ */
+
+@page {
+  size: letter;
+  margin: 2.5cm 2cm;
+
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 9pt;
+    color: #737373;
+  }
+
+  @bottom-center {
+    content: string(footer-text);
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 9pt;
+    color: #737373;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: 'Inter', 'Helvetica Neue', system-ui, sans-serif;
+  font-size: 11pt;
+  line-height: 1.55;
+  color: #1a1a1a;
+  background: #ffffff;
+}
+
+.footer-string { string-set: footer-text content(); display: none; }
+
+/* ─── Top rule (accent — this is accent use #1) ───────────────────────── */
+.title-rule {
+  height: 3px;
+  background: #E85D04;
+  margin-bottom: 20pt;
+  border: none;
+}
+
+/* ─── Title block ─────────────────────────────────────────────────────── */
+header.doc-header {
+  margin-bottom: 28pt;
+}
+
+header.doc-header h1 {
+  font-size: 22pt;
+  font-weight: 600;
+  margin: 0 0 4pt 0;
+  letter-spacing: -0.01em;
+  color: #0a0a0a;
+}
+
+header.doc-header .subtitle {
+  font-size: 13pt;
+  font-weight: 400;
+  color: #525252;
+  margin: 0 0 14pt 0;
+}
+
+header.doc-header .meta {
+  font-size: 9pt;
+  color: #737373;
+  margin: 0;
+}
+
+header.doc-header .meta span + span::before {
+  content: " · ";
+  color: #a3a3a3;
+  padding: 0 6pt;
+}
+
+/* ─── Section headings ────────────────────────────────────────────────── */
+section.doc-section {
+  margin-bottom: 20pt;
+}
+
+section.doc-section h2 {
+  font-size: 16pt;
+  font-weight: 600;
+  margin: 0 0 10pt 0;
+  padding-bottom: 4pt;
+  border-bottom: 2px solid #e5e5e5; /* neutral underline */
+  color: #0a0a0a;
+}
+
+/* H2 accent variant (accent use #2 — use sparingly) */
+section.doc-section.accent h2 {
+  border-bottom-color: #D29922;
+}
+
+section.doc-section h3 {
+  font-size: 13pt;
+  font-weight: 600;
+  margin: 14pt 0 6pt 0;
+  color: #171717;
+}
+
+section.doc-section p {
+  margin: 0 0 10pt 0;
+}
+
+section.doc-section ul, section.doc-section ol {
+  margin: 0 0 10pt 0;
+  padding-left: 22pt;
+}
+
+section.doc-section li { margin-bottom: 3pt; }
+
+/* ─── Tables ──────────────────────────────────────────────────────────── */
+table.doc-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8pt 0 14pt 0;
+  font-size: 10.5pt;
+}
+
+table.doc-table caption {
+  caption-side: top;
+  text-align: left;
+  font-size: 10pt;
+  font-weight: 500;
+  color: #525252;
+  padding: 0 0 6pt 0;
+}
+
+table.doc-table th {
+  background: #f8f6f0; /* warm neutral */
+  font-weight: 600;
+  text-align: left;
+  padding: 8pt 10pt;
+  border-bottom: 1px solid #e5e5e5;
+  color: #171717;
+}
+
+table.doc-table td {
+  padding: 7pt 10pt;
+  border-bottom: 1px solid #f0f0f0;
+  vertical-align: top;
+}
+
+table.doc-table tr.zebra td { background: #fafafa; }
+
+table.doc-table tr.totals-row td {
+  font-weight: 600;
+  border-top: 2px solid #171717;
+  border-bottom: none;
+  padding-top: 9pt;
+}
+
+/* ─── Callouts (accent left-border + tint) ────────────────────────────── */
+aside.callout {
+  padding: 12pt 14pt;
+  margin: 10pt 0 14pt 0;
+  border-left: 3px solid #737373;
+  background: #fafafa;
+  font-size: 10.5pt;
+  border-radius: 0 3px 3px 0;
+}
+
+aside.callout.warning {
+  border-left-color: #D29922;
+  background: #fdfaf0;
+}
+
+aside.callout.info {
+  border-left-color: #E85D04;
+  background: #fdf6f0;
+}
+
+aside.callout.error {
+  border-left-color: #dc2626;
+  background: #fef2f2;
+}
+
+aside.callout p { margin: 0; }
+aside.callout p + p { margin-top: 6pt; }
+
+/* ─── Inline elements ─────────────────────────────────────────────────── */
+strong { font-weight: 600; color: #0a0a0a; }
+em { font-style: italic; }
+code {
+  font-family: 'Menlo', 'Monaco', 'Courier New', monospace;
+  font-size: 10pt;
+  background: #f5f5f5;
+  padding: 1pt 4pt;
+  border-radius: 2px;
+}

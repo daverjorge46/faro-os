@@ -97,7 +97,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   const rootSocket = config.rootSocket ? startRootSocket(root, config.rootSocket) : null;
   const updater = new Updater({ versionFile: config.versionFile, flagFile: config.updateFlag, fetchLatest: options.fetchLatest ?? fetchLatestFromGitHub(config.updateApi) });
   const vault = new Vault(store, config.dataDir);
-  const brain = new Brain({ store, dataDir: config.dataDir, agentSkillsDir: config.agentSkillsDir, author: { name: 'Faro OS', email: `faro@${config.rpId}` }, ...options.brain });
+  const brain = new Brain({ store, dataDir: config.dataDir, agentSkillsDir: config.agentSkillsDir, defaultSkillsDir: config.defaultSkillsDir, author: { name: 'Faro OS', email: `faro@${config.rpId}` }, ...options.brain });
+  brain.exportSkills();
   const router = new TaskRouter({ config, store, vault, fetch: options.fetch, brain });
   const users = new Users(store, vault);
   const googleRedirect = `${config.origin}/faro/api/google/callback`;

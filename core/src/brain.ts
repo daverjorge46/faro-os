@@ -79,6 +79,8 @@ export interface BrainOptions {
   dataDir: string;
   /** The folder the agent's engine loads skills from. Unset: agent skills stay in the repository. */
   agentSkillsDir?: string;
+  /** Skills every Faro OS ships with (skills/ in the faro-os repository); the brain's own win over them by name. */
+  defaultSkillsDir?: string;
   /** Git author for commits made from Faro. */
   author: { name: string; email: string };
   /** Tests point this at a local repository; in production it is GitHub over SSH. */
@@ -108,6 +110,7 @@ export class Brain {
   private readonly knownHosts: string;
   private readonly home: string;
   private readonly agentSkillsDir: string;
+  private readonly defaultSkillsDir: string;
   private readonly author: { name: string; email: string };
   private readonly remoteUrl: (repo: string) => string;
   private readonly generateKey: (keyFile: string) => Promise<void>;
@@ -118,6 +121,7 @@ export class Brain {
     this.store = options.store;
     this.home = options.dataDir;
     this.agentSkillsDir = options.agentSkillsDir ?? '';
+    this.defaultSkillsDir = options.defaultSkillsDir ?? '';
     this.dir = path.join(options.dataDir, 'brain');
     this.keyFile = path.join(options.dataDir, 'brain-key');
     this.knownHosts = path.join(options.dataDir, 'brain-known-hosts');
@@ -360,6 +364,15 @@ export class Brain {
    * skills from. The engine runs what is in there as the agent's account, so
    * only plain files under well-formed names are copied; links are not followed.
    */
+  /** Hands the agent its skills now: at start, so a server with no brain still has them. */
+  exportSkills(): void {
+    try {
+      this.exportAgentSkills();
+    } catch (error) {
+      console.error('[faro-core] agent skills:', error instanceof Error ? error.message : error);
+    }
+  }
+
   private exportAgentSkills(): void {
     if (!this.agentSkillsDir || !fs.existsSync(this.agentSkillsDir)) return;
     const source = path.join(this.dir, 'agent-skills');
@@ -380,15 +393,19 @@ export class Brain {
         }
       }
     };
-    if (fs.existsSync(source)) {
-      for (const name of fs.readdirSync(source).sort()) {
-        const from = path.join(source, name);
+    // The defaults first, then the brain's: a skill of the same name in the brain replaces the default.
+    const chosen = new Map<string, string>();
+    for (const root of [this.defaultSkillsDir, this.ready() ? source : ''].filter(Boolean)) {
+      if (!fs.existsSync(root)) continue;
+      for (const name of fs.readdirSync(root).sort()) {
+        const from = path.join(root, name);
         if (!AGENT_SKILL_NAME.test(name) || name === BRAIN_SKILL || name === CHAT_SKILL || name === CLOUD_SKILL || name === PHONE_SKILL || !fs.lstatSync(from).isDirectory()) continue;
         const manifest = path.join(from, 'SKILL.md');
         if (!fs.existsSync(manifest) || !fs.lstatSync(manifest).isFile()) continue;
-        walk(from, path.join(this.agentSkillsDir, name), 1);
+        chosen.set(name, from);
       }
     }
+    for (const [name, from] of [...chosen].sort()) walk(from, path.join(this.agentSkillsDir, name), 1);
     // Replace, do not merge: a skill removed from the repository must stop being offered.
     for (const name of fs.readdirSync(this.agentSkillsDir)) fs.rmSync(path.join(this.agentSkillsDir, name), { recursive: true, force: true });
     // Group-readable, never writable by the agent: the folder's group is the agent's, inherited by what is created in it.

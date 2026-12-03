@@ -114,6 +114,7 @@ The plan is in [docs/roadmap.md](docs/roadmap.md).
 | [`shell/`](shell) | Faro's app under `/faro/` (React): the chat, the panes, sign-in and system pages; and `overlay.js`, the layer added to the engine's own interface. |
 | [`root/`](root) | `faro-root`, the one privileged daemon, and `faro-sudo`, the command the agent uses to ask for root. No dependencies. |
 | [`install/`](install) | The installer and its systemd, Caddy and engine templates, including the shared browser (`faro-browser`) and the Library's trash (`faro-trash`). |
+| [`skills/`](skills) | Skills every installation gives its agent from the start (documents, spreadsheets, PDFs, taxes, YouTube). |
 | [`phone/`](phone) | Faro Phone, the Android app (Kotlin, no AndroidX), built on each server by `faro-phone-build`. |
 | [`docs/`](docs) | Architecture, installation, security model, roadmap. |
 
