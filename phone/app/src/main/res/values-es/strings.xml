@@ -33,4 +33,15 @@
     <string name="test_ok">✓ Faro aceptó este teléfono. Ahora activa Faro Phone en Accesibilidad (paso 2).</string>
     <string name="test_refused">✗ Faro rechazó este enlace (%1$d). Crea uno nuevo en Faro → Teléfonos y comprueba que «Permitir que se conecten los móviles» está activado.</string>
     <string name="test_unreachable">✗ No se puede llegar a Faro: %1$s</string>
+    <string name="act_open">Abriendo %1$s</string>
+    <string name="act_tap">Tocando «%1$s»</string>
+    <string name="act_tap_point">Tocando la pantalla</string>
+    <string name="act_type">Escribiendo</string>
+    <string name="act_scroll">Desplazando</string>
+    <string name="act_look">Mirando la pantalla</string>
+    <string name="act_key">Pulsando un botón</string>
+    <string name="bubble_faro">Abrir Faro</string>
+    <string name="bubble_hide">Ocultar</string>
+    <string name="voice_on">Hablar en voz alta: sí</string>
+    <string name="voice_off">Hablar en voz alta: no</string>
 </resources>

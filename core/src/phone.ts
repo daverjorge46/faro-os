@@ -19,7 +19,7 @@ const REVALIDATE_MS = 30_000;
 const UPGRADES_PER_MINUTE = 20;
 const KEEP_SHOTS = 40;
 
-export const PHONE_COMMANDS = ['info', 'apps', 'open', 'screenshot', 'tree', 'tap', 'longpress', 'swipe', 'scroll', 'type', 'key'] as const;
+export const PHONE_COMMANDS = ['info', 'apps', 'open', 'screenshot', 'tree', 'tap', 'longpress', 'swipe', 'scroll', 'type', 'key', 'say'] as const;
 export type PhoneCommand = (typeof PHONE_COMMANDS)[number];
 
 export interface PhoneView {

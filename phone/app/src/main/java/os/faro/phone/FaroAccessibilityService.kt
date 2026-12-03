@@ -21,7 +21,18 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.util.DisplayMetrics
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.speech.tts.TextToSpeech
+import android.util.TypedValue
 import android.view.Display
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.LinearLayout
+import android.widget.TextView
+import java.util.Locale
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import okhttp3.OkHttpClient
@@ -79,6 +90,7 @@ class FaroAccessibilityService : AccessibilityService() {
             registerReceiver(pauseReceiver, filter)
         }
         val nm = getSystemService(NotificationManager::class.java)
+        tts = TextToSpeech(this) { status -> ttsReady = status == TextToSpeech.SUCCESS }
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW)
         )
@@ -109,6 +121,9 @@ class FaroAccessibilityService : AccessibilityService() {
         socket = null
         try { prefs.unregisterOnSharedPreferenceChangeListener(prefListener) } catch (_: Exception) {}
         try { unregisterReceiver(pauseReceiver) } catch (_: Exception) {}
+        removeOverlay()
+        tts?.shutdown()
+        tts = null
         Prefs.setStatus(this, "off")
         getSystemService(NotificationManager::class.java).cancel(NOTIF_ID)
     }
@@ -258,7 +273,168 @@ class FaroAccessibilityService : AccessibilityService() {
         }
     }
 
+    /**
+     * Runs a command with the bubble in step: it says what the agent is doing, and steps
+     * aside for commands that look at or touch the screen, so it is neither seen nor tapped.
+     */
     private fun run(cmd: String, args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        if (cmd == "say") { say(args, done); return }
+        val action = describe(cmd, args)
+        val aside = cmd in SCREEN_COMMANDS && overlay?.visibility == View.VISIBLE
+        val finish: (JSONObject?, String?) -> Unit = { result, error ->
+            main.post { if (action != null) showOverlay(lastSaid ?: action, if (lastSaid != null) 12_000L else 5_000L, action) }
+            done(result, error)
+        }
+        if (aside) {
+            overlay?.visibility = View.GONE
+            main.postDelayed({ execute(cmd, args, finish) }, 150)
+        } else {
+            if (action != null && cmd !in SCREEN_COMMANDS) showOverlay(lastSaid ?: action, 5_000L, action)
+            execute(cmd, args, finish)
+        }
+    }
+
+    private fun describe(cmd: String, args: JSONObject): String? = when (cmd) {
+        "open" -> getString(R.string.act_open, args.optString("name").ifBlank { args.optString("package") })
+        "tap", "longpress" -> args.optString("text").takeIf { it.isNotBlank() }?.let { getString(R.string.act_tap, it) } ?: getString(R.string.act_tap_point)
+        "type" -> getString(R.string.act_type)
+        "swipe", "scroll" -> getString(R.string.act_scroll)
+        "screenshot", "tree" -> getString(R.string.act_look)
+        "key" -> getString(R.string.act_key)
+        else -> null
+    }
+
+    // ---- the bubble: what the agent is doing and saying, over whatever app is open ----------
+
+    private var overlay: LinearLayout? = null
+    private var overlayTitle: TextView? = null
+    private var overlayText: TextView? = null
+    private var overlayAction: TextView? = null
+    private var lastSaid: String? = null
+    private val hideOverlay = Runnable {
+        overlay?.visibility = View.GONE
+        lastSaid = null
+    }
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+
+    private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)
+
+    private fun ensureOverlay(): LinearLayout? {
+        overlay?.let { return it }
+        if (!Prefs.bubble(this)) return null
+        val wm = getSystemService(WindowManager::class.java)
+        val pad = dp(12f).toInt()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad + pad / 3, pad, pad + pad / 3, pad)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(20f)
+                setColor(0xF00B0F1A.toInt())
+                setStroke(dp(1f).toInt(), 0x88FFB547.toInt())
+            }
+            elevation = dp(10f)
+            visibility = View.GONE
+        }
+        val title = TextView(this).apply {
+            setTextColor(0xFFFFB547.toInt())
+            textSize = 13f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        val text = TextView(this).apply {
+            setTextColor(0xFFF3F4F6.toInt())
+            textSize = 15f
+            maxLines = 5
+            setPadding(0, dp(2f).toInt(), 0, 0)
+        }
+        val action = TextView(this).apply {
+            setTextColor(0xFF9CA3AF.toInt())
+            textSize = 12f
+            maxLines = 1
+            setPadding(0, dp(4f).toInt(), 0, 0)
+        }
+        fun chip(label: String, onClick: () -> Unit) = TextView(this).apply {
+            text = label
+            setTextColor(0xFFFFB547.toInt())
+            textSize = 13f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(8f).toInt(), dp(18f).toInt(), 0)
+            setOnClickListener { onClick() }
+        }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(chip(getString(R.string.bubble_faro)) { openFaro() })
+        row.addView(chip(getString(R.string.pause)) { Prefs.setPaused(this, true); hideOverlay.run() })
+        row.addView(chip(getString(R.string.bubble_hide)) { hideOverlay.run() })
+        box.addView(title)
+        box.addView(text)
+        box.addView(action)
+        box.addView(row)
+        val width = minOf(resources.displayMetrics.widthPixels - dp(24f).toInt(), dp(420f).toInt())
+        val params = WindowManager.LayoutParams(
+            width,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = dp(44f).toInt()
+        }
+        return try {
+            wm.addView(box, params)
+            overlay = box
+            overlayTitle = title
+            overlayText = text
+            overlayAction = action
+            box
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun showOverlay(text: String, keepMs: Long, action: String? = null) {
+        val box = ensureOverlay() ?: return
+        overlayTitle?.text = Prefs.agent(this) ?: getString(R.string.agent_default)
+        overlayText?.text = text
+        overlayAction?.text = if (action != null && action != text) "· $action" else ""
+        overlayAction?.visibility = if (overlayAction?.text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        box.visibility = View.VISIBLE
+        main.removeCallbacks(hideOverlay)
+        main.postDelayed(hideOverlay, keepMs)
+    }
+
+    private fun removeOverlay() {
+        main.removeCallbacks(hideOverlay)
+        overlay?.let { try { getSystemService(WindowManager::class.java).removeView(it) } catch (_: Exception) {} }
+        overlay = null
+    }
+
+    /** The agent talks to the owner while it works: shown in the bubble and, if wanted, spoken. */
+    private fun say(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val text = args.optString("text").trim().take(500)
+        if (text.isEmpty()) { done(null, "nothing to say"); return }
+        lastSaid = text
+        showOverlay(text, maxOf(8_000L, text.length * 90L))
+        val spoken = args.optBoolean("speak", true) && Prefs.voice(this)
+        if (spoken) speak(text, args.optString("lang"))
+        done(JSONObject().put("shown", overlay != null).put("spoken", spoken && ttsReady), null)
+    }
+
+    private fun speak(text: String, lang: String) {
+        val engine = tts ?: return
+        if (!ttsReady) return
+        if (lang.isNotBlank()) engine.setLanguage(Locale.forLanguageTag(lang))
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "faro-say")
+    }
+
+    private fun openFaro() {
+        val host = Prefs.url(this)?.let { Uri.parse(it).host } ?: return
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://$host/faro/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { startActivity(intent) } catch (_: Exception) {}
+        hideOverlay.run()
+    }
+
+    private fun execute(cmd: String, args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         // Navigation away from a private app is always allowed; everything else is not.
         val free = cmd == "info" || cmd == "apps" || cmd == "key" || cmd == "open"
         if (!free) {
@@ -380,6 +556,7 @@ class FaroAccessibilityService : AccessibilityService() {
         val list = roots.ifEmpty { listOfNotNull(rootInActiveWindow) }
         val stack = ArrayDeque<AccessibilityNodeInfo>()
         for (root in list) {
+            if (root.packageName?.toString() == packageName) continue
             if (isPrivate(root.packageName?.toString())) continue
             stack.addLast(root)
             while (stack.isNotEmpty() && out.size < limit) {
@@ -584,5 +761,7 @@ class FaroAccessibilityService : AccessibilityService() {
             "io.metamask",
         )
         val PRIVATE_WORDS = listOf("bank", "banco", "wallet", "authenticator", "password")
+        /** Commands that look at or touch the screen: the bubble steps aside for them. */
+        val SCREEN_COMMANDS = setOf("screenshot", "tree", "tap", "longpress", "swipe", "scroll", "type")
     }
 }

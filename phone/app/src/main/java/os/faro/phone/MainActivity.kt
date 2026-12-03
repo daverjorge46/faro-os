@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var linkInput: EditText
     private lateinit var pauseButton: Button
     private lateinit var unlinkButton: Button
+    private lateinit var voiceButton: Button
     private lateinit var settingsBlock: View
     private lateinit var testResult: TextView
 
@@ -132,6 +133,7 @@ class MainActivity : Activity() {
         pauseButton.visibility = if (url != null) View.VISIBLE else View.GONE
         pauseButton.text = getString(if (Prefs.paused(this)) R.string.resume else R.string.pause)
         unlinkButton.visibility = if (url != null) View.VISIBLE else View.GONE
+        voiceButton.text = getString(if (Prefs.voice(this)) R.string.voice_on else R.string.voice_off)
     }
 
     private fun buildUi(): View {
@@ -210,7 +212,9 @@ class MainActivity : Activity() {
             Prefs.setUrl(this, null)
             Prefs.setPaused(this, false)
         }
+        voiceButton = button("") { Prefs.setVoice(this, !Prefs.voice(this)) }
         root.addView(pauseButton)
+        root.addView(voiceButton)
         root.addView(unlinkButton)
         root.addView(body(getString(R.string.private_note)).apply { setPadding(0, dp(18), 0, 0); alpha = 0.75f })
 

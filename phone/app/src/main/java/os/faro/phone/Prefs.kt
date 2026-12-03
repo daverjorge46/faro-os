@@ -10,12 +10,17 @@ object Prefs {
     const val PAUSED = "paused"
     const val STATUS = "status"
     const val AGENT = "agent"
+    const val VOICE = "voice"
+    const val BUBBLE = "bubble"
 
     fun of(c: Context): SharedPreferences = c.getSharedPreferences("faro-phone", Context.MODE_PRIVATE)
 
     fun url(c: Context): String? = of(c).getString(URL, null)
     fun paused(c: Context): Boolean = of(c).getBoolean(PAUSED, false)
     fun status(c: Context): String = of(c).getString(STATUS, "off") ?: "off"
+    fun voice(c: Context): Boolean = of(c).getBoolean(VOICE, true)
+    fun bubble(c: Context): Boolean = of(c).getBoolean(BUBBLE, true)
+    fun setVoice(c: Context, on: Boolean) = of(c).edit().putBoolean(VOICE, on).apply()
     fun agent(c: Context): String? = of(c).getString(AGENT, null)?.takeIf { it.isNotBlank() }
 
     fun setUrl(c: Context, url: String?) = of(c).edit().putString(URL, url).apply()
