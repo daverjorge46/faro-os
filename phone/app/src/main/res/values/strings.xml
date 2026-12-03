@@ -43,11 +43,23 @@
     <string name="act_scroll">Scrolling</string>
     <string name="act_look">Looking at the screen</string>
     <string name="act_key">Pressing a button</string>
-    <string name="bubble_faro">Open Faro</string>
-    <string name="bubble_hide">Hide</string>
+    <string name="bubble_faro">Faro</string>
+    <string name="bubble_hide">✕</string>
     <string name="voice_on">Speak aloud: on</string>
     <string name="voice_off">Speak aloud: off</string>
     <string name="voice_test">Test the voice</string>
     <string name="voice_test_line">Hello, I am %1$s. This is how I will talk to you while I use your phone.</string>
     <string name="voice_test_failed">The phone\'s text-to-speech did not start. In Android Settings → System → Languages → Text-to-speech output, choose Google\'s engine.</string>
+    <string name="bubble_talk">🎤 Talk</string>
+    <string name="mic_listening">%1$s is listening…</string>
+    <string name="mic_cancel">Cancel</string>
+    <string name="mic_permission">Faro Phone needs the microphone to hear you. Allow it in the app\'s permissions.</string>
+    <string name="mic_unavailable">This phone has no speech recognition available.</string>
+    <string name="mic_nothing">I did not hear anything.</string>
+    <string name="mic_error">Could not listen (error %1$d).</string>
+    <string name="you_said">You: %1$s</string>
+    <string name="sending">Sending…</string>
+    <string name="waiting_agent">%1$s is on it…</string>
+    <string name="ask_failed">Could not send it: %1$s</string>
+    <string name="voice_lang">Language you speak: %1$s</string>
 </resources>

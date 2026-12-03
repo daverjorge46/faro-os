@@ -1,0 +1,182 @@
+import { randomBytes } from 'node:crypto';
+import { WebSocket } from 'ws';
+import type { Config } from './config.ts';
+import { identityHeaders } from './proxy.ts';
+import type { PhoneChannel } from './phone.ts';
+
+/**
+ * Talking with the agent while it uses the phone.
+ *
+ * When the agent opens another app, Faro (a web page) goes to the background and the
+ * phone cuts its microphone and connection. So the conversation moves to Faro Phone's
+ * bubble: what the owner says there is sent to the agent as a chat message, and the
+ * agent's replies are shown and read aloud on the phone, without relying on the agent
+ * to remember to use `say`.
+ */
+
+const ACTIVE_MS = 5 * 60_000;
+const MAX_SPOKEN = 700;
+
+type Raw = Record<string, unknown>;
+
+/** Plain words for the voice: no Markdown, code or links read out symbol by symbol. */
+export function speakable(text: string): string {
+  let out = text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/[*_~>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (out.length > MAX_SPOKEN) {
+    const cut = out.slice(0, MAX_SPOKEN);
+    const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '));
+    out = end > MAX_SPOKEN / 2 ? cut.slice(0, end + 1) : `${cut}…`;
+  }
+  return out;
+}
+
+/** Spanish or English, so the phone reads with the right voice; '' when unsure. */
+export function languageOf(text: string): string {
+  const lower = ` ${text.toLowerCase()} `;
+  const es = (lower.match(/[áéíóúñ¿¡]/g)?.length ?? 0) + (lower.match(/ (el|la|los|las|que|de|del|y|en|para|con|por|tu|está|ya|pero|una|un) /g)?.length ?? 0);
+  const en = lower.match(/ (the|and|you|your|is|are|to|of|it|this|that|with|for|i) /g)?.length ?? 0;
+  if (es >= 3 && es > en) return 'es-ES';
+  if (en >= 3 && en > es) return 'en-US';
+  return '';
+}
+
+export function textOf(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content.map((part) => (part && typeof part === 'object' && (part as Raw).type === 'text' && typeof (part as Raw).text === 'string' ? ((part as Raw).text as string) : '')).join('');
+}
+
+export class PhoneVoice {
+  private ws: WebSocket | undefined;
+  private seq = 0;
+  private attempt = 0;
+  private stopped = false;
+  private retry: NodeJS.Timeout | undefined;
+  private readonly pending = new Map<string, { resolve(v: unknown): void; reject(e: Error): void; timer: NodeJS.Timeout }>();
+  /** The conversation the owner last talked in from the phone, or saw the agent answer in. */
+  private sessionKey = 'main';
+  private askedAt = 0;
+  private readonly config: Config;
+  private readonly phones: PhoneChannel;
+
+  constructor(config: Config, phones: PhoneChannel) {
+    this.config = config;
+    this.phones = phones;
+  }
+
+  start(): void {
+    this.stopped = false;
+    this.open();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    clearTimeout(this.retry);
+    this.ws?.close();
+    this.ws = undefined;
+  }
+
+  /** What the owner said in the bubble, sent to the agent as their own chat message. */
+  async ask(text: string): Promise<void> {
+    const message = text.trim().slice(0, 4000);
+    if (!message) throw new Error('nothing to send');
+    this.askedAt = Date.now();
+    await this.request('chat.send', { sessionKey: this.sessionKey, message, deliver: false, idempotencyKey: randomBytes(12).toString('hex') });
+  }
+
+  /** Whether replies should go to the phone: the owner is using it with the agent right now. */
+  private active(): boolean {
+    const now = Date.now();
+    const used = Math.max(this.askedAt, ...this.phones.list().map((p) => p.lastCommandAt ?? 0));
+    return this.phones.list().length > 0 && now - used < ACTIVE_MS;
+  }
+
+  private open(): void {
+    if (this.stopped) return;
+    const ws = new WebSocket(this.config.engineUrl, {
+      headers: { origin: this.config.origin, ...identityHeaders(this.config, '127.0.0.1') },
+    });
+    this.ws = ws;
+    ws.on('open', () => {
+      this.request('connect', {
+        minProtocol: 3,
+        maxProtocol: 9,
+        client: { id: 'openclaw-control-ui', version: '2.0.0', platform: 'node', mode: 'ui' },
+        role: 'operator',
+        scopes: ['operator.read', 'operator.write'],
+        caps: ['chat', 'messages', 'sessions'],
+        userAgent: 'faro-os phone voice',
+      })
+        .then(() => {
+          this.attempt = 0;
+          return this.request('sessions.subscribe', {}).catch(() => undefined);
+        })
+        .catch(() => ws.close());
+    });
+    ws.on('message', (data) => {
+      let frame: Raw;
+      try {
+        frame = JSON.parse(data.toString('utf8')) as Raw;
+      } catch {
+        return;
+      }
+      if (frame.type === 'res' && typeof frame.id === 'string') {
+        const waiting = this.pending.get(frame.id);
+        if (!waiting) return;
+        this.pending.delete(frame.id);
+        clearTimeout(waiting.timer);
+        if (frame.ok) waiting.resolve(frame.payload);
+        else waiting.reject(new Error(String((frame.error as Raw | undefined)?.message ?? 'request failed')));
+        return;
+      }
+      if (frame.type === 'event' && frame.event === 'chat') this.onChat((frame.payload ?? {}) as Raw);
+    });
+    ws.on('close', () => {
+      if (this.ws !== ws) return;
+      this.ws = undefined;
+      for (const waiting of this.pending.values()) {
+        clearTimeout(waiting.timer);
+        waiting.reject(new Error('disconnected'));
+      }
+      this.pending.clear();
+      if (this.stopped) return;
+      this.retry = setTimeout(() => this.open(), Math.min(30_000, 1000 * 2 ** this.attempt++));
+      this.retry.unref();
+    });
+    ws.on('error', () => undefined);
+  }
+
+  private onChat(payload: Raw): void {
+    if (typeof payload.sessionKey === 'string' && payload.sessionKey) this.sessionKey = payload.sessionKey;
+    if (!this.active()) return;
+    let text = '';
+    if (payload.state === 'final') text = speakable(textOf((payload.message as Raw | undefined)?.content));
+    else if (payload.state === 'error') text = 'No pude terminar. / I could not finish.';
+    if (!text) return;
+    this.phones.command(undefined, 'say', { text, lang: languageOf(text) }).catch(() => undefined);
+  }
+
+  private request(method: string, params: unknown, timeoutMs = 20_000): Promise<unknown> {
+    return new Promise((resolve, reject) => {
+      const ws = this.ws;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return reject(new Error('disconnected'));
+      const id = `pv${++this.seq}`;
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error('timeout'));
+      }, timeoutMs);
+      this.pending.set(id, { resolve, reject, timer });
+      ws.send(JSON.stringify({ type: 'req', id, method, params }));
+    });
+  }
+}

@@ -82,6 +82,7 @@ class FaroAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         prefs = Prefs.of(this)
+        instance = this
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         val filter = IntentFilter(ACTION_PAUSE)
         if (Build.VERSION.SDK_INT >= 33) {
@@ -133,6 +134,7 @@ class FaroAccessibilityService : AccessibilityService() {
         socket = null
         try { prefs.unregisterOnSharedPreferenceChangeListener(prefListener) } catch (_: Exception) {}
         try { unregisterReceiver(pauseReceiver) } catch (_: Exception) {}
+        if (instance === this) instance = null
         removeOverlay()
         tts?.shutdown()
         tts = null
@@ -264,6 +266,15 @@ class FaroAccessibilityService : AccessibilityService() {
                 if (agent.isNotBlank()) Prefs.setAgent(this, agent.take(40))
                 return
             }
+            "asked" -> {
+                if (msg.optBoolean("ok")) {
+                    val waiting = getString(R.string.waiting_agent, Prefs.agent(this) ?: getString(R.string.agent_default))
+                    showOverlay(overlayText?.text?.toString().orEmpty().ifBlank { waiting }, 120_000L, waiting)
+                } else {
+                    showOverlay(getString(R.string.ask_failed, msg.optString("error")), 8_000L)
+                }
+                return
+            }
             "cmd" -> {}
             else -> return
         }
@@ -375,6 +386,7 @@ class FaroAccessibilityService : AccessibilityService() {
             setOnClickListener { onClick() }
         }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(chip(getString(R.string.bubble_talk)) { startListening() })
         row.addView(chip(getString(R.string.bubble_faro)) { openFaro() })
         row.addView(chip(getString(R.string.pause)) { Prefs.setPaused(this, true); hideOverlay.run() })
         row.addView(chip(getString(R.string.bubble_hide)) { hideOverlay.run() })
@@ -390,8 +402,39 @@ class FaroAccessibilityService : AccessibilityService() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = dp(44f).toInt()
+            gravity = Gravity.TOP or Gravity.START
+            val saved = Prefs.bubbleAt(this@FaroAccessibilityService)
+            x = saved?.first ?: ((resources.displayMetrics.widthPixels - width) / 2)
+            y = saved?.second ?: dp(44f).toInt()
+        }
+        // Drag it anywhere; a tap keeps it on screen longer. The buttons keep their own taps.
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var moved = false
+        box.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX; downY = event.rawY; startX = params.x; startY = params.y; moved = false
+                    main.removeCallbacks(hideOverlay)
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    if (!moved && Math.abs(dx) + Math.abs(dy) > dp(8f)) moved = true
+                    if (moved) {
+                        params.x = (startX + dx).toInt().coerceIn(0, maxOf(0, resources.displayMetrics.widthPixels - box.width))
+                        params.y = (startY + dy).toInt().coerceIn(0, maxOf(0, resources.displayMetrics.heightPixels - box.height))
+                        try { wm.updateViewLayout(box, params) } catch (_: Exception) {}
+                    }
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    if (moved) Prefs.setBubbleAt(this, params.x, params.y)
+                    main.postDelayed(hideOverlay, 30_000L)
+                }
+            }
+            true
         }
         return try {
             wm.addView(box, params)
@@ -445,15 +488,40 @@ class FaroAccessibilityService : AccessibilityService() {
             return "voice starting, will speak shortly"
         }
         var note = "spoken"
-        if (lang.isNotBlank()) {
-            val result = engine.setLanguage(Locale.forLanguageTag(lang))
+        val tag = lang.ifBlank { Prefs.voiceLang(this) }
+        run {
+            val result = engine.setLanguage(Locale.forLanguageTag(tag))
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
                 engine.setLanguage(Locale.getDefault())
-                note = "spoken in the phone's language: no voice installed for $lang"
+                note = "spoken in the phone's language: no voice installed for $tag"
             }
         }
         val queued = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "faro-say")
         return if (queued == TextToSpeech.SUCCESS) note else "the phone's voice engine refused to speak"
+    }
+
+    /** Opens the voice panel over the current app. */
+    private fun startListening() {
+        if (socket == null) { showOverlay(getString(R.string.status_offline), 6_000L); return }
+        val intent = Intent(this, VoiceActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        try { startActivity(intent) } catch (_: Exception) { showOverlay(getString(R.string.mic_unavailable), 6_000L) }
+    }
+
+    /** The owner starts talking: the agent's voice stops. */
+    fun quiet() {
+        main.post { tts?.stop() }
+    }
+
+    /** What the owner said in the voice panel, sent to the agent's chat through Faro. */
+    fun ask(text: String) {
+        main.post {
+            val ws = socket
+            if (ws == null) { showOverlay(getString(R.string.status_offline), 6_000L); return@post }
+            ws.send(JSONObject().put("type", "ask").put("text", text.take(2000)).toString())
+            lastSaid = null
+            showOverlay(getString(R.string.you_said, text), 120_000L, getString(R.string.sending))
+        }
     }
 
     private fun openFaro() {
@@ -761,6 +829,10 @@ class FaroAccessibilityService : AccessibilityService() {
     } catch (e: Exception) { "?" }
 
     companion object {
+        /** The running service, for the voice panel to hand over what the owner said. */
+        @Volatile
+        var instance: FaroAccessibilityService? = null
+
         const val ACTION_PAUSE = "os.faro.phone.PAUSE"
         const val EXTRA_PAUSED = "paused"
         private const val CHANNEL = "faro-phone"

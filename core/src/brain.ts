@@ -550,7 +550,7 @@ export class Brain {
       '2. Do one step, then look again (`tree` or `screenshot`) before the next: apps change under you, things load, dialogs appear. Wait a second after opening an app.',
       '3. Prefer `tap-text` with the exact label you saw in `tree`. Use coordinates only when there is no label.',
       '4. When you are stuck after a few tries, say what you see and ask the owner, rather than tapping around.',
-      '5. While you work the owner is looking at the phone, not at this chat. Talk to them with `say`: one short sentence when you start, when something matters, and to ask a question (in their language, e.g. `--lang es`). Their answer comes back in the chat. Do not narrate every tap: the bubble already shows what you are doing.',
+      '5. While you work the owner is looking at the phone, not at this chat. Your chat replies are read aloud on the phone by themselves, and what the owner says into the phone\'s bubble (🎤) reaches you as their chat message. So keep replies short and spoken-friendly while you use the phone, and use `say` for a short sentence in the middle of a task (when you start, when something matters, to ask a question). Do not narrate every tap: the bubble already shows what you are doing.',
       '6. When you finish, `say` the result in one sentence, then write it in the chat too.',
       "7. The phone's OpenClaw app is not involved in any of this: never use the OpenClaw node (node.invoke) to open or use apps, and do not wake it up for phone tasks. Use it only when the owner asks for location, notifications, calendar, contacts or camera.",
       '',

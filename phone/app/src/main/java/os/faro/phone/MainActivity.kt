@@ -33,6 +33,7 @@ class MainActivity : Activity() {
     private lateinit var pauseButton: Button
     private lateinit var unlinkButton: Button
     private lateinit var voiceButton: Button
+    private lateinit var langButton: Button
     private lateinit var settingsBlock: View
     private lateinit var testResult: TextView
 
@@ -41,7 +42,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(buildUi())
-        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
+        val wanted = mutableListOf("android.permission.RECORD_AUDIO")
+        if (Build.VERSION.SDK_INT >= 33) wanted += "android.permission.POST_NOTIFICATIONS"
+        requestPermissions(wanted.toTypedArray(), 1)
         handleLink(intent)
     }
 
@@ -134,6 +137,7 @@ class MainActivity : Activity() {
         pauseButton.text = getString(if (Prefs.paused(this)) R.string.resume else R.string.pause)
         unlinkButton.visibility = if (url != null) View.VISIBLE else View.GONE
         voiceButton.text = getString(if (Prefs.voice(this)) R.string.voice_on else R.string.voice_off)
+        langButton.text = getString(R.string.voice_lang, if (Prefs.voiceLang(this).startsWith("es")) "Español" else "English")
     }
 
     private fun buildUi(): View {
@@ -214,7 +218,9 @@ class MainActivity : Activity() {
         }
         voiceButton = button("") { Prefs.setVoice(this, !Prefs.voice(this)) }
         root.addView(pauseButton)
+        langButton = button("") { Prefs.setVoiceLang(this, if (Prefs.voiceLang(this).startsWith("es")) "en-US" else "es-ES") }
         root.addView(voiceButton)
+        root.addView(langButton)
         root.addView(button(getString(R.string.voice_test)) { testVoice() })
         root.addView(unlinkButton)
         root.addView(body(getString(R.string.private_note)).apply { setPadding(0, dp(18), 0, 0); alpha = 0.75f })

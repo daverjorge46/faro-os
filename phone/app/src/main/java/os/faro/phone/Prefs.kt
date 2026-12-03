@@ -12,6 +12,7 @@ object Prefs {
     const val AGENT = "agent"
     const val VOICE = "voice"
     const val BUBBLE = "bubble"
+    const val VOICE_LANG = "voice-lang"
 
     fun of(c: Context): SharedPreferences = c.getSharedPreferences("faro-phone", Context.MODE_PRIVATE)
 
@@ -21,6 +22,12 @@ object Prefs {
     fun voice(c: Context): Boolean = of(c).getBoolean(VOICE, true)
     fun bubble(c: Context): Boolean = of(c).getBoolean(BUBBLE, true)
     fun setVoice(c: Context, on: Boolean) = of(c).edit().putBoolean(VOICE, on).apply()
+    /** The language the owner speaks to the agent in, and the default for its voice. */
+    fun voiceLang(c: Context): String = of(c).getString(VOICE_LANG, null)
+        ?: if (java.util.Locale.getDefault().language == "es") "es-ES" else "en-US"
+    fun setVoiceLang(c: Context, tag: String) = of(c).edit().putString(VOICE_LANG, tag).apply()
+    fun bubbleAt(c: Context): Pair<Int, Int>? = of(c).let { if (it.contains("bubble-x")) it.getInt("bubble-x", 0) to it.getInt("bubble-y", 0) else null }
+    fun setBubbleAt(c: Context, x: Int, y: Int) = of(c).edit().putInt("bubble-x", x).putInt("bubble-y", y).apply()
     fun agent(c: Context): String? = of(c).getString(AGENT, null)?.takeIf { it.isNotBlank() }
 
     fun setUrl(c: Context, url: String?) = of(c).edit().putString(URL, url).apply()

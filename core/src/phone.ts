@@ -105,6 +105,8 @@ export class PhoneChannel {
   }
 
   private keys = new Map<WebSocket, string>();
+  /** Where what the owner says in the phone's bubble goes (the agent's chat). */
+  onAsk: ((text: string) => Promise<void>) | undefined;
   private readonly recent: Array<{ at: number; result: string }> = [];
 
   /** The last connection attempts, so the owner can see why a phone does not connect. */
@@ -160,6 +162,18 @@ export class PhoneChannel {
         phone.view.android = str(msg.android, 20);
         phone.view.version = str(msg.version, 20);
         phone.view.screen = typeof screen?.w === 'number' && typeof screen?.h === 'number' ? { w: screen.w, h: screen.h } : null;
+        return;
+      }
+      if (msg.type === 'ask' && typeof msg.text === 'string') {
+        const reply = (ok: boolean, error?: string) => ws.send(JSON.stringify({ type: 'asked', ok, ...(error ? { error } : {}) }));
+        if (!this.onAsk) return reply(false, 'not available');
+        if (!this.allow(`ask:${id}`)) return reply(false, 'too many messages, wait a minute');
+        phone.view.lastCommandAt = Date.now();
+        this.note('ask: from the phone');
+        this.onAsk(msg.text).then(
+          () => reply(true),
+          (error: unknown) => reply(false, error instanceof Error ? error.message : 'error'),
+        );
         return;
       }
       if (msg.type === 'res' && typeof msg.id === 'string') {

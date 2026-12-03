@@ -17,6 +17,7 @@ import { RateLimiter } from './ratelimit.ts';
 import { attachEngineBridge, clientIpFor } from './bridge.ts';
 import { attachBrowserBridge, browsableUrl, BrowserUnavailable, SharedBrowser } from './browser.ts';
 import { PhoneChannel, PhoneError, isPhoneCommand } from './phone.ts';
+import { PhoneVoice } from './phone-voice.ts';
 import { proxyToEngine } from './proxy.ts';
 import { RootAccess, isValidArgv, startRootSocket } from './root.ts';
 import { Updater, fetchLatestFromGitHub } from './update.ts';
@@ -91,7 +92,7 @@ export interface FaroApp {
   close(): Promise<void>;
 }
 
-export function createApp(config: Config, store = new Store(config.dataDir), options: { fetchLatest?: FetchLatest; fetch?: typeof fetch; brain?: Partial<BrainOptions> } = {}): FaroApp {
+export function createApp(config: Config, store = new Store(config.dataDir), options: { fetchLatest?: FetchLatest; fetch?: typeof fetch; brain?: Partial<BrainOptions>; phoneVoice?: boolean } = {}): FaroApp {
   const flows = new Map<string, Flow>();
   const root = new RootAccess(store);
   const rootSocket = config.rootSocket ? startRootSocket(root, config.rootSocket) : null;
@@ -1061,6 +1062,9 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return phonesOn() && phoneAppKeys().includes(hash) ? hash : undefined;
     },
   });
+  const phoneVoice = new PhoneVoice(config, phones);
+  phones.onAsk = (text) => phoneVoice.ask(text);
+  if (options.phoneVoice ?? !config.dev) phoneVoice.start();
   const browserBridge = attachBrowserBridge({
     server,
     config,
@@ -1089,6 +1093,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       bridge.close();
       browserBridge.close();
       phones.close();
+      phoneVoice.stop();
       root.close();
       if (rootSocket) {
         rootSocket.closeAllConnections();
