@@ -1148,6 +1148,21 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           </strong>
           <span className="muted small">{status === 'online' ? (run ? t.chatWorking : title || state.systemName) : status === 'connecting' ? t.chatConnecting : t.chatOffline}</span>
         </button>
+        {nativeCall && (
+          // Inside the app the call is the app's own, and it lives up here, always in reach.
+          <button
+            type="button"
+            className={`chat-head-button head-call${appCall !== 'off' ? ' active' : ''}`}
+            onClick={toggleAppCall}
+            aria-label={appCall === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop}
+            title={appCall === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop}
+            aria-pressed={appCall !== 'off'}
+          >
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" />
+            </svg>
+          </button>
+        )}
         <a className="chat-head-link" href={agentId ? `/chat/${encodeURIComponent(agentId)}` : '/chat'}>
           {t.chatAdvanced}
         </a>
@@ -1324,23 +1339,13 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
                 </svg>
               </button>
             )}
-            <button
-              type="button"
-              className={`chat-icon${nativeCall ? ' app-call' : ''}${(nativeCall ? appCall !== 'off' : voice !== 'off') ? ' active' : ''}`}
-              onClick={nativeCall ? toggleAppCall : voice === 'off' ? startCall : endVoice}
-              aria-label={(nativeCall ? appCall === 'off' : voice === 'off') ? fill(t.voiceStart, { agent }) : t.voiceStop}
-              title={(nativeCall ? appCall === 'off' : voice === 'off') ? fill(t.voiceStart, { agent }) : t.voiceStop}
-              aria-pressed={nativeCall ? appCall !== 'off' : voice !== 'off'}
-            >
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                {nativeCall ? (
-                  // A handset: in the app this is a real call, which goes on in the background.
-                  <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" />
-                ) : (
+            {!nativeCall && (
+              <button type="button" className={`chat-icon${voice !== 'off' ? ' active' : ''}`} onClick={voice === 'off' ? startCall : endVoice} aria-label={voice === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop} title={voice === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop} aria-pressed={voice !== 'off'}>
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3" />
-                )}
-              </svg>
-            </button>
+                </svg>
+              </button>
+            )}
             {(run || voice === 'speaking') && (
               <button type="button" className="chat-icon stop" onClick={run ? stopRun : interrupt} aria-label={run ? t.chatStop : t.callInterrupt}>
                 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">

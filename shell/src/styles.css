@@ -4784,13 +4784,15 @@ button.chat-title {
   margin-top: 2px;
 }
 
-/* Inside Faro Phone the call button is a lit handset: hard to miss. */
-.chat-icon.app-call {
+/* Inside the app the call is a lit handset in the top bar. */
+.chat-head .head-call {
+  border-radius: 999px;
   color: var(--lamp);
   background: color-mix(in srgb, var(--lamp) 14%, transparent);
 }
 
-.chat-icon.app-call.active {
+.chat-head .head-call.active {
   color: var(--on-lamp);
   background: linear-gradient(135deg, var(--lamp), var(--ember));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--lamp) 22%, transparent);
 }
