@@ -299,6 +299,22 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   }, []);
   // Listening is what matters: the agent's voice comes from the engine, the browser's voice is only a fallback.
   const canTalk = !!recognitionClass();
+  // Inside Faro Phone the call is the app's own: it keeps going while the agent uses other apps.
+  const phoneApp = (window as unknown as { FaroPhone?: { startCall?(): void; endCall?(): void; callState?(): string } }).FaroPhone;
+  const nativeCall = !!phoneApp?.startCall;
+  const [appCall, setAppCall] = useState('off');
+  useEffect(() => {
+    if (!nativeCall) return;
+    const read = () => setAppCall(phoneApp?.callState?.() ?? 'off');
+    read();
+    const timer = window.setInterval(read, 700);
+    return () => window.clearInterval(timer);
+  }, [nativeCall]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggleAppCall = () => {
+    if (appCall === 'off') phoneApp?.startCall?.();
+    else phoneApp?.endCall?.();
+    window.setTimeout(() => setAppCall(phoneApp?.callState?.() ?? 'off'), 300);
+  };
 
   // ---- the live channel -------------------------------------------------------
   const loadHistory = useCallback(() => {
@@ -1220,7 +1236,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             </div>
           )}
           {voice === 'listening' && heard && <p className="chat-heard">{heard}</p>}
-          <textarea ref={box} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} placeholder={held ? t.askFirst : voice === 'listening' ? (muted ? t.callMuted : t.voiceListening) : voice === 'speaking' ? t.callSpeaking : voice === 'waiting' ? fill(t.voiceThinking, { agent }) : fill(t.chatPlaceholder, { agent })} aria-label={fill(t.chatPlaceholder, { agent })} maxLength={32000} />
+          <textarea ref={box} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} placeholder={held ? t.askFirst : nativeCall && appCall !== 'off' ? fill(appCall === 'speaking' ? t.appCallSpeaking : appCall === 'thinking' || appCall === 'working' ? t.appCallThinking : t.appCallListening, { agent }) : voice === 'listening' ? (muted ? t.callMuted : t.voiceListening) : voice === 'speaking' ? t.callSpeaking : voice === 'waiting' ? fill(t.voiceThinking, { agent }) : fill(t.chatPlaceholder, { agent })} aria-label={fill(t.chatPlaceholder, { agent })} maxLength={32000} />
           <div className="chat-actions">
             <input ref={picker} type="file" multiple hidden onChange={(e) => addFiles(e.target.files)} />
             <button type="button" className="chat-icon" onClick={() => picker.current?.click()} aria-label={t.chatAttach} title={t.chatAttach}>
@@ -1308,7 +1324,14 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
                 </svg>
               </button>
             )}
-            <button type="button" className={`chat-icon${voice !== 'off' ? ' active' : ''}`} onClick={voice === 'off' ? startCall : endVoice} aria-label={voice === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop} title={voice === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop} aria-pressed={voice !== 'off'}>
+            <button
+              type="button"
+              className={`chat-icon${(nativeCall ? appCall !== 'off' : voice !== 'off') ? ' active' : ''}`}
+              onClick={nativeCall ? toggleAppCall : voice === 'off' ? startCall : endVoice}
+              aria-label={(nativeCall ? appCall === 'off' : voice === 'off') ? fill(t.voiceStart, { agent }) : t.voiceStop}
+              title={(nativeCall ? appCall === 'off' : voice === 'off') ? fill(t.voiceStart, { agent }) : t.voiceStop}
+              aria-pressed={nativeCall ? appCall !== 'off' : voice !== 'off'}
+            >
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3" />
               </svg>

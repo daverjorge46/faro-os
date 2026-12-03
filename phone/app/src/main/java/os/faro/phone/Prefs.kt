@@ -34,6 +34,9 @@ object Prefs {
     /** A spoken conversation is going on (shown on the app's screen). */
     fun talking(c: Context): Boolean = of(c).getBoolean("talking", false)
     fun setTalking(c: Context, on: Boolean) = of(c).edit().putBoolean("talking", on).apply()
+    /** The call as Faro shows it: off, listening, thinking, working, speaking. */
+    fun callState(c: Context): String = of(c).getString("call-state", "off") ?: "off"
+    fun setCallState(c: Context, state: String) = of(c).edit().putString("call-state", state).apply()
     fun agent(c: Context): String? = of(c).getString(AGENT, null)?.takeIf { it.isNotBlank() }
 
     fun setUrl(c: Context, url: String?) = of(c).edit().putString(URL, url).apply()

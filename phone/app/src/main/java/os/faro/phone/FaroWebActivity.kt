@@ -164,9 +164,13 @@ class FaroWebActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::web.isInitialized) web.onResume()
+        onScreen = true
+        FaroAccessibilityService.instance?.faroOnScreen(true)
     }
 
     override fun onPause() {
+        onScreen = false
+        FaroAccessibilityService.instance?.faroOnScreen(false)
         if (::web.isInitialized) {
             web.onPause()
             CookieManager.getInstance().flush()
@@ -201,8 +205,27 @@ class FaroWebActivity : Activity() {
         }
     }
 
+    /** Starts the app's own call (Faro is in front, so Android lets it use the microphone from now on, in the background too). */
+    private fun startNativeCall() {
+        if (FaroAccessibilityService.instance == null) {
+            Toast.makeText(this, getString(R.string.call_needs_service), Toast.LENGTH_LONG).show()
+            startActivity(Intent(this, MainActivity::class.java))
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), ASK_CALL)
+            return
+        }
+        startForegroundService(Intent(this, FaroVoiceService::class.java))
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == ASK_CALL) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startNativeCall()
+            else Toast.makeText(this, getString(R.string.mic_permission), Toast.LENGTH_LONG).show()
+            return
+        }
         if (requestCode != ASK_MIC) return
         val request = pendingPermission ?: return
         pendingPermission = null
@@ -298,6 +321,23 @@ class FaroWebActivity : Activity() {
         @JavascriptInterface
         fun version(): String = appVersion()
 
+        /** The call with the agent, run by the app: it goes on in the background. */
+        @JavascriptInterface
+        fun startCall() {
+            if (!fromFaro()) return
+            runOnUiThread { startNativeCall() }
+        }
+
+        @JavascriptInterface
+        fun endCall() {
+            if (!fromFaro()) return
+            FaroAccessibilityService.instance?.endConversation()
+        }
+
+        /** off, listening, thinking, working or speaking. */
+        @JavascriptInterface
+        fun callState(): String = Prefs.callState(this@FaroWebActivity)
+
         @JavascriptInterface
         fun openSettings() {
             if (!fromFaro()) return
@@ -323,5 +363,10 @@ class FaroWebActivity : Activity() {
     companion object {
         private const val PICK_FILES = 11
         private const val ASK_MIC = 12
+        private const val ASK_CALL = 13
+
+        /** Faro is the app in front (the call's pill stays off it). */
+        @Volatile
+        var onScreen = false
     }
 }

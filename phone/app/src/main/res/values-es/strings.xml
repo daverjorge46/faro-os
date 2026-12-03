@@ -77,4 +77,5 @@
     <string name="downloading">Descargando %1$s…</string>
     <string name="downloaded">Guardado en Descargas: %1$s</string>
     <string name="download_failed">No se pudo guardar el archivo.</string>
+    <string name="call_needs_service">Primero activa Faro Phone en Accesibilidad: la llamada funciona desde ahí.</string>
 </resources>

@@ -357,11 +357,29 @@ class FaroAccessibilityService : AccessibilityService() {
         tts = null
     }
 
+    private var lastState = ""
+
     private fun strip(state: String, line: String? = lastLine) {
         lastLine = line
-        bubble.show(state, line, conversation.active)
+        lastState = state
+        if (conversation.active) Prefs.setCallState(this, when {
+            state.startsWith("🔊") -> "speaking"
+            state.startsWith("💭") -> "thinking"
+            state.startsWith("⚙️") -> "working"
+            else -> "listening"
+        })
+        // Faro itself shows the call on screen: no pill on top of it.
+        if (FaroWebActivity.onScreen) bubble.remove() else bubble.show(state, line, conversation.active)
         main.removeCallbacks(idle)
         if (!conversation.active) main.postDelayed(idle, 90_000L)
+    }
+
+    /** Faro came to the front or left it: the pill goes or comes back. */
+    fun faroOnScreen(shown: Boolean) {
+        main.post {
+            if (shown) bubble.remove()
+            else if (conversation.active && lastState.isNotEmpty()) strip(lastState, lastLine)
+        }
     }
 
     /** Runs a command and says what the agent is doing; the strip lets the agent's touches through. */
@@ -475,6 +493,7 @@ class FaroAccessibilityService : AccessibilityService() {
 
     fun conversationChanged(on: Boolean) {
         Prefs.setTalking(this, on)
+        if (!on) Prefs.setCallState(this, "off")
         // Faro sends the agent's answers as its own voice while a call is on.
         socket?.send(JSONObject().put("type", "call").put("on", on).toString())
         if (on) strip("🎤 " + getString(R.string.conv_listening, agentName), getString(R.string.conv_hint))

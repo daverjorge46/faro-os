@@ -80,4 +80,5 @@
     <string name="downloading">Downloading %1$s…</string>
     <string name="downloaded">Saved to Downloads: %1$s</string>
     <string name="download_failed">The file could not be saved.</string>
+    <string name="call_needs_service">Turn on Faro Phone in Accessibility first: the call runs in it.</string>
 </resources>
