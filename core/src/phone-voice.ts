@@ -107,7 +107,9 @@ export class PhoneVoice {
   private open(): void {
     if (this.stopped) return;
     const ws = new WebSocket(this.config.engineUrl, {
-      headers: { origin: this.config.origin, ...identityHeaders(this.config, '127.0.0.1') },
+      // A loopback client address reads to the engine as a direct local connection, which trusted-proxy
+      // mode refuses (403); this side of Faro speaks for the owner from a documentation address.
+      headers: { origin: this.config.origin, ...identityHeaders(this.config, '192.0.2.1') },
     });
     this.ws = ws;
     ws.on('open', () => {
