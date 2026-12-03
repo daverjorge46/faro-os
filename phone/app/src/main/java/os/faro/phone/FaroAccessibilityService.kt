@@ -600,10 +600,20 @@ class FaroAccessibilityService : AccessibilityService() {
             origin == packageName -> Intent(this, FaroWebActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
             origin != null && origin.startsWith("org.chromium.webapk") -> packageManager.getLaunchIntentForPackage(origin)
             else -> null
-        } ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://$host/faro/")).also { if (origin == "com.android.chrome") it.setPackage(origin) }
+        } ?: installedFaro(host) // the installed Faro app runs inside Chrome, so Chrome is what shows in front
+            ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://$host/faro/"))
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try { startActivity(intent) } catch (e: Exception) { done(null, "could not open Faro"); return }
         main.postDelayed({ done(JSONObject().put("faro", faroVisible()), null) }, 900)
+    }
+
+    /** The Faro installed from the browser (a WebAPK), opened on its own window, if there is one. */
+    private fun installedFaro(host: String): Intent? {
+        val view = Intent(Intent.ACTION_VIEW, Uri.parse("https://$host/faro/"))
+        @Suppress("DEPRECATION")
+        val handlers = packageManager.queryIntentActivities(view, 0)
+        val webApk = handlers.firstOrNull { it.activityInfo.packageName.startsWith("org.chromium.webapk") } ?: return null
+        return view.setPackage(webApk.activityInfo.packageName)
     }
 
     /** Faro (the installed web app, or the browser it runs in) is visible somewhere on screen. */
