@@ -47,4 +47,7 @@
     <string name="bubble_hide">Hide</string>
     <string name="voice_on">Speak aloud: on</string>
     <string name="voice_off">Speak aloud: off</string>
+    <string name="voice_test">Test the voice</string>
+    <string name="voice_test_line">Hello, I am %1$s. This is how I will talk to you while I use your phone.</string>
+    <string name="voice_test_failed">The phone\'s text-to-speech did not start. In Android Settings → System → Languages → Text-to-speech output, choose Google\'s engine.</string>
 </resources>

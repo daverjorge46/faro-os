@@ -215,10 +215,31 @@ class MainActivity : Activity() {
         voiceButton = button("") { Prefs.setVoice(this, !Prefs.voice(this)) }
         root.addView(pauseButton)
         root.addView(voiceButton)
+        root.addView(button(getString(R.string.voice_test)) { testVoice() })
         root.addView(unlinkButton)
         root.addView(body(getString(R.string.private_note)).apply { setPadding(0, dp(18), 0, 0); alpha = 0.75f })
 
         return ScrollView(this).apply { addView(root) }
+    }
+
+    private var testTts: android.speech.tts.TextToSpeech? = null
+
+    /** Speaks one sentence, so the owner hears whether the phone's voice works at all. */
+    private fun testVoice() {
+        testTts?.shutdown()
+        val line = getString(R.string.voice_test_line, Prefs.agent(this) ?: getString(R.string.agent_default))
+        testTts = android.speech.tts.TextToSpeech(this) { status ->
+            if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+                testTts?.speak(line, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "faro-test")
+            } else {
+                runOnUiThread { android.widget.Toast.makeText(this, getString(R.string.voice_test_failed), android.widget.Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        testTts?.shutdown()
+        super.onDestroy()
     }
 
     /** Straight to Faro Phone's own switch when Android allows it, else the Accessibility list. */

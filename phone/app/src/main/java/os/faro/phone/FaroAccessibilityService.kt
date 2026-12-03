@@ -90,7 +90,19 @@ class FaroAccessibilityService : AccessibilityService() {
             registerReceiver(pauseReceiver, filter)
         }
         val nm = getSystemService(NotificationManager::class.java)
-        tts = TextToSpeech(this) { status -> ttsReady = status == TextToSpeech.SUCCESS }
+        tts = TextToSpeech(this) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) {
+                tts?.setAudioAttributes(
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                pendingSpeech?.let { (text, lang) -> main.post { speak(text, lang) } }
+            }
+            pendingSpeech = null
+        }
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW)
         )
@@ -317,6 +329,7 @@ class FaroAccessibilityService : AccessibilityService() {
     }
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var pendingSpeech: Pair<String, String>? = null
 
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)
 
@@ -415,16 +428,32 @@ class FaroAccessibilityService : AccessibilityService() {
         if (text.isEmpty()) { done(null, "nothing to say"); return }
         lastSaid = text
         showOverlay(text, maxOf(8_000L, text.length * 90L))
-        val spoken = args.optBoolean("speak", true) && Prefs.voice(this)
-        if (spoken) speak(text, args.optString("lang"))
-        done(JSONObject().put("shown", overlay != null).put("spoken", spoken && ttsReady), null)
+        val wanted = args.optBoolean("speak", true)
+        val voice = when {
+            !wanted -> "quiet"
+            !Prefs.voice(this) -> "voice off in the app"
+            else -> speak(text, args.optString("lang"))
+        }
+        done(JSONObject().put("shown", overlay != null).put("voice", voice), null)
     }
 
-    private fun speak(text: String, lang: String) {
-        val engine = tts ?: return
-        if (!ttsReady) return
-        if (lang.isNotBlank()) engine.setLanguage(Locale.forLanguageTag(lang))
-        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "faro-say")
+    /** Speaks, or says why it could not. */
+    private fun speak(text: String, lang: String): String {
+        val engine = tts ?: return "no text-to-speech on this phone"
+        if (!ttsReady) {
+            pendingSpeech = text to lang
+            return "voice starting, will speak shortly"
+        }
+        var note = "spoken"
+        if (lang.isNotBlank()) {
+            val result = engine.setLanguage(Locale.forLanguageTag(lang))
+            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                engine.setLanguage(Locale.getDefault())
+                note = "spoken in the phone's language: no voice installed for $lang"
+            }
+        }
+        val queued = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "faro-say")
+        return if (queued == TextToSpeech.SUCCESS) note else "the phone's voice engine refused to speak"
     }
 
     private fun openFaro() {

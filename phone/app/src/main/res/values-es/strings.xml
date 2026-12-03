@@ -44,4 +44,7 @@
     <string name="bubble_hide">Ocultar</string>
     <string name="voice_on">Hablar en voz alta: sí</string>
     <string name="voice_off">Hablar en voz alta: no</string>
+    <string name="voice_test">Probar la voz</string>
+    <string name="voice_test_line">Hola, soy %1$s. Así te hablaré mientras uso tu teléfono.</string>
+    <string name="voice_test_failed">La voz del teléfono no arrancó. En Ajustes de Android → Sistema → Idiomas → Salida de texto a voz, elige el motor de Google.</string>
 </resources>

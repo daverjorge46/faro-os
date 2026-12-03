@@ -114,7 +114,7 @@ export class PhoneChannel {
 
   private note(result: string): void {
     this.recent.unshift({ at: Date.now(), result });
-    this.recent.length = Math.min(this.recent.length, 10);
+    this.recent.length = Math.min(this.recent.length, 30);
   }
 
   private stillAllowed(phone: Connected): boolean {
@@ -200,12 +200,25 @@ export class PhoneChannel {
     if (phone.ws.readyState !== WebSocket.OPEN) return Promise.reject(new PhoneError(503, 'the phone disconnected'));
     const id = randomBytes(8).toString('hex');
     phone.view.lastCommandAt = Date.now();
+    const log = (result: string) => this.note(`${cmd}: ${result}`);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         phone.pending.delete(id);
+        log('no answer');
         reject(new PhoneError(504, 'the phone did not answer in time'));
       }, timeoutMs);
-      phone.pending.set(id, { resolve, reject, timer });
+      phone.pending.set(id, {
+        resolve: (value) => {
+          // What the owner may want to know, never what is on the screen or what was said.
+          log(cmd === 'say' ? `ok (${String(value.voice ?? '')})` : 'ok');
+          resolve(value);
+        },
+        reject: (error) => {
+          log(`refused (${error.message.slice(0, 80)})`);
+          reject(error);
+        },
+        timer,
+      });
       phone.ws.send(JSON.stringify({ type: 'cmd', id, cmd, args }));
     });
   }
