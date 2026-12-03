@@ -37,7 +37,7 @@ class MainActivity : Activity() {
     private lateinit var statusDot: View
     private lateinit var talkButton: android.widget.ImageView
     private lateinit var talkLabel: TextView
-    private lateinit var talkCard: View
+    private lateinit var talkCard: LinearLayout
     private lateinit var settingsBlock: View
     private lateinit var testResult: TextView
 
