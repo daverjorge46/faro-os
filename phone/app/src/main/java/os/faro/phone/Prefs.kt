@@ -31,6 +31,9 @@ object Prefs {
     /** Silence that ends a phrase in a spoken conversation. */
     fun pauseMs(c: Context): Int = of(c).getInt("pause-ms", 1500)
     fun setPauseMs(c: Context, ms: Int) = of(c).edit().putInt("pause-ms", ms).apply()
+    /** A spoken conversation is going on (shown on the app's screen). */
+    fun talking(c: Context): Boolean = of(c).getBoolean("talking", false)
+    fun setTalking(c: Context, on: Boolean) = of(c).edit().putBoolean("talking", on).apply()
     fun agent(c: Context): String? = of(c).getString(AGENT, null)?.takeIf { it.isNotBlank() }
 
     fun setUrl(c: Context, url: String?) = of(c).edit().putString(URL, url).apply()

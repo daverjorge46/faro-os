@@ -33,7 +33,7 @@ class FaroVoiceService : Service() {
         )
         val agent = Prefs.agent(this) ?: getString(R.string.agent_default)
         val notification = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_faro)
+            .setSmallIcon(R.drawable.ic_notif)
             .setContentTitle(getString(R.string.voice_notif, agent))
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, getString(R.string.bubble_end), end).build())

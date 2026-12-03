@@ -11,7 +11,6 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -30,11 +29,15 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var linkInfo: TextView
     private lateinit var linkInput: EditText
-    private lateinit var pauseButton: Button
-    private lateinit var unlinkButton: Button
-    private lateinit var voiceButton: Button
-    private lateinit var langButton: Button
-    private lateinit var pauseLenButton: Button
+    private lateinit var pauseButton: TextView
+    private lateinit var unlinkButton: TextView
+    private lateinit var voiceButton: TextView
+    private lateinit var langButton: TextView
+    private lateinit var pauseLenButton: TextView
+    private lateinit var statusDot: View
+    private lateinit var talkButton: android.widget.ImageView
+    private lateinit var talkLabel: TextView
+    private lateinit var talkCard: View
     private lateinit var settingsBlock: View
     private lateinit var testResult: TextView
 
@@ -42,6 +45,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = Style.BG
+        window.navigationBarColor = Style.BG
         setContentView(buildUi())
         val wanted = mutableListOf("android.permission.RECORD_AUDIO")
         if (Build.VERSION.SDK_INT >= 33) wanted += "android.permission.POST_NOTIFICATIONS"
@@ -122,7 +127,9 @@ class MainActivity : Activity() {
         val on = serviceEnabled()
         val agent = Prefs.agent(this) ?: getString(R.string.agent_default)
         linkInfo.text = if (url != null) "✓ " + getString(R.string.link_saved, Uri.parse(url).host ?: "?") else getString(R.string.link_hint)
+        linkInfo.setTextColor(if (url != null) Style.OK else Style.MUTED)
         settingsBlock.visibility = if (on) View.GONE else View.VISIBLE
+        val online = url != null && on && !Prefs.paused(this) && Prefs.status(this) == "online"
         status.text = when {
             url == null -> getString(R.string.status_unpaired)
             !on -> getString(R.string.status_off)
@@ -134,6 +141,18 @@ class MainActivity : Activity() {
                 else -> getString(R.string.status_offline)
             }
         }
+        (statusDot.background as? android.graphics.drawable.GradientDrawable)?.setColor(
+            when {
+                online -> Style.OK
+                url == null || !on -> Style.MUTED
+                Prefs.status(this) == "refused" -> Style.DANGER
+                else -> Style.LAMP
+            }
+        )
+        val talking = Prefs.talking(this)
+        talkButton.setImageResource(if (talking) R.drawable.ic_stop else R.drawable.ic_mic)
+        talkLabel.text = if (talking) getString(R.string.conv_end_with, agent) else getString(R.string.conv_start, agent)
+        talkCard.alpha = if (online) 1f else 0.45f
         pauseButton.visibility = if (url != null) View.VISIBLE else View.GONE
         pauseButton.text = getString(if (Prefs.paused(this)) R.string.resume else R.string.pause)
         unlinkButton.visibility = if (url != null) View.VISIBLE else View.GONE
@@ -142,100 +161,134 @@ class MainActivity : Activity() {
         pauseLenButton.text = getString(R.string.voice_pause, Prefs.pauseMs(this) / 1000.0)
     }
 
+    private fun talk() {
+        if (Prefs.talking(this)) FaroAccessibilityService.instance?.endConversation()
+        else startActivity(Intent(this, VoiceActivity::class.java))
+    }
+
     private fun buildUi(): View {
-        val pad = dp(20)
-        val root = LinearLayout(this).apply {
+        val c = this
+        val pad = Style.dp(c, 18f)
+        val root = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad + dp(16), pad, pad)
-        }
-        fun heading(text: String) = TextView(this).apply {
-            this.text = text
-            textSize = 17f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, dp(22), 0, dp(6))
-        }
-        fun body(text: String = "") = TextView(this).apply {
-            this.text = text
-            textSize = 15f
-            setLineSpacing(0f, 1.15f)
-        }
-        fun button(text: String, onClick: () -> Unit) = Button(this).apply {
-            this.text = text
-            isAllCaps = false
-            setOnClickListener { onClick() }
+            setPadding(pad, pad, pad, pad * 2)
         }
 
-        root.addView(TextView(this).apply {
-            text = getString(R.string.app_name)
-            textSize = 26f
-            setTypeface(typeface, Typeface.BOLD)
+        // Header: the lamp, the name, how it is now.
+        val header = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(android.widget.ImageView(c).apply {
+            setImageResource(R.drawable.ic_faro)
+            background = Style.rounded(c, Style.BG, 14f)
+            clipToOutline = true
+            layoutParams = LinearLayout.LayoutParams(Style.dp(c, 48f), Style.dp(c, 48f)).apply { marginEnd = Style.dp(c, 12f) }
         })
-        root.addView(body(getString(R.string.intro)))
+        val heading = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        heading.addView(TextView(c).apply {
+            text = getString(R.string.app_name)
+            setTextColor(Style.TEXT)
+            textSize = 22f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        })
+        val statusRow = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        statusDot = Style.dot(c, Style.MUTED)
+        status = Style.body(c).apply { textSize = 13f }
+        statusRow.addView(statusDot)
+        statusRow.addView(status)
+        heading.addView(statusRow)
+        header.addView(heading)
+        root.addView(header)
+        root.addView(Style.body(c, getString(R.string.intro)).apply { setPadding(0, Style.dp(c, 12f), 0, 0) })
 
-        status = body().apply {
-            textSize = 16f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, dp(16), 0, 0)
-        }
-        root.addView(status)
+        // Talk: the one big button.
+        talkCard = Style.card(c).apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(pad, pad + pad / 2, pad, pad + pad / 2) }
+        talkButton = Style.iconButton(c, R.drawable.ic_mic, 88f, true) { talk() }
+        talkCard.addView(talkButton)
+        talkLabel = Style.title(c, "").apply { gravity = Gravity.CENTER; setPadding(0, Style.dp(c, 12f), 0, 0) }
+        talkCard.addView(talkLabel)
+        talkCard.addView(Style.body(c, getString(R.string.conv_hint)).apply { gravity = Gravity.CENTER; textSize = 13f })
+        root.addView(talkCard)
 
-        root.addView(heading(getString(R.string.step_link)))
-        linkInfo = body()
-        root.addView(linkInfo)
-        linkInput = EditText(this).apply {
+        // 1. Link
+        val linkCard = Style.card(c)
+        linkCard.addView(Style.title(c, getString(R.string.step_link)))
+        linkInfo = Style.body(c)
+        linkCard.addView(linkInfo)
+        linkInput = EditText(c).apply {
             hint = getString(R.string.link_input_hint)
             isSingleLine = true
+            setTextColor(Style.TEXT)
+            setHintTextColor(Style.MUTED)
+            textSize = 14f
+            background = Style.rounded(c, Style.SUNKEN, 12f, Style.LINE)
+            val p = Style.dp(c, 12f)
+            setPadding(p, p, p, p)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Style.dp(c, 10f) }
         }
-        root.addView(linkInput)
-        testResult = body().apply { visibility = View.GONE; setTypeface(typeface, Typeface.BOLD) }
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.START }
-        row.addView(button(getString(R.string.link_paste)) {
+        linkCard.addView(linkInput)
+        val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(Style.button(c, getString(R.string.link_paste), "primary") {
             val clip = getSystemService(ClipboardManager::class.java).primaryClip
-            val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+            val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(c)?.toString().orEmpty()
             saveLink(text)
         })
-        row.addView(button(getString(R.string.link_save)) { saveLink(linkInput.text.toString()) })
-        row.addView(button(getString(R.string.test_link)) { testLink() })
-        root.addView(row)
-        root.addView(testResult)
+        row.addView(Style.button(c, getString(R.string.link_save)) { saveLink(linkInput.text.toString()) })
+        row.addView(Style.button(c, getString(R.string.test_link)) { testLink() })
+        linkCard.addView(row)
+        testResult = Style.body(c, muted = false).apply { visibility = View.GONE; setPadding(0, Style.dp(c, 10f), 0, 0) }
+        linkCard.addView(testResult)
+        root.addView(linkCard)
 
-        settingsBlock = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(heading(getString(R.string.step_access)))
-            addView(button(getString(R.string.open_settings)) { openServiceSettings() })
-            addView(body(getString(R.string.restricted_help)))
-            addView(button(getString(R.string.open_app_info)) {
-                startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
-                )
-            })
-        }
-        root.addView(settingsBlock)
-
-        root.addView(heading(getString(R.string.step_control)))
-        root.addView(button(getString(R.string.conv_start, Prefs.agent(this) ?: getString(R.string.agent_default))) {
-            startActivity(Intent(this, VoiceActivity::class.java))
+        // 2. Switch it on (only while it is off)
+        val accessCard = Style.card(c)
+        accessCard.addView(Style.title(c, getString(R.string.step_access)))
+        accessCard.addView(Style.button(c, getString(R.string.open_settings), "primary") { openServiceSettings() })
+        accessCard.addView(Style.body(c, getString(R.string.restricted_help)).apply { setPadding(0, Style.dp(c, 10f), 0, 0) })
+        accessCard.addView(Style.button(c, getString(R.string.open_app_info)) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         })
-        pauseButton = button("") { Prefs.setPaused(this, !Prefs.paused(this)) }
-        unlinkButton = button(getString(R.string.unlink)) {
-            Prefs.setUrl(this, null)
-            Prefs.setPaused(this, false)
-        }
-        voiceButton = button("") { Prefs.setVoice(this, !Prefs.voice(this)) }
-        root.addView(pauseButton)
-        langButton = button("") { Prefs.setVoiceLang(this, if (Prefs.voiceLang(this).startsWith("es")) "en-US" else "es-ES") }
-        root.addView(voiceButton)
-        root.addView(langButton)
-        pauseLenButton = button("") {
-            val steps = listOf(1000, 1500, 2200, 3000)
-            Prefs.setPauseMs(this, steps[(steps.indexOf(Prefs.pauseMs(this)) + 1) % steps.size])
-        }
-        root.addView(pauseLenButton)
-        root.addView(button(getString(R.string.voice_test)) { testVoice() })
-        root.addView(unlinkButton)
-        root.addView(body(getString(R.string.private_note)).apply { setPadding(0, dp(18), 0, 0); alpha = 0.75f })
+        settingsBlock = accessCard
+        root.addView(accessCard)
 
-        return ScrollView(this).apply { addView(root) }
+        // Voice
+        val voiceCard = Style.card(c)
+        voiceCard.addView(Style.title(c, getString(R.string.voice_title)))
+        voiceButton = Style.button(c, "") { Prefs.setVoice(c, !Prefs.voice(c)) }
+        langButton = Style.button(c, "") { Prefs.setVoiceLang(c, if (Prefs.voiceLang(c).startsWith("es")) "en-US" else "es-ES") }
+        pauseLenButton = Style.button(c, "") {
+            val steps = listOf(1000, 1500, 2200, 3000)
+            Prefs.setPauseMs(c, steps[(steps.indexOf(Prefs.pauseMs(c)) + 1) % steps.size])
+        }
+        voiceCard.addView(voiceButton)
+        voiceCard.addView(langButton)
+        voiceCard.addView(pauseLenButton)
+        voiceCard.addView(Style.button(c, getString(R.string.voice_test)) { testVoice() })
+        root.addView(voiceCard)
+
+        // Control
+        val controlCard = Style.card(c)
+        controlCard.addView(Style.title(c, getString(R.string.step_control)))
+        pauseButton = Style.button(c, "") { Prefs.setPaused(c, !Prefs.paused(c)) }
+        unlinkButton = Style.button(c, getString(R.string.unlink), "danger") {
+            Prefs.setUrl(c, null)
+            Prefs.setPaused(c, false)
+        }
+        controlCard.addView(pauseButton)
+        controlCard.addView(unlinkButton)
+        root.addView(controlCard)
+
+        root.addView(Style.body(c, getString(R.string.private_note)).apply { textSize = 12f; setPadding(Style.dp(c, 4f), Style.dp(c, 18f), Style.dp(c, 4f), 0) })
+
+        return ScrollView(c).apply {
+            setBackgroundColor(Style.BG)
+            isFillViewport = true
+            addView(root)
+            // Android 15 draws apps under the status and navigation bars: keep clear of them.
+            setOnApplyWindowInsetsListener { v, insets ->
+                val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                insets
+            }
+        }
     }
 
     private var testTts: android.speech.tts.TextToSpeech? = null

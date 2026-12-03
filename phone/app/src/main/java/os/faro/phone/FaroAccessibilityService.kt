@@ -229,7 +229,7 @@ class FaroAccessibilityService : AccessibilityService() {
             else -> getString(R.string.status_offline)
         }
         val builder = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_faro)
+            .setSmallIcon(R.drawable.ic_notif)
             .setContentTitle(title)
             .setContentIntent(open)
             .setOngoing(true)
@@ -330,6 +330,7 @@ class FaroAccessibilityService : AccessibilityService() {
     }
 
     private fun tearDownVoice() {
+        Prefs.setTalking(this, false)
         if (!::bubble.isInitialized) return
         conversation.stop()
         FaroVoiceService.stop(this)
@@ -444,6 +445,7 @@ class FaroAccessibilityService : AccessibilityService() {
     }
 
     fun conversationChanged(on: Boolean) {
+        Prefs.setTalking(this, on)
         if (on) strip("🎤 " + getString(R.string.conv_listening, agentName), getString(R.string.conv_hint))
         else if (bubble.shown) strip(getString(R.string.conv_ended), null)
     }

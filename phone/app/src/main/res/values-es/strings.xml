@@ -64,10 +64,12 @@
     <string name="conv_listening">%1$s te escucha</string>
     <string name="conv_hint">Solo habla. El micrófono se pausa mientras el agente habla.</string>
     <string name="conv_ended">Conversación terminada</string>
-    <string name="conv_start">🎤 Hablar con %1$s</string>
+    <string name="conv_start">Hablar con %1$s</string>
     <string name="voice_channel">Conversación con el agente</string>
     <string name="voice_notif">Hablando con %1$s</string>
     <string name="conv_hearing">Te oigo…</string>
     <string name="conv_transcribing">Entendido, lo paso a texto…</string>
     <string name="voice_pause">Pausa antes de enviar: %1$.1f s</string>
+    <string name="conv_end_with">Terminar la conversación</string>
+    <string name="voice_title">Voz</string>
 </resources>

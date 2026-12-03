@@ -3,42 +3,54 @@ package os.faro.phone
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * A small strip that stays put while the agent uses the phone or the owner talks with it.
- * It never hides to get out of the way: while the agent touches the screen it lets the
- * touch through instead, and it can be dragged anywhere.
+ * A small pill in Faro's style that stays put during a spoken conversation: a light that
+ * says what is happening (listening, thinking, speaking, working), the last words, and
+ * round buttons to talk or end, open Faro, and close. It lets the agent's touches through
+ * and can be dragged anywhere.
  */
 class Bubble(private val service: FaroAccessibilityService, private val onTalk: () -> Unit, private val onFaro: () -> Unit, private val onClose: () -> Unit) {
 
     private val wm = service.getSystemService(WindowManager::class.java)
     private var box: LinearLayout? = null
     private var params: WindowManager.LayoutParams? = null
+    private lateinit var light: View
     private lateinit var stateView: TextView
     private lateinit var lineView: TextView
-    private lateinit var talkChip: TextView
+    private lateinit var talkButton: ImageView
 
     val shown: Boolean get() = box != null
 
-    private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, service.resources.displayMetrics)
+    private fun dp(v: Float) = Style.dp(service, v)
 
+    /** `state` may start with an emoji naming the moment (🎤 💭 🔊 ⚙️ ⚠️): it becomes the light's color. */
     fun show(state: String, line: String?, talking: Boolean) {
         if (!Prefs.bubble(service)) return
         if (box == null && !create()) return
-        stateView.text = state
+        val (color, text) = when {
+            state.startsWith("🎤") -> Style.LAMP to state.removePrefix("🎤")
+            state.startsWith("💭") -> Style.MUTED to state.removePrefix("💭")
+            state.startsWith("🔊") -> Style.EMBER to state.removePrefix("🔊")
+            state.startsWith("⚙️") -> Style.LAMP_HOT to state.removePrefix("⚙️")
+            state.startsWith("⚠️") -> Style.DANGER to state.removePrefix("⚠️")
+            else -> Style.MUTED to state
+        }
+        (light.background as GradientDrawable).setColor(color)
+        stateView.text = text.trim()
         lineView.text = line.orEmpty()
         lineView.visibility = if (line.isNullOrBlank()) View.GONE else View.VISIBLE
-        talkChip.text = service.getString(if (talking) R.string.bubble_end else R.string.bubble_talk)
+        talkButton.setImageResource(if (talking) R.drawable.ic_stop else R.drawable.ic_mic)
     }
 
-    /** While the agent taps or swipes, its touches go through the strip to the app underneath. */
+    /** While the agent taps or swipes, its touches go through the pill to the app underneath. */
     fun passThrough(on: Boolean) {
         val b = box ?: return
         val p = params ?: return
@@ -55,50 +67,48 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
     }
 
     private fun create(): Boolean {
-        val pad = dp(12f).toInt()
+        val metrics = service.resources.displayMetrics
+        val maxText = minOf(metrics.widthPixels - dp(180f), dp(220f))
         val b = LinearLayout(service).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14f), dp(8f), dp(8f), dp(8f))
+            background = Style.rounded(service, 0xF2131929.toInt(), 999f, 0x66FFB547)
+            elevation = dp(10f).toFloat()
+        }
+        light = Style.dot(service, Style.LAMP, 10f)
+        b.addView(light)
+        val texts = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad + pad / 3, pad * 2 / 3, pad + pad / 3, pad * 2 / 3)
-            background = GradientDrawable().apply {
-                cornerRadius = dp(22f)
-                setColor(0xF20B0F1A.toInt())
-                setStroke(dp(1f).toInt(), 0x88FFB547.toInt())
-            }
-            elevation = dp(10f)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(10f) }
         }
         stateView = TextView(service).apply {
-            setTextColor(0xFFFFB547.toInt())
-            textSize = 14f
-            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Style.TEXT)
+            textSize = 13f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             maxLines = 1
+            maxWidth = maxText
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
         lineView = TextView(service).apply {
-            setTextColor(0xFFF3F4F6.toInt())
-            textSize = 14f
+            setTextColor(Style.MUTED)
+            textSize = 12f
             maxLines = 2
-            setPadding(0, dp(2f).toInt(), 0, 0)
+            maxWidth = maxText
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        fun chip(label: String, onClick: () -> Unit) = TextView(service).apply {
-            this.text = label
-            setTextColor(0xFFFFB547.toInt())
-            textSize = 14f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, dp(8f).toInt(), dp(20f).toInt(), dp(2f).toInt())
-            setOnClickListener { onClick() }
-        }
-        talkChip = chip(service.getString(R.string.bubble_talk)) { onTalk() }
-        val row = LinearLayout(service).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(talkChip)
-        row.addView(chip(service.getString(R.string.bubble_faro)) { onFaro() })
-        row.addView(chip(service.getString(R.string.bubble_hide)) { onClose() })
-        b.addView(stateView)
-        b.addView(lineView)
-        b.addView(row)
+        texts.addView(stateView)
+        texts.addView(lineView)
+        b.addView(texts)
+        talkButton = Style.iconButton(service, R.drawable.ic_mic, 40f, true) { onTalk() }
+        b.addView(talkButton)
+        b.addView(Style.iconButton(service, R.drawable.ic_chat, 36f, false) { onFaro() }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginStart = dp(6f)
+        })
+        b.addView(Style.iconButton(service, R.drawable.ic_close, 36f, false) { onClose() }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginStart = dp(6f)
+        })
 
-        val metrics = service.resources.displayMetrics
-        val width = minOf(metrics.widthPixels - dp(24f).toInt(), dp(280f).toInt())
-        stateView.maxWidth = width
-        lineView.maxWidth = width
         val p = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -108,7 +118,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             val saved = Prefs.bubbleAt(service)
-            x = saved?.first ?: (metrics.widthPixels - width - dp(12f).toInt())
+            x = saved?.first ?: dp(12f)
             y = saved?.second ?: (metrics.heightPixels * 0.62f).toInt()
         }
 

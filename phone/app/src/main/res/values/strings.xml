@@ -67,10 +67,12 @@
     <string name="conv_listening">%1$s is listening</string>
     <string name="conv_hint">Just talk. The microphone pauses while the agent speaks.</string>
     <string name="conv_ended">Conversation ended</string>
-    <string name="conv_start">🎤 Talk with %1$s</string>
+    <string name="conv_start">Talk with %1$s</string>
     <string name="voice_channel">Conversation with the agent</string>
     <string name="voice_notif">Talking with %1$s</string>
     <string name="conv_hearing">Hearing you…</string>
     <string name="conv_transcribing">Got it, writing it down…</string>
     <string name="voice_pause">Pause before sending: %1$.1f s</string>
+    <string name="conv_end_with">End the conversation</string>
+    <string name="voice_title">Voice</string>
 </resources>
