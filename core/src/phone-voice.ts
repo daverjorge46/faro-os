@@ -66,6 +66,9 @@ export class PhoneVoice {
   /** The conversation the owner last talked in from the phone, or saw the agent answer in. */
   private sessionKey = 'main';
   private askedAt = 0;
+  private lastFinalAt = 0;
+  /** For the owner's diagnostics: whether the agent's answers are being heard here. */
+  readonly seen = { connected: false, chatEvents: 0, finals: 0, lastFinalAt: 0 };
   private readonly config: Config;
   private readonly phones: PhoneChannel;
 
@@ -119,6 +122,7 @@ export class PhoneVoice {
       })
         .then(() => {
           this.attempt = 0;
+          this.seen.connected = true;
           return this.request('sessions.subscribe', {}).catch(() => undefined);
         })
         .catch(() => ws.close());
@@ -143,6 +147,7 @@ export class PhoneVoice {
     });
     ws.on('close', () => {
       if (this.ws !== ws) return;
+      this.seen.connected = false;
       this.ws = undefined;
       for (const waiting of this.pending.values()) {
         clearTimeout(waiting.timer);
@@ -158,12 +163,24 @@ export class PhoneVoice {
 
   private onChat(payload: Raw): void {
     if (typeof payload.sessionKey === 'string' && payload.sessionKey) this.sessionKey = payload.sessionKey;
+    const finished = payload.state === 'final' || payload.state === 'error' || payload.state === 'aborted';
+    this.seen.chatEvents++;
+    if (finished) {
+      this.seen.finals++;
+      this.seen.lastFinalAt = Date.now();
+    }
+    // The agent used the phone during this answer: when it is done, the owner goes back to
+    // Faro, where the call and the conversation are, instead of being left in another app.
+    const usedPhone = finished && this.phones.lastActionAt > this.lastFinalAt;
+    if (finished) this.lastFinalAt = Date.now();
+    const back = usedPhone ? this.phones.command(undefined, 'done', {}).catch(() => undefined) : Promise.resolve();
     if (!this.active()) return;
     let text = '';
     if (payload.state === 'final') text = speakable(textOf((payload.message as Raw | undefined)?.content));
     else if (payload.state === 'error') text = 'No pude terminar. / I could not finish.';
     if (!text) return;
-    this.phones.command(undefined, 'say', { text, lang: languageOf(text), relay: true }).catch(() => undefined);
+    // After the trip back: Faro on screen reads its own answers; the phone speaks only elsewhere.
+    void back.then(() => this.phones.command(undefined, 'say', { text, lang: languageOf(text), relay: true }).catch(() => undefined));
   }
 
   private request(method: string, params: unknown, timeoutMs = 20_000): Promise<unknown> {

@@ -105,6 +105,8 @@ export class PhoneChannel {
   }
 
   private keys = new Map<WebSocket, string>();
+  /** When the agent last looked at or touched a phone's screen (not counting speech). */
+  lastActionAt = 0;
   /** Where what the owner says in the phone's bubble goes (the agent's chat). */
   onAsk: ((text: string) => Promise<void>) | undefined;
   /** Turns a phrase recorded on the phone into text (faro-stt). */
@@ -236,6 +238,7 @@ export class PhoneChannel {
     if (phone.ws.readyState !== WebSocket.OPEN) return Promise.reject(new PhoneError(503, 'the phone disconnected'));
     const id = randomBytes(8).toString('hex');
     phone.view.lastCommandAt = Date.now();
+    if (!['say', 'done', 'info', 'apps'].includes(cmd)) this.lastActionAt = Date.now();
     const log = (result: string) => this.note(`${cmd}: ${result}`);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {

@@ -352,6 +352,11 @@ class FaroAccessibilityService : AccessibilityService() {
         describe(cmd, args)?.let { action ->
             if (conversation.active && !speakingNow) strip("⚙️ " + getString(R.string.agent_doing, agentName, action))
         }
+        // Remember where the owner was before the agent took them elsewhere: 'done' goes back there.
+        if (cmd == "open" && returnTo == null) returnTo = foreground() ?: ""
+        // If the agent goes quiet without saying it is done, go back anyway after a while.
+        main.removeCallbacks(idleReturn)
+        if (returnTo != null && cmd != "done") main.postDelayed(idleReturn, 60_000L)
         val touches = cmd in TOUCH_COMMANDS
         if (touches) bubble.passThrough(true)
         execute(cmd, args) { result, error ->
@@ -580,13 +585,25 @@ class FaroAccessibilityService : AccessibilityService() {
         }
     }
 
-    /** Back to Faro when the agent is done with the phone. */
+    private var returnTo: String? = null
+    private val idleReturn = Runnable { if (returnTo != null) backToFaro { _, _ -> } }
+
+    /** Back to the Faro the owner was in (the installed web app, the browser, or this app's) when the agent is done. */
     private fun backToFaro(done: (JSONObject?, String?) -> Unit) {
-        if (Prefs.url(this) == null) { done(null, "not linked"); return }
-        val intent = Intent(this, FaroWebActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        val host = Prefs.url(this)?.let { Uri.parse(it).host }
+        if (host == null) { done(null, "not linked"); return }
+        val origin = returnTo
+        returnTo = null
+        main.removeCallbacks(idleReturn)
+        if (origin == null && faroVisible()) { done(JSONObject().put("faro", true), null); return }
+        val intent = when {
+            origin == packageName -> Intent(this, FaroWebActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            origin != null && origin.startsWith("org.chromium.webapk") -> packageManager.getLaunchIntentForPackage(origin)
+            else -> null
+        } ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://$host/faro/")).also { if (origin == "com.android.chrome") it.setPackage(origin) }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try { startActivity(intent) } catch (e: Exception) { done(null, "could not open Faro"); return }
-        main.postDelayed({ done(JSONObject().put("faro", faroVisible()), null) }, 800)
+        main.postDelayed({ done(JSONObject().put("faro", faroVisible()), null) }, 900)
     }
 
     /** Faro (the installed web app, or the browser it runs in) is visible somewhere on screen. */

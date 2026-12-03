@@ -283,6 +283,12 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const cutIn = useRef(false);
   const wakeLock = useRef<{ release(): Promise<void> } | null>(null);
   const spoken = useRef('');
+  /** The last answer read aloud, by its words: a reloaded conversation gives messages new ids. */
+  const spokenText = useRef('');
+  /** When the person last spoke a message in a call. */
+  const lastAskAt = useRef(0);
+  /** Picks a call up again when Faro comes back to the screen (see below). */
+  const resumeCall = useRef<(attempt?: number) => void>(() => undefined);
   const agent = state.agentName;
   // Whether this server transcribes speech itself; known after one quick check.
   const [, setServerSpeech] = useState(false);
@@ -477,7 +483,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       if (document.visibilityState !== 'visible') return;
       gw.wake();
       loadRequests();
-      if (!running.current) loadHistory();
+      if (voiceOn.current) resumeCall.current();
+      else if (!running.current) loadHistory();
     };
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', wake);
@@ -737,6 +744,9 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     const Recognizer = recognitionClass();
     if (!Recognizer || !voiceOn.current) return;
     setVoice('listening');
+    // Faro is not on screen (the agent opened another app): the phone would cut the microphone
+    // and the call would seem to hang up. It waits instead, and listens again on return.
+    if (document.visibilityState === 'hidden') return;
     // Muted: the conversation stays open, and nothing is taken down until the microphone is opened again.
     if (mutedNow.current || heldNow.current) {
       // Muted mid-phrase: what was already said still goes out.
@@ -804,6 +814,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       const note = cutIn.current ? `${CUT_IN_NOTE}\n${SPOKEN_NOTE}` : SPOKEN_NOTE;
       cutIn.current = false;
       setVoice('waiting');
+      lastAskAt.current = Date.now();
       send(`${said}\n\n${note}`);
     };
     try {
@@ -918,8 +929,11 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // When the answer to something said aloud is complete, say it, then listen again.
   const last = chat.messages[chat.messages.length - 1];
   useEffect(() => {
-    if (voice !== 'waiting' || chat.run || !last || last.role !== 'assistant' || spoken.current === last.id) return;
+    if (voice !== 'waiting' || chat.run || !last || last.role !== 'assistant' || spoken.current === last.id || spokenText.current === last.text) return;
+    // Off screen the phone would not play it: it is read when Faro comes back.
+    if (document.visibilityState === 'hidden') return;
     spoken.current = last.id;
+    spokenText.current = last.text;
     const words = forSpeech(splitMedia(last.text).text);
     if (!words) return listen();
     setVoice('speaking');
@@ -955,6 +969,49 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       })
       .catch(browserVoice);
   }, [voice, chat.run, last, listen]);
+
+  // ---- a call survives Faro going to the background -------------------------------
+  // While the agent uses other apps Faro is off screen and the phone cuts its microphone.
+  // The call does not end: on return it catches up with the conversation, reads what the
+  // agent answered meanwhile, then listens again.
+  resumeCall.current = (attempt = 0) => {
+    const gw = gateway.current;
+    if (!gw || !voiceOn.current) return;
+    const lock = (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock;
+    void lock
+      ?.request('screen')
+      .then((held) => {
+        if (voiceOn.current) wakeLock.current = held;
+        else void held.release();
+      })
+      .catch(() => undefined);
+    const asked = sessionKey.current || 'main';
+    gw.request<History>('chat.history', { sessionKey: asked, limit: 200 }, 15_000)
+      .then((history) => {
+        if (!voiceOn.current || !sameSession(sessionKey.current || 'main', asked)) return;
+        const messages = fromHistory(history.messages);
+        const latest = messages[messages.length - 1];
+        const answered = latest?.role === 'assistant' && (!latest.at || latest.at >= lastAskAt.current - 1000);
+        // An answer that arrived while away also ends the run this screen was still showing.
+        setChat((current) => ({ ...current, messages, stale: false, ...(answered ? { run: null } : {}) }));
+        if (answered && latest.text !== spokenText.current) setVoice('waiting');
+        else if (!answered && voiceNow.current === 'waiting') return;
+        else listen();
+      })
+      // Coming back, the line is often still reconnecting: try again shortly.
+      .catch(() => (attempt < 4 ? void window.setTimeout(() => resumeCall.current(attempt + 1), 1500) : listen()));
+  };
+  useEffect(() => {
+    const away = () => {
+      if (document.visibilityState !== 'hidden' || !voiceOn.current) return;
+      const rec = recognition.current;
+      recognition.current = null;
+      rec?.abort();
+      setHeard('');
+    };
+    document.addEventListener('visibilitychange', away);
+    return () => document.removeEventListener('visibilitychange', away);
+  }, []);
 
   // ---- keeping the latest in view, unless the person scrolled up to read ----------
   useLayoutEffect(() => {

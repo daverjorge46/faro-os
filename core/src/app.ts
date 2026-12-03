@@ -792,7 +792,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
 
     // ---- Faro Phone: the app this server builds, and the phones running it --------------
     if (route === 'GET /api/phones/app') {
-      return sendJson(res, 200, { build: await phoneBuild(), phones: phones.list(), attempts: phones.connectionLog(), on: phonesOn() });
+      return sendJson(res, 200, { build: await phoneBuild(), phones: phones.list(), attempts: phones.connectionLog(), voice: phoneVoice.seen, on: phonesOn() });
     }
     if (route === 'POST /api/phones/app-link') {
       if (!phonesOn()) throw new HttpError(409, 'Turn on phones first');
