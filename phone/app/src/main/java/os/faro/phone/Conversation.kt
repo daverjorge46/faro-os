@@ -32,6 +32,11 @@ import kotlin.math.sqrt
 class Conversation(private val host: CallHost) {
 
     var active = false
+
+    companion object {
+        /** The owner muted the microphone: the call goes on (the agent keeps working and talking), nothing is heard. */
+        @Volatile var muted = false
+    }
         private set
     @Volatile private var speaking = false
     private var thread: Thread? = null
@@ -43,6 +48,7 @@ class Conversation(private val host: CallHost) {
 
     fun start() {
         if (active) return
+        muted = false
         active = true
         enterCall()
         host.conversationChanged(true)
@@ -188,6 +194,15 @@ class Conversation(private val host: CallHost) {
             while (active && !Thread.currentThread().isInterrupted) {
                 val n = recorder.read(frame, 0, frame.size)
                 if (n <= 0) continue
+                // Muted: the microphone stays open (so headphones and music keep their route),
+                // but nothing is kept, sent or taken as the owner speaking over the agent.
+                if (muted) {
+                    inPhrase = false
+                    loud = 0
+                    phrase.clear()
+                    preroll.clear()
+                    continue
+                }
                 val slice = frame.copyOf(n)
                 val level = rms(slice, n)
                 // While the agent speaks, what is left of its echo must not count as the owner:
@@ -240,8 +255,12 @@ class Conversation(private val host: CallHost) {
 
     private fun wav(frames: List<ShortArray>, rate: Int): ByteArray {
         val samples = frames.sumOf { it.size }
+        // A soft voice is raised (up to 4x, never clipping) so the words come through clearly.
+        var peak = 1
+        for (f in frames) for (s in f) peak = maxOf(peak, kotlin.math.abs(s.toInt()))
+        val gain = minOf(4.0, 26_000.0 / peak).coerceAtLeast(1.0)
         val pcm = ByteBuffer.allocate(samples * 2).order(ByteOrder.LITTLE_ENDIAN)
-        for (f in frames) for (s in f) pcm.putShort(s)
+        for (f in frames) for (s in f) pcm.putShort((s * gain).toInt().coerceIn(-32768, 32767).toShort())
         val out = ByteArrayOutputStream(44 + samples * 2)
         val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
         header.put("RIFF".toByteArray()).putInt(36 + samples * 2).put("WAVE".toByteArray())

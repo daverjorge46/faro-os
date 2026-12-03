@@ -342,6 +342,17 @@ class FaroWebActivity : Activity() {
         @JavascriptInterface
         fun callState(): String = Prefs.callState(this@FaroWebActivity)
 
+        /** The microphone is muted during the call (the call goes on). */
+        @JavascriptInterface
+        fun muted(): Boolean = Prefs.talking(this@FaroWebActivity) && Conversation.muted
+
+        @JavascriptInterface
+        fun setMuted(on: Boolean) {
+            if (!fromFaro() || !Prefs.talking(this@FaroWebActivity)) return
+            Conversation.muted = on
+            FaroAccessibilityService.instance?.setMuted(on)
+        }
+
         @JavascriptInterface
         fun openSettings() {
             if (!fromFaro()) return

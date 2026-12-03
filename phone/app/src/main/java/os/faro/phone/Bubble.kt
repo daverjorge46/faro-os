@@ -17,7 +17,7 @@ import android.widget.TextView
  * round buttons to talk or end, open Faro, and close. It lets the agent's touches through
  * and can be dragged anywhere.
  */
-class Bubble(private val service: FaroAccessibilityService, private val onTalk: () -> Unit, private val onFaro: () -> Unit, private val onClose: () -> Unit) {
+class Bubble(private val service: FaroAccessibilityService, private val onTalk: () -> Unit, private val onMute: () -> Unit, private val onFaro: () -> Unit, private val onClose: () -> Unit) {
 
     private val wm = service.getSystemService(WindowManager::class.java)
     private var box: LinearLayout? = null
@@ -26,6 +26,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
     private lateinit var stateView: TextView
     private lateinit var lineView: TextView
     private lateinit var talkButton: ImageView
+    private lateinit var muteButton: ImageView
 
     val shown: Boolean get() = box != null
 
@@ -41,6 +42,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
             state.startsWith("🔊") -> Style.EMBER to state.removePrefix("🔊")
             state.startsWith("⚙️") -> Style.LAMP_HOT to state.removePrefix("⚙️")
             state.startsWith("⚠️") -> Style.DANGER to state.removePrefix("⚠️")
+            state.startsWith("🔇") -> Style.MUTED to state.removePrefix("🔇")
             else -> Style.MUTED to state
         }
         (light.background as GradientDrawable).setColor(color)
@@ -48,6 +50,10 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         lineView.text = line.orEmpty()
         lineView.visibility = if (line.isNullOrBlank()) View.GONE else View.VISIBLE
         talkButton.setImageResource(if (talking) R.drawable.ic_stop else R.drawable.ic_mic)
+        // During a call: mute or unmute the microphone without hanging up.
+        muteButton.visibility = if (talking) View.VISIBLE else View.GONE
+        muteButton.setImageResource(if (Conversation.muted) R.drawable.ic_mic_off else R.drawable.ic_mic)
+        muteButton.contentDescription = service.getString(if (Conversation.muted) R.string.conv_unmute else R.string.conv_mute)
     }
 
     /** While the agent taps or swipes, its touches go through the pill to the app underneath. */
@@ -100,6 +106,11 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         texts.addView(stateView)
         texts.addView(lineView)
         b.addView(texts)
+        muteButton = Style.iconButton(service, R.drawable.ic_mic, 36f, false) { onMute() }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(6f)
+            visibility = View.GONE
+        }
+        b.addView(muteButton)
         talkButton = Style.iconButton(service, R.drawable.ic_mic, 40f, true) { onTalk() }
         b.addView(talkButton)
         b.addView(Style.iconButton(service, R.drawable.ic_chat, 36f, false) { onFaro() }.apply {

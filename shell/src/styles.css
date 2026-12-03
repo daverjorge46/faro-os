@@ -4791,6 +4791,17 @@ button.chat-title {
   background: color-mix(in srgb, var(--lamp) 14%, transparent);
 }
 
+.chat-head .head-mute {
+  border-radius: 999px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.chat-head .head-mute.active {
+  color: var(--danger, #e5484d);
+  background: color-mix(in srgb, var(--danger, #e5484d) 16%, transparent);
+}
+
 .chat-head .head-call.active {
   color: var(--on-lamp);
   background: linear-gradient(135deg, var(--lamp), var(--ember));

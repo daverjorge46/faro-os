@@ -83,4 +83,7 @@
     <string name="notif_approval">%1$s needs your approval</string>
     <string name="notif_question">%1$s has a question for you</string>
     <string name="call_needs_link">Link this app with your Faro first (Faro → Phones), then call.</string>
+    <string name="conv_muted">Mic muted · %1$s keeps working</string>
+    <string name="conv_mute">Mute the microphone</string>
+    <string name="conv_unmute">Unmute the microphone</string>
 </resources>

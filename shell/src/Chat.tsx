@@ -300,12 +300,17 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // Listening is what matters: the agent's voice comes from the engine, the browser's voice is only a fallback.
   const canTalk = !!recognitionClass();
   // Inside Faro Phone the call is the app's own: it keeps going while the agent uses other apps.
-  const phoneApp = (window as unknown as { FaroPhone?: { startCall?(): void; endCall?(): void; callState?(): string } }).FaroPhone;
+  const phoneApp = (window as unknown as { FaroPhone?: { startCall?(): void; endCall?(): void; callState?(): string; muted?(): boolean; setMuted?(on: boolean): void } }).FaroPhone;
   const nativeCall = !!phoneApp?.startCall;
   const [appCall, setAppCall] = useState('off');
+  const [appMuted, setAppMuted] = useState(false);
+  const canMuteApp = nativeCall && !!phoneApp?.setMuted;
   useEffect(() => {
     if (!nativeCall) return;
-    const read = () => setAppCall(phoneApp?.callState?.() ?? 'off');
+    const read = () => {
+      setAppCall(phoneApp?.callState?.() ?? 'off');
+      setAppMuted(!!phoneApp?.muted?.());
+    };
     read();
     const timer = window.setInterval(read, 700);
     return () => window.clearInterval(timer);
@@ -314,6 +319,12 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     if (appCall === 'off') phoneApp?.startCall?.();
     else phoneApp?.endCall?.();
     window.setTimeout(() => setAppCall(phoneApp?.callState?.() ?? 'off'), 300);
+  };
+
+  /** Mutes the microphone during the app's call: the agent keeps working and talking. */
+  const toggleAppMute = () => {
+    phoneApp?.setMuted?.(!appMuted);
+    setAppMuted(!appMuted);
   };
 
   // ---- the live channel -------------------------------------------------------
@@ -1151,6 +1162,23 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         <a className="chat-head-link" href={agentId ? `/chat/${encodeURIComponent(agentId)}` : '/chat'}>
           {t.chatAdvanced}
         </a>
+        {canMuteApp && appCall !== 'off' && (
+          // During the call: stop being heard (to talk with someone else) without hanging up.
+          <button
+            type="button"
+            className={`chat-head-button head-mute${appMuted ? ' active' : ''}`}
+            onClick={toggleAppMute}
+            aria-label={appMuted ? t.unmuteMic : t.muteMic}
+            title={appMuted ? t.unmuteMic : t.muteMic}
+            aria-pressed={appMuted}
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
+              <path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4" />
+              {appMuted && <path d="M3 3l18 18" />}
+            </svg>
+          </button>
+        )}
         {nativeCall && (
           // Inside the app the call is the app's own, and it lives up here, always in reach.
           <button
@@ -1251,7 +1279,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             </div>
           )}
           {voice === 'listening' && heard && <p className="chat-heard">{heard}</p>}
-          <textarea ref={box} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} placeholder={held ? t.askFirst : nativeCall && appCall !== 'off' ? fill(appCall === 'speaking' ? t.appCallSpeaking : appCall === 'thinking' || appCall === 'working' ? t.appCallThinking : t.appCallListening, { agent }) : voice === 'listening' ? (muted ? t.callMuted : t.voiceListening) : voice === 'speaking' ? t.callSpeaking : voice === 'waiting' ? fill(t.voiceThinking, { agent }) : fill(t.chatPlaceholder, { agent })} aria-label={fill(t.chatPlaceholder, { agent })} maxLength={32000} />
+          <textarea ref={box} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} placeholder={held ? t.askFirst : nativeCall && appCall !== 'off' ? fill(appMuted ? t.appCallMuted : appCall === 'speaking' ? t.appCallSpeaking : appCall === 'thinking' || appCall === 'working' ? t.appCallThinking : t.appCallListening, { agent }) : voice === 'listening' ? (muted ? t.callMuted : t.voiceListening) : voice === 'speaking' ? t.callSpeaking : voice === 'waiting' ? fill(t.voiceThinking, { agent }) : fill(t.chatPlaceholder, { agent })} aria-label={fill(t.chatPlaceholder, { agent })} maxLength={32000} />
           <div className="chat-actions">
             <input ref={picker} type="file" multiple hidden onChange={(e) => addFiles(e.target.files)} />
             <button type="button" className="chat-icon" onClick={() => picker.current?.click()} aria-label={t.chatAttach} title={t.chatAttach}>

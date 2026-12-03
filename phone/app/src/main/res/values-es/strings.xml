@@ -81,4 +81,7 @@
     <string name="notif_approval">%1$s necesita tu aprobación</string>
     <string name="notif_question">%1$s tiene una pregunta para ti</string>
     <string name="call_needs_link">Primero vincula esta app con tu Faro (Faro → Teléfonos) y luego llama.</string>
+    <string name="conv_muted">Micrófono silenciado · %1$s sigue trabajando</string>
+    <string name="conv_mute">Silenciar el micrófono</string>
+    <string name="conv_unmute">Activar el micrófono</string>
 </resources>

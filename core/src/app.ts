@@ -208,13 +208,15 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     voiceLog.unshift(entry);
     voiceLog.length = Math.min(voiceLog.length, 20);
     try {
-      const reply = await sttCall('POST', `/transcribe?lang=${encodeURIComponent(lang.replace(/[^A-Za-z-]/g, '').slice(0, 10))}`, audio).catch(() => {
+      // The agent's name helps the model spell it (and words around it) right.
+      const names = encodeURIComponent(agentName().replace(/[^\p{L}\p{N} '-]/gu, '').trim().slice(0, 30));
+      const reply = await sttCall('POST', `/transcribe?lang=${encodeURIComponent(lang.replace(/[^A-Za-z-]/g, '').slice(0, 10))}&names=${names}`, audio).catch(() => {
         throw new HttpError(503, 'Speech to text is not running on this server');
       });
       if (reply.status !== 200) throw new HttpError(502, String(reply.body.error ?? 'Speech to text failed'));
       const text = typeof reply.body.text === 'string' ? reply.body.text.trim() : '';
       // Whisper sometimes "hears" a stock line in noise or music; those are not the owner.
-      const kept = /^[.…\s]*$/.test(text) || /amara\.org|suscr[ií]bete|subt[ií]tulos/i.test(text) ? '' : text;
+      const kept = /^[.…\s]*$/.test(text) || /amara\.org|suscr[ií]bete|subt[ií]tulos|gracias por ver|thanks? (you )?for watching|like and subscribe/i.test(text) ? '' : text;
       entry.chars = kept.length;
       return kept;
     } catch (error) {

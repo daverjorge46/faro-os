@@ -328,6 +328,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         bubble = Bubble(
             this,
             onTalk = { if (conversation.active) endConversation() else startConversation() },
+            onMute = { setMuted(!Conversation.muted) },
             onFaro = { openFaro() },
             onClose = { endConversation(); bubble.remove() },
         )
@@ -502,12 +503,25 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         if (!on) Prefs.setCallState(this, "off")
         // Faro sends the agent's answers as its own voice while a call is on.
         socket?.send(JSONObject().put("type", "call").put("on", on).toString())
-        if (on) strip("🎤 " + getString(R.string.conv_listening, agentName), getString(R.string.conv_hint))
+        if (on) strip(listeningLine(), getString(R.string.conv_hint))
         else if (bubble.shown) strip(getString(R.string.conv_ended), null)
     }
 
     override fun conversationListening() {
-        main.post { if (!speakingNow) strip("🎤 " + getString(R.string.conv_listening, agentName)) }
+        main.post { if (!speakingNow) strip(listeningLine()) }
+    }
+
+    /** What the strip says while the agent waits for the owner: listening, or muted. */
+    private fun listeningLine(): String =
+        if (Conversation.muted) "🔇 " + getString(R.string.conv_muted, agentName) else "🎤 " + getString(R.string.conv_listening, agentName)
+
+    /** Mutes or unmutes the microphone during a call; the call goes on. */
+    fun setMuted(on: Boolean) {
+        main.post {
+            if (!conversation.active) return@post
+            Conversation.muted = on
+            if (!speakingNow) strip(listeningLine()) else strip(lastState)
+        }
     }
 
     /** The agent finished or needs the owner: a notification, unless Faro is already on screen. */

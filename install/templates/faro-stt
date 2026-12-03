@@ -21,6 +21,35 @@ SOCKET = os.environ.get("FARO_STT_SOCKET", "/run/faro-stt/stt.sock")
 MODEL = os.environ.get("FARO_STT_MODEL", "small")
 THREADS = int(os.environ.get("FARO_STT_THREADS", str(max(1, (os.cpu_count() or 2) - 1))))
 MAX_BYTES = 12 * 1024 * 1024
+BEAM = int(os.environ.get("FARO_STT_BEAM", "5"))
+
+# How a phrase to the agent usually sounds, so the model expects names, punctuation and
+# everyday words in that language. Short on purpose: a long prompt can be "heard" back.
+PROMPTS = {
+    "es": "Hola {name}, ¿me ayudas? Abre WhatsApp y escribe a mamá.",
+    "en": "Hi {name}, can you help me? Open WhatsApp and text Mom.",
+    "pt": "Olá {name}, pode me ajudar? Abra o WhatsApp.",
+    "fr": "Bonjour {name}, tu peux m'aider ? Ouvre WhatsApp.",
+    "it": "Ciao {name}, mi aiuti? Apri WhatsApp.",
+    "de": "Hallo {name}, kannst du mir helfen? Öffne WhatsApp.",
+}
+
+
+def prompt(lang, names):
+    name = names or "Faro"
+    return PROMPTS.get(lang or "", "{name}, Faro.").format(name=name)
+
+
+def believable(segment):
+    """Drops what the model made up: a piece it thinks has no voice, or that it barely
+    believes itself, or that repeats itself (a loop on noise)."""
+    if segment.no_speech_prob > 0.6 and segment.avg_logprob < -0.7:
+        return False
+    if segment.avg_logprob < -1.2:
+        return False
+    if segment.compression_ratio > 2.4:
+        return False
+    return True
 
 _model = None
 _lock = threading.Lock()
@@ -82,13 +111,30 @@ class Handler(BaseHTTPRequestHandler):
         if length <= 0 or length > MAX_BYTES:
             return self.reply(413, {"error": "audio missing or too large"})
         audio = self.rfile.read(length)
-        lang = (parse_qs(url.query).get("lang") or [""])[0].split("-")[0].lower() or None
+        query = parse_qs(url.query)
+        lang = (query.get("lang") or [""])[0].split("-")[0].lower() or None
+        names = "".join(ch for ch in (query.get("names") or [""])[0] if ch.isalnum() or ch in " '-")[:30].strip()
         started = time.time()
         try:
             samples = decode(audio)
             with _lock:
-                segments, info = model().transcribe(samples, language=lang, beam_size=1, vad_filter=False, condition_on_previous_text=False)
-                text = " ".join(s.text.strip() for s in segments).strip()
+                segments, info = model().transcribe(
+                    samples,
+                    language=lang,
+                    # A wider search: fewer wrong words, a little slower.
+                    beam_size=BEAM,
+                    # One pass only. Retrying "warmer" on unclear audio is where invented words
+                    # (and 10-15 s waits) came from.
+                    temperature=0.0,
+                    # Only the parts with a voice go to the model: noise, music and silence
+                    # around the phrase are cut, so they are not "heard" as words.
+                    vad_filter=True,
+                    vad_parameters={"min_silence_duration_ms": 400, "speech_pad_ms": 250},
+                    condition_on_previous_text=False,
+                    no_speech_threshold=0.5,
+                    initial_prompt=prompt(lang, names),
+                )
+                text = " ".join(s.text.strip() for s in segments if believable(s)).strip()
         except Exception as error:  # noqa: BLE001 - reported to faro-core
             return self.reply(500, {"error": str(error)[:200]})
         self.reply(200, {"text": text, "language": info.language, "seconds": round(time.time() - started, 2)})
