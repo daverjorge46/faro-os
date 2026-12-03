@@ -85,6 +85,10 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
   };
 
   const startBuild = async () => {
+    if (!accept) {
+      setProblem(t.fpAcceptFirst);
+      return;
+    }
     setBusy('build');
     setProblem('');
     try {
@@ -130,14 +134,17 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
           <p className="muted small">{t.fpBuildWhy}</p>
           {state_ === 'failed' && <p className="small task-bad">{t.fpBuildFailed}</p>}
           {state_ === 'stuck' && <p className="small task-bad">{t.fpBuildStuck}</p>}
-          {problem && <p className="small task-bad">{fill(t.fpBuildProblem, { problem })}</p>}
+          {problem && <p className="small task-bad">{problem === t.fpAcceptFirst ? problem : fill(t.fpBuildProblem, { problem })}</p>}
           {(state_ === 'stuck' || problem) && build?.diagnostics && (
             <code className="fp-diag">
               {`request ${build.diagnostics.requested ? 'waiting' : 'none'} · trigger ${build.diagnostics.trigger.ActiveState ?? build.diagnostics.trigger.error ?? '?'} · build ${build.diagnostics.service.ActiveState ?? '?'}/${build.diagnostics.service.Result ?? build.diagnostics.service.error ?? '?'} (exit ${build.diagnostics.service.ExecMainStatus ?? '?'})`}
             </code>
           )}
           <label className="fp-accept small">
-            <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} />
+            <input type="checkbox" checked={accept} onChange={(e) => {
+              setAccept(e.target.checked);
+              setProblem('');
+            }} />
             <span>
               {t.fpLicence}{' '}
               <a href={LICENCE_URL} target="_blank" rel="noreferrer">
@@ -145,7 +152,7 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
               </a>
             </span>
           </label>
-          <button type="button" className="phones-connect" disabled={!accept || busy === 'build'} onClick={() => void startBuild()}>
+          <button type="button" className="phones-connect" disabled={busy === 'build'} onClick={() => void startBuild()}>
             🛠️ {state_ === 'failed' ? t.fpRetry : t.fpBuild}
           </button>
         </div>
