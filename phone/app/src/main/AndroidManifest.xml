@@ -34,7 +34,7 @@
         android:icon="@drawable/ic_faro"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Faro">
 
         <!-- Faro itself, from the owner's server: what the app opens to. -->
         <activity

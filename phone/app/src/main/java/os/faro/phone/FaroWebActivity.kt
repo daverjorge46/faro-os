@@ -14,7 +14,6 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
 import android.view.View
-import android.view.WindowInsets
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -52,11 +51,16 @@ class FaroWebActivity : Activity() {
             return
         }
         host = url.host!!
-        window.statusBarColor = Style.BG
-        window.navigationBarColor = Style.BG
+        // The bars take Faro's own background, light or dark, as in the installed web app.
+        val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val bar = if (night) Style.BG else 0xFFF7F5F0.toInt()
+        window.statusBarColor = bar
+        window.navigationBarColor = bar
+        val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(if (night) 0 else light, light)
 
         web = WebView(this)
-        web.setBackgroundColor(Style.BG)
+        web.setBackgroundColor(bar)
         val settings = web.settings
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
@@ -112,15 +116,10 @@ class FaroWebActivity : Activity() {
         web.addJavascriptInterface(Bridge(), "FaroPhone")
 
         val frame = FrameLayout(this)
-        frame.setBackgroundColor(Style.BG)
+        frame.setBackgroundColor(bar)
         frame.addView(web)
-        // Android 15 draws under the status and navigation bars and the keyboard: keep Faro clear of them.
-        frame.setOnApplyWindowInsetsListener { v, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars())
-            val ime = insets.getInsets(WindowInsets.Type.ime())
-            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
-            insets
-        }
+        // Below the bars (the theme opts out of drawing under them), the keyboard resizes the window:
+        // the page lays itself out exactly as in Chrome, with no margins added by the app.
         setContentView(frame)
 
         when {

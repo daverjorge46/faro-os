@@ -184,7 +184,13 @@ export class PhoneVoice {
     // Faro, where the call and the conversation are, instead of being left in another app.
     const usedPhone = finished && this.phones.lastActionAt > this.lastFinalAt;
     if (finished) this.lastFinalAt = Date.now();
-    const back = usedPhone ? this.phones.command(undefined, 'done', {}).catch(() => undefined) : Promise.resolve();
+    // In a call the owner may be anywhere: they stay where they are and hear the answer.
+    const inCall = this.phones.inCall();
+    const back = usedPhone && !inCall ? this.phones.command(undefined, 'done', {}).catch(() => undefined) : Promise.resolve();
+    if (inCall) {
+      if (payload.state === 'final') void this.speakInCall(speakable(textOf((payload.message as Raw | undefined)?.content)));
+      return;
+    }
     if (!this.active()) return;
     let text = '';
     if (payload.state === 'final') text = speakable(textOf((payload.message as Raw | undefined)?.content));
@@ -192,6 +198,22 @@ export class PhoneVoice {
     if (!text) return;
     // After the trip back: Faro on screen reads its own answers; the phone speaks only elsewhere.
     void back.then(() => this.phones.command(undefined, 'say', { text, lang: languageOf(text), relay: true }).catch(() => undefined));
+  }
+
+  /** The agent's answer, in its own voice (the engine's), to the phone in a call; the phone's voice if that fails. */
+  private async speakInCall(text: string): Promise<void> {
+    if (!text) return;
+    const lang = languageOf(text);
+    try {
+      const speech = (await this.request('tts.speak', { text: text.slice(0, 2500) }, 45_000)) as { audioBase64?: string; mimeType?: string };
+      if (speech.audioBase64) {
+        this.phones.toCall({ type: 'voice', text, lang, data: speech.audioBase64, mime: speech.mimeType ?? 'audio/mpeg' });
+        return;
+      }
+    } catch {
+      /* the phone's own voice below */
+    }
+    this.phones.toCall({ type: 'voice', text, lang, data: '' });
   }
 
   private request(method: string, params: unknown, timeoutMs = 20_000): Promise<unknown> {

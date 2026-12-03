@@ -30,6 +30,8 @@ export interface PhoneView {
   screen: { w: number; h: number } | null;
   connectedAt: number;
   lastCommandAt: number | null;
+  /** A call with the agent is on in Faro Phone. */
+  inCall: boolean;
 }
 
 interface Pending {
@@ -145,7 +147,7 @@ export class PhoneChannel {
       ws,
       keyHash,
       pending: new Map(),
-      view: { id, model: 'Android', android: '', version: '', screen: null, connectedAt: Date.now(), lastCommandAt: null },
+      view: { id, model: 'Android', android: '', version: '', screen: null, connectedAt: Date.now(), lastCommandAt: null, inCall: false },
     };
     this.keys.set(ws, key);
     this.phones.set(id, phone);
@@ -166,6 +168,11 @@ export class PhoneChannel {
         phone.view.android = str(msg.android, 20);
         phone.view.version = str(msg.version, 20);
         phone.view.screen = typeof screen?.w === 'number' && typeof screen?.h === 'number' ? { w: screen.w, h: screen.h } : null;
+        return;
+      }
+      if (msg.type === 'call') {
+        phone.view.inCall = msg.on === true;
+        this.note(phone.view.inCall ? 'call: started' : 'call: ended');
         return;
       }
       if (msg.type === 'ask-audio' && typeof msg.data === 'string') {
@@ -221,6 +228,17 @@ export class PhoneChannel {
     };
     ws.on('close', gone);
     ws.on('error', gone);
+  }
+
+  /** Some phone is in a call with the agent. */
+  inCall(): boolean {
+    return [...this.phones.values()].some((p) => p.view.inCall && p.ws.readyState === WebSocket.OPEN);
+  }
+
+  /** Sends to every phone in a call (the agent's voice). */
+  toCall(message: Record<string, unknown>): void {
+    const text = JSON.stringify(message);
+    for (const p of this.phones.values()) if (p.view.inCall && p.ws.readyState === WebSocket.OPEN) p.ws.send(text);
   }
 
   list(): PhoneView[] {

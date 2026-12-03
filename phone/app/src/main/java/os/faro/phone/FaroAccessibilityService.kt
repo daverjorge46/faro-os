@@ -158,6 +158,7 @@ class FaroAccessibilityService : AccessibilityService() {
                     attempt = 0
                     setStatus("online")
                     webSocket.send(hello().toString())
+                    if (::conversation.isInitialized && conversation.active) webSocket.send(JSONObject().put("type", "call").put("on", true).toString())
                 }
             }
 
@@ -257,6 +258,23 @@ class FaroAccessibilityService : AccessibilityService() {
             }
             "asked" -> {
                 if (!msg.optBoolean("ok")) strip("⚠️ " + getString(R.string.ask_failed, msg.optString("error")), null)
+                return
+            }
+            "voice" -> {
+                // The agent's own voice, made by Faro's engine, during a call.
+                if (!conversation.active) return
+                val text = msg.optString("text")
+                val bytes = try { android.util.Base64.decode(msg.optString("data"), android.util.Base64.DEFAULT) } catch (e: Exception) { null }
+                strip("🔊 $agentName", text.take(300))
+                if (bytes == null || bytes.isEmpty()) {
+                    speak(text, msg.optString("lang"))
+                    return
+                }
+                speakingNow = true
+                conversation.play(bytes, msg.optString("mime", "audio/mpeg")) {
+                    speakingNow = false
+                    conversationListening()
+                }
                 return
             }
             "heard" -> {
@@ -410,6 +428,12 @@ class FaroAccessibilityService : AccessibilityService() {
         }
         conversation.speakingStarted()
         speakingNow = true
+        engine.setAudioAttributes(
+            android.media.AudioAttributes.Builder()
+                .setUsage(if (conversation.active) android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION else android.media.AudioAttributes.USAGE_ASSISTANT)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+        )
         val queued = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "faro-say")
         if (queued != TextToSpeech.SUCCESS) {
             spoken()
@@ -451,12 +475,22 @@ class FaroAccessibilityService : AccessibilityService() {
 
     fun conversationChanged(on: Boolean) {
         Prefs.setTalking(this, on)
+        // Faro sends the agent's answers as its own voice while a call is on.
+        socket?.send(JSONObject().put("type", "call").put("on", on).toString())
         if (on) strip("🎤 " + getString(R.string.conv_listening, agentName), getString(R.string.conv_hint))
         else if (bubble.shown) strip(getString(R.string.conv_ended), null)
     }
 
     fun conversationListening() {
         main.post { if (!speakingNow) strip("🎤 " + getString(R.string.conv_listening, agentName)) }
+    }
+
+    /** The owner spoke over the agent: its voice stops, and the phrase being said is taken down. */
+    fun bargeIn() {
+        conversation.stopVoice()
+        tts?.stop()
+        speakingNow = false
+        strip("🎤 " + getString(R.string.conv_hearing))
     }
 
     fun conversationHearing() {

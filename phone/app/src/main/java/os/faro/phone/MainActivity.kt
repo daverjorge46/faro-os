@@ -289,12 +289,6 @@ class MainActivity : Activity() {
             setBackgroundColor(Style.BG)
             isFillViewport = true
             addView(root)
-            // Android 15 draws apps under the status and navigation bars: keep clear of them.
-            setOnApplyWindowInsetsListener { v, insets ->
-                val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
-                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-                insets
-            }
         }
     }
 
