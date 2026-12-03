@@ -28,4 +28,9 @@
     <string name="notif_channel">Estado de Faro Phone</string>
     <string name="notif_on">%1$s puede usar este teléfono</string>
     <string name="notif_paused">En pausa: %1$s no puede usar este teléfono</string>
+    <string name="test_link">Probar</string>
+    <string name="test_running">Probando el enlace…</string>
+    <string name="test_ok">✓ Faro aceptó este teléfono. Ahora activa Faro Phone en Accesibilidad (paso 2).</string>
+    <string name="test_refused">✗ Faro rechazó este enlace (%1$d). Crea uno nuevo en Faro → Teléfonos y comprueba que «Permitir que se conecten los móviles» está activado.</string>
+    <string name="test_unreachable">✗ No se puede llegar a Faro: %1$s</string>
 </resources>

@@ -85,7 +85,10 @@ export class PhoneChannel {
     options.server.on('upgrade', (req, socket, head) => {
       const url = new URL(req.url ?? '/', 'http://faro.invalid');
       if (!url.pathname.startsWith(PHONE_APP_PATH)) return;
-      const refuse = (status: number, reason: string) => socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+      const refuse = (status: number, reason: string) => {
+        this.note(`refused ${status} ${reason}`);
+        socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+      };
       // The app sends no Origin; a page in some browser would, and has no business here.
       if (req.headers.origin && req.headers.origin !== options.config.origin) return refuse(403, 'Forbidden');
       if (!this.allow(options.clientIp(req))) return refuse(429, 'Too Many Requests');
@@ -102,6 +105,17 @@ export class PhoneChannel {
   }
 
   private keys = new Map<WebSocket, string>();
+  private readonly recent: Array<{ at: number; result: string }> = [];
+
+  /** The last connection attempts, so the owner can see why a phone does not connect. */
+  connectionLog(): Array<{ at: number; result: string }> {
+    return [...this.recent];
+  }
+
+  private note(result: string): void {
+    this.recent.unshift({ at: Date.now(), result });
+    this.recent.length = Math.min(this.recent.length, 10);
+  }
 
   private stillAllowed(phone: Connected): boolean {
     const key = this.keys.get(phone.ws);
@@ -129,6 +143,7 @@ export class PhoneChannel {
     };
     this.keys.set(ws, key);
     this.phones.set(id, phone);
+    this.note('connected');
     ws.send(JSON.stringify({ type: 'welcome', agent: this.options.agentName() }));
 
     ws.on('message', (data, binary) => {
@@ -157,6 +172,7 @@ export class PhoneChannel {
       }
     });
     const gone = () => {
+      if (this.keys.has(ws)) this.note('disconnected');
       this.keys.delete(ws);
       if (this.phones.get(id)?.ws === ws) this.phones.delete(id);
       for (const waiting of phone.pending.values()) {

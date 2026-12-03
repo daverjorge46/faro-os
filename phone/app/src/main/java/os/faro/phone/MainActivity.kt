@@ -16,6 +16,13 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import java.util.concurrent.TimeUnit
 
 /** Setup screen: link to Faro, turn on the accessibility service, pause or unlink. */
 class MainActivity : Activity() {
@@ -26,6 +33,7 @@ class MainActivity : Activity() {
     private lateinit var pauseButton: Button
     private lateinit var unlinkButton: Button
     private lateinit var settingsBlock: View
+    private lateinit var testResult: TextView
 
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> runOnUiThread { refresh() } }
 
@@ -66,7 +74,37 @@ class MainActivity : Activity() {
         Prefs.setUrl(this, url)
         Prefs.setPaused(this, false)
         linkInput.setText("")
+        Toast.makeText(this, getString(R.string.link_saved, Uri.parse(url).host ?: "?"), Toast.LENGTH_SHORT).show()
         refresh()
+        // While the accessibility service is off, check the link right away so the owner knows it works.
+        if (!serviceEnabled()) testLink()
+    }
+
+    /** Opens the link once and reports whether Faro accepts this phone. */
+    private fun testLink() {
+        val url = Prefs.url(this) ?: return
+        testResult.text = getString(R.string.test_running)
+        testResult.visibility = View.VISIBLE
+        val client = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).build()
+        client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                webSocket.close(1000, "test")
+                show(getString(R.string.test_ok))
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                val code = response?.code ?: 0
+                show(
+                    when (code) {
+                        401, 403, 404 -> getString(R.string.test_refused, code)
+                        0 -> getString(R.string.test_unreachable, t.message ?: t.javaClass.simpleName)
+                        else -> getString(R.string.test_unreachable, "HTTP $code")
+                    }
+                )
+            }
+
+            private fun show(text: String) = runOnUiThread { testResult.text = text }
+        })
     }
 
     private fun serviceEnabled(): Boolean {
@@ -78,7 +116,7 @@ class MainActivity : Activity() {
         val url = Prefs.url(this)
         val on = serviceEnabled()
         val agent = Prefs.agent(this) ?: getString(R.string.agent_default)
-        linkInfo.text = if (url != null) getString(R.string.link_saved, Uri.parse(url).host ?: "?") else getString(R.string.link_hint)
+        linkInfo.text = if (url != null) "✓ " + getString(R.string.link_saved, Uri.parse(url).host ?: "?") else getString(R.string.link_hint)
         settingsBlock.visibility = if (on) View.GONE else View.VISIBLE
         status.text = when {
             url == null -> getString(R.string.status_unpaired)
@@ -141,6 +179,7 @@ class MainActivity : Activity() {
             isSingleLine = true
         }
         root.addView(linkInput)
+        testResult = body().apply { visibility = View.GONE; setTypeface(typeface, Typeface.BOLD) }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.START }
         row.addView(button(getString(R.string.link_paste)) {
             val clip = getSystemService(ClipboardManager::class.java).primaryClip
@@ -148,7 +187,9 @@ class MainActivity : Activity() {
             saveLink(text)
         })
         row.addView(button(getString(R.string.link_save)) { saveLink(linkInput.text.toString()) })
+        row.addView(button(getString(R.string.test_link)) { testLink() })
         root.addView(row)
+        root.addView(testResult)
 
         settingsBlock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

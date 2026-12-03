@@ -31,4 +31,9 @@
     <string name="notif_channel">Faro Phone status</string>
     <string name="notif_on">%1$s can use this phone</string>
     <string name="notif_paused">Paused: %1$s can\'t use this phone</string>
+    <string name="test_link">Test</string>
+    <string name="test_running">Testing the link…</string>
+    <string name="test_ok">✓ Faro accepted this phone. Now turn on Faro Phone in Accessibility (step 2).</string>
+    <string name="test_refused">✗ Faro refused this link (%1$d). Make a new one in Faro → Phones, and check that “Allow phones to connect” is on.</string>
+    <string name="test_unreachable">✗ Cannot reach Faro: %1$s</string>
 </resources>
