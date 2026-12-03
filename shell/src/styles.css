@@ -4770,3 +4770,16 @@ button.chat-title {
   font-size: 11px;
   word-break: break-word;
 }
+
+.voice-check {
+  display: flex !important;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.voice-check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}

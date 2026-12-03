@@ -30,9 +30,26 @@ export function setPauseMs(ms: number): void {
 let available: boolean | undefined;
 let probing: Promise<boolean> | undefined;
 
-/** Whether this server turns speech into text itself (checked once). */
+const SERVER_KEY = 'faro.voice-server';
+
+/** The owner chose to try the server's speech to text (experimental; off by default). */
+export function serverSpeechChosen(): boolean {
+  try {
+    return localStorage.getItem(SERVER_KEY) === 'on';
+  } catch {
+    return false;
+  }
+}
+
+export function chooseServerSpeech(on: boolean): void {
+  localStorage.setItem(SERVER_KEY, on ? 'on' : 'off');
+}
+
+/** Whether to use this server's speech to text: chosen by the owner, or the only way (no browser recognizer). */
 export function serverSpeech(): boolean {
-  return available === true;
+  if (available !== true) return false;
+  const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
+  return serverSpeechChosen() || !(w.SpeechRecognition ?? w.webkitSpeechRecognition);
 }
 
 export function probeServerSpeech(again = false): Promise<boolean> {

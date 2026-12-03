@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Gateway } from './gateway.ts';
 import { fill, t } from './i18n.ts';
-import { PAUSES, pauseMs, setPauseMs } from './stream-mic.ts';
+import { PAUSES, chooseServerSpeech, pauseMs, serverSpeechChosen, setPauseMs } from './stream-mic.ts';
 
 interface VoiceConfig {
   speakerVoice: string;
@@ -43,6 +43,7 @@ export function VoiceSection({ agentName, onError }: { agentName: string; onErro
   const [done, setDone] = useState(false);
   const player = useRef<HTMLAudioElement | null>(null);
   const [pause, setPause] = useState(pauseMs());
+  const [onServer, setOnServer] = useState(serverSpeechChosen());
 
   useEffect(() => {
     const gw = new Gateway({
@@ -113,6 +114,17 @@ export function VoiceSection({ agentName, onError }: { agentName: string; onErro
   return (
     <form className="settings voice-settings" onSubmit={submit}>
       <p className="muted">{fill(t.voiceIntro, { agent: agentName })}</p>
+      <label className="voice-check">
+        <input
+          type="checkbox"
+          checked={onServer}
+          onChange={(e) => {
+            setOnServer(e.target.checked);
+            chooseServerSpeech(e.target.checked);
+          }}
+        />
+        <span>{t.voiceOnServer}</span>
+      </label>
       <label>
         <span>{t.voicePause}</span>
         <select
