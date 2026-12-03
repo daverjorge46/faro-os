@@ -613,7 +613,10 @@ class FaroAccessibilityService : AccessibilityService() {
         @Suppress("DEPRECATION")
         val handlers = packageManager.queryIntentActivities(view, 0)
         val webApk = handlers.firstOrNull { it.activityInfo.packageName.startsWith("org.chromium.webapk") } ?: return null
-        return view.setPackage(webApk.activityInfo.packageName)
+        // As if its icon were tapped: the open window comes back as it was. Opening the address
+        // instead loads the page again, and a call in progress is lost.
+        return packageManager.getLaunchIntentForPackage(webApk.activityInfo.packageName)
+            ?: view.setPackage(webApk.activityInfo.packageName)
     }
 
     /** Faro (the installed web app, or the browser it runs in) is visible somewhere on screen. */
