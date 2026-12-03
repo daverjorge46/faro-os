@@ -194,7 +194,7 @@ export class StreamRecognition extends EventTarget implements Recognition {
     const samples = new Float32Array(input);
     const ms = (samples.length / rate) * 1000;
     const level = rms(samples);
-    const threshold = Math.max(this.floor * 3.2, 0.012);
+    const threshold = Math.max(this.floor * 3, 0.006);
     if (!this.speaking) {
       this.preroll.push(samples);
       if (this.preroll.length > PREROLL_FRAMES) this.preroll.shift();

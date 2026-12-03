@@ -72,6 +72,12 @@ class FaroWebActivity : Activity() {
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val target = request.url
+                // Google does not allow signing in inside an app's web view: it happens in the
+                // phone's browser, which then hands the session back to this app (see signInBack).
+                if (target.host == host && target.path == "/faro/api/google/start") {
+                    signInWithGoogle()
+                    return true
+                }
                 // Faro's own pages stay here; everything else opens where it belongs.
                 if ((target.scheme == "https" || target.scheme == "http") && target.host == host) return false
                 if (target.scheme == "farophone") {
@@ -117,13 +123,38 @@ class FaroWebActivity : Activity() {
         }
         setContentView(frame)
 
-        if (savedInstanceState != null) web.restoreState(savedInstanceState)
-        else web.loadUrl(intent?.data?.takeIf { it.host == host }?.toString() ?: "https://$host/faro/")
+        when {
+            signInBack(intent?.data) -> Unit
+            savedInstanceState != null -> web.restoreState(savedInstanceState)
+            else -> web.loadUrl(intent?.data?.takeIf { it.host == host }?.toString() ?: "https://$host/faro/")
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (signInBack(intent.data)) return
         intent.data?.takeIf { it.host == host }?.let { web.loadUrl(it.toString()) }
+    }
+
+    /** Opens Google sign-in in the phone's browser, with a secret only this app keeps. */
+    private fun signInWithGoogle() {
+        val verifier = Base64.encodeToString(java.security.SecureRandom().let { r -> ByteArray(32).also { r.nextBytes(it) } }, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+        Prefs.of(this).edit().putString("google-verifier", verifier).apply()
+        val challenge = Base64.encodeToString(
+            java.security.MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()),
+            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+        )
+        openOutside(Uri.parse("https://$host/faro/api/google/start?app=$challenge"))
+    }
+
+    /** The browser finished Google sign-in and sent the session back: redeem it here. */
+    private fun signInBack(data: Uri?): Boolean {
+        if (data?.scheme != "farophone" || data.host != "signin") return false
+        val code = data.getQueryParameter("code") ?: return true
+        val verifier = Prefs.of(this).getString("google-verifier", null) ?: return true
+        Prefs.of(this).edit().remove("google-verifier").apply()
+        web.loadUrl("https://$host/faro/api/app/signin?code=${Uri.encode(code)}&verifier=${Uri.encode(verifier)}")
+        return true
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

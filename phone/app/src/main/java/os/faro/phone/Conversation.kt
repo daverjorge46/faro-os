@@ -93,7 +93,7 @@ class Conversation(private val service: FaroAccessibilityService) {
                 }
                 val slice = frame.copyOf(n)
                 val level = rms(slice, n)
-                val threshold = maxOf(floor * 3.2, 350.0)
+                val threshold = maxOf(floor * 3.0, 220.0)
                 if (!inPhrase) {
                     preroll.addLast(slice)
                     if (preroll.size > 18) preroll.removeFirst()

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -465,4 +466,48 @@ test('chat files: an attachment is left where the agent can read it, under a saf
   assert.equal((await upload('a.txt', '')).status, 400);
   assert.equal((await upload('a.txt', 'x', {})).status, 401);
   assert.equal((await upload('a.txt', 'x', { cookie, origin: 'https://evil.example' })).status, 403);
+});
+
+test('google from Faro Phone: the session goes back only to the app that holds the secret, once', async (t) => {
+  let claims: Record<string, unknown> = {};
+  const { app, base, call } = await startGoogleApp(() => claims);
+  t.after(() => app.close());
+  app.users.configureGoogle({ adminEmail: ADMIN, clientId: CLIENT_ID, clientSecret: 'GOCSPX-secret-0001' });
+  const verifier = 'v'.repeat(43);
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
+
+  const start = await fetch(`${base}/faro/api/google/start?app=${challenge}`, { redirect: 'manual' });
+  const location = new URL(start.headers.get('location')!);
+  claims = { iss: 'https://accounts.google.com', aud: CLIENT_ID, exp: Math.floor(Date.now() / 1000) + 600, email: ADMIN, email_verified: true, nonce: location.searchParams.get('nonce') };
+  const back = await fetch(`${base}/faro/api/google/callback?code=the-code&state=${location.searchParams.get('state')}`, {
+    headers: { cookie: start.headers.get('set-cookie')!.split(';')[0]! },
+    redirect: 'manual',
+  });
+  // No session for the phone's browser: a link to Faro Phone, pinned to its package.
+  assert.equal(back.headers.getSetCookie().some((c) => c.startsWith('faro_dev_session=') && !c.startsWith('faro_dev_session=;')), false);
+  const html = await back.text();
+  const code = /intent:\/\/signin\?code=([A-Za-z0-9_-]+)#Intent;scheme=farophone;package=os\.faro\.phone;end/.exec(html)?.[1];
+  assert.ok(code);
+
+  const redeem = (v: string) => fetch(`${base}/faro/api/app/signin?code=${code}&verifier=${v}`, { redirect: 'manual' });
+  // Someone with the code but not the secret gets nothing, and the code is spent.
+  const stolen = await redeem('x'.repeat(43));
+  assert.equal(stolen.headers.get('location'), '/faro/#google=failed');
+  assert.equal(stolen.headers.getSetCookie().length, 0);
+  const late = await redeem(verifier);
+  assert.equal(late.headers.get('location'), '/faro/#google=failed');
+
+  // A fresh attempt, redeemed by the app.
+  const again = await fetch(`${base}/faro/api/google/start?app=${challenge}`, { redirect: 'manual' });
+  const loc2 = new URL(again.headers.get('location')!);
+  claims = { ...claims, nonce: loc2.searchParams.get('nonce') };
+  const back2 = await fetch(`${base}/faro/api/google/callback?code=the-code&state=${loc2.searchParams.get('state')}`, {
+    headers: { cookie: again.headers.get('set-cookie')!.split(';')[0]! },
+    redirect: 'manual',
+  });
+  const code2 = /code=([A-Za-z0-9_-]+)#Intent/.exec(await back2.text())![1];
+  const ok = await fetch(`${base}/faro/api/app/signin?code=${code2}&verifier=${verifier}`, { redirect: 'manual' });
+  assert.equal(ok.headers.get('location'), '/faro/');
+  const session = ok.headers.getSetCookie().find((c) => c.startsWith('faro_dev_session='))!.split(';')[0]!;
+  assert.equal((await (await call('GET', '/state', session)).json()).authenticated, true);
 });

@@ -48,6 +48,8 @@ interface Flow {
   code?: string;
   deviceName?: string;
   google?: GoogleFlow;
+  /** Started from Faro Phone: the SHA-256 (base64url) of a secret only the app holds. */
+  app?: string;
 }
 
 class HttpError extends Error {
@@ -104,6 +106,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   const users = new Users(store, vault);
   const googleRedirect = `${config.origin}/faro/api/google/callback`;
   const googleCookie = config.dev ? 'faro_dev_google' : '__Host-faro_google';
+  /** Google sign-ins finished in the phone's browser for Faro Phone, waiting for the app (two minutes). */
+  const appSignIns = new Map<string, { token: string; expiresAt: number; challenge: string; until: number }>();
   const cookieName = config.dev ? 'faro_dev_session' : '__Host-faro_session';
   // Guessing an 80-bit code or forging an assertion is hopeless at these rates.
   const secretLimiter = new RateLimiter(10, 10 * 60 * 1000);
@@ -195,6 +199,30 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     }
   };
   const phonesOn = () => store.getMeta('engine_devices') === 'on';
+  /** The last transcriptions (when, from where, how long the phrase and the wait were; never what was said). */
+  const voiceLog: Array<{ at: number; from: string; audioKB: number; ms: number; chars?: number; error?: string }> = [];
+  const transcribe = async (audio: Buffer, lang: string, from: string): Promise<string> => {
+    const started = Date.now();
+    const entry = { at: started, from, audioKB: Math.round(audio.length / 1024), ms: 0 } as (typeof voiceLog)[number];
+    voiceLog.unshift(entry);
+    voiceLog.length = Math.min(voiceLog.length, 20);
+    try {
+      const reply = await sttCall('POST', `/transcribe?lang=${encodeURIComponent(lang.replace(/[^A-Za-z-]/g, '').slice(0, 10))}`, audio).catch(() => {
+        throw new HttpError(503, 'Speech to text is not running on this server');
+      });
+      if (reply.status !== 200) throw new HttpError(502, String(reply.body.error ?? 'Speech to text failed'));
+      const text = typeof reply.body.text === 'string' ? reply.body.text.trim() : '';
+      // Whisper sometimes "hears" a stock line in noise or music; those are not the owner.
+      const kept = /^[.…\s]*$/.test(text) || /amara\.org|suscr[ií]bete|subt[ií]tulos/i.test(text) ? '' : text;
+      entry.chars = kept.length;
+      return kept;
+    } catch (error) {
+      entry.error = error instanceof Error ? error.message.slice(0, 80) : 'error';
+      throw error;
+    } finally {
+      entry.ms = Date.now() - started;
+    }
+  };
   /** One request to faro-stt over its private socket. */
   const sttCall = (method: string, target: string, body?: Buffer): Promise<{ status: number; body: Record<string, unknown> }> =>
     new Promise((resolve, reject) => {
@@ -469,7 +497,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     if (route === 'GET /api/google/start') {
       if (!users.googleReady()) throw new HttpError(404, 'Google sign-in is not set up on this server');
       const google = newGoogleFlow();
-      const flowId = newFlow({ kind: 'google', challenge: google.state, google });
+      const appChallenge = new URL(req.url ?? '/', 'http://faro.invalid').searchParams.get('app') ?? '';
+      const flowId = newFlow({ kind: 'google', challenge: google.state, google, ...(/^[A-Za-z0-9_-]{43}$/.test(appChallenge) ? { app: appChallenge } : {}) });
       // Lax, not Strict: the browser must send it back when Google returns the person here.
       const attrs = [`${googleCookie}=${flowId}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=600'];
       if (!config.dev) attrs.push('Secure');
@@ -527,7 +556,41 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         console.warn(`[faro-core] Google sign-in refused: ${identity.email} is not on the list`);
         return finish('denied');
       }
+      if (flow.app) {
+        // Google does not let apps sign in inside their own web view, so Faro Phone sends the
+        // person here through the phone's browser. The session goes back to the app as a one-time
+        // code that only the app can redeem (it holds the secret behind flow.app), and only
+        // Faro Phone can receive (the link names its package).
+        const code = randomBytes(32).toString('base64url');
+        appSignIns.set(code, { token: session.token, expiresAt: session.expiresAt, challenge: flow.app, until: Date.now() + 120_000 });
+        const intent = `intent://signin?code=${code}#Intent;scheme=farophone;package=os.faro.phone;end`;
+        const clear = [`${googleCookie}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
+        if (!config.dev) clear.push('Secure');
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Set-Cookie': clear.join('; ') });
+        return void res.end(
+          `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Faro Phone</title>` +
+            `<body style="background:#0b0f1a;color:#e9edf6;font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center">` +
+            `<div><p style="font-size:18px">✓</p><p><a href="${intent}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:linear-gradient(135deg,#ffb547,#ff7a59);color:#1a1204;font-weight:700;text-decoration:none">Faro Phone</a></p></div>` +
+            `<script>location.href=${JSON.stringify(intent)}</script></body>`,
+        );
+      }
       return finish('ok', [sessionCookie(session.token, Math.floor((session.expiresAt - Date.now()) / 1000))]);
+    }
+
+    // Faro Phone redeems the code from its own web view, proving it holds the secret.
+    if (route === 'GET /api/app/signin') {
+      limitSecret(req);
+      const query = new URL(req.url ?? '/', 'http://faro.invalid').searchParams;
+      const code = query.get('code') ?? '';
+      const waiting = appSignIns.get(code);
+      appSignIns.delete(code);
+      const verifier = query.get('verifier') ?? '';
+      if (!waiting || waiting.until < Date.now() || createHash('sha256').update(verifier).digest('base64url') !== waiting.challenge) {
+        res.writeHead(302, { Location: '/faro/#google=failed', 'Cache-Control': 'no-store' });
+        return void res.end();
+      }
+      res.writeHead(302, { Location: '/faro/', 'Cache-Control': 'no-store', 'Set-Cookie': sessionCookie(waiting.token, Math.floor((waiting.expiresAt - Date.now()) / 1000)) });
+      return void res.end();
     }
 
     // ---- everything below requires a signed-in device or person -----------
@@ -539,10 +602,13 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
 
     // ---- speech to text, on this server (faro-stt) ---------------------------
     if (route === 'GET /api/voice/stt') {
-      return sendJson(res, 200, await sttCall('GET', '/health').then(
-        (r) => ({ available: r.status === 200, ...r.body }),
-        () => ({ available: false }),
-      ));
+      return sendJson(res, 200, {
+        ...(await sttCall('GET', '/health').then(
+          (r) => ({ available: r.status === 200, ...r.body }),
+          () => ({ available: false }),
+        )),
+        recent: voiceLog,
+      });
     }
     if (route === 'POST /api/voice/transcribe') {
       const chunks: Buffer[] = [];
@@ -553,15 +619,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         chunks.push(chunk as Buffer);
       }
       if (!size) throw new HttpError(400, 'No audio');
-      const lang = String(new URL(req.url ?? '/', 'http://faro.invalid').searchParams.get('lang') ?? '').replace(/[^A-Za-z-]/g, '').slice(0, 10);
-      let reply: { status: number; body: Record<string, unknown> };
-      try {
-        reply = await sttCall('POST', `/transcribe?lang=${encodeURIComponent(lang)}`, Buffer.concat(chunks));
-      } catch {
-        throw new HttpError(503, 'Speech to text is not running on this server');
-      }
-      if (reply.status !== 200) throw new HttpError(502, String(reply.body.error ?? 'Speech to text failed'));
-      return sendJson(res, 200, { text: typeof reply.body.text === 'string' ? reply.body.text : '' });
+      const lang = String(new URL(req.url ?? '/', 'http://faro.invalid').searchParams.get('lang') ?? '');
+      return sendJson(res, 200, { text: await transcribe(Buffer.concat(chunks), lang, /FaroPhone\//.test(String(req.headers['user-agent'])) ? 'app' : 'web') });
     }
 
     // ---- files attached in the chat -----------------------------------------
@@ -1143,15 +1202,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   });
   const phoneVoice = new PhoneVoice(config, phones);
   phones.onAsk = (text) => phoneVoice.ask(text);
-  phones.onTranscribe = async (audio, lang) => {
-    const reply = await sttCall('POST', `/transcribe?lang=${encodeURIComponent(lang.replace(/[^A-Za-z-]/g, ''))}`, audio).catch(() => {
-      throw new Error('speech to text is not running on this server');
-    });
-    if (reply.status !== 200) throw new Error(String(reply.body.error ?? 'speech to text failed'));
-    const text = typeof reply.body.text === 'string' ? reply.body.text.trim() : '';
-    // Whisper sometimes "hears" a stock line in noise or music; those are not the owner.
-    return /^[.…\s]*$/.test(text) || /amara\.org|suscr[ií]bete|subt[ií]tulos/i.test(text) ? '' : text;
-  };
+  phones.onTranscribe = (audio, lang) => transcribe(audio, lang, 'phone');
   if (options.phoneVoice ?? !config.dev) phoneVoice.start();
   const browserBridge = attachBrowserBridge({
     server,
