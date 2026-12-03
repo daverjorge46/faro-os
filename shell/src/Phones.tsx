@@ -5,6 +5,7 @@ import { Gateway } from './gateway.ts';
 import { fill, t } from './i18n.ts';
 import QRCode from 'qrcode';
 import { withAddress } from './pairing-code.ts';
+import { groupPending, type Pending } from './pending-groups.ts';
 import { FaroPhoneCard } from './FaroPhone.tsx';
 
 interface Phone {
@@ -23,15 +24,6 @@ interface Phone {
   permissions?: Record<string, boolean>;
 }
 
-interface Pending {
-  /** Which of the engine's lists the request is in: phones pairing as devices or as nodes. */
-  kind: 'device' | 'node';
-  requestId?: string;
-  nodeId: string;
-  displayName?: string;
-  platform?: string;
-  modelIdentifier?: string;
-}
 
 
 const ago = (at?: number) => (at ? new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
@@ -99,6 +91,19 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
       return false;
     } finally {
       setBusy('');
+    }
+  };
+  // One phone often asks twice (once as a device, once as a node): the owner sees and answers it once.
+  const groups = groupPending(pending);
+  const decide = async (key: string, group: Pending[], answer: 'approve' | 'reject') => {
+    setBusy(key);
+    try {
+      for (const request of group) await gateway.current?.request(`${request.kind}.pair.${answer}`, { requestId: request.requestId });
+    } catch (cause) {
+      onError(cause);
+    } finally {
+      setBusy('');
+      load();
     }
   };
   const toggle = async () => {
@@ -194,26 +199,30 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
         </div>
       )}
 
-      {pending.length > 0 && (
+      {groups.length > 0 && (
         <>
           <h3>{t.phonesPending}</h3>
           <ul className="task-list">
-            {pending.map((request) => (
-              <li key={request.requestId ?? request.nodeId} className="task">
-                <div className="task-main">
-                  <strong>{request.displayName ?? request.modelIdentifier ?? request.nodeId.slice(0, 8)}</strong>
-                  <p className="muted small">{[request.modelIdentifier, request.platform].filter(Boolean).join(' · ')}</p>
-                </div>
-                <div className="task-actions">
-                  <button type="button" className="agent-run" onClick={() => void act('approve', `${request.kind}.pair.approve`, { requestId: request.requestId })}>
-                    ✓ {t.phonesApprove}
-                  </button>
-                  <button type="button" className="agent-run danger" onClick={() => void act('reject', `${request.kind}.pair.reject`, { requestId: request.requestId })}>
-                    {t.phonesReject}
-                  </button>
-                </div>
-              </li>
-            ))}
+            {groups.map((group) => {
+              const request = group[0]!;
+              const key = group.map((r) => r.requestId ?? r.nodeId).join('+');
+              return (
+                <li key={key} className="task">
+                  <div className="task-main">
+                    <strong>{request.displayName ?? request.modelIdentifier ?? request.nodeId.slice(0, 8)}</strong>
+                    <p className="muted small">{[request.modelIdentifier, request.platform].filter(Boolean).join(' · ')}</p>
+                  </div>
+                  <div className="task-actions">
+                    <button type="button" className="agent-run" disabled={busy === `approve-${key}`} onClick={() => void decide(`approve-${key}`, group, 'approve')}>
+                      ✓ {t.phonesApprove}
+                    </button>
+                    <button type="button" className="agent-run danger" disabled={busy === `reject-${key}`} onClick={() => void decide(`reject-${key}`, group, 'reject')}>
+                      {t.phonesReject}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </>
       )}
