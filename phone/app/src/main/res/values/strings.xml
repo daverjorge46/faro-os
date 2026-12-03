@@ -13,8 +13,8 @@
     <string name="link_saved">Linked to %1$s</string>
     <string name="link_bad">That is not a Faro Phone link. Copy it from Faro → Phones → Connect Faro Phone.</string>
     <string name="step_access">2. Turn on Faro Phone in Accessibility</string>
-    <string name="open_settings">Open Accessibility settings</string>
-    <string name="restricted_help">In Accessibility, open Downloaded apps → Faro Phone and turn it on. If Android says the setting is restricted: open App info, tap ⋮ at the top right, choose “Allow restricted settings”, then try again.</string>
+    <string name="open_settings">Turn on Faro Phone</string>
+    <string name="restricted_help">The button opens Faro Phone\'s own switch (or Accessibility → Downloaded apps → Faro Phone). Turn it on. If Android says the setting is restricted: open App info, tap ⋮ at the top right, choose “Allow restricted settings”, then try again.</string>
     <string name="open_app_info">Open App info</string>
     <string name="step_control">3. Control</string>
     <string name="status_unpaired">Not linked yet</string>

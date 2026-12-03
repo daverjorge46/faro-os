@@ -194,9 +194,7 @@ class MainActivity : Activity() {
         settingsBlock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(heading(getString(R.string.step_access)))
-            addView(button(getString(R.string.open_settings)) {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            })
+            addView(button(getString(R.string.open_settings)) { openServiceSettings() })
             addView(body(getString(R.string.restricted_help)))
             addView(button(getString(R.string.open_app_info)) {
                 startActivity(
@@ -217,6 +215,21 @@ class MainActivity : Activity() {
         root.addView(body(getString(R.string.private_note)).apply { setPadding(0, dp(18), 0, 0); alpha = 0.75f })
 
         return ScrollView(this).apply { addView(root) }
+    }
+
+    /** Straight to Faro Phone's own switch when Android allows it, else the Accessibility list. */
+    private fun openServiceSettings() {
+        val component = android.content.ComponentName(this, FaroAccessibilityService::class.java).flattenToString()
+        val direct = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+            .putExtra(Intent.EXTRA_COMPONENT_NAME, component)
+            .putExtra(":settings:fragment_args_key", component)
+        try {
+            startActivity(direct)
+        } catch (e: Exception) {
+            val list = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                .putExtra(":settings:fragment_args_key", component)
+            startActivity(list)
+        }
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()

@@ -10,8 +10,8 @@
     <string name="link_saved">Vinculado a %1$s</string>
     <string name="link_bad">Ese no es un enlace de Faro Phone. Cópialo desde Faro → Teléfonos → Conectar Faro Phone.</string>
     <string name="step_access">2. Activa Faro Phone en Accesibilidad</string>
-    <string name="open_settings">Abrir ajustes de Accesibilidad</string>
-    <string name="restricted_help">En Accesibilidad, abre Apps descargadas → Faro Phone y actívalo. Si Android dice que el ajuste está restringido: abre Información de la app, toca ⋮ arriba a la derecha, elige «Permitir ajustes restringidos» y vuelve a intentarlo.</string>
+    <string name="open_settings">Activar Faro Phone</string>
+    <string name="restricted_help">El botón abre el interruptor de Faro Phone (o Accesibilidad → Apps descargadas → Faro Phone). Actívalo. Si Android dice que el ajuste está restringido: abre Información de la app, toca ⋮ arriba a la derecha, elige «Permitir ajustes restringidos» y vuelve a intentarlo.</string>
     <string name="open_app_info">Abrir información de la app</string>
     <string name="step_control">3. Control</string>
     <string name="status_unpaired">Aún no está vinculado</string>
