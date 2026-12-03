@@ -15,7 +15,7 @@ import type { Recognition } from './Voice.tsx';
 const PAUSE_KEY = 'faro.voice-pause';
 export const PAUSES = [800, 1200, 2000, 3000] as const;
 const PREROLL_FRAMES = 18;
-const MAX_PHRASE_MS = 45_000;
+const MAX_PHRASE_MS = 25_000;
 const WAIT_FOR_SPEECH_MS = 60_000;
 
 export function pauseMs(): number {
@@ -35,7 +35,11 @@ export function serverSpeech(): boolean {
   return available === true;
 }
 
-export function probeServerSpeech(): Promise<boolean> {
+export function probeServerSpeech(again = false): Promise<boolean> {
+  if (again && available !== true) {
+    available = undefined;
+    probing = undefined;
+  }
   if (available !== undefined) return Promise.resolve(available);
   if (!navigator.mediaDevices?.getUserMedia || typeof AudioContext === 'undefined') return Promise.resolve((available = false));
   probing ??= fetch('/faro/api/voice/stt')
@@ -151,6 +155,8 @@ export class StreamRecognition extends EventTarget implements Recognition {
   private waitedMs = 0;
   /** The room's own noise, learned while nobody speaks. */
   private floor = 0.004;
+  /** How loud this person speaks in this phrase: the end of the phrase is measured against it. */
+  private voice = 0;
   private readonly preroll: Float32Array[] = [];
   private phrase: Float32Array[] = [];
   private rate = 48_000;
@@ -208,6 +214,7 @@ export class StreamRecognition extends EventTarget implements Recognition {
         this.phrase = [...this.preroll];
         this.quietMs = 0;
         this.phraseMs = 0;
+        this.voice = level;
         // Something is being said: the conversation code waits for it.
         this.emit('…', false);
       }
@@ -217,7 +224,12 @@ export class StreamRecognition extends EventTarget implements Recognition {
     }
     this.phrase.push(samples);
     this.phraseMs += ms;
-    this.quietMs = level > threshold * 0.6 ? 0 : this.quietMs + ms;
+    // Speaking is much louder than the room (music, a fan, the street): a phrase ends when the
+    // sound falls well below the person's own voice, not only when the room goes silent.
+    if (level > this.voice) this.voice = level;
+    else this.voice = Math.max(level, this.voice * 0.999);
+    const quietBelow = Math.max(threshold * 0.8, this.voice * 0.28);
+    this.quietMs = level > quietBelow ? 0 : this.quietMs + ms;
     if (this.quietMs >= pauseMs() || this.phraseMs >= MAX_PHRASE_MS) void this.finish();
   }
 

@@ -286,10 +286,12 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const agent = state.agentName;
   // Whether this server transcribes speech itself; known after one quick check.
   const [, setServerSpeech] = useState(false);
+  const startCallRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     void probeServerSpeech().then(setServerSpeech);
   }, []);
-  const canTalk = !!recognitionClass() && 'speechSynthesis' in window;
+  // Listening is what matters: the agent's voice comes from the engine, the browser's voice is only a fallback.
+  const canTalk = !!recognitionClass();
 
   // ---- the live channel -------------------------------------------------------
   const loadHistory = useCallback(() => {
@@ -686,7 +688,11 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const toggleDictation = () => {
     if (dictation.current) return dictation.current.stop();
     const Recognizer = recognitionClass();
-    if (!Recognizer) return setNotice(t.voiceUnsupported);
+    if (!Recognizer) {
+      // The check for the server's own speech to text may not have answered yet: ask again.
+      void probeServerSpeech(true).then((ready) => (ready ? toggleDictation() : setNotice(t.voiceUnsupported)));
+      return;
+    }
     const rec = new Recognizer();
     const before = draft.trim();
     rec.lang = voiceLangNow.current;
@@ -834,7 +840,10 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
 
   const startCall = () => {
     if (voiceOn.current) return;
-    if (!canTalk) return setNotice(t.voiceUnsupported);
+    if (!canTalk) {
+      void probeServerSpeech(true).then((ready) => (ready ? (setServerSpeech(true), startCallRef.current?.()) : setNotice(t.voiceUnsupported)));
+      return;
+    }
     dictation.current?.abort();
     voiceOn.current = true;
     silences.current = 0;
@@ -844,7 +853,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     audio.onended = audio.onerror = null;
     audio.src = soundUrl(SILENCE, 'audio/wav');
     void audio.play().catch(() => undefined);
-    window.speechSynthesis?.speak(new SpeechSynthesisUtterance(''));
+    if ('speechSynthesis' in window) window.speechSynthesis.speak(new SpeechSynthesisUtterance(''));
     const lock = (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock;
     void lock
       ?.request('screen')
@@ -855,6 +864,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       .catch(() => undefined);
     listen();
   };
+  startCallRef.current = startCall;
+
 
   /**
    * The one switch of a call. While the agent speaks, it stops it and opens the microphone. Otherwise
@@ -918,6 +929,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     };
     const browserVoice = () => {
       if (!voiceOn.current) return;
+      // Some web views (Faro Phone's) have no voice of their own: just listen again.
+      if (!('speechSynthesis' in window)) return again();
       const utterance = new SpeechSynthesisUtterance(words);
       utterance.lang = voiceLangNow.current;
       utterance.onend = utterance.onerror = again;

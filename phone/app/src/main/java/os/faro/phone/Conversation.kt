@@ -81,6 +81,7 @@ class Conversation(private val service: FaroAccessibilityService) {
         var quietMs = 0
         var phraseMs = 0
         var floor = 120.0 // the room's own noise, learned while nobody speaks
+        var voice = 0.0 // how loud the person speaks in this phrase
         try {
             recorder.startRecording()
             service.conversationListening()
@@ -108,14 +109,19 @@ class Conversation(private val service: FaroAccessibilityService) {
                         preroll.clear()
                         quietMs = 0
                         phraseMs = 0
+                        voice = level
                         service.conversationHearing()
                     }
                     continue
                 }
                 phrase.add(slice)
                 phraseMs += 20
-                quietMs = if (level > threshold * 0.6) 0 else quietMs + 20
-                if (quietMs >= Prefs.pauseMs(service) || phraseMs >= 45_000) {
+                // A phrase ends when the sound falls well below the person's own voice, even with
+                // music or noise around, not only when the room goes silent.
+                voice = if (level > voice) level else maxOf(level, voice * 0.999)
+                val quietBelow = maxOf(threshold * 0.8, voice * 0.28)
+                quietMs = if (level > quietBelow) 0 else quietMs + 20
+                if (quietMs >= Prefs.pauseMs(service) || phraseMs >= 25_000) {
                     inPhrase = false
                     loud = 0
                     // Very short sounds (a cough, a click) are not phrases.
