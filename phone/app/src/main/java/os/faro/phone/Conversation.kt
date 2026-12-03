@@ -32,12 +32,13 @@ import kotlin.math.sqrt
 class Conversation(private val host: CallHost) {
 
     var active = false
+        private set
 
     companion object {
         /** The owner muted the microphone: the call goes on (the agent keeps working and talking), nothing is heard. */
         @Volatile var muted = false
     }
-        private set
+
     @Volatile private var speaking = false
     private var thread: Thread? = null
     private var player: MediaPlayer? = null
