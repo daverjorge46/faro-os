@@ -325,33 +325,34 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     setModesOpen(false);
     const gw = gateway.current;
     if (!gw || id === modeId) return;
-    const leaving = modeId ? modeSession(modeId) : null;
     const next = modeById(id);
     if (!next) {
       setModeId(null);
       openConversation('');
       callTalksTo('main');
-    } else {
-      const key = modeSession(next.id);
-      setModeId(next.id);
-      // Fresh each time: whatever was said in this mode before is gone.
-      // Fresh conversation, with what this mode remembers from earlier sessions.
-      const memory = gw
+      return;
+    }
+    const short = modeSession(next.id);
+    setModeId(next.id);
+    void (async () => {
+      // The mode's conversation goes on if it is there (named after the mode, in the list);
+      // otherwise it starts, with what this mode remembers from earlier sessions.
+      const list = await gw.request<{ sessions?: Array<{ key: string }> }>('sessions.list', { limit: 200 }).catch(() => ({ sessions: [] as Array<{ key: string }> }));
+      let key = list.sessions?.find((s) => sameSession(s.key, short))?.key;
+      const fresh = !key;
+      if (!key) {
+        await gw.request('sessions.patch', { key: short, label: `${next.icon} ${next.name[lang]}` }).catch(() => undefined);
+        const again = await gw.request<{ sessions?: Array<{ key: string }> }>('sessions.list', { limit: 200 }).catch(() => ({ sessions: [] as Array<{ key: string }> }));
+        key = again.sessions?.find((s) => sameSession(s.key, short))?.key ?? short;
+      }
+      openConversation(key);
+      callTalksTo(short);
+      if (!fresh) return;
+      const remembered = await gw
         .request<{ file?: { content?: string } }>('sessions.files.get', { sessionKey: 'main', path: modeMemoryPath(next.id) })
         .then((r) => r.file?.content ?? '', () => '');
-      void gw
-        .request('sessions.delete', { key })
-        .catch(() => undefined)
-        .then(() => memory)
-        .then((remembered) => {
-          openConversation(key);
-          callTalksTo(key);
-          return gw.request('chat.send', { sessionKey: key, message: modeOpening(next, voiceLangNow.current.startsWith('en') ? 'en' : 'es', remembered), deliver: false, thinking: 'low', idempotencyKey: crypto.randomUUID() });
-        })
-        .catch((error: unknown) => setNotice(error instanceof Error ? error.message : 'error'));
-    }
-    // The mode left behind leaves nothing.
-    if (leaving) void gw.request('sessions.delete', { key: leaving }).catch(() => undefined);
+      await gw.request('chat.send', { sessionKey: key, message: modeOpening(next, voiceLangNow.current.startsWith('en') ? 'en' : 'es', remembered), deliver: false, thinking: 'low', idempotencyKey: crypto.randomUUID() });
+    })().catch((error: unknown) => setNotice(error instanceof Error ? error.message : 'error'));
   };
   const setCar = (on: boolean) => {
     setCarState(on);
@@ -440,7 +441,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     if (!gw) return;
     gw.request<{ sessions?: Array<Record<string, unknown>> }>('sessions.list', { limit: 100 })
       .then((list) => {
-        const entry = list.sessions?.find((s) => sameSession(s.key, sessionKey.current || 'main') && (s.isMain === true || s.key === sessionKey.current));
+        const entry = list.sessions?.find((s) => sameSession(s.key, sessionKey.current || 'main') && (s.isMain === true || s.key === sessionKey.current || !sameSession(sessionKey.current || 'main', 'main')));
         if (!entry) {
           // A conversation remembered on this device that no longer exists: back to the main one.
           if (sessionKey.current && !sameSession(sessionKey.current, 'main') && (list.sessions?.length ?? 0) < 100) setLost(true);

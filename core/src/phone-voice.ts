@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { MODE_PREFIX, modeAskedFor, modeMemoryPath, modeOpening, modeSession } from './modes.ts';
+import { modeAskedFor, modeMemoryPath, modeOpening, modeSession } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
 import type { Config } from './config.ts';
@@ -191,22 +191,26 @@ export class PhoneVoice {
     });
   }
 
-  /** Into a fun mode (fresh conversation, with the mode's own memory), or back to the main one. */
+  /** Into a fun mode (its conversation goes on, or starts with the mode's own memory), or back to the main one. */
   private async switchMode(mode: Mode | null, said: string): Promise<void> {
     const lang = languageOf(said).startsWith('en') ? 'en' : 'es';
-    const current = this.sessionKey.replace(/^agent:[^:]+:/, '');
     if (!mode) {
       this.sessionKey = 'main';
-      if (current.startsWith(MODE_PREFIX)) await this.request('sessions.delete', { key: current }).catch(() => undefined);
       await this.speakInCall(lang === 'en' ? 'Back to normal.' : 'Vuelvo al modo normal.');
       return;
     }
     const key = modeSession(mode.id);
-    if (current.startsWith(MODE_PREFIX) && current !== key) await this.request('sessions.delete', { key: current }).catch(() => undefined);
-    await this.request('sessions.delete', { key }).catch(() => undefined);
-    const file = (await this.request('sessions.files.get', { sessionKey: 'main', path: modeMemoryPath(mode.id) }).catch(() => null)) as { file?: { content?: string } } | null;
+    const list = (await this.request('sessions.list', { limit: 200 }).catch(() => ({}))) as { sessions?: Array<{ key: string }> };
+    const existing = list.sessions?.find((s) => sameSession(s.key, key));
     this.sessionKey = key;
     this.askedAt = Date.now();
+    if (existing) {
+      const name = lang === 'en' ? mode.name.en : mode.name.es;
+      await this.speakInCall(lang === 'en' ? `${name} mode.` : `Modo ${name.toLowerCase()}.`);
+      return;
+    }
+    await this.request('sessions.patch', { key, label: `${mode.icon} ${lang === 'en' ? mode.name.en : mode.name.es}` }).catch(() => undefined);
+    const file = (await this.request('sessions.files.get', { sessionKey: 'main', path: modeMemoryPath(mode.id) }).catch(() => null)) as { file?: { content?: string } } | null;
     await this.request('chat.send', { sessionKey: key, message: modeOpening(mode, lang, file?.file?.content ?? ''), deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') });
   }
 
