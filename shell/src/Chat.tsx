@@ -9,6 +9,7 @@ import { splitMedia } from './chat-files.ts';
 import { AgentSheet } from './AgentSheet.tsx';
 import { LiveBrowser } from './LiveBrowser.tsx';
 import { Orb } from './Orb.tsx';
+import { CarMode } from './CarMode.tsx';
 import { AgentProfile } from './AgentProfile.tsx';
 import { Setup } from './Setup.tsx';
 import { publishAppIcon } from './app-icon.ts';
@@ -304,6 +305,23 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const nativeCall = !!phoneApp?.startCall;
   const [appCall, setAppCall] = useState('off');
   const [appMuted, setAppMuted] = useState(false);
+  // The car view: remembered on this device (a dashboard tablet opens straight into it), or ?car=1.
+  const [car, setCarState] = useState(() => {
+    try {
+      return new URLSearchParams(location.search).get('car') === '1' || localStorage.getItem('faro.car') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const setCar = (on: boolean) => {
+    setCarState(on);
+    try {
+      if (on) localStorage.setItem('faro.car', '1');
+      else localStorage.removeItem('faro.car');
+    } catch {
+      /* private mode */
+    }
+  };
   const canMuteApp = nativeCall && !!phoneApp?.setMuted;
   useEffect(() => {
     if (!nativeCall) return;
@@ -1162,6 +1180,12 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         <a className="chat-head-link" href={agentId ? `/chat/${encodeURIComponent(agentId)}` : '/chat'}>
           {t.chatAdvanced}
         </a>
+        <button type="button" className="chat-head-button head-car" onClick={() => setCar(true)} aria-label={t.carTitle} title={t.carTitle}>
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M5 17h14M5 17a2 2 0 1 0 4 0M15 17a2 2 0 1 0 4 0M3 17v-4l2-5a2 2 0 0 1 1.9-1.4h10.2A2 2 0 0 1 19 8l2 5v4" />
+            <path d="M5 12h14" />
+          </svg>
+        </button>
         {canMuteApp && appCall !== 'off' && (
           // During the call: stop being heard (to talk with someone else) without hanging up.
           <button
@@ -1437,6 +1461,28 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       {tab === 'agent' && <AgentSheet key={sheetStart} start={sheetStart} agent={agent} avatar={avatar} online={status === 'online'} onAsk={askFromPane} onProfile={() => setProfile(true)} />}
       {viewing && <Viewer file={viewing} onClose={() => setViewing(null)} />}
       {drawer && <Conversations request={fileSource.request} activeKey={sessionKey.current} onPick={openConversation} onGone={() => openConversation('')} onRenamed={loadSession} onClose={() => setDrawer(false)} />}
+      {car && (() => {
+        const lastAnswer = [...chat.messages].reverse().find((m) => m.role === 'assistant');
+        const lastAsk = [...chat.messages].reverse().find((m) => m.role === 'user');
+        const carCall = nativeCall
+          ? ((['listening', 'thinking', 'speaking'].includes(appCall) ? appCall : appCall === 'off' ? 'off' : 'thinking') as 'off' | 'listening' | 'thinking' | 'speaking')
+          : voice === 'off' ? 'off' : voice === 'waiting' ? 'thinking' : voice;
+        return (
+          <CarMode
+            agent={agent}
+            avatar={avatar}
+            call={carCall}
+            muted={nativeCall ? appMuted : muted}
+            heard={heard || (lastAsk?.text ?? '').slice(0, 160)}
+            answer={(chat.run?.text || lastAnswer?.text || '').replace(/^MEDIA:.*$/gm, '').trim().slice(0, 600)}
+            working={!!chat.run}
+            onCall={() => (nativeCall ? toggleAppCall() : voice === 'off' ? startCall() : endVoice())}
+            onMute={() => (nativeCall ? toggleAppMute() : toggleMute())}
+            onSay={(text) => send(text)}
+            onExit={() => setCar(false)}
+          />
+        );
+      })()}
     </div>
     </ViewerContext.Provider>
     </OpenBrowserContext.Provider>

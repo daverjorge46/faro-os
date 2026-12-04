@@ -59,8 +59,10 @@ class FaroWebActivity : Activity() {
         val bar = if (night) Style.BG else 0xFFF7F5F0.toInt()
         window.statusBarColor = bar
         window.navigationBarColor = bar
-        val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (night) 0 else light, light)
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (night) 0 else light, light)
+        }
 
         web = WebView(this)
         web.setBackgroundColor(bar)
@@ -393,6 +395,40 @@ class FaroWebActivity : Activity() {
         /** off, listening, thinking, working or speaking. */
         @JavascriptInterface
         fun callState(): String = Prefs.callState(this@FaroWebActivity)
+
+        /** The car view: opens a driver's app (maps, waze, music, phone). False if there is none. */
+        @JavascriptInterface
+        fun openApp(kind: String): Boolean {
+            if (!fromFaro()) return false
+            val pm = packageManager
+            val intent: Intent? = when (kind) {
+                "maps" -> pm.getLaunchIntentForPackage("com.google.android.apps.maps")
+                    ?: Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q="))
+                "waze" -> pm.getLaunchIntentForPackage("com.waze")
+                "music" -> listOf("com.spotify.music", "com.google.android.apps.youtube.music", "com.apple.android.music", "com.amazon.mp3", "deezer.android.app")
+                    .firstNotNullOfOrNull { pm.getLaunchIntentForPackage(it) }
+                    ?: Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)
+                "phone" -> Intent(Intent.ACTION_DIAL)
+                else -> null
+            }
+            intent ?: return false
+            return try {
+                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        /** The car view keeps the screen on while it is open. */
+        @JavascriptInterface
+        fun keepAwake(on: Boolean) {
+            if (!fromFaro()) return
+            runOnUiThread {
+                if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
 
         /** The microphone is muted during the call (the call goes on). */
         @JavascriptInterface

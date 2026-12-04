@@ -815,6 +815,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     private fun screenshot(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         val maxSide = args.optInt("maxSide", 1280).coerceIn(320, 2400)
         val quality = args.optInt("quality", 70).coerceIn(30, 95)
+        if (Build.VERSION.SDK_INT < 30) { done(null, "screenshots need Android 11 or newer on this phone: use tree to read the screen"); return }
         takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : AccessibilityService.TakeScreenshotCallback {
             override fun onSuccess(shot: AccessibilityService.ScreenshotResult) {
                 try {

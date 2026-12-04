@@ -39,7 +39,8 @@ class FaroVoiceService : Service() {
             .addAction(Notification.Action.Builder(null, getString(R.string.bubble_end), end).build())
             .build()
         try {
-            startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            if (android.os.Build.VERSION.SDK_INT >= 30) startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            else startForeground(NOTIF_ID, notification)
         } catch (e: Exception) {
             FaroAccessibilityService.instance?.conversationProblem(getString(R.string.mic_permission))
             stopSelf()

@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "os.faro.phone"
-        minSdk = 30 // taking screenshots from an accessibility service
+        minSdk = 29 // Android 10: car tablets (screenshots need 11; everything else works)
         targetSdk = 35
         versionCode = (System.getenv("FARO_PHONE_VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("FARO_PHONE_VERSION_NAME") ?: "0.1"

@@ -88,13 +88,27 @@ class Conversation(private val host: CallHost) {
             AudioDeviceInfo.TYPE_USB_HEADSET,
             AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
         )
-        val devices = audio.availableCommunicationDevices
-        val device = preferred.firstNotNullOfOrNull { type -> devices.firstOrNull { it.type == type } }
-        if (device != null) audio.setCommunicationDevice(device)
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            val devices = audio.availableCommunicationDevices
+            val device = preferred.firstNotNullOfOrNull { type -> devices.firstOrNull { it.type == type } }
+            if (device != null) audio.setCommunicationDevice(device)
+        } else {
+            // Android 10 and 11 (car tablets): Bluetooth headset or car audio if there is one, else the loudspeaker.
+            @Suppress("DEPRECATION")
+            val bt = audio.getDevices(AudioManager.GET_DEVICES_INPUTS).any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+            val wired = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_HEADSET }
+            @Suppress("DEPRECATION")
+            if (bt) { audio.startBluetoothSco(); audio.isBluetoothScoOn = true } else audio.isSpeakerphoneOn = !wired
+        }
     }
 
     private fun leaveCall() {
-        try { audio.clearCommunicationDevice() } catch (_: Exception) {}
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            try { audio.clearCommunicationDevice() } catch (_: Exception) {}
+        } else {
+            @Suppress("DEPRECATION")
+            try { audio.stopBluetoothSco(); audio.isBluetoothScoOn = false; audio.isSpeakerphoneOn = false } catch (_: Exception) {}
+        }
         audio.mode = if (previousMode == AudioManager.MODE_IN_COMMUNICATION) AudioManager.MODE_NORMAL else previousMode
     }
 

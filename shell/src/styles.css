@@ -5129,3 +5129,270 @@ button.chat-title {
   background: linear-gradient(135deg, var(--lamp), var(--ember));
   color: var(--on-lamp);
 }
+
+/* ---- Car mode: dark, big, at a glance. Landscape on a dashboard tablet, stacked on a phone. ---- */
+
+.car {
+  --car-bg: #07090f;
+  --car-raised: #121826;
+  --car-line: #222b3f;
+  --car-text: #f2f4f8;
+  --car-muted: #9aa4bb;
+  --car-lamp: #ffb547;
+  --car-ember: #ff7a59;
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: max(14px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  background: var(--car-bg);
+  color: var(--car-text);
+  overflow-y: auto;
+}
+
+.car-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.car-clock {
+  font-size: 2rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.car-exit {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--car-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--car-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.car-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(260px, 2fr) 3fr;
+  gap: 22px;
+  min-height: 0;
+}
+
+.car-talk {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  text-align: center;
+}
+
+.car-call {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(42vmin, 240px);
+  height: min(42vmin, 240px);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--car-lamp) 30%, transparent), transparent 70%);
+  cursor: pointer;
+}
+
+.car-call .chat-orb {
+  width: 78%;
+  height: 78%;
+}
+
+.car-call-ring {
+  position: absolute;
+  inset: 0;
+  border: 4px solid var(--car-lamp);
+  border-radius: 50%;
+  opacity: 0.35;
+}
+
+.car-listening .car-call-ring {
+  opacity: 1;
+  animation: car-pulse 1.4s ease-in-out infinite;
+}
+
+.car-speaking .car-call-ring {
+  opacity: 1;
+  border-color: var(--car-ember);
+  animation: car-pulse 0.9s ease-in-out infinite;
+}
+
+.car-thinking .car-call-ring,
+.car-working .car-call-ring {
+  opacity: 0.8;
+  border-style: dashed;
+  animation: car-spin 4s linear infinite;
+}
+
+.car-muted .car-call-ring {
+  border-color: var(--car-muted);
+  opacity: 0.6;
+}
+
+@keyframes car-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes car-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .car-call-ring {
+    animation: none !important;
+  }
+}
+
+.car-line {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.car-call-actions {
+  display: flex;
+  gap: 14px;
+}
+
+.car-round {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 92px;
+  height: 92px;
+  border: 1px solid var(--car-line);
+  border-radius: 50%;
+  background: var(--car-raised);
+  color: var(--car-text);
+  font: inherit;
+  font-size: 1.6rem;
+  cursor: pointer;
+}
+
+.car-round span {
+  font-size: 0.8rem;
+  color: var(--car-muted);
+}
+
+.car-round.on {
+  border-color: var(--car-lamp);
+}
+
+.car-round.danger {
+  border-color: transparent;
+  background: #c93a3a;
+}
+
+.car-round.danger span {
+  color: #fff;
+}
+
+.car-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+.car-said {
+  flex: 1;
+  min-height: 120px;
+  padding: 18px 20px;
+  border: 1px solid var(--car-line);
+  border-radius: 22px;
+  background: var(--car-raised);
+  overflow-y: auto;
+}
+
+.car-heard {
+  margin: 0 0 10px;
+  color: var(--car-muted);
+  font-size: 1.1rem;
+}
+
+.car-answer {
+  margin: 0;
+  font-size: 1.45rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+
+.car-apps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.car-apps button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 72px;
+  border: 1px solid var(--car-line);
+  border-radius: 20px;
+  background: var(--car-raised);
+  color: var(--car-text);
+  font: inherit;
+  font-size: 1.2rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.car-apps button span {
+  font-size: 1.6rem;
+}
+
+.car-phrases {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.car-phrases button {
+  flex: none;
+  min-height: 52px;
+  padding: 10px 18px;
+  border: 1px solid color-mix(in srgb, var(--car-lamp) 45%, var(--car-line));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--car-text);
+  font: inherit;
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+
+/* A phone, or a tablet standing up: one column, the button first. */
+@media (max-aspect-ratio: 1/1) {
+  .car-body {
+    grid-template-columns: 1fr;
+  }
+
+  .car-said {
+    min-height: 160px;
+  }
+}

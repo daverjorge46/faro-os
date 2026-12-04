@@ -1,0 +1,155 @@
+import { useEffect, useState } from 'react';
+import { fill, lang, t } from './i18n.ts';
+import { Orb } from './Orb.tsx';
+
+export type CarCall = 'off' | 'listening' | 'thinking' | 'speaking';
+
+interface CarApps {
+  openApp?(kind: string): boolean;
+  keepAwake?(on: boolean): void;
+}
+
+const APPS: Array<{ kind: string; icon: string; web?: string }> = [
+  { kind: 'maps', icon: '🗺️', web: 'https://maps.google.com' },
+  { kind: 'waze', icon: '🚙', web: 'https://waze.com/ul' },
+  { kind: 'music', icon: '🎵' },
+  { kind: 'phone', icon: '📞' },
+];
+
+/**
+ * The car: one big button to talk with the agent, what it last said in large letters, the time,
+ * and the apps a driver needs, one tap away. Made to be used at a glance, mostly by voice,
+ * on a tablet on the dashboard (landscape) or a phone in a holder.
+ */
+export function CarMode({
+  agent,
+  avatar,
+  call,
+  muted,
+  heard,
+  answer,
+  working,
+  onCall,
+  onMute,
+  onSay,
+  onExit,
+}: {
+  agent: string;
+  avatar: string;
+  call: CarCall;
+  muted: boolean;
+  heard: string;
+  answer: string;
+  working: boolean;
+  onCall: () => void;
+  onMute: () => void;
+  onSay: (text: string) => void;
+  onExit: () => void;
+}) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const tick = window.setInterval(() => setNow(new Date()), 15_000);
+    return () => window.clearInterval(tick);
+  }, []);
+
+  const app = (window as unknown as { FaroPhone?: CarApps }).FaroPhone;
+  // The screen stays on while the car view is open.
+  useEffect(() => {
+    if (app?.keepAwake) {
+      app.keepAwake(true);
+      return () => app.keepAwake?.(false);
+    }
+    let lock: { release(): Promise<void> } | null = null;
+    let live = true;
+    const wake = (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock;
+    void wake
+      ?.request('screen')
+      .then((held) => {
+        if (live) lock = held;
+        else void held.release();
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      void lock?.release().catch(() => undefined);
+    };
+  }, [app]);
+
+  const open = (kind: string, web?: string) => {
+    if (app?.openApp?.(kind)) return;
+    if (web) window.open(web, '_blank', 'noopener');
+  };
+  const apps = APPS.filter((a) => app?.openApp || a.web);
+
+  const state = call === 'off' ? (working ? 'working' : 'idle') : muted ? 'muted' : call;
+  const line =
+    call === 'off'
+      ? working
+        ? fill(t.carWorking, { agent })
+        : fill(t.carTapToTalk, { agent })
+      : muted
+        ? fill(t.appCallMuted, { agent })
+        : call === 'listening'
+          ? t.carListening
+          : call === 'thinking'
+            ? fill(t.carThinking, { agent })
+            : fill(t.carSpeaking, { agent });
+
+  return (
+    <div className={`car car-${state}`} role="dialog" aria-modal="true" aria-label={t.carTitle}>
+      <header className="car-top">
+        <time className="car-clock">{now.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' })}</time>
+        <button type="button" className="car-exit" onClick={onExit}>
+          {t.carExit}
+        </button>
+      </header>
+
+      <div className="car-body">
+        <section className="car-talk">
+          <button type="button" className="car-call" onClick={onCall} aria-label={call === 'off' ? fill(t.carTapToTalk, { agent }) : t.carHangUp}>
+            <Orb avatar={avatar} className={call === 'speaking' ? 'speaking' : call === 'listening' && !muted ? 'listening' : call !== 'off' || working ? 'working' : 'online'} />
+            <span className="car-call-ring" aria-hidden="true" />
+          </button>
+          <p className="car-line" aria-live="polite">
+            {line}
+          </p>
+          {call !== 'off' && (
+            <div className="car-call-actions">
+              <button type="button" className={`car-round${muted ? ' on' : ''}`} onClick={onMute} aria-pressed={muted}>
+                {muted ? '🔇' : '🎙️'}
+                <span>{muted ? t.unmuteMic : t.carMute}</span>
+              </button>
+              <button type="button" className="car-round danger" onClick={onCall}>
+                ✕<span>{t.carHangUp}</span>
+              </button>
+            </div>
+          )}
+        </section>
+
+        <section className="car-side">
+          <div className="car-said">
+            {heard && <p className="car-heard">«{heard}»</p>}
+            <p className="car-answer">{answer || fill(t.carHello, { agent })}</p>
+          </div>
+          {apps.length > 0 && (
+            <div className="car-apps">
+              {apps.map((a) => (
+                <button key={a.kind} type="button" onClick={() => open(a.kind, a.web)}>
+                  <span aria-hidden="true">{a.icon}</span>
+                  {t.carApps[a.kind as keyof typeof t.carApps]}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="car-phrases">
+            {t.carPhrases.map((phrase) => (
+              <button key={phrase} type="button" onClick={() => onSay(phrase)}>
+                {phrase}
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

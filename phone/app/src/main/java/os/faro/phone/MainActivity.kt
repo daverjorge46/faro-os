@@ -54,8 +54,10 @@ class MainActivity : Activity() {
         Style.follow(this)
         window.statusBarColor = Style.BG
         window.navigationBarColor = Style.BG
-        val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (Style.dark) 0 else light, light)
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (Style.dark) 0 else light, light)
+        }
         setContentView(buildUi())
         val wanted = mutableListOf("android.permission.RECORD_AUDIO")
         if (Build.VERSION.SDK_INT >= 33) wanted += "android.permission.POST_NOTIFICATIONS"
