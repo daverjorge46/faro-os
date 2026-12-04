@@ -86,4 +86,8 @@
     <string name="conv_muted">Mic muted · %1$s keeps working</string>
     <string name="conv_mute">Mute the microphone</string>
     <string name="conv_unmute">Unmute the microphone</string>
+    <string name="guide_yes">Yes</string>
+    <string name="guide_no">No</string>
+    <string name="act_wait">Waiting for the screen</string>
+    <string name="act_notifications">Reading your notifications</string>
 </resources>

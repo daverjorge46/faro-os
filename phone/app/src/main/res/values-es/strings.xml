@@ -84,4 +84,8 @@
     <string name="conv_muted">Micrófono silenciado · %1$s sigue trabajando</string>
     <string name="conv_mute">Silenciar el micrófono</string>
     <string name="conv_unmute">Activar el micrófono</string>
+    <string name="guide_yes">Sí</string>
+    <string name="guide_no">No</string>
+    <string name="act_wait">Esperando a la pantalla</string>
+    <string name="act_notifications">Leyendo tus notificaciones</string>
 </resources>

@@ -103,7 +103,23 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         restart()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        // Never this app's own, never a private app's (banking, passwords...), never kept on disk.
+        if (pkg == packageName || isPrivate(pkg) || pkg == "android" || pkg == "com.android.systemui") return
+        val text = event.text.joinToString(" ") { it.toString() }.replace(Regex("\\s+"), " ").trim().take(300)
+        if (text.isEmpty()) return
+        synchronized(recentNotifications) {
+            recentNotifications.removeAll { it.pkg == pkg && it.text == text }
+            recentNotifications.addFirst(Notice(pkg, text, System.currentTimeMillis()))
+            while (recentNotifications.size > 30) recentNotifications.removeLast()
+        }
+    }
+
+    private data class Notice(val pkg: String, val text: String, val at: Long)
+    /** The latest notifications, in memory only: gone when the phone or the app restarts. */
+    private val recentNotifications = ArrayDeque<Notice>()
 
     override fun onInterrupt() {}
 
@@ -122,6 +138,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     private fun shutdown() {
         if (shut) return
         shut = true
+        main.post { try { guide.clear() } catch (_: Exception) {} }
         generation++
         socket?.close(1000, "service off")
         socket = null
@@ -285,6 +302,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             }
             "heard" -> {
                 val heard = msg.optString("text")
+                if (guide.answerFromSpeech(heard)) { strip("💭 " + getString(R.string.waiting_agent, agentName), getString(R.string.you_said, heard)); return }
                 if (heard.isBlank()) conversationListening()
                 else strip("💭 " + getString(R.string.waiting_agent, agentName), getString(R.string.you_said, heard))
                 return
@@ -319,6 +337,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     lateinit var conversation: Conversation
         private set
     private lateinit var bubble: Bubble
+    private val guide by lazy { Guide(this) }
     private var lastLine: String? = null
     /** Without a conversation, the strip goes away a while after the agent stops using the phone. */
     private val idle = Runnable { if (!conversation.active) bubble.remove() }
@@ -415,6 +434,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         "swipe", "scroll" -> getString(R.string.act_scroll)
         "screenshot", "tree" -> getString(R.string.act_look)
         "key" -> getString(R.string.act_key)
+        "wait" -> getString(R.string.act_wait)
+        "notifications" -> getString(R.string.act_notifications)
         else -> null
     }
 
@@ -603,7 +624,9 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
 
     private fun execute(cmd: String, args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         // Navigation away from a private app is always allowed; everything else is not.
-        val free = cmd == "info" || cmd == "apps" || cmd == "key" || cmd == "open" || cmd == "done"
+        val free = cmd == "info" || cmd == "apps" || cmd == "key" || cmd == "open" || cmd == "done" || cmd == "confirm" || cmd == "notifications"
+        // Anything the agent does next takes the "tap here" ring away.
+        if (cmd != "point" && cmd != "confirm") guide.clearPoint()
         if (!free) {
             val fg = foreground()
             if (fg != null && isPrivate(fg)) { done(null, "private app on screen ($fg): Faro Phone does not look at or use it"); return }
@@ -620,9 +643,78 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             "scroll" -> scroll(args, done)
             "type" -> type(args, done)
             "key" -> key(args, done)
-            "done" -> backToFaro(done)
+            "done" -> { guide.clear(); backToFaro(done) }
+            "confirm" -> confirm(args, done)
+            "wait" -> waitFor(args, done)
+            "notifications" -> done(notifications(args.optInt("limit", 15)), null)
+            "point" -> point(args, done)
             else -> done(null, "unknown command: $cmd")
         }
+    }
+
+    /**
+     * Asks the owner yes or no, in big, on top of whatever is on screen (and aloud), and waits.
+     * During a call they can also just say "sí" or "no".
+     */
+    private fun confirm(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val question = args.optString("text").trim().take(300)
+        if (question.isEmpty()) { done(null, "nothing to ask"); return }
+        val seconds = args.optInt("seconds", 60).coerceIn(10, 120)
+        say(JSONObject().put("text", question).put("speak", args.optBoolean("speak", true)).put("lang", args.optString("lang"))) { _, _ -> }
+        guide.ask(
+            question,
+            args.optString("yes").ifBlank { getString(R.string.guide_yes) }.take(24),
+            args.optString("no").ifBlank { getString(R.string.guide_no) }.take(24),
+            seconds * 1000L,
+        ) { answer ->
+            if (conversation.active) conversationListening()
+            done(JSONObject().put("answer", answer).put("yes", answer == "yes"), null)
+        }
+    }
+
+    /** Waits until something with this text is on screen (an app loading, a page changing). */
+    private fun waitFor(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val text = args.optString("text").trim()
+        if (text.isEmpty()) { done(null, "what to wait for?"); return }
+        val until = System.currentTimeMillis() + args.optInt("seconds", 10).coerceIn(1, 25) * 1000L
+        val gone = args.optBoolean("gone")
+        fun check() {
+            val found = findByText(text, 0)
+            if ((found != null) != gone) {
+                done(JSONObject().put(if (gone) "gone" else "found", found?.label ?: text).put("package", foreground() ?: JSONObject.NULL), null)
+            } else if (System.currentTimeMillis() > until) {
+                done(null, if (gone) "\"$text\" is still on screen" else "\"$text\" did not appear on screen")
+            } else main.postDelayed({ check() }, 400L)
+        }
+        check()
+    }
+
+    private fun notifications(limit: Int): JSONObject {
+        val pm = packageManager
+        val list = synchronized(recentNotifications) { recentNotifications.take(limit.coerceIn(1, 30)) }
+        val out = JSONArray()
+        for (n in list) {
+            val app = try { pm.getApplicationLabel(pm.getApplicationInfo(n.pkg, 0)).toString() } catch (_: Exception) { n.pkg }
+            out.put(JSONObject().put("app", app).put("package", n.pkg).put("text", n.text).put("at", n.at))
+        }
+        return JSONObject().put("notifications", out).put("note", "Only those that arrived since Faro Phone last started; private apps are never included.")
+    }
+
+    /** Shows the owner where to tap (a pulsing ring and a caption) without tapping: to teach. */
+    private fun point(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val bounds = if (args.has("x") && args.has("y")) {
+            val x = args.getDouble("x").toInt()
+            val y = args.getDouble("y").toInt()
+            val r = Style.dp(this, 28f)
+            Rect(x - r, y - r, x + r, y + r)
+        } else {
+            val text = args.optString("text")
+            findByText(text, args.optInt("index", 0))?.bounds ?: run { done(null, "nothing on screen matches \"$text\""); return }
+        }
+        val caption = args.optString("caption").trim().take(160)
+        guide.point(bounds, caption, args.optInt("seconds", 12).coerceIn(3, 60) * 1000L)
+        if (caption.isNotEmpty() && args.optBoolean("speak", true)) say(JSONObject().put("text", caption).put("lang", args.optString("lang"))) { _, _ -> }
+        done(JSONObject().put("pointed", JSONArray().put(bounds.left).put(bounds.top).put(bounds.right).put(bounds.bottom)), null)
     }
 
     private fun info(): JSONObject {

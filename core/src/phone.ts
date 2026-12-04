@@ -19,7 +19,7 @@ const REVALIDATE_MS = 30_000;
 const UPGRADES_PER_MINUTE = 20;
 const KEEP_SHOTS = 40;
 
-export const PHONE_COMMANDS = ['info', 'apps', 'open', 'screenshot', 'tree', 'tap', 'longpress', 'swipe', 'scroll', 'type', 'key', 'say', 'done'] as const;
+export const PHONE_COMMANDS = ['info', 'apps', 'open', 'screenshot', 'tree', 'tap', 'longpress', 'swipe', 'scroll', 'type', 'key', 'say', 'done', 'confirm', 'wait', 'notifications', 'point'] as const;
 export type PhoneCommand = (typeof PHONE_COMMANDS)[number];
 
 export interface PhoneView {
@@ -353,7 +353,10 @@ export class PhoneChannel {
     }
     if (!isPhoneCommand(body.cmd)) throw new PhoneError(400, `cmd is one of ${PHONE_COMMANDS.join(', ')}`);
     const args = body.args && typeof body.args === 'object' && !Array.isArray(body.args) ? (body.args as Record<string, unknown>) : {};
-    const result = await this.command(typeof body.phone === 'string' ? body.phone : undefined, body.cmd, args);
+    // A question waits for the owner's answer; waiting for the screen waits for the screen.
+    const seconds = typeof args.seconds === 'number' && Number.isFinite(args.seconds) ? args.seconds : undefined;
+    const timeoutMs = body.cmd === 'confirm' ? (Math.min(120, Math.max(10, seconds ?? 60)) + 10) * 1000 : body.cmd === 'wait' ? (Math.min(25, Math.max(1, seconds ?? 10)) + 5) * 1000 : undefined;
+    const result = await this.command(typeof body.phone === 'string' ? body.phone : undefined, body.cmd, args, timeoutMs);
     if (body.cmd === 'screenshot' && typeof result.data === 'string') {
       const { data, ...rest } = result;
       return { ...rest, file: this.saveShot(data) };
