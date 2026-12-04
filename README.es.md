@@ -21,9 +21,11 @@ No es una distribución Linux nueva. Es una capa pequeña sobre Ubuntu y sobre e
 Faro se abre en su propio chat con el agente, pensado primero para el móvil, con cinco secciones abajo:
 
 - **Chat.** Las conversaciones con el agente: crear, renombrar, fijar, archivar y eliminar. Las respuestas llegan mientras se escriben, con el trabajo que hay detrás (herramientas, búsquedas, páginas). Eliges el modelo y cuánto piensa, ves cuánto contexto queda, escribes `/` para sus habilidades o mandas una pregunta aparte a Grok o Gemini. Adjuntos de hasta 200 MB. Fotos, audio, vídeo, PDF, documentos y **modelos 3D (GLB/glTF)** se abren en el propio chat.
-- **Voz.** Dicta en la caja de texto o habla con el agente en el mismo chat: el botón del micrófono es un interruptor (se cierra mientras el agente habla, y al tocarlo lo interrumpes y te escucha). La voz del agente, su acento, tono y velocidad se ajustan en Faro.
+- **Voz.** Dicta en la caja de texto o habla con el agente en el mismo chat: el botón del micrófono es un interruptor (se cierra mientras el agente habla, y al tocarlo lo interrumpes y te escucha). La voz del agente, su acento, tono y velocidad se ajustan en Faro, y es la misma en todos los sitios donde habla.
+- **Modos.** Cambia cómo habla el agente, para divertirse: serio, picante, desatado, «terapeuta», cuentacuentos, tutor de idiomas, meditación, dos para niños y más. Cada modo tiene su propia conversación y su propia memoria.
+- **Modo coche.** Una pantalla oscura y grande para una tablet en el salpicadero o un móvil en el soporte: un botón grande para hablar, lo que dijo el agente en letra grande, y Maps, Waze, música y teléfono a un toque.
 - **Navegador.** Un Chrome en el servidor que compartís el agente y tú. En el móvil ves solo la página, con forma de móvil y la versión móvil de las webs; en el ordenador, una página de escritorio. Tocas, desplazas y escribes directamente, e inicias sesión tú mismo. Cuando el agente abre una página mientras trabaja, Faro te lleva a ella. El escritorio Linux completo del agente (XFCE) está a un toque.
-- **Planes.** Objetivos, ideas y notas que llevas con el agente, y **Tareas**: todo lo que hace de forma programada, los próximos 7 días, el resultado de la última vez, y controles para pausar, ejecutar ahora, ver el historial, cambiar o eliminar.
+- **Planes.** Objetivos, ideas y notas que llevas con el agente, **Gastos** (por mes y categoría), **Retos de 100 días** (un hábito al día, con racha), todo también por voz, y **Tareas**: todo lo que hace de forma programada, los próximos 7 días, el resultado de la última vez, y controles para pausar, ejecutar ahora, ver el historial, cambiar o eliminar.
 - **Biblioteca.** Los archivos del agente y un mural con sus fotos, audio y vídeo. Lo que eliminas va a una papelera del servidor durante 30 días.
 - **La ficha del agente.** Lo que ha hecho y tiene programado, un resumen de tu correo que él mantiene, las aprobaciones que pidió y los archivos que dicen quién es.
 
@@ -34,7 +36,7 @@ Alrededor del agente:
 - **Secretos fuera del chat.** Cuando el agente necesita una contraseña (la de aplicación del correo, por ejemplo), la escribes en una tarjeta o en la bóveda; nunca aparece en la conversación.
 - **Tus cuentas.** Suscripción de ChatGPT o Claude, niveles gratuitos o claves de API; el motor pasa al siguiente modelo cuando uno falla. Una bóveda guarda las claves API cifradas en el servidor.
 - **Tu almacenamiento en la nube.** Google Drive, Dropbox u OneDrive, que conectas tú desde el navegador compartido (con [rclone](https://rclone.org)); el agente pregunta antes de borrar o sobrescribir nada.
-- **Tu móvil (Android).** Faro Phone, una pequeña app que tu servidor crea y firma solo para ti, deja que el agente mire la pantalla del móvil y use sus apps cuando se lo pides: abrir, tocar, desplazarse, escribir. No entra en contraseñas, autenticadores, carteras ni bancos, y se pausa desde su notificación. La app OpenClaw añade ubicación, notificaciones, calendario, contactos y cámara.
+- **Tu móvil (Android).** Faro Phone, una app que tu servidor crea y firma solo para ti: Faro mismo, una llamada de verdad con el agente con manos libres (voz a texto en tu servidor, interrumpirle, silenciar, Bluetooth), el agente usando las apps del móvil cuando se lo pides (preguntándote sí o no en el propio móvil antes de algo importante, o enseñándote dónde tocar), y el asistente del teléfono en el botón de encendido. No entra en contraseñas, autenticadores, carteras ni bancos. Android 10 o más nuevo. Guía: [docs/faro-phone.md](docs/faro-phone.md) (en inglés). La app OpenClaw añade ubicación, calendario, contactos y cámara.
 - **Un cerebro común a todas las IA.** Contexto, memoria y habilidades en un repositorio Git privado tuyo, que recibe el agente y cada tarea que Faro manda a otra IA.
 - **Tema claro y oscuro, tamaño de letra** y **actualizaciones con un toque**.
 
@@ -64,20 +66,23 @@ Guía completa, con todo lo que el instalador cambia en la máquina: [docs/insta
 |---|---|
 | Inicio de sesión con passkey, alta y baja de dispositivos | Funciona. Pruebas automáticas y prueba en navegador real con autenticador virtual. |
 | Chat de Faro: conversaciones, modelos, adjuntos, archivos y media en el chat | Funciona en el servidor real, usado a diario desde el móvil. |
-| Voz: dictado, conversación hablada con el micrófono como interruptor, ajustes de voz | Funciona para el dueño en su móvil. El reconocimiento de voz es el del navegador, así que su calidad depende de él. |
+| Voz: dictado, conversación hablada con el micrófono como interruptor, ajustes de voz | Funciona para el dueño. En el navegador el reconocimiento es el del navegador; en Faro Phone se hace en el servidor. |
 | Navegador compartido, con forma de móvil en el teléfono | Verificado en el servidor real en tamaño móvil y escritorio (abrir una web, tocar un campo, escribir, buscar) y usado por el dueño con el agente. Llevarte a la página que abre el agente: **aún sin ver en una conversación real**. |
 | El escritorio completo del agente, visto y controlado desde el navegador | Funciona en el servidor real. |
 | Aprobación de root | Funciona. Verificado en navegador con ejecución real como root; un script de la página no puede aprobar. |
 | Planes (objetivos, ideas, notas) y la ficha del agente | Funciona en el servidor real. La sección Correo muestra lo que el agente escribe en ella. |
+| Gastos y retos de 100 días | Verificado en el servidor real (añadir, resumen del mes, marcar un día, borrar). **Aún sin usar por voz en una conversación real.** |
+| Modos | Usados por el dueño en el servidor real y en su móvil (elegir un modo, su propia conversación). La memoria de los modos: **nueva**. |
+| Modo coche | Revisado en el servidor real a tamaño de tablet. **Aún sin probar en una tablet de coche.** |
 | Tareas programadas | Lista y próximos 7 días verificados con las tareas del servidor real. Pausar verificado sin cambiar nada; ejecutar ahora y eliminar **aún sin usar en una tarea real**. |
 | Eliminar archivos desde la Biblioteca | Verificada la parte del servidor (rechaza archivos protegidos e inexistentes); **aún sin usar con un archivo real**. |
 | Visor 3D | Hecho y probado en la compilación; **aún sin abrir un modelo real en la interfaz**. |
 | Almacenamiento en la nube | Google Drive y Dropbox conectados por el agente en el servidor real. |
 | Actualizaciones desde la interfaz | Funciona: el servidor real se actualiza así varias veces al día. |
 | Instalador | Se ejecuta en cada actualización del servidor real. **Aún no se ha hecho una instalación limpia de esta versión en una máquina nueva.** |
-| Faro Phone (el agente usa las apps del móvil) | **Nuevo.** La parte del servidor probada (el canal del móvil, el comando del agente, el servicio de compilación). La app **aún no se ha compilado en un servidor ni probado en un móvil real**. |
-| Datos separados para cada persona | **Sin hacer.** Las personas que añadas comparten el mismo agente, sus archivos y su memoria. Ver [docs/security.md](docs/security.md). |
-| Notificaciones con la aplicación cerrada | Sin hacer. |
+| Faro Phone | Compilada en el servidor real y usada a diario por el dueño en un Pixel (Android 17): la app, la llamada nativa, el agente usando las apps (llamadas, WhatsApp, Bluetooth, música, Maps) y el asistente en el botón de encendido. Preguntas sí/no, enseñar y notificaciones: **nuevo**. Android 10 a 12: **aún sin probar en un dispositivo real**. |
+| Datos separados para cada persona | **Sin hacer.** Las personas que añadas preguntan por la caja única (un hilo cada una) y no pueden abrir el chat ni el motor del agente, pero hablan con el mismo agente, con sus archivos y su memoria. Ver [docs/security.md](docs/security.md). |
+| Notificaciones con la aplicación cerrada | En Faro Phone (el agente terminó, una aprobación espera). Notificaciones web para el navegador: sin hacer. |
 
 El plan está en [docs/roadmap.md](docs/roadmap.md) (en inglés).
 

@@ -6,7 +6,10 @@ Faro OS is young. This is the intended order of work, not a schedule. Each item 
 
 - Faro's own chat as the front door, built for a phone: conversations, models, attachments, files, media and 3D models in the chat, slash skills, questions aside to Grok and Gemini.
 - Voice: dictation, and spoken conversation in the chat with the microphone as a switch.
-- The panes: a shared browser shaped to the phone, the agent's desktop, Plans (goals, ideas, notes, scheduled tasks), Library, the agent's sheet with its mail summary.
+- **Faro Phone**: Faro as an Android app with a native call (speech to text on the server, the agent's own voice, barge-in, mute, Bluetooth), the agent using the phone (with yes/no questions on the phone, a teaching mode and notifications), the phone's assistant on the power button, Android 10 and newer.
+- Modes (ways the agent talks), each with its own conversation and memory; car mode (built, not yet tried on a car tablet).
+- Plans: expenses and 100-day challenges, by touch or by voice.
+- The panes: a shared browser shaped to the phone, the agent's desktop, Plans (goals, ideas, notes, expenses, 100-day challenges, scheduled tasks), Library, the agent's sheet with its mail summary.
 - Secrets the agent reads, typed by the owner outside the conversation.
 - Cloud storage through rclone, connected by the owner in the shared browser.
 - Updates from the interface; light and dark themes.
@@ -14,14 +17,15 @@ Faro OS is young. This is the intended order of work, not a schedule. Each item 
 ## Now
 
 - **A clean install on a fresh machine**, so anyone can install the current version, and a check of the guide against it.
-- **Data kept apart for each person.** Today everyone you add shares one agent. Next: an agent of their own for each person (workspace, memory, conversations, schedules), Faro taking each person to theirs, no access to the owner's brain or cloud, and optionally a separate Linux account so their agent cannot read the owner's files.
-- **Checking what was just built** in real use: the browser bringing the owner to the agent's page, deleting files, running and deleting scheduled tasks, the 3D viewer.
+- **Data kept apart for each person.** Today people you add only use the single box, and talk to the owner's agent. Next: an agent of their own for each person (workspace, memory, conversations, schedules), Faro taking each person to theirs, no access to the owner's brain or cloud, and optionally a separate Linux account so their agent cannot read the owner's files.
+- **Checking what was just built** in real use: car mode on a car tablet, the phone's yes/no questions and teaching mode, the browser bringing the owner to the agent's page, deleting files, running and deleting scheduled tasks, the 3D viewer.
+- **Faster calls**, measured turn by turn (the timings are now recorded), and speaking while writing in the browser's call too.
 
 ## Next
 
-- **Notifications.** Web push so a root request or a finished task reaches a locked phone.
+- **Notifications in the browser.** Web push so a root request or a finished task reaches a locked phone without Faro Phone (the app already gets them).
 - **Payments with approval.** A limited virtual card in the vault, used only for domains the owner allows, with a card in the chat to approve each purchase.
-- **Creator tools from the original plan:** spend tracking, a 100-day tracker, digital products, a thumbnail studio, an office view of what each agent is doing.
+- **Creator tools from the original plan:** digital products, a thumbnail studio, an office view of what each agent is doing.
 - **The agent improving Faro.** A checkout the agent can change, propose and roll back, for Faro's own pages and settings.
 
 ## Later

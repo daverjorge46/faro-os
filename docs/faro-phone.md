@@ -1,0 +1,67 @@
+# Faro Phone
+
+Faro Phone is the Android app of Faro OS. One app does four things:
+
+1. **Faro itself**, full screen, exactly as in the browser (the same pages, inside the app).
+2. **A real call with the agent**: hands-free, with barge-in, that keeps going while you use other apps.
+3. **The agent using the phone** when you ask: it reads the screen, opens apps, taps, scrolls and types.
+4. **The phone's assistant**: hold the power button and the agent is listening, wherever you are.
+
+It is built and signed by your own server (nobody publishes it), and talks only to your own Faro. It installs on **Android 10 and newer** (phones, tablets, car tablets).
+
+The design goal is that someone who is not at ease with phones (older people, people with little sight or movement) can get things done by talking: big buttons, plain words, one thing at a time, and the agent asking before anything that matters.
+
+## Install and link
+
+1. **Build it.** In Faro, **Menu → Phones → Faro Phone**: accept Google's Android SDK licence and press **Build**. The first build takes a few minutes; later ones happen by themselves when Faro is updated.
+2. **Install it.** Open Faro in the phone's browser, same page, **Download**, and install it (Android asks to allow installs from the browser once).
+3. **Link it.** In Faro press **Link** and open the link on the phone (or scan the QR code). The app asks you to confirm the server's name: say yes only for your own Faro.
+4. **Phone control (optional).** Android **Settings → Accessibility → Faro Phone → On**. Without it, calls still work; the agent just cannot use the phone. On Android 13 and newer, a sideloaded app first needs **App info → ⋮ → Allow restricted settings**.
+5. **As the assistant (optional).** Android **Settings → Apps → Default apps → Digital assistant app → Faro Phone** (it shows under your agent's name). On a Pixel also: **Settings → System → Gestures → Press and hold power button → Digital assistant**.
+
+**Updating.** When Faro has a newer build, **Menu → Phones** shows **Update**. The download opens Android's installer; install over the old one and nothing is lost.
+
+## Talking with the agent
+
+- **Start a call**: the phone button at the top of Faro, the button in the app's settings, or hold the power button.
+- **Hands-free**: just talk; after a short pause (1.2 s by default, 0.8 to 2.2 s in the app's settings) what you said goes to the agent. Talk over the agent to interrupt it.
+- **It answers in its own voice**, the one chosen in **Faro → Settings → Voice**, and starts speaking as soon as its first sentence is written.
+- **Mute** (🎙 in the bubble, or next to the phone button in Faro) to talk with someone else while the agent keeps working; tap again to be heard.
+- **The bubble** floats over other apps during a call and only says what is going on: listening, thinking, working, speaking. The words are in Faro's chat.
+- **Bluetooth**: the call uses a Bluetooth headset or car audio when there is one, otherwise the loudspeaker; music keeps its route.
+
+How a turn works: the phone records your phrase and sends it to your server, which turns it into text (faster-whisper, on the server, only the parts with a voice), gives it to the agent with light thinking, and sends each sentence of the answer back as audio while the agent writes the rest.
+
+## The agent using the phone
+
+When you ask ("open WhatsApp and call Ana", "turn on Bluetooth"), the agent reads the screen, opens apps, taps and types, and brings Faro back when it is done (the app itself, never the browser). It also can:
+
+- **Ask you yes or no on the phone** before anything that sends, pays, deletes or changes a setting: a big card over the app, read aloud; in a call just say "sí" or "no". No answer in a minute is a no.
+- **Teach instead of doing**: "show me how to send a photo" puts a pulsing ring and a big caption on each button for you to tap yourself.
+- **Wait for the screen** before tapping, so a slow app does not make it miss.
+- **Read your notifications** ("any new messages?"): only those that arrived since the app started, kept in memory only, never from private apps.
+
+It never looks at or uses banking, wallet, authenticator or password apps, never reads or types into password fields, and does nothing while paused (from its notification or the app's settings).
+
+## Car mode
+
+The car icon at the top of the chat opens a dark, large screen for a dashboard tablet or a phone in a holder: one big button to talk with the agent (with mute and hang up), what it last said in large letters, the time, one-tap **Maps, Waze, music and phone**, and ready-made phrases. It keeps the screen on and is remembered on that device, so a car tablet opens straight into it. For a tablet without its own data, share the phone's hotspot.
+
+## Modes
+
+The 🎭 button (and the mode chip in car mode) changes how the agent talks: Serious, Spicy (cheeky, never sexual), Unhinged, "Therapist", Conspiracy (only silly, harmless theories), Motivation, Storyteller, Language tutor, Argumentative, Meditation, and two for children. In a call, say "modo picante" or "sal del modo".
+
+Each mode has **its own conversation**, named after it in your list (pick the mode again to carry on, delete the conversation to start over) and **its own memory** (`faro/modes/<mode>.md` in the agent's workspace), read back each time the mode opens. Nothing from a mode goes into the agent's main memory.
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| The app does not appear as a digital assistant | Update to the latest build and restart the phone once. |
+| The agent cannot use the phone | Turn on Faro Phone in Accessibility (and allow restricted settings first, on Android 13+). |
+| The download does not open | Older builds only download: open it from the notification or Downloads; newer ones open the installer by themselves. |
+| Answers are slow | Lower the pause in the app's settings; long conversations are slower (old screens and pages leave the agent's context after 5 minutes). |
+| No sound in the car | Check the phone or tablet is paired with the car's Bluetooth; the call picks it up when it starts. |
+| Screenshots fail on a car tablet | Android 10 cannot take them; the agent reads the screen as text instead. |
+
+Security details: [security.md](security.md#faro-phone-the-agent-uses-the-phones-apps).

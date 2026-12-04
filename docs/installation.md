@@ -57,7 +57,7 @@ Afterwards the agent runs as `faro-agent` and cannot see `/home`, so files it ke
 1. The installer ends by printing a one-time link and code, valid for 30 minutes. Open the link on your phone or computer.
 2. Choose the system name and the agent's name, and create your passkey.
 3. A set-up guide opens: the system's language and look, the agent's name, picture and personality, a model account, and the phone. Connect at least one model account when it asks (it opens **Advanced → Settings → Models** in a new tab); until you do, the agent has nothing to think with. A model good at using tools (a ChatGPT or Claude subscription, or a comparable API model) makes the difference between an agent that does things and one that only talks.
-4. On a phone, add Faro to the home screen from the browser's menu: it opens like an app.
+4. On an Android phone, install **Faro Phone** from **Menu → Phones** (built by your server): Faro as an app, calls with the agent, and the agent using the phone. Guide: [faro-phone.md](faro-phone.md). On other phones, add Faro to the home screen from the browser's menu.
 5. The menu holds devices, people, the key vault, voice, appearance and updates. The engine's own interface is under **Advanced**.
 6. To let the agent use the shared browser with its browser tool, ask it once: *"connect your browser tool to Faro's shared browser"*. Its notes tell it how.
 
@@ -65,14 +65,14 @@ To add another device: **Menu → Devices → Add a device** on a signed-in devi
 
 ## What the installer changes
 
-- Installs `caddy`, `ufw`, `fail2ban` and `unattended-upgrades` from apt (Caddy from its official repository), the desktop the agent works on (TigerVNC, XFCE, a terminal, a text editor), on x86-64 Google Chrome, and what the agent's skills use: `rclone`, `jq`, `poppler-utils`, `tesseract-ocr` (English and Spanish), `weasyprint`, `python3-docx`, `python3-openpyxl`. Each of those is optional: a failure costs one skill, not the install.
+- Installs `caddy`, `ufw`, `fail2ban` and `unattended-upgrades` from apt (Caddy from its official repository), the desktop the agent works on (TigerVNC, XFCE, a terminal, a text editor), on x86-64 Google Chrome, and what the agent's skills use: `rclone`, `jq`, `poppler-utils`, `tesseract-ocr` (English and Spanish), `weasyprint`, `python3-docx`, `python3-openpyxl`. Each of those is optional: a failure costs one skill, not the install. For Faro Phone: a Java runtime (`openjdk-17-jdk-headless`) to build the app, and `python3-venv` for speech to text (faster-whisper, its model downloaded on first use).
 - Installs Node.js under `/opt/faro/node` from nodejs.org, verified against the published SHA-256 checksum.
 - Installs the agent engine under `/opt/faro/engine`, pinned to a version, plus its official Groq and Meta provider plugins.
-- Creates two system accounts with no password, shell or sudo: `faro` and `faro-agent`.
+- Creates system accounts with no password, shell or sudo: `faro`, `faro-agent`, `faro-build` (builds Faro Phone) and `faro-stt` (speech to text).
 - Installs `faro-core`, the shell and `faro-root` under `/opt/faro`, and the commands `faro` and `faro-sudo` in `/usr/local/bin`.
 - Writes `/etc/faro/faro.env`, `/etc/faro/engine.env` (a random local password for the engine's internal clients), the engine configuration (or adds what this version needs to an existing one) and `/etc/caddy/Caddyfile` (**replacing** any existing Caddyfile).
-- Creates `/var/lib/faro-inbox` (chat attachments, secrets the agent reads, Library deletion requests) and `/var/lib/faro-skills` (skills Faro gives the agent), and seeds the agent's `faro/` folder for goals, ideas and notes.
-- Installs and starts the services `faro-core`, `faro-engine`, `faro-root` and `faro-browser` (the shared browser), and the path units `faro-update` and `faro-trash`.
+- Creates `/var/lib/faro-inbox` (chat attachments, secrets the agent reads, Library deletion requests) and `/var/lib/faro-skills` (skills Faro gives the agent), and seeds the agent's `faro/` folder for goals, ideas, notes, expenses and 100-day challenges.
+- Installs and starts the services `faro-core`, `faro-engine`, `faro-root`, `faro-browser` (the shared browser) and `faro-stt` (speech to text for calls), and the path units `faro-update`, `faro-trash` and `faro-phone-build` (Faro Phone is built only after the owner accepts Google's Android SDK licence in **Menu → Phones**).
 - Keeps a checkout of the repository in `/opt/faro/src` and records the installed commit in `/opt/faro/VERSION`.
 - Configures `ufw` to allow only SSH, 80 and 443, enables `fail2ban` and unattended security upgrades, and disables SSH password login if an authorized key exists.
 - Appends a short section to the agent's `AGENTS.md` explaining the machine, `faro-sudo`, the desktop and the shared browser.

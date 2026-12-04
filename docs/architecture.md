@@ -3,13 +3,14 @@
 Faro OS is a small layer around an existing agent engine, [OpenClaw](https://github.com/openclaw/openclaw). The engine provides the agent and its interface; Faro provides the machine around it, the door in front of it and the parts that belong to the owner rather than to the agent. Each part has one job and the narrowest privileges that job allows.
 
 ```
-phone / tablet / desktop browser
+phone / tablet / desktop browser, or the Faro Phone app (Android)
         │  HTTPS on your domain
         ▼
      Caddy ──► faro-core (loopback :8787, user "faro")
                   │  /faro/…  Faro's app and API
                   │  /faro/api/browser/cdp/…  one page of the shared browser, owner only
-                  │  /…       relayed to the engine (HTTP and WebSocket), signed-in devices only
+                  │  /faro-phone-app/<key>  Faro Phone's connection (commands, calls, notifications)
+                  │  /…       relayed to the engine (HTTP and WebSocket), the owner's devices only
                   │        ▲
                   │        │ /run/faro/core.sock  (root decisions)
                   │   faro-root (user root)
@@ -22,6 +23,9 @@ phone / tablet / desktop browser
 
            shared browser (faro-browser, user "faro-agent"): Chrome without a window,
               DevTools on 127.0.0.1:9333, used by the owner (through faro-core) and the agent
+
+           faro-stt (user "faro-stt"): speech to text on the server (faster-whisper), for calls
+           faro-phone-build (user "faro-build"): builds and signs Faro Phone on request
 ```
 
 ## Parts
@@ -37,7 +41,7 @@ The only component the internet can reach. A Node 24 process that runs TypeScrip
 - **Sign-in.** WebAuthn passkeys with user verification required. There are no passwords.
 - **Enrollment.** A device is added with a single-use code (80 bits, typed or scanned). `faro enroll` on the server creates one for the first device or for recovery; a signed-in device can create one for another device.
 - **Sessions.** Random tokens stored hashed, delivered as `HttpOnly`, `SameSite=Strict`, `Secure` cookies. 30-day lifetime, 14-day idle limit. Removing a device ends its sessions.
-- **Relay to the engine.** Every path outside `/faro/` is relayed to the engine, HTTP and WebSocket alike, only for a valid session and, for WebSockets, the system's own `Origin`. faro-core removes any identity headers the browser sent, states the owner's identity itself, and does not pass its own session cookie on. Pages get one script tag added: the Faro overlay. A live WebSocket is closed when its session ends. Without a session, pages redirect to `/faro/`.
+- **Relay to the engine.** Every path outside `/faro/` is relayed to the engine, HTTP and WebSocket alike, only for a valid owner session (members use Faro's single box) and, for WebSockets, the system's own `Origin`. faro-core removes any identity headers the browser sent, states the owner's identity itself, and does not pass its own session cookie on. Pages get one script tag added: the Faro overlay. A live WebSocket is closed when its session ends. Without a session, pages redirect to `/faro/`.
 - **Root decisions.** Holds the policy, the pending requests, the always-allow rules and the audit log for root access.
 - **Updates.** Compares the installed commit with GitHub and, on the owner's request, raises a flag that a root-owned unit acts on.
 - **Attachments.** Files attached in the chat (up to 200 MB) are written as they arrive to `/var/lib/faro-inbox/<day>/`, a folder the agent's group can read; the message then tells the agent their paths. Days older than 30 are cleared as new files arrive.
@@ -50,8 +54,10 @@ The only component the internet can reach. A Node 24 process that runs TypeScrip
 
 - `/faro/`: Faro's app. React, built as static files served by faro-core, installable as an app.
   - **The chat**, a client of the engine's own WebSocket (through the same bridge as the engine's interface): conversations, streaming answers and the work behind them, model and thinking level, context, attachments, files and media shown in place (images, audio, video, PDF through PDF.js, text, 3D models through model-viewer, loaded only when opened), slash skills, questions aside to Grok or Gemini, the engine's requests (secrets, approvals) as cards.
-  - **Voice.** Dictation and spoken conversation use the browser's speech recognition; the agent's answers are spoken through the engine's `tts.speak` (a Microsoft neural voice) or, failing that, the device's own voice. The microphone stays closed while the agent speaks.
-  - **The panes**, at the bottom: Browser, Plans (goals, ideas and notes as JSON files in the agent's workspace, and the engine's schedules), Library (the workspace through the engine's file methods), and the agent's sheet (activity from the engine's audit log, mail from `faro/mail.json`, approvals, identity files).
+  - **Voice.** In the browser, dictation and spoken conversation use the browser's speech recognition; the agent's answers are spoken through the engine's `tts.speak` (the Microsoft neural voice chosen in Faro) or, failing that, the device's own voice. In Faro Phone the call is native (see below).
+  - **Modes.** Ways the agent talks, for fun (`core/src/modes.ts`, shared with the server). Each mode is a conversation of its own (`faro-mode-<id>`), opened with hidden instructions and the mode's memory (`faro/modes/<id>.md` in the workspace), and named after the mode.
+  - **Car mode.** A large, dark view of the chat's call for a dashboard tablet or a phone in a holder.
+  - **The panes**, at the bottom: Browser, Plans (goals, ideas, notes, expenses and 100-day challenges as JSON files in the agent's workspace, and the engine's schedules), Library (the workspace through the engine's file methods), and the agent's sheet (activity from the engine's audit log, mail from `faro/mail.json`, approvals, identity files).
   - **System pages**: devices, people, the key vault, voice, appearance, administrator access, updates.
 - `overlay.js`: added to the engine's pages. A closed shadow root with a small button to Faro's pages and the dialog for root requests, so a request appears wherever the owner is. Its buttons ignore clicks that are not from a real user (`event.isTrusted`), so a script running in the page cannot approve.
 
@@ -95,6 +101,14 @@ faro-sudo apt-get install -y ffmpeg
 
 Both programs are plain JavaScript with no dependencies.
 
+### Faro Phone (`phone/`, `core/src/phone.ts`, `core/src/phone-voice.ts`)
+
+The Android app (Kotlin) is a web view of Faro, a native call, an accessibility service and a voice interaction service. It is built and signed on the server by `faro-phone-build` (Gradle in a boxed systemd unit, as `faro-build`) when the owner asks, and downloaded from Faro.
+
+- **The phone channel.** The app keeps one WebSocket to `/faro-phone-app/<key>`. faro-core holds the phones (`PhoneChannel`): it relays the agent's commands (from the `faro-phone` helper, over `/var/lib/faro-inbox/phone.sock`) and their results, saves screenshots, and sends the phone notifications when the agent finishes or needs an approval.
+- **Calls.** The phone records each phrase (voice activity detection on the phone, echo cancellation, Bluetooth routing) and sends it as WAV; faro-core has `faro-stt` turn it into text and gives it to the agent through `PhoneVoice`, a client of the engine's WebSocket, in the conversation the call talks to (the main one, or a mode). `PhoneVoice` follows the answer as it is written and sends each finished sentence back as audio from `tts.speak`, so the phone starts speaking early; it also turns the agent's `say`, `confirm` and teaching captions into the same voice. Each turn's timings are kept in **Menu → Phones** diagnostics.
+- **The agent's commands.** `info`, `apps`, `open`, `tree`, `screenshot`, `tap`, `longpress`, `swipe`, `scroll`, `type`, `key`, `wait`, `notifications`, `confirm`, `point`, `say`, `done`. The `faro-phone` skill documents them for the agent.
+
 ### Updates
 
 `faro-core` compares the commit recorded in `/opt/faro/VERSION` with the newest commit on GitHub (cached for 30 minutes). When the owner presses **Update now**, it writes `/run/faro/update-requested`. A root-owned systemd path unit watches that file and starts `faro-update.service`, which pulls `/opt/faro/src` and re-runs the installer. `faro-core` gains no privileges for this: it can only raise the flag.
@@ -105,9 +119,9 @@ Both programs are plain JavaScript with no dependencies.
 |---|---|---|
 | `/var/lib/faro/faro.sqlite` | `faro` | Passkey public keys, hashed sessions, enrollment codes, names, people, the key vault, root rules and audit log |
 | `/var/lib/faro/brain` | `faro` | Checkout of the owner's brain repository and its deploy key |
-| `/var/lib/faro-inbox/` | `faro`, group `faro-agent` | Chat attachments by day, secrets the agent reads, Library deletion requests |
+| `/var/lib/faro-inbox/` | `faro`, group `faro-agent` | Chat attachments by day, secrets the agent reads, Library deletion requests, the phone socket and phone screenshots |
 | `/var/lib/faro-skills/` | `faro`, group `faro-agent` | Skills Faro gives the agent (the brain, Faro's own), read-only to it |
-| `/var/lib/faro-agent/` | `faro-agent` | The engine's state: configuration, model credentials, conversations, schedules, the agent's workspace (with `faro/` for goals, ideas, notes and mail, and `.trash/`), the desktop session, the shared browser's profile, rclone's configuration |
+| `/var/lib/faro-agent/` | `faro-agent` | The engine's state: configuration, model credentials, conversations, schedules, the agent's workspace (with `faro/` for goals, ideas, notes, mail, expenses, 100-day challenges and the modes' memories, and `.trash/`), the desktop session, the shared browser's profile, rclone's configuration |
 | `/etc/faro/faro.env` | root | Non-secret settings: origin, ports, default names |
 | `/etc/faro/engine.env` | root, 0600 | The engine's local password for its internal clients |
 | `/opt/faro/` | root | Node, the engine, `faro-core`, Faro's pages, `faro-root`, the source checkout used for updates |
@@ -124,4 +138,6 @@ Passkey private keys never leave your devices. Model credentials and cloud sign-
 | `faro-root` | root | Runs approved root commands |
 | `faro-update.path` → `faro-update` | root | Pulls and reinstalls when the owner asks |
 | `faro-trash.path` → `faro-trash` | `faro-agent` | Moves files deleted in the Library to the trash |
+| `faro-stt` | `faro-stt` | Speech to text for Faro Phone's calls (local, on a Unix socket) |
+| `faro-phone-build.path` → `faro-phone-build` | `faro-build` | Builds and signs Faro Phone when the owner asks or its source changed |
 | `caddy` | `caddy` | HTTPS |
