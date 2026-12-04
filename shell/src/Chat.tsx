@@ -11,7 +11,7 @@ import { LiveBrowser } from './LiveBrowser.tsx';
 import { Orb } from './Orb.tsx';
 import { CarMode } from './CarMode.tsx';
 import { ModePicker } from './ModePicker.tsx';
-import { modeById, modeOfSession, modeOpening, modeSession } from './modes.ts';
+import { modeById, modeMemoryPath, modeOfSession, modeOpening, modeSession } from './modes.ts';
 import { AgentProfile } from './AgentProfile.tsx';
 import { Setup } from './Setup.tsx';
 import { publishAppIcon } from './app-icon.ts';
@@ -335,13 +335,18 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       const key = modeSession(next.id);
       setModeId(next.id);
       // Fresh each time: whatever was said in this mode before is gone.
+      // Fresh conversation, with what this mode remembers from earlier sessions.
+      const memory = gw
+        .request<{ file?: { content?: string } }>('sessions.files.get', { sessionKey: 'main', path: modeMemoryPath(next.id) })
+        .then((r) => r.file?.content ?? '', () => '');
       void gw
         .request('sessions.delete', { key })
         .catch(() => undefined)
-        .then(() => {
+        .then(() => memory)
+        .then((remembered) => {
           openConversation(key);
           callTalksTo(key);
-          return gw.request('chat.send', { sessionKey: key, message: modeOpening(next, lang), deliver: false, thinking: 'low', idempotencyKey: crypto.randomUUID() });
+          return gw.request('chat.send', { sessionKey: key, message: modeOpening(next, lang, remembered), deliver: false, thinking: 'low', idempotencyKey: crypto.randomUUID() });
         })
         .catch((error: unknown) => setNotice(error instanceof Error ? error.message : 'error'));
     }

@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { MODE_PREFIX, modeAskedFor, modeMemoryPath, modeOpening, modeSession } from './modes.ts';
+import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
 import type { Config } from './config.ts';
 import { identityHeaders } from './proxy.ts';
@@ -97,6 +99,9 @@ export class PhoneVoice {
   async ask(text: string): Promise<void> {
     const message = text.trim().slice(0, 4000);
     if (!message) throw new Error('nothing to send');
+    // "Modo picante", "sal del modo": the call moves to that mode's conversation, or back.
+    const asked = modeAskedFor(message);
+    if (asked !== undefined) return this.switchMode(asked, message);
     this.askedAt = Date.now();
     if (this.phones.inCall()) {
       this.turn = { at: this.askedAt, sent: 0, firstWords: 0, firstVoice: 0, done: 0 };
@@ -184,6 +189,25 @@ export class PhoneVoice {
     ws.on('error', (error) => {
       this.seen.lastError ||= `socket: ${error.message}`.slice(0, 200);
     });
+  }
+
+  /** Into a fun mode (fresh conversation, with the mode's own memory), or back to the main one. */
+  private async switchMode(mode: Mode | null, said: string): Promise<void> {
+    const lang = languageOf(said).startsWith('en') ? 'en' : 'es';
+    const current = this.sessionKey.replace(/^agent:[^:]+:/, '');
+    if (!mode) {
+      this.sessionKey = 'main';
+      if (current.startsWith(MODE_PREFIX)) await this.request('sessions.delete', { key: current }).catch(() => undefined);
+      await this.speakInCall(lang === 'en' ? 'Back to normal.' : 'Vuelvo al modo normal.');
+      return;
+    }
+    const key = modeSession(mode.id);
+    if (current.startsWith(MODE_PREFIX) && current !== key) await this.request('sessions.delete', { key: current }).catch(() => undefined);
+    await this.request('sessions.delete', { key }).catch(() => undefined);
+    const file = (await this.request('sessions.files.get', { sessionKey: 'main', path: modeMemoryPath(mode.id) }).catch(() => null)) as { file?: { content?: string } } | null;
+    this.sessionKey = key;
+    this.askedAt = Date.now();
+    await this.request('chat.send', { sessionKey: key, message: modeOpening(mode, lang, file?.file?.content ?? ''), deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') });
   }
 
   /** The conversation the phone talks to: the main one, or a mode the owner opened in Faro. */

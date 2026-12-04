@@ -228,6 +228,7 @@ mkdir -p "$PREFIX/core" "$PREFIX/root" "$PREFIX/.shell-build"
 install -o root -g root -m 0644 "$REPO_DIR/root/faro-root.mjs" "$REPO_DIR/root/faro-sudo.mjs" "$PREFIX/root/"
 cp -r "$REPO_DIR/core/src" "$REPO_DIR/core/package.json" "$REPO_DIR/core/package-lock.json" "$PREFIX/core/"
 (cd "$PREFIX/core" && npm ci --no-audit --no-fund --omit=dev >/dev/null)
+# The shell shares a few modules with core (core/src/modes.ts): ../../core/src from the build dir is $PREFIX/core/src, copied above.
 cp -r "$REPO_DIR/shell/." "$PREFIX/.shell-build/"
 rm -rf "$PREFIX/.shell-build/node_modules" "$PREFIX/.shell-build/dist"
 (cd "$PREFIX/.shell-build" && npm ci --no-audit --no-fund >/dev/null && npm run build >/dev/null)
