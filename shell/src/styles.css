@@ -5516,3 +5516,45 @@ button.chat-title {
   margin-right: 10px;
   color: var(--car-text);
 }
+
+
+/* The top bar never makes the page wider than the screen: on a phone, with the mode, car, call
+   (and mute) buttons, the buttons get closer and "Advanced" steps aside. */
+.chat-head {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.chat-head > :not(.chat-title) {
+  flex-shrink: 0;
+}
+
+.chat-title strong,
+.chat-title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .chat-head {
+    gap: 4px;
+    padding-left: 10px;
+    padding-right: 8px;
+  }
+
+  .chat-head .chat-head-button {
+    width: 40px;
+    height: 40px;
+  }
+
+  .chat-head .chat-head-link {
+    display: none;
+  }
+}
+
+/* A grid track would otherwise grow to its widest child (a long word, a wide bar). */
+.chat {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-x: hidden;
+}

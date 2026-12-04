@@ -346,7 +346,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         .then((remembered) => {
           openConversation(key);
           callTalksTo(key);
-          return gw.request('chat.send', { sessionKey: key, message: modeOpening(next, lang, remembered), deliver: false, thinking: 'low', idempotencyKey: crypto.randomUUID() });
+          return gw.request('chat.send', { sessionKey: key, message: modeOpening(next, voiceLangNow.current.startsWith('en') ? 'en' : 'es', remembered), deliver: false, thinking: 'low', idempotencyKey: crypto.randomUUID() });
         })
         .catch((error: unknown) => setNotice(error instanceof Error ? error.message : 'error'));
     }
