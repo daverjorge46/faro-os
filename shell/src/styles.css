@@ -5080,3 +5080,52 @@ button.chat-title {
   opacity: 0.55;
   cursor: default;
 }
+
+
+/* Inside the Faro Phone app: its version, an update when there is one, its settings. */
+.fp-app {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+}
+
+.fp-app p {
+  margin: 0;
+}
+
+.fp-update {
+  color: var(--lamp);
+  font-weight: 600;
+}
+
+.fp-app-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fp-small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.fp-small.primary {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--lamp), var(--ember));
+  color: var(--on-lamp);
+}

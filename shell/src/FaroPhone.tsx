@@ -125,22 +125,42 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
   const app = (window as unknown as { FaroPhone?: { openSettings(): void; version(): string } }).FaroPhone;
   const state_ = build?.state ?? 'none';
   const ready = build?.apk === true;
+  // Inside the app: whether a newer one is built here, so updating is one tap.
+  const installed = app?.version();
+  const update = !!(app && ready && build?.version && installed && newerVersion(build.version, installed));
+  const [setupOpen, setSetupOpen] = useState(false);
+  const showSetup = !app || setupOpen;
 
   return (
     <div className="faro-phone">
       <h3>📲 {fill(t.fpTitle, { agent: state.agentName })}</h3>
       <p className="muted small">{fill(t.fpIntro, { agent: state.agentName })}</p>
       {app && (
-        <div className="fp-step">
-          <strong>{fill(t.fpInsideApp, { version: app.version() })}</strong>
-          <button type="button" className="phones-connect" onClick={() => app.openSettings()}>
-            ⚙️ {t.fpAppSettings}
+        <div className="fp-app">
+          <p>
+            <strong>{fill(t.fpInsideApp, { version: installed ?? '' })}</strong>
+            <br />
+            <span className={update ? 'small fp-update' : 'muted small'}>{update ? fill(t.fpUpdateReady, { version: build?.version ?? '' }) : t.fpUpToDate}</span>
+          </p>
+          <div className="fp-app-actions">
+            {update && (
+              <a className="fp-small primary" href="/faro/api/phones/app/apk" download="faro-phone.apk">
+                {t.fpUpdate}
+              </a>
+            )}
+            <button type="button" className="fp-small" onClick={() => app.openSettings()}>
+              {t.fpAppSettings}
+            </button>
+          </div>
+          <p className="muted small">{t.fpUpdateHint}</p>
+          <button type="button" className="desk-toggle small" onClick={() => setSetupOpen(!setupOpen)}>
+            {setupOpen ? t.fpHideSetup : t.fpOtherPhone}
           </button>
         </div>
       )}
 
       {/* 1. The app: built here, signed with this server's own key */}
-      {!ready && state_ !== 'building' && (
+      {showSetup && !ready && state_ !== 'building' && (
         <div className="fp-step">
           <strong>{t.fpBuildTitle}</strong>
           <p className="muted small">{t.fpBuildWhy}</p>
@@ -184,7 +204,7 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
       )}
       {log !== null && <pre className="fp-log">{log.split('\n').slice(-40).join('\n') || '…'}</pre>}
 
-      {ready && (
+      {showSetup && ready && (
         <>
           <div className="fp-step">
             <strong>1. {t.fpStepInstall}</strong>
@@ -252,4 +272,14 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
       {ready && phones.length > 0 && <p className="small">{fill(t.fpTry, { agent: state.agentName })}</p>}
     </div>
   );
+}
+
+/** Whether version `a` (like 0.1.24) is newer than `b`. */
+export function newerVersion(a: string, b: string): boolean {
+  const pa = a.split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = b.split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0);
+  }
+  return false;
 }
