@@ -348,7 +348,7 @@ textarea:focus {
 /* ---- main shell ------------------------------------------------------- */
 
 .app {
-  height: 100dvh;
+  height: var(--app-height, 100dvh);
   display: flex;
   flex-direction: column;
 }
@@ -1537,7 +1537,7 @@ a.button {
   position: relative;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto auto auto;
-  height: 100dvh;
+  height: var(--app-height, 100dvh);
   background: var(--bg);
 }
 
@@ -2266,7 +2266,7 @@ audio.chat-media {
 .viewer-body img,
 .viewer-body video {
   max-width: 100%;
-  max-height: calc(100dvh - 120px);
+  max-height: calc(var(--app-height, 100dvh) - 120px);
   border-radius: 10px;
 }
 
