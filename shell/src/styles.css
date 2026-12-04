@@ -2745,11 +2745,15 @@ button.chat-title {
   padding: 4px;
   border-radius: 16px;
   background: var(--bg-raised);
+  /* More tabs than fit on a phone: they scroll sideways instead of squeezing. */
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .pane-tabs button {
-  flex: 1;
-  padding: 9px 8px;
+  flex: 1 0 auto;
+  padding: 9px 12px;
+  white-space: nowrap;
   border: 0;
   border-radius: 12px;
   background: transparent;
@@ -4806,4 +4810,258 @@ button.chat-title {
   color: var(--on-lamp);
   background: linear-gradient(135deg, var(--lamp), var(--ember));
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--lamp) 22%, transparent);
+}
+
+
+/* ---- Expenses and 100-day challenges: big, clear, easy to tap ---- */
+
+.track {
+  display: grid;
+  gap: 14px;
+  padding-top: 6px;
+}
+
+.track-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+}
+
+.track-card h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.track-amount {
+  display: flex;
+  gap: 8px;
+}
+
+.track-amount input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.9rem;
+  font-weight: 700;
+}
+
+.track-amount select,
+.track-row input {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.track-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.track-row input:not([type='date']) {
+  flex: 1;
+  min-width: 160px;
+}
+
+.track-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.track-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.98rem;
+  cursor: pointer;
+}
+
+.track-chips button.on {
+  border-color: var(--lamp);
+  background: color-mix(in srgb, var(--lamp) 18%, var(--bg));
+  font-weight: 600;
+}
+
+.track-big,
+.track-small {
+  min-height: 56px;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--lamp), var(--ember));
+  color: var(--on-lamp);
+  font: inherit;
+  font-size: 1.12rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.track-small {
+  min-height: 46px;
+  font-size: 1rem;
+}
+
+.track-big:disabled,
+.track-small:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.track-big.done {
+  background: color-mix(in srgb, var(--ok) 22%, var(--bg));
+  color: var(--ok);
+  box-shadow: inset 0 0 0 2px var(--ok);
+}
+
+.track-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.track-month strong {
+  font-size: 1.1rem;
+}
+
+.track-month button {
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: 1.5rem;
+  cursor: pointer;
+}
+
+.track-month button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.track-total {
+  margin: 0;
+  font-size: 2.3rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.track-bars {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.track-bars li {
+  display: grid;
+  grid-template-columns: minmax(96px, 34%) 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.track-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+
+.track-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--lamp), var(--ember));
+}
+
+.track-bar-value,
+.track-money {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.track-icon {
+  flex: none;
+  width: 30px;
+  font-size: 1.3rem;
+  text-align: center;
+}
+
+.track-day h4 {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.track-day .plan-list li {
+  align-items: center;
+}
+
+.hundred-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hundred-day {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+
+.hundred-grid {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 5px;
+}
+
+.hundred-cell {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--bg-sunken);
+  cursor: pointer;
+}
+
+.hundred-cell.done {
+  background: linear-gradient(135deg, var(--lamp), var(--ember));
+}
+
+.hundred-cell.missed {
+  background: color-mix(in srgb, var(--danger) 22%, var(--bg-sunken));
+}
+
+.hundred-cell.today {
+  box-shadow: inset 0 0 0 2px var(--lamp);
+}
+
+.hundred-cell.future {
+  opacity: 0.55;
+  cursor: default;
 }

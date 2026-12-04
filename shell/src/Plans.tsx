@@ -3,6 +3,8 @@ import { FileSourceContext } from './ChatFiles.tsx';
 import { fill, t } from './i18n.ts';
 import { Markdown } from './markdown.tsx';
 import { changeList, newId, readList } from './shared-store.ts';
+import { Expenses } from './Expenses.tsx';
+import { Hundred } from './Hundred.tsx';
 import { Tasks } from './Tasks.tsx';
 
 interface Goal {
@@ -30,7 +32,8 @@ interface Note {
 }
 
 const PATHS = { goals: 'faro/goals.json', ideas: 'faro/ideas.json', notes: 'faro/notes.json' } as const;
-type Tab = keyof typeof PATHS | 'tasks';
+type Tab = keyof typeof PATHS | 'tasks' | 'hundred' | 'expenses';
+const TABS: Tab[] = ['goals', 'hundred', 'expenses', 'tasks', 'ideas', 'notes'];
 
 const AREAS = ['health', 'relationships', 'finance', 'career', 'interests', 'productivity', 'other'] as const;
 const AREA_ICON: Record<string, string> = { health: '♡', relationships: '⚇', finance: '$', career: '▤', interests: '✿', productivity: '▭', other: '◎' };
@@ -105,7 +108,7 @@ export function Plans({ agent, onAsk }: { agent: string; onAsk: (prompt: string)
         <h2>{t.plansTitle}</h2>
         <p className="muted small">{fill(t.plansIntro, { agent })}</p>
         <div className="pane-tabs" role="tablist">
-          {([...Object.keys(PATHS), 'tasks'] as Tab[]).map((id) => (
+          {TABS.map((id) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
               {t.plansTabs[id]}
               {id === 'ideas' && ideas && ideas.length > 0 ? ` · ${ideas.length}` : ''}
@@ -117,6 +120,8 @@ export function Plans({ agent, onAsk }: { agent: string; onAsk: (prompt: string)
         {error && <p className="conv-error">{error}</p>}
 
         {tab === 'tasks' && <Tasks agent={agent} onAsk={onAsk} />}
+        {tab === 'hundred' && <Hundred agent={agent} onAsk={onAsk} />}
+        {tab === 'expenses' && <Expenses agent={agent} onAsk={onAsk} />}
         {tab === 'goals' && (
           <>
             {goals === null && !error && <p className="muted">{t.loading}</p>}
