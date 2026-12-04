@@ -68,7 +68,9 @@ export class PhoneVoice {
   private askedAt = 0;
   private lastFinalAt = 0;
   /** For the owner's diagnostics: whether the agent's answers are being heard here. */
-  readonly seen = { connected: false, chatEvents: 0, finals: 0, lastFinalAt: 0, lastError: '', lastSpeech: '' };
+  readonly seen = { connected: false, chatEvents: 0, finals: 0, lastFinalAt: 0, lastError: '', lastSpeech: '', turns: [] as Turn[] };
+  /** The turn of the call now running: when each step happened, to see where the seconds go. */
+  private turn: Turn | null = null;
   private readonly config: Config;
   private readonly phones: PhoneChannel;
   private readonly agentName: () => string;
@@ -96,8 +98,13 @@ export class PhoneVoice {
     const message = text.trim().slice(0, 4000);
     if (!message) throw new Error('nothing to send');
     this.askedAt = Date.now();
+    if (this.phones.inCall()) {
+      this.turn = { at: this.askedAt, sent: 0, firstWords: 0, firstVoice: 0, done: 0 };
+      this.seen.turns = [this.turn, ...this.seen.turns].slice(0, 12);
+    }
     // Talking wants quick answers: light thinking for what the owner says on the phone.
     await this.request('chat.send', { sessionKey: this.sessionKey, message, deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') });
+    if (this.turn) this.turn.sent = Date.now() - this.turn.at;
   }
 
   /** Whether replies should go to the phone: the owner is using it with the agent right now. */
@@ -235,6 +242,8 @@ export class PhoneVoice {
     const runId = typeof payload.runId === 'string' ? payload.runId : '';
     if (runId !== this.stream.runId) this.stream = { runId, text: '', said: 0, parts: 0 };
     const text = textOf((payload.message as Raw | undefined)?.content);
+    if (this.turn && !this.turn.firstWords && text) this.turn.firstWords = Date.now() - this.turn.at;
+    if (this.turn && payload.state === 'final') this.turn.done = Date.now() - this.turn.at;
     // A new message within the same answer (after the agent used a tool): start reading it from the top.
     if (!text.startsWith(this.stream.text.slice(0, this.stream.said))) this.stream.said = 0;
     this.stream.text = text;
@@ -282,6 +291,7 @@ export class PhoneVoice {
       const speech = (await this.request('tts.speak', { text: text.slice(0, 2500) }, 45_000)) as { audioBase64?: string; mimeType?: string };
       if (speech.audioBase64) {
         this.seen.lastSpeech = `agent voice ${new Date().toISOString()}`;
+        if (this.turn && !this.turn.firstVoice) this.turn.firstVoice = Date.now() - this.turn.at;
         this.phones.toCall({ type: 'voice', text, lang, data: speech.audioBase64, mime: speech.mimeType ?? 'audio/mpeg', append });
         return;
       }
@@ -326,6 +336,15 @@ export function sentencesReady(text: string, first = true): string {
 }
 
 /** "main" and "agent:norton:main" are the same conversation. */
+/** One turn of a call, in milliseconds after the owner's words reached the server (already in text). */
+export interface Turn {
+  at: number;
+  sent: number;
+  firstWords: number;
+  firstVoice: number;
+  done: number;
+}
+
 export function sameSession(a: string, b: string): boolean {
   const short = (k: string) => k.replace(/^agent:[^:]+:/, '');
   return short(a) === short(b);
