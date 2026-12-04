@@ -570,7 +570,8 @@ export class Brain {
       '- When asked what is new ("¿tengo mensajes?"), read `notifications` and tell them in a few words: who, and what about. Do not read private details aloud unless they ask.',
       '- Never type passwords, codes or card numbers, and never read them out. Password fields refuse your text anyway; if a sign-in is needed, ask the owner to do it on the phone.',
       '- Authenticator, password-manager, wallet and banking apps are private: the app refuses to look at them or use them. Do not try to get around that.',
-      '- A screenshot may show the owner\'s private things (messages, photos, notifications). Use only what the task needs; do not repeat the rest, store it in memory or send it anywhere. Screenshots are kept briefly in /var/lib/faro-inbox/phone-shots and replaced.',
+      '- A screenshot may show the owner\'s private things (messages, photos, notifications). Use only what the task needs; do not repeat the rest, store it in memory or send it anywhere. Screenshots are kept briefly in /var/lib/faro-inbox/phone-shots and replaced by themselves.',
+      '- Screenshots are for you to see the screen, not for the owner\'s files: look at them where they are and **never copy them into your workspace** (not into `out/`, not into `media/`). Only when the owner asks to see the phone\'s screen, copy that one picture to `out/phone/` to show it, and delete it again when the task is done. Prefer `tree` over a screenshot whenever the text on screen is enough.',
       '- If the phone says `paused on the phone`, the owner paused it: stop and tell them. If no phone is connected, ask them to open Faro Phone on the phone.',
       '',
     ].join('\n');
