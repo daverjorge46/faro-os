@@ -86,7 +86,7 @@ export function Hundred({ agent, onAsk }: { agent: string; onAsk: (prompt: strin
               {s.day < 1 ? fill(t.hundredStarts, { day: dayLabel(c.start) }) : fill(t.hundredDayOf, { day: s.day, total: CHALLENGE_DAYS })}
             </p>
             <p className="muted small">
-              {[fill(t.hundredDone, { n: s.doneCount }), s.streak > 0 ? `🔥 ${fill(s.streak === 1 ? t.hundredStreakOne : t.hundredStreak, { n: s.streak })}` : ''].filter(Boolean).join(' · ')}
+              {[fill(s.doneCount === 1 ? t.hundredDoneOne : t.hundredDone, { n: s.doneCount }), s.streak > 0 ? `🔥 ${fill(s.streak === 1 ? t.hundredStreakOne : t.hundredStreak, { n: s.streak })}` : ''].filter(Boolean).join(' · ')}
             </p>
             <button type="button" className={`track-big${s.doneToday ? ' done' : ''}`} onClick={() => toggle(c, today)} aria-pressed={s.doneToday} disabled={s.day < 1}>
               {s.doneToday ? `✓ ${t.hundredDoneToday}` : t.hundredMarkToday}

@@ -5035,6 +5035,14 @@ button.chat-title {
   gap: 8px;
 }
 
+.pane-body .hundred-head h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.2rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
 .hundred-day {
   margin: 0;
   font-size: 1.6rem;
