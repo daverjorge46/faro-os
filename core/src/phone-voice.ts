@@ -96,7 +96,8 @@ export class PhoneVoice {
     const message = text.trim().slice(0, 4000);
     if (!message) throw new Error('nothing to send');
     this.askedAt = Date.now();
-    await this.request('chat.send', { sessionKey: this.sessionKey, message, deliver: false, idempotencyKey: randomBytes(12).toString('hex') });
+    // Talking wants quick answers: light thinking for what the owner says on the phone.
+    await this.request('chat.send', { sessionKey: this.sessionKey, message, deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') });
   }
 
   /** Whether replies should go to the phone: the owner is using it with the agent right now. */
@@ -199,7 +200,7 @@ export class PhoneVoice {
     const inCall = this.phones.inCall();
     const back = usedPhone && !inCall ? this.phones.command(undefined, 'done', {}).catch(() => undefined) : Promise.resolve();
     if (inCall) {
-      if (payload.state === 'final') void this.speakInCall(speakable(textOf((payload.message as Raw | undefined)?.content)));
+      this.streamToCall(payload);
       return;
     }
     if (!this.active()) return;
@@ -211,22 +212,59 @@ export class PhoneVoice {
     void back.then(() => this.phones.command(undefined, 'say', { text, lang: languageOf(text), relay: true }).catch(() => undefined));
   }
 
+  /** What of the answer being written has already gone to the call, so the rest follows in order. */
+  private stream = { runId: '', text: '', said: 0, parts: 0 };
+  private speaking: Promise<void> = Promise.resolve();
+
+  /**
+   * In a call, the answer is spoken while the agent writes it: each finished sentence goes to the
+   * voice as soon as it is there, so the owner hears the start in a second or two instead of
+   * waiting for the whole answer.
+   */
+  private streamToCall(payload: Raw): void {
+    const runId = typeof payload.runId === 'string' ? payload.runId : '';
+    if (runId !== this.stream.runId) this.stream = { runId, text: '', said: 0, parts: 0 };
+    const text = textOf((payload.message as Raw | undefined)?.content);
+    // A new message within the same answer (after the agent used a tool): start reading it from the top.
+    if (!text.startsWith(this.stream.text.slice(0, this.stream.said))) this.stream.said = 0;
+    this.stream.text = text;
+    if (payload.state === 'delta') {
+      const ready = sentencesReady(text.slice(this.stream.said), this.stream.parts === 0);
+      if (ready) this.sayPart(ready);
+      return;
+    }
+    if (payload.state === 'final') {
+      const rest = text.slice(this.stream.said);
+      if (rest.trim()) this.sayPart(rest);
+      this.stream = { runId: '', text: '', said: 0, parts: 0 };
+    }
+  }
+
+  private sayPart(chunk: string): void {
+    this.stream.said += chunk.length;
+    const text = speakable(chunk);
+    if (!text) return;
+    const append = this.stream.parts++ > 0;
+    // One after another: each part's voice is made in order, the phone plays them back to back.
+    this.speaking = this.speaking.then(() => this.speakInCall(text, append)).catch(() => undefined);
+  }
+
   /** The agent's answer, in its own voice (the engine's), to the phone in a call; the phone's voice if that fails. */
-  private async speakInCall(text: string): Promise<void> {
+  private async speakInCall(text: string, append = false): Promise<void> {
     if (!text) return;
     const lang = languageOf(text);
     try {
       const speech = (await this.request('tts.speak', { text: text.slice(0, 2500) }, 45_000)) as { audioBase64?: string; mimeType?: string };
       if (speech.audioBase64) {
         this.seen.lastSpeech = `agent voice ${new Date().toISOString()}`;
-        this.phones.toCall({ type: 'voice', text, lang, data: speech.audioBase64, mime: speech.mimeType ?? 'audio/mpeg' });
+        this.phones.toCall({ type: 'voice', text, lang, data: speech.audioBase64, mime: speech.mimeType ?? 'audio/mpeg', append });
         return;
       }
       this.seen.lastSpeech = 'engine returned no audio';
     } catch (error) {
       this.seen.lastSpeech = `engine voice failed: ${error instanceof Error ? error.message : 'error'}`.slice(0, 200);
     }
-    this.phones.toCall({ type: 'voice', text, lang, data: '' });
+    this.phones.toCall({ type: 'voice', text, lang, data: '', append });
   }
 
   private request(method: string, params: unknown, timeoutMs = 20_000): Promise<unknown> {
@@ -242,4 +280,22 @@ export class PhoneVoice {
       ws.send(JSON.stringify({ type: 'req', id, method, params }));
     });
   }
+}
+
+/**
+ * The finished sentences at the start of what has not been spoken yet, worth saying now
+ * (empty while the sentence is still being written). The first part of an answer goes as soon
+ * as one sentence of a few words is there; later parts take every finished sentence at once.
+ */
+export function sentencesReady(text: string, first = true): string {
+  let end = -1;
+  const re = /[.!?…:](?=\s)|\n/g;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    // A full stop between digits (3. 5) is not the end of a sentence.
+    if (m[0] === '.' && /\d/.test(text[m.index - 1] ?? '') && /\d/.test(text[m.index + 2] ?? '')) continue;
+    if (m.index + 1 < 20) continue;
+    end = m.index + 1;
+    if (first) break;
+  }
+  return end > 0 ? text.slice(0, end) : '';
 }

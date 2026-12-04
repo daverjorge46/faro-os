@@ -74,6 +74,12 @@ ensure(desktop, 'host', { enabled: true, managed: true }, 'desktop.host');
 const plugins = ensure(config, 'plugins', {}, 'plugins');
 const entries = ensure(plugins, 'entries', {}, 'plugins.entries');
 ensure(entries, 'cua-computer', { enabled: true }, 'plugins.entries.cua-computer');
+// Old tool results (phone screens, pages, file listings) leave the agent's context once the
+// prompt cache has expired: replies stay fast in long conversations, and nothing the owner
+// said is lost.
+const agentsConfig = ensure(config, 'agents', {}, 'agents');
+const agentDefaults = ensure(agentsConfig, 'defaults', {}, 'agents.defaults');
+ensure(agentDefaults, 'contextPruning', { mode: 'cache-ttl', ttl: '5m' }, 'agents.defaults.contextPruning');
 
 if (changes.length) {
   const temp = `${file}.faro-migrate`;

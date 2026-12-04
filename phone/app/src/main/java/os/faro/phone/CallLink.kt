@@ -117,7 +117,7 @@ class CallLink(private val context: Context, private val onEnded: () -> Unit) : 
                 val bytes = try { Base64.decode(msg.optString("data"), Base64.DEFAULT) } catch (e: Exception) { null }
                 if (bytes == null || bytes.isEmpty()) { conversationListening(); return }
                 Prefs.setCallState(context, "speaking")
-                conversation.play(bytes, msg.optString("mime", "audio/mpeg")) { conversationListening() }
+                conversation.play(bytes, msg.optString("mime", "audio/mpeg"), msg.optBoolean("append")) { conversationListening() }
             }
             "cmd" -> ws.send(
                 JSONObject().put("type", "res").put("id", msg.optString("id")).put("ok", false)

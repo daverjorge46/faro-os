@@ -294,7 +294,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
                     return
                 }
                 speakingNow = true
-                conversation.play(bytes, msg.optString("mime", "audio/mpeg")) {
+                conversation.play(bytes, msg.optString("mime", "audio/mpeg"), msg.optBoolean("append")) {
                     speakingNow = false
                     conversationListening()
                 }

@@ -62,6 +62,12 @@
     }
   },
   "agents": {
+    "defaults": {
+      "contextPruning": {
+        "mode": "cache-ttl",
+        "ttl": "5m"
+      }
+    },
     "entries": {
       "main": {
         "name": "__AGENT__",

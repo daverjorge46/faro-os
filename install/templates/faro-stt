@@ -21,7 +21,7 @@ SOCKET = os.environ.get("FARO_STT_SOCKET", "/run/faro-stt/stt.sock")
 MODEL = os.environ.get("FARO_STT_MODEL", "small")
 THREADS = int(os.environ.get("FARO_STT_THREADS", str(max(1, (os.cpu_count() or 2) - 1))))
 MAX_BYTES = 12 * 1024 * 1024
-BEAM = int(os.environ.get("FARO_STT_BEAM", "5"))
+BEAM = int(os.environ.get("FARO_STT_BEAM", "3"))
 
 # How a phrase to the agent usually sounds, so the model expects names, punctuation and
 # everyday words in that language. Short on purpose: a long prompt can be "heard" back.

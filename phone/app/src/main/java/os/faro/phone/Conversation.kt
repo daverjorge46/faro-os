@@ -101,8 +101,28 @@ class Conversation(private val host: CallHost) {
     // ---- the agent's voice ------------------------------------------------------------------
 
     /** Plays the agent's own voice (audio made by Faro's engine). */
-    fun play(bytes: ByteArray, mime: String, onDone: () -> Unit) {
+    /** Parts of the same answer still to be played, in order (the agent speaks while it writes). */
+    private val queue = ArrayDeque<Triple<ByteArray, String, () -> Unit>>()
+
+    /**
+     * Plays the agent's voice. `append`: a further part of the answer being played, which waits
+     * its turn instead of cutting it off.
+     */
+    fun play(bytes: ByteArray, mime: String, append: Boolean = false, onDone: () -> Unit) {
+        // The owner talked over the answer: the rest of that answer is not played.
+        if (append && dropAppends) { onDone(); return }
+        if (append && player != null) {
+            queue.addLast(Triple(bytes, mime, onDone))
+            return
+        }
         stopVoice()
+        dropAppends = false
+        start(bytes, mime, onDone)
+    }
+
+    private var dropAppends = false
+
+    private fun start(bytes: ByteArray, mime: String, onDone: () -> Unit) {
         val ext = when {
             mime.contains("ogg") -> "ogg"
             mime.contains("wav") -> "wav"
@@ -138,12 +158,16 @@ class Conversation(private val host: CallHost) {
         player = null
         val done = playerDone
         playerDone = null
+        // More of the same answer: straight on, without going back to "listening" in between.
+        queue.removeFirstOrNull()?.let { (bytes, mime, next) -> start(bytes, mime, next); return }
         main.postDelayed({ if (player == null) speaking = false }, 250)
         done?.invoke()
     }
 
     /** Stops the agent's voice: the owner is speaking. */
     fun stopVoice() {
+        queue.clear()
+        dropAppends = true
         val p = player ?: return
         player = null
         playerDone = null
