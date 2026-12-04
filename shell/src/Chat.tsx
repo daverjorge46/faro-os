@@ -1474,7 +1474,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             call={carCall}
             muted={nativeCall ? appMuted : muted}
             heard={heard || (lastAsk?.text ?? '').slice(0, 160)}
-            answer={(chat.run?.text || lastAnswer?.text || '').replace(/^MEDIA:.*$/gm, '').trim().slice(0, 600)}
+            answer={(chat.run?.text || lastAnswer?.text || '').replace(/^MEDIA:.*$/gm, '').replace(/\*\*|__|`+|^#+\s*|^>\s*/gm, '').trim().slice(0, 600)}
             working={!!chat.run}
             onCall={() => (nativeCall ? toggleAppCall() : voice === 'off' ? startCall() : endVoice())}
             onMute={() => (nativeCall ? toggleAppMute() : toggleMute())}
