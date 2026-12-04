@@ -12,7 +12,15 @@ interface FileResult {
 }
 
 export async function readList<T>(request: Request, sessionKey: string, path: string): Promise<{ items: T[]; hash: string }> {
-  const result = await request<FileResult>('sessions.files.get', { sessionKey, path });
+  let result: FileResult;
+  try {
+    result = await request<FileResult>('sessions.files.get', { sessionKey, path });
+  } catch (error) {
+    // Not written yet (nothing added so far): an empty list, created on the first change.
+    if (error instanceof Error && /not found|missing|ENOENT/i.test(error.message)) return { items: [], hash: '' };
+    throw error;
+  }
+  if (result.file?.missing) return { items: [], hash: '' };
   const content = result.file?.content ?? '[]';
   let items: unknown = [];
   try {
@@ -28,7 +36,7 @@ export async function changeList<T>(request: Request, sessionKey: string, path: 
     const { items, hash } = await readList<T>(request, sessionKey, path);
     const next = change(items);
     try {
-      await request('sessions.files.set', { sessionKey, path, content: `${JSON.stringify(next, null, 2)}\n`, expectedHash: hash });
+      await request('sessions.files.set', { sessionKey, path, content: `${JSON.stringify(next, null, 2)}\n`, ...(hash ? { expectedHash: hash } : {}) });
       return next;
     } catch (error) {
       if (attempt === 2) throw error;

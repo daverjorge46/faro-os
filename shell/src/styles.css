@@ -4841,7 +4841,8 @@ button.chat-title {
 }
 
 .track-amount input {
-  flex: 1;
+  flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
   padding: 12px 14px;
   border: 1px solid var(--line);
@@ -4851,6 +4852,11 @@ button.chat-title {
   font: inherit;
   font-size: 1.9rem;
   font-weight: 700;
+}
+
+.track-amount select {
+  flex: none;
+  width: 92px;
 }
 
 .track-amount select,
