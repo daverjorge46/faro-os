@@ -113,6 +113,8 @@ export class PhoneChannel {
   lastActionAt = 0;
   /** Where what the owner says in the phone's bubble goes (the agent's chat). */
   onAsk: ((text: string) => Promise<void>) | undefined;
+  /** Makes words into the agent's own voice, when it can (set by Faro: the engine's voice). */
+  voiceFor: ((text: string) => Promise<{ data: string; mime: string } | null>) | undefined;
   /** Turns a phrase recorded on the phone into text (faro-stt). */
   onTranscribe: ((audio: Buffer, lang: string) => Promise<string>) | undefined;
   private readonly recent: Array<{ at: number; result: string }> = [];
@@ -356,6 +358,12 @@ export class PhoneChannel {
     // A question waits for the owner's answer; waiting for the screen waits for the screen.
     const seconds = typeof args.seconds === 'number' && Number.isFinite(args.seconds) ? args.seconds : undefined;
     const timeoutMs = body.cmd === 'confirm' ? (Math.min(120, Math.max(10, seconds ?? 60)) + 10) * 1000 : body.cmd === 'wait' ? (Math.min(25, Math.max(1, seconds ?? 10)) + 5) * 1000 : undefined;
+    // What the agent says aloud on the phone goes in its own voice (Faro's), not the phone's.
+    const spoken = body.cmd === 'say' ? args.text : body.cmd === 'confirm' ? args.text : body.cmd === 'point' ? args.caption : undefined;
+    if (typeof spoken === 'string' && spoken.trim() && args.speak !== false && this.voiceFor) {
+      const voice = await this.voiceFor(spoken).catch(() => null);
+      if (voice) Object.assign(args, { audio: voice.data, mime: voice.mime });
+    }
     const result = await this.command(typeof body.phone === 'string' ? body.phone : undefined, body.cmd, args, timeoutMs);
     if (body.cmd === 'screenshot' && typeof result.data === 'string') {
       const { data, ...rest } = result;

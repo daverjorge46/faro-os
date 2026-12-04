@@ -1242,6 +1242,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   });
   const phoneVoice = new PhoneVoice(config, phones, agentName);
   phones.onAsk = (text) => phoneVoice.ask(text);
+  phones.voiceFor = (text) => phoneVoice.voiceFor(text);
   setTimeout(brandPhoneApp, 10_000).unref();
   setInterval(brandPhoneApp, 10 * 60_000).unref();
   // faro-sudo asks the owner: the phone says so too.

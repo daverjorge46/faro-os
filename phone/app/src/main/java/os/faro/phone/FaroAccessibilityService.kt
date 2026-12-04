@@ -450,12 +450,50 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             return
         }
         if (conversation.active || !faroVisible()) strip("🔊 $agentName", text)
+        // The agent's own voice (the one chosen in Faro) comes with the words when the server could make it.
+        val audio = args.optString("audio").takeIf { it.isNotEmpty() }?.let { try { android.util.Base64.decode(it, android.util.Base64.DEFAULT) } catch (_: Exception) { null } }
         val voice = when {
             !args.optBoolean("speak", true) -> "quiet"
-            !Prefs.voice(this) -> "voice off in the app"
+            !Prefs.voice(this) && !conversation.active -> "voice off in the app"
+            audio != null && audio.isNotEmpty() -> playVoice(audio, args.optString("mime", "audio/mpeg"))
             else -> speak(text, args.optString("lang"))
         }
         done(JSONObject().put("shown", bubble.shown).put("voice", voice), null)
+    }
+
+    private var sayPlayer: android.media.MediaPlayer? = null
+
+    /** Plays the agent's voice made by the server: in a call through the call, otherwise as an assistant. */
+    private fun playVoice(bytes: ByteArray, mime: String): String {
+        tts?.stop()
+        conversation.speakingStarted()
+        speakingNow = true
+        if (conversation.active) {
+            conversation.play(bytes, mime) { main.post { spoken() } }
+            return "spoken in the agent's voice"
+        }
+        return try {
+            sayPlayer?.release()
+            val file = java.io.File(cacheDir, "say." + (if (mime.contains("wav")) "wav" else if (mime.contains("ogg")) "ogg" else "mp3"))
+            file.writeBytes(bytes)
+            sayPlayer = android.media.MediaPlayer().apply {
+                setAudioAttributes(
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                setDataSource(file.absolutePath)
+                setOnCompletionListener { it.release(); if (sayPlayer === it) sayPlayer = null; spoken() }
+                setOnErrorListener { mp, _, _ -> mp.release(); if (sayPlayer === mp) sayPlayer = null; spoken(); true }
+                prepare()
+                start()
+            }
+            "spoken in the agent's voice"
+        } catch (e: Exception) {
+            spoken()
+            "could not play the agent's voice"
+        }
     }
 
     /** Speaks, or says why it could not. */
@@ -514,6 +552,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         main.post {
             conversation.stop()
             tts?.stop()
+            sayPlayer?.let { try { it.stop(); it.release() } catch (_: Exception) {} }
+            sayPlayer = null
             speakingNow = false
             FaroVoiceService.stop(this)
         }
@@ -660,7 +700,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         val question = args.optString("text").trim().take(300)
         if (question.isEmpty()) { done(null, "nothing to ask"); return }
         val seconds = args.optInt("seconds", 60).coerceIn(10, 120)
-        say(JSONObject().put("text", question).put("speak", args.optBoolean("speak", true)).put("lang", args.optString("lang"))) { _, _ -> }
+        say(JSONObject().put("text", question).put("speak", args.optBoolean("speak", true)).put("lang", args.optString("lang")).put("audio", args.optString("audio")).put("mime", args.optString("mime"))) { _, _ -> }
         guide.ask(
             question,
             args.optString("yes").ifBlank { getString(R.string.guide_yes) }.take(24),
@@ -713,7 +753,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         }
         val caption = args.optString("caption").trim().take(160)
         guide.point(bounds, caption, args.optInt("seconds", 12).coerceIn(3, 60) * 1000L)
-        if (caption.isNotEmpty() && args.optBoolean("speak", true)) say(JSONObject().put("text", caption).put("lang", args.optString("lang"))) { _, _ -> }
+        if (caption.isNotEmpty() && args.optBoolean("speak", true)) say(JSONObject().put("text", caption).put("lang", args.optString("lang")).put("audio", args.optString("audio")).put("mime", args.optString("mime"))) { _, _ -> }
         done(JSONObject().put("pointed", JSONArray().put(bounds.left).put(bounds.top).put(bounds.right).put(bounds.bottom)), null)
     }
 

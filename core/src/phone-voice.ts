@@ -249,6 +249,21 @@ export class PhoneVoice {
     this.speaking = this.speaking.then(() => this.speakInCall(text, append)).catch(() => undefined);
   }
 
+  /**
+   * Words in the agent's own voice (the one chosen in Faro's voice settings), for the phone to play
+   * instead of reading them with Android's voice. Null when it cannot be made (then the phone reads).
+   */
+  async voiceFor(text: string): Promise<{ data: string; mime: string } | null> {
+    const words = speakable(text);
+    if (!words) return null;
+    try {
+      const speech = (await this.request('tts.speak', { text: words.slice(0, 1500) }, 12_000)) as { audioBase64?: string; mimeType?: string };
+      return speech.audioBase64 ? { data: speech.audioBase64, mime: speech.mimeType ?? 'audio/mpeg' } : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** The agent's answer, in its own voice (the engine's), to the phone in a call; the phone's voice if that fails. */
   private async speakInCall(text: string, append = false): Promise<void> {
     if (!text) return;
