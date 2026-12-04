@@ -384,7 +384,7 @@ done
 
 # Goals, ideas and notes the owner and the agent keep together: in the agent's workspace, so the
 # agent edits them with its own file tools and Faro through the engine. Created once, never overwritten.
-agent_run /bin/sh -c 'd="$1/workspace/faro"; mkdir -p "$d"; for f in goals ideas notes; do [ -s "$d/$f.json" ] || printf "[]\n" > "$d/$f.json"; done' sh "$STATE_DIR" \
+agent_run /bin/sh -c 'd="$1/workspace/faro"; mkdir -p "$d"; for f in goals ideas notes expenses hundred-days; do [ -s "$d/$f.json" ] || printf "[]\n" > "$d/$f.json"; done' sh "$STATE_DIR" \
   || echo "WARNING: could not prepare the agent's goals, ideas and notes."
 
 if [[ -f /etc/caddy/Caddyfile ]] && ! grep -q '^# Managed by the Faro OS installer' /etc/caddy/Caddyfile; then
