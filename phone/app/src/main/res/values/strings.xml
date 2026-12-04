@@ -110,4 +110,7 @@
     <string name="val_off">Off</string>
     <string name="unlink_confirm">Unlink this phone from Faro? You can link it again later.</string>
     <string name="version_line">Version %1$s</string>
+    <string name="row_assistant">Phone assistant</string>
+    <string name="row_assistant_sub">Hold the power button to talk with %1$s, from anywhere</string>
+    <string name="assistant_how">Choose "Digital assistant app" and pick this app. On a Pixel, also: Settings → System → Gestures → Press and hold power button → Digital assistant.</string>
 </resources>

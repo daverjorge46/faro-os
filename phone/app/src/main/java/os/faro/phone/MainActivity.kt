@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private lateinit var langValue: TextView
     private lateinit var pauseLenValue: TextView
     private lateinit var accessValue: TextView
+    private lateinit var assistantValue: TextView
     private lateinit var accessHelp: View
     private lateinit var pausedSwitch: android.widget.Switch
     private lateinit var pausedRow: View
@@ -125,6 +126,11 @@ class MainActivity : Activity() {
         })
     }
 
+    /** This app is the phone's digital assistant (holding the power button opens it). */
+    private fun isAssistant(): Boolean = try {
+        getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)
+    } catch (_: Exception) { false }
+
     private fun serviceEnabled(): Boolean {
         val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
         return enabled.split(':').any { it.startsWith("$packageName/") }
@@ -165,6 +171,9 @@ class MainActivity : Activity() {
         speakSwitch.isChecked = Prefs.voice(this)
         langValue.text = if (Prefs.voiceLang(this).startsWith("es")) "Español" else "English"
         pauseLenValue.text = String.format(java.util.Locale.getDefault(), "%.1f s", Prefs.pauseMs(this) / 1000.0)
+        val assistant = isAssistant()
+        assistantValue.text = getString(if (assistant) R.string.val_on else R.string.val_off)
+        assistantValue.setTextColor(if (assistant) Style.OK else Style.MUTED)
         accessValue.text = getString(if (on) R.string.val_on else R.string.val_off)
         accessValue.setTextColor(if (on) Style.OK else Style.LAMP)
         accessHelp.visibility = if (on) View.GONE else View.VISIBLE
@@ -319,6 +328,16 @@ class MainActivity : Activity() {
         val call = section(root, getString(R.string.sec_call).uppercase())
         callValue = value()
         row(call, getString(R.string.row_call), getString(R.string.row_call_sub), callValue) { talk() }
+
+        assistantValue = value()
+        row(call, getString(R.string.row_assistant), getString(R.string.row_assistant_sub, Prefs.agent(c) ?: getString(R.string.agent_default)), assistantValue) {
+            Toast.makeText(c, getString(R.string.assistant_how), Toast.LENGTH_LONG).show()
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+            } catch (_: Exception) {
+                startActivity(Intent(Settings.ACTION_SETTINGS))
+            }
+        }
 
         // Voice
         val voice = section(root, getString(R.string.voice_title).uppercase())

@@ -74,14 +74,26 @@
             </intent-filter>
         </activity>
 
+        <!-- Also the phone's assistant: holding the power button (or the assistant gesture) starts a
+             call with the agent, wherever the owner is. -->
         <activity
             android:name=".VoiceActivity"
             android:excludeFromRecents="true"
-            android:exported="false"
+            android:exported="true"
+            android:label="@string/app_name"
             android:launchMode="singleInstance"
             android:noHistory="true"
             android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VOICE_COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <service
             android:name=".FaroVoiceService"

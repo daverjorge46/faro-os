@@ -108,4 +108,7 @@
     <string name="val_off">Desactivado</string>
     <string name="unlink_confirm">¿Desvincular este teléfono de Faro? Puedes volver a vincularlo luego.</string>
     <string name="version_line">Versión %1$s</string>
+    <string name="row_assistant">Asistente del teléfono</string>
+    <string name="row_assistant_sub">Mantén pulsado el botón de encendido para hablar con %1$s, estés donde estés</string>
+    <string name="assistant_how">Elige «App de asistente digital» y escoge esta app. En un Pixel, además: Ajustes → Sistema → Gestos → Mantener pulsado el botón de encendido → Asistente digital.</string>
 </resources>
