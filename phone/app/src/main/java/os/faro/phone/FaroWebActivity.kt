@@ -51,6 +51,9 @@ class FaroWebActivity : Activity() {
             return
         }
         host = url.host!!
+        val filter = android.content.IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(downloadDone, filter, RECEIVER_EXPORTED) else registerReceiver(downloadDone, filter)
+        receiving = true
         // The bars take Faro's own background, light or dark, as in the installed web app.
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val bar = if (night) Style.BG else 0xFFF7F5F0.toInt()
@@ -170,6 +173,12 @@ class FaroWebActivity : Activity() {
         if (::web.isInitialized) web.onResume()
         onScreen = true
         FaroAccessibilityService.instance?.faroOnScreen(true)
+        // Back from allowing installs: the update that was waiting opens now.
+        if (pendingInstall >= 0 && packageManager.canRequestPackageInstalls()) {
+            val id = pendingInstall
+            pendingInstall = -1L
+            openDownload(id)
+        }
     }
 
     override fun onPause() {
@@ -182,7 +191,10 @@ class FaroWebActivity : Activity() {
         super.onPause()
     }
 
+    private var receiving = false
+
     override fun onDestroy() {
+        if (receiving) try { unregisterReceiver(downloadDone) } catch (_: Exception) {}
         if (::web.isInitialized) web.destroy()
         super.onDestroy()
     }
@@ -282,9 +294,49 @@ class FaroWebActivity : Activity() {
             .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
             .addRequestHeader("User-Agent", userAgent)
         if (target.host == host) CookieManager.getInstance().getCookie(link)?.let { request.addRequestHeader("Cookie", it) }
-        getSystemService(DownloadManager::class.java).enqueue(request)
+        downloads += getSystemService(DownloadManager::class.java).enqueue(request)
         Toast.makeText(this, getString(R.string.downloading, name), Toast.LENGTH_SHORT).show()
     }
+
+    /** Downloads started here: when one finishes, it opens (an app update goes to the installer). */
+    private val downloads = mutableSetOf<Long>()
+    private val downloadDone = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) {
+            val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+            if (!downloads.remove(id)) return
+            openDownload(id)
+        }
+    }
+
+    private fun openDownload(id: Long) {
+        val dm = getSystemService(DownloadManager::class.java)
+        val uri = dm.getUriForDownloadedFile(id)
+        if (uri == null) {
+            Toast.makeText(this, getString(R.string.download_failed), Toast.LENGTH_LONG).show()
+            return
+        }
+        val mime = dm.getMimeTypeForDownloadedFile(id) ?: "application/octet-stream"
+        val apk = mime == "application/vnd.android.package-archive"
+        if (apk && !packageManager.canRequestPackageInstalls()) {
+            // Android asks once whether this app may install updates; then the download opens again.
+            pendingInstall = id
+            Toast.makeText(this, getString(R.string.allow_installs), Toast.LENGTH_LONG).show()
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {}
+            return
+        }
+        val open = Intent(Intent.ACTION_VIEW).setDataAndType(uri, if (apk) "application/vnd.android.package-archive" else mime)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(open)
+        } catch (_: Exception) {
+            Toast.makeText(this, getString(R.string.download_saved), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** An app update waiting for the owner to allow installs from this app. */
+    private var pendingInstall = -1L
 
     private fun guessName(link: String, disposition: String?, mime: String?): String =
         URLUtil.guessFileName(link, disposition, mime).replace(Regex("[\\\\/:*?\"<>|]"), "_")

@@ -12,20 +12,37 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Faro OS's look (shell/src/styles.css, dark): night background, lamp orange, soft cards. */
+/** Faro OS's look (shell/src/styles.css): lamp orange, soft cards, light or dark like the phone. */
 object Style {
-    const val BG = 0xFF0B0F1A.toInt()
-    const val RAISED = 0xFF131929.toInt()
-    const val SUNKEN = 0xFF080B14.toInt()
-    const val LINE = 0xFF232B40.toInt()
-    const val TEXT = 0xFFE9EDF6.toInt()
-    const val MUTED = 0xFF8E98B0.toInt()
-    const val LAMP = 0xFFFFB547.toInt()
-    const val LAMP_HOT = 0xFFFFF3D6.toInt()
-    const val EMBER = 0xFFFF7A59.toInt()
-    const val ON_LAMP = 0xFF1A1204.toInt()
-    const val DANGER = 0xFFFF6B6B.toInt()
-    const val OK = 0xFF56D39B.toInt()
+    var BG = 0xFF0B0F1A.toInt()
+    var RAISED = 0xFF131929.toInt()
+    var SUNKEN = 0xFF080B14.toInt()
+    var LINE = 0xFF232B40.toInt()
+    var TEXT = 0xFFE9EDF6.toInt()
+    var MUTED = 0xFF8E98B0.toInt()
+    var LAMP = 0xFFFFB547.toInt()
+    var LAMP_HOT = 0xFFFFF3D6.toInt()
+    var EMBER = 0xFFFF7A59.toInt()
+    var ON_LAMP = 0xFF1A1204.toInt()
+    var DANGER = 0xFFFF6B6B.toInt()
+    var OK = 0xFF56D39B.toInt()
+    var dark = true
+        private set
+
+    /** Takes the phone's light or dark mode, as Faro itself does. */
+    fun follow(c: Context) {
+        val night = (c.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        dark = night
+        if (night) {
+            BG = 0xFF0B0F1A.toInt(); RAISED = 0xFF131929.toInt(); SUNKEN = 0xFF080B14.toInt(); LINE = 0xFF232B40.toInt()
+            TEXT = 0xFFE9EDF6.toInt(); MUTED = 0xFF8E98B0.toInt(); LAMP = 0xFFFFB547.toInt(); LAMP_HOT = 0xFFFFF3D6.toInt()
+            EMBER = 0xFFFF7A59.toInt(); ON_LAMP = 0xFF1A1204.toInt(); DANGER = 0xFFFF6B6B.toInt(); OK = 0xFF56D39B.toInt()
+        } else {
+            BG = 0xFFF7F5F0.toInt(); RAISED = 0xFFFFFFFF.toInt(); SUNKEN = 0xFFEFECE4.toInt(); LINE = 0xFFE1DCCF.toInt()
+            TEXT = 0xFF1B1F2B.toInt(); MUTED = 0xFF677086.toInt(); LAMP = 0xFFE8890C.toInt(); LAMP_HOT = 0xFFFFF1CF.toInt()
+            EMBER = 0xFFE2553A.toInt(); ON_LAMP = 0xFFFFFFFF.toInt(); DANGER = 0xFFC93A3A.toInt(); OK = 0xFF1F9D68.toInt()
+        }
+    }
 
     fun dp(c: Context, v: Float): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.resources.displayMetrics).toInt()
 

@@ -76,7 +76,6 @@
     <string name="open_faro">Abrir Faro</string>
     <string name="downloading">Descargando %1$s…</string>
     <string name="downloaded">Guardado en Descargas: %1$s</string>
-    <string name="download_failed">No se pudo guardar el archivo.</string>
     <string name="notif_agent_channel">Mensajes del agente</string>
     <string name="notif_approval">%1$s necesita tu aprobación</string>
     <string name="notif_question">%1$s tiene una pregunta para ti</string>
@@ -88,4 +87,25 @@
     <string name="guide_no">No</string>
     <string name="act_wait">Esperando a la pantalla</string>
     <string name="act_notifications">Leyendo tus notificaciones</string>
+    <string name="download_failed">La descarga no terminó. Inténtalo otra vez.</string>
+    <string name="download_saved">Guardado en Descargas.</string>
+    <string name="allow_installs">Permite que esta app instale la actualización y vuelve: se abrirá sola.</string>
+    <string name="sec_link">Vinculación</string>
+    <string name="sec_call">Llamada</string>
+    <string name="sec_phone">Control del teléfono</string>
+    <string name="row_linked">Vinculado a</string>
+    <string name="row_call">Hablar con tu agente</string>
+    <string name="row_call_sub">También desde el teléfono de arriba en Faro</string>
+    <string name="row_speak">Leer las respuestas en voz alta</string>
+    <string name="row_lang">Idioma en que hablas</string>
+    <string name="row_pause">Pausa antes de enviar</string>
+    <string name="row_pause_sub">Cuánto espera cuando dejas de hablar</string>
+    <string name="row_access">Control del teléfono (Accesibilidad)</string>
+    <string name="row_access_sub">Permite que %1$s use tus apps cuando se lo pidas. Las llamadas funcionan sin esto.</string>
+    <string name="row_paused">Pausar en este teléfono</string>
+    <string name="row_paused_sub">Mientras está en pausa, el agente no puede usar el teléfono</string>
+    <string name="val_on">Activado</string>
+    <string name="val_off">Desactivado</string>
+    <string name="unlink_confirm">¿Desvincular este teléfono de Faro? Puedes volver a vincularlo luego.</string>
+    <string name="version_line">Versión %1$s</string>
 </resources>
