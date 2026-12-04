@@ -179,8 +179,18 @@ export class PhoneVoice {
     });
   }
 
+  /** The conversation the phone talks to: the main one, or a mode the owner opened in Faro. */
+  setSession(key: string): void {
+    this.sessionKey = key;
+  }
+
   private onChat(payload: Raw): void {
-    if (typeof payload.sessionKey === 'string' && payload.sessionKey) this.sessionKey = payload.sessionKey;
+    const key = typeof payload.sessionKey === 'string' ? payload.sessionKey : '';
+    // Scheduled jobs and helpers run in conversations of their own: the call is not theirs.
+    if (/:(cron|subagent|hook|heartbeat)(:|$)/.test(key)) return;
+    // Another conversation than the one the phone talks to (a mode left open in another window...).
+    if (key && !sameSession(key, this.sessionKey)) return;
+    if (key) this.sessionKey = key;
     const finished = payload.state === 'final' || payload.state === 'error' || payload.state === 'aborted';
     // The agent finished: a notification on the phone (shown only when Faro is not on screen).
     if (payload.state === 'final' && !this.phones.inCall()) {
@@ -313,4 +323,10 @@ export function sentencesReady(text: string, first = true): string {
     if (first) break;
   }
   return end > 0 ? text.slice(0, end) : '';
+}
+
+/** "main" and "agent:norton:main" are the same conversation. */
+export function sameSession(a: string, b: string): boolean {
+  const short = (k: string) => k.replace(/^agent:[^:]+:/, '');
+  return short(a) === short(b);
 }

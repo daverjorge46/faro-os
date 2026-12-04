@@ -1,3 +1,4 @@
+import { MODE_MARK } from './modes.ts';
 /**
  * What the chat shows, worked out from the engine's history and live events.
  * Pure functions, so the rules can be tested without a browser or an engine.
@@ -89,6 +90,8 @@ export function fromHistory(raw: unknown): ChatMessage[] {
     if (item.role !== 'user' && item.role !== 'assistant') return;
     const body = textOf(item.content).trim();
     const text = item.role === 'user' ? withoutEnvelope(body) : body;
+    // A mode's opening instructions: Faro's, not the owner's words.
+    if (item.role === 'user' && text.startsWith(MODE_MARK)) return;
     const media = mediaOf(item.content);
     if (!text && media.length === 0) return;
     messages.push({ id: `h${index}`, role: item.role, text, at: typeof item.timestamp === 'number' ? item.timestamp : 0, tools: [], ...(media.length ? { media } : {}) });

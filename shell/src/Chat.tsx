@@ -10,6 +10,8 @@ import { AgentSheet } from './AgentSheet.tsx';
 import { LiveBrowser } from './LiveBrowser.tsx';
 import { Orb } from './Orb.tsx';
 import { CarMode } from './CarMode.tsx';
+import { ModePicker } from './ModePicker.tsx';
+import { modeById, modeOfSession, modeOpening, modeSession } from './modes.ts';
 import { AgentProfile } from './AgentProfile.tsx';
 import { Setup } from './Setup.tsx';
 import { publishAppIcon } from './app-icon.ts';
@@ -313,6 +315,39 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       return false;
     }
   });
+  // A fun mode: its own conversation, opened with the mode's instructions, deleted when left.
+  const [modeId, setModeId] = useState<string | null>(() => modeOfSession(sessionKey.current)?.id ?? null);
+  const [modesOpen, setModesOpen] = useState(false);
+  const mode = modeById(modeId);
+  const callTalksTo = (key: string) =>
+    void fetch('/faro/api/voice/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) }).catch(() => undefined);
+  const pickMode = (id: string | null) => {
+    setModesOpen(false);
+    const gw = gateway.current;
+    if (!gw || id === modeId) return;
+    const leaving = modeId ? modeSession(modeId) : null;
+    const next = modeById(id);
+    if (!next) {
+      setModeId(null);
+      openConversation('');
+      callTalksTo('main');
+    } else {
+      const key = modeSession(next.id);
+      setModeId(next.id);
+      // Fresh each time: whatever was said in this mode before is gone.
+      void gw
+        .request('sessions.delete', { key })
+        .catch(() => undefined)
+        .then(() => {
+          openConversation(key);
+          callTalksTo(key);
+          return gw.request('chat.send', { sessionKey: key, message: modeOpening(next, lang), deliver: false, thinking: 'low', idempotencyKey: crypto.randomUUID() });
+        })
+        .catch((error: unknown) => setNotice(error instanceof Error ? error.message : 'error'));
+    }
+    // The mode left behind leaves nothing.
+    if (leaving) void gw.request('sessions.delete', { key: leaving }).catch(() => undefined);
+  };
   const setCar = (on: boolean) => {
     setCarState(on);
     try {
@@ -475,6 +510,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       if (key && key === sessionKey.current) return;
       sessionKey.current = key;
       store(SESSION_KEY, key || null);
+      setModeId(modeOfSession(key)?.id ?? null);
       pinned.current = true;
       setChat(emptyChat);
       setLoaded(false);
@@ -1180,6 +1216,9 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         <a className="chat-head-link" href={agentId ? `/chat/${encodeURIComponent(agentId)}` : '/chat'}>
           {t.chatAdvanced}
         </a>
+        <button type="button" className={`chat-head-button head-mode${mode ? ' active' : ''}`} onClick={() => setModesOpen(true)} aria-label={t.modesTitle} title={mode ? `${t.modesTitle}: ${mode.name[lang]}` : t.modesTitle}>
+          <span aria-hidden="true">{mode ? mode.icon : '🎭'}</span>
+        </button>
         <button type="button" className="chat-head-button head-car" onClick={() => setCar(true)} aria-label={t.carTitle} title={t.carTitle}>
           <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M5 17h14M5 17a2 2 0 1 0 4 0M15 17a2 2 0 1 0 4 0M3 17v-4l2-5a2 2 0 0 1 1.9-1.4h10.2A2 2 0 0 1 19 8l2 5v4" />
@@ -1480,9 +1519,12 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             onMute={() => (nativeCall ? toggleAppMute() : toggleMute())}
             onSay={(text) => send(text)}
             onExit={() => setCar(false)}
+            modeLabel={mode ? `${mode.icon} ${mode.name[lang]}` : `🤖 ${t.modesAssistant}`}
+            onModes={() => setModesOpen(true)}
           />
         );
       })()}
+      {modesOpen && <ModePicker current={modeId} onPick={pickMode} onClose={() => setModesOpen(false)} />}
     </div>
     </ViewerContext.Provider>
     </OpenBrowserContext.Provider>

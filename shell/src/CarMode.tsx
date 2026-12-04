@@ -33,6 +33,8 @@ export function CarMode({
   onMute,
   onSay,
   onExit,
+  modeLabel,
+  onModes,
 }: {
   agent: string;
   avatar: string;
@@ -45,6 +47,8 @@ export function CarMode({
   onMute: () => void;
   onSay: (text: string) => void;
   onExit: () => void;
+  modeLabel: string;
+  onModes: () => void;
 }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -99,6 +103,9 @@ export function CarMode({
     <div className={`car car-${state}`} role="dialog" aria-modal="true" aria-label={t.carTitle}>
       <header className="car-top">
         <time className="car-clock">{now.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' })}</time>
+        <button type="button" className="car-exit car-mode" onClick={onModes}>
+          {modeLabel} ▾
+        </button>
         <button type="button" className="car-exit" onClick={onExit}>
           {t.carExit}
         </button>

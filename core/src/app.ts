@@ -887,6 +887,14 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       }
       return sendJson(res, 200, { log: log.slice(-20_000) });
     }
+    // The conversation the phone's calls talk to: the main one, or a fun mode opened in Faro.
+    if (route === 'POST /api/voice/session') {
+      const body = (await readJson(req).catch(() => ({}))) as { key?: unknown };
+      const key = typeof body.key === 'string' && /^(main|faro-mode-[a-z-]{2,30})$/.test(body.key) ? body.key : null;
+      if (!key) return sendJson(res, 400, { error: 'key is main or faro-mode-<id>' });
+      phoneVoice.setSession(key);
+      return sendJson(res, 200, { key });
+    }
     if (route === 'POST /api/phones/app/cmd') {
       const body = await readJson(req);
       // From the owner's screen only the harmless ones: a look, never a touch.
