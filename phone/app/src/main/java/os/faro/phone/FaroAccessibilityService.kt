@@ -385,7 +385,10 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
 
     private var lastState = ""
 
-    private fun strip(state: String, line: String? = lastLine) {
+    private fun strip(state: String, given: String? = lastLine) {
+        // In a call the pill only says what is going on (listening, thinking, speaking): the words,
+        // the owner's and the agent's, are heard and are in Faro's chat, not squeezed in here.
+        val line = if (conversation.active && !state.startsWith("⚠️")) null else given
         lastLine = line
         lastState = state
         if (conversation.active) Prefs.setCallState(this, when {

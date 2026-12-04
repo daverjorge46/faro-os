@@ -29,7 +29,7 @@ object Prefs {
     fun bubbleAt(c: Context): Pair<Int, Int>? = of(c).let { if (it.contains("bubble-x")) it.getInt("bubble-x", 0) to it.getInt("bubble-y", 0) else null }
     fun setBubbleAt(c: Context, x: Int, y: Int) = of(c).edit().putInt("bubble-x", x).putInt("bubble-y", y).apply()
     /** Silence that ends a phrase in a spoken conversation. */
-    fun pauseMs(c: Context): Int = of(c).getInt("pause-ms", 1500)
+    fun pauseMs(c: Context): Int = of(c).getInt("pause-ms", 1200)
     fun setPauseMs(c: Context, ms: Int) = of(c).edit().putInt("pause-ms", ms).apply()
     /** A spoken conversation is going on (shown on the app's screen). */
     fun talking(c: Context): Boolean = of(c).getBoolean("talking", false)
