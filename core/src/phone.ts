@@ -278,7 +278,7 @@ export class PhoneChannel {
       phone.pending.set(id, {
         resolve: (value) => {
           // What the owner may want to know, never what is on the screen or what was said.
-          log(cmd === 'say' ? `ok (${String(value.voice ?? '')})` : cmd === 'open' ? `ok (${value.split ? 'beside Faro' : 'full screen'})` : 'ok');
+          log(cmd === 'say' ? `ok (${String(value.voice ?? '')})` : 'ok');
           resolve(value);
         },
         reject: (error) => {

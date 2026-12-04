@@ -2,20 +2,15 @@
 <resources>
     <string name="service_name">Faro Phone</string>
     <string name="service_description">Lets your Faro agent see this phone\'s screen and use its apps when you ask it to: read what is on screen, take screenshots, tap, swipe, type and open apps. It talks only to your own Faro server, never reads password fields and stays out of authenticator, password and money apps. Pause it any time from its notification.</string>
-    <string name="intro">Lets your Faro agent use this phone\'s apps when you ask it to.</string>
     <string name="agent_default">Your agent</string>
-    <string name="step_link">1. Link this phone to Faro</string>
     <string name="link_hint">In Faro open Phones → Connect Faro Phone, then tap the link on this phone or copy it and paste it here.</string>
     <string name="link_input_hint">farophone://pair?url=…</string>
     <string name="link_paste">Paste link</string>
     <string name="link_save">Link</string>
     <string name="link_saved">Linked to %1$s</string>
     <string name="link_bad">That is not a Faro Phone link. Copy it from Faro → Phones → Connect Faro Phone.</string>
-    <string name="step_access">2. Turn on Faro Phone in Accessibility</string>
-    <string name="open_settings">Turn on Faro Phone</string>
     <string name="restricted_help">The button opens Faro Phone\'s own switch (or Accessibility → Downloaded apps → Faro Phone). Turn it on. If Android says the setting is restricted: open App info, tap ⋮ at the top right, choose “Allow restricted settings”, then try again.</string>
     <string name="open_app_info">Open App info</string>
-    <string name="step_control">3. Control</string>
     <string name="status_unpaired">Not linked yet</string>
     <string name="status_off">Linked. Now turn on the accessibility service.</string>
     <string name="status_connecting">Connecting…</string>
@@ -42,25 +37,15 @@
     <string name="act_scroll">Scrolling</string>
     <string name="act_look">Looking at the screen</string>
     <string name="act_key">Pressing a button</string>
-    <string name="bubble_faro">Faro</string>
-    <string name="bubble_hide">✕</string>
-    <string name="voice_on">Speak aloud: on</string>
-    <string name="voice_off">Speak aloud: off</string>
     <string name="voice_test">Test the voice</string>
     <string name="voice_test_line">Hello, I am %1$s. This is how I will talk to you while I use your phone.</string>
     <string name="voice_test_failed">The phone\'s text-to-speech did not start. In Android Settings → System → Languages → Text-to-speech output, choose Google\'s engine.</string>
-    <string name="bubble_talk">🎤 Talk</string>
-    <string name="mic_listening">%1$s is listening…</string>
-    <string name="mic_cancel">Cancel</string>
     <string name="mic_permission">Faro Phone needs the microphone to hear you. Allow it in the app\'s permissions.</string>
     <string name="mic_unavailable">This phone has no speech recognition available.</string>
-    <string name="mic_nothing">I did not hear anything.</string>
     <string name="mic_error">Could not listen (error %1$d).</string>
     <string name="you_said">You: %1$s</string>
-    <string name="sending">Sending…</string>
     <string name="waiting_agent">%1$s is on it…</string>
     <string name="ask_failed">Could not send it: %1$s</string>
-    <string name="voice_lang">Language you speak: %1$s</string>
     <string name="bubble_end">■ Hang up</string>
     <string name="agent_doing">%1$s: %2$s</string>
     <string name="conv_listening">%1$s is listening</string>
@@ -71,7 +56,6 @@
     <string name="voice_notif">In a call with %1$s</string>
     <string name="conv_hearing">Hearing you…</string>
     <string name="conv_transcribing">Got it, writing it down…</string>
-    <string name="voice_pause">Pause before sending: %1$.1f s</string>
     <string name="conv_end_with">Hang up</string>
     <string name="voice_title">Voice</string>
     <string name="settings_title">Faro Phone settings</string>
@@ -113,4 +97,7 @@
     <string name="row_assistant">Phone assistant</string>
     <string name="row_assistant_sub">Hold the power button to talk with %1$s, from anywhere</string>
     <string name="assistant_how">Choose "Digital assistant app" and pick this app. On a Pixel, also: Settings → System → Gestures → Press and hold power button → Digital assistant.</string>
+    <string name="link_confirm_title">Link this phone?</string>
+    <string name="link_confirm">Link this phone to the Faro at %1$s? Only if it is your own Faro: whoever runs it will be able to use this phone.</string>
+    <string name="link_confirm_other">This phone is linked to %2$s. Link it to %1$s instead? Only if %1$s is your own Faro: whoever runs it will be able to use this phone.</string>
 </resources>

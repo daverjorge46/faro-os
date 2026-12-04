@@ -399,7 +399,7 @@ test('google: the administrator manages the list; a member gets the agent and th
   assert.equal((await fetch(`${base}/faro/api/google/start`, { redirect: 'manual' })).status, 404);
 });
 
-test('engine pages: a member reaches the engine as the member identity', async (t) => {
+test('engine pages: the owner reaches the engine as the owner; a member does not reach it', async (t) => {
   const seen: string[] = [];
   const engine = http.createServer((req, res) => {
     seen.push(String(req.headers['x-forwarded-user']));
@@ -415,11 +415,14 @@ test('engine pages: a member reaches the engine as the member identity', async (
   const base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
   app.users.configureGoogle({ adminEmail: ADMIN, clientId: CLIENT_ID, clientSecret: 'GOCSPX-secret-0001' });
   app.users.add('ana@example.com');
+  const statuses: number[] = [];
   for (const email of [ADMIN, 'ana@example.com']) {
     const cookie = `faro_dev_session=${app.users.signIn(email, null)!.token}`;
-    await fetch(`${base}/x.txt`, { headers: { cookie, 'x-forwarded-user': 'owner@faro.local' } });
+    statuses.push((await fetch(`${base}/x.txt`, { headers: { cookie, 'x-forwarded-user': 'owner@faro.local' } })).status);
   }
-  assert.deepEqual(seen, ['owner@faro.local', 'member@faro.local']);
+  // The owner's conversations live in the engine: a member asks through Faro's box instead.
+  assert.deepEqual(seen, ['owner@faro.local']);
+  assert.deepEqual(statuses, [200, 403]);
 });
 
 test('chat files: an attachment is left where the agent can read it, under a safe name', async (t) => {

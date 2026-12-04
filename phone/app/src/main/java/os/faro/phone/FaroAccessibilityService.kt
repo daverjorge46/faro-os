@@ -802,25 +802,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         val intent = packageManager.getLaunchIntentForPackage(pkg)
         if (intent == null) { done(null, "$pkg cannot be opened"); return }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        // With Faro on screen, the app opens beside it (split screen), so the owner keeps
-        // talking in Faro while the agent works in the other half.
-        val beside = args.optBoolean("split", true) && faroVisible()
-        if (!beside) {
-            startActivity(intent)
-            done(JSONObject().put("opened", pkg).put("split", false), null)
-            return
-        }
-        val launchBeside = {
-            intent.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-            try { startActivity(intent) } catch (_: Exception) {}
-            main.postDelayed({ done(JSONObject().put("opened", pkg).put("split", inSplit()), null) }, 1200)
-        }
-        if (inSplit()) {
-            launchBeside()
-        } else {
-            performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
-            main.postDelayed({ launchBeside() }, 900)
-        }
+        startActivity(intent)
+        done(JSONObject().put("opened", pkg), null)
     }
 
     private var returnTo: String? = null
@@ -848,11 +831,6 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION &&
                 (w.root?.packageName?.toString()?.let { it == packageName || it.startsWith("org.chromium.webapk") } ?: false)
         }
-    } catch (e: Exception) { false }
-
-    /** Two apps on screen at once. */
-    private fun inSplit(): Boolean = try {
-        windows.count { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION } >= 2
     } catch (e: Exception) { false }
 
     private fun screenshot(args: JSONObject, done: (JSONObject?, String?) -> Unit) {

@@ -59,8 +59,9 @@ function Control({ state, onStateChange, onSignedOut }: { state: SystemState; on
   const { root, setRoot, refresh: refreshRoot } = useRoot(state.admin);
   const { update, setUpdate } = useUpdate(state.admin);
   const requested = new URLSearchParams(location.search).get('section');
-  const section = (requested ?? 'menu') as PanelSection;
-  if (!requested) {
+  // Members use the single box (their own thread with the agent); the agent's chat is the owner's.
+  const section = (requested ?? (state.admin ? 'menu' : 'ask')) as PanelSection;
+  if (!requested && state.admin) {
     return (
       <>
         <Chat state={state} onStateChange={onStateChange} pendingApprovals={root?.pending.length ?? 0} />

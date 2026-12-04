@@ -533,7 +533,7 @@ export class Brain {
       '| `phones` | Which phones are connected (model, Android version, screen size). |',
       '| `info` | The phone, its screen size and the app now on screen. |',
       '| `apps` | Every app the owner can open (name, package; `private` ones you may not use). |',
-      '| `open <name or package>` | Opens an app, e.g. `open "YouTube Create"`. When the owner has Faro on screen, the app opens beside it (split screen) so they keep talking with you in Faro. |',
+      '| `open <name or package>` | Opens an app, e.g. `open "YouTube Create"`. In a call the owner keeps talking with you over it; `done` brings Faro back. |',
       '| `done` | You finished with the phone: brings Faro back to the front. Always run it at the end of a phone task. It is the only way back to Faro: never open Chrome, the Faro web address or a Faro app with `open`. |',
       '| `screenshot` | Saves a screenshot and prints its `file`; look at that image to see the screen. |',
       '| `tree` | The text, buttons and fields on screen, each with bounds `b` = [left, top, right, bottom] in screen pixels. Cheaper and more exact than a screenshot. |',

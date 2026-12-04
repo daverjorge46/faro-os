@@ -1203,6 +1203,12 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         res.writeHead(302, { Location: '/faro/', 'Cache-Control': 'no-store' });
         return void res.end();
       }
+      // Members ask through Faro's single box (their own thread). The engine itself, where the
+      // owner's conversations are, is the owner's until members have agents of their own.
+      if (auth && !auth.admin) {
+        res.writeHead(wantsHtml ? 302 : 403, wantsHtml ? { Location: '/faro/', 'Cache-Control': 'no-store' } : { 'Cache-Control': 'no-store' });
+        return void res.end();
+      }
       if (auth) {
         return proxyToEngine({ req, res, config, clientIp: clientIpFor(config, clientIp(req)), cookieName, user: engineIdentity(auth) });
       }
@@ -1271,9 +1277,10 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     server,
     config,
     clientIp,
+    // Only the owner talks to the engine directly; members use the single box (see above).
     identityFor: (req) => {
       const auth = authenticate(req);
-      return auth ? engineIdentity(auth) : undefined;
+      return auth?.admin ? engineIdentity(auth) : undefined;
     },
     // A phone's private address stands for the owner while phones are allowed and its key is current.
     phoneIdentity: (key) => (store.getMeta('engine_devices') === 'on' && phoneKeys().includes(hashKey(key)) ? config.engineUser : undefined),

@@ -83,15 +83,37 @@ class MainActivity : Activity() {
 
     private fun handleLink(intent: Intent?) {
         val data = intent?.data ?: return
-        if (data.scheme == "farophone") saveLink(data.toString())
+        // A link can come from any page or app: it never links the phone without the owner's yes.
+        if (data.scheme == "farophone") saveLink(data.toString(), fromOutside = true)
     }
 
-    private fun saveLink(raw: String) {
+    /**
+     * Links this phone to a Faro. Whoever runs that server can use the phone (through Accessibility),
+     * so a link from outside, or one to a different server than the current one, is confirmed first,
+     * naming the server.
+     */
+    private fun saveLink(raw: String, fromOutside: Boolean = false) {
         val url = Prefs.parseLink(raw)
         if (url == null) {
-            linkInfo.text = getString(R.string.link_bad)
+            Toast.makeText(this, getString(R.string.link_bad), Toast.LENGTH_LONG).show()
             return
         }
+        val host = Uri.parse(url).host ?: "?"
+        val current = Prefs.url(this)?.let { Uri.parse(it).host }
+        if (current == host && url == Prefs.url(this)) return
+        if (fromOutside || (current != null && current != host)) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle(getString(R.string.link_confirm_title))
+                .setMessage(getString(if (current != null && current != host) R.string.link_confirm_other else R.string.link_confirm, host, current ?: ""))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(getString(R.string.link_save)) { _, _ -> applyLink(url) }
+                .show()
+            return
+        }
+        applyLink(url)
+    }
+
+    private fun applyLink(url: String) {
         Prefs.setUrl(this, url)
         Prefs.setPaused(this, false)
         linkInput.setText("")
