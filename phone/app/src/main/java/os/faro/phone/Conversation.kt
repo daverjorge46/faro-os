@@ -37,6 +37,7 @@ class Conversation(private val host: CallHost) {
     companion object {
         /** The owner muted the microphone: the call goes on (the agent keeps working and talking), nothing is heard. */
         @Volatile var muted = false
+        const val REALTIME_RATE = 24_000
     }
 
     @Volatile private var speaking = false
@@ -50,6 +51,7 @@ class Conversation(private val host: CallHost) {
     fun start() {
         if (active) return
         muted = false
+        streaming = false
         active = true
         enterCall()
         host.conversationChanged(true)
@@ -59,6 +61,9 @@ class Conversation(private val host: CallHost) {
     fun stop() {
         if (!active) return
         active = false
+        streaming = false
+        pcm?.release()
+        pcm = null
         thread?.interrupt()
         thread = null
         stopVoice()
@@ -218,7 +223,8 @@ class Conversation(private val host: CallHost) {
     }
 
     private fun listen() {
-        val rate = 16_000
+        // 24 kHz: what the realtime voice takes; phrases for the usual way are read at any rate.
+        val rate = REALTIME_RATE
         val minimum = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val recorder = try {
             AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, rate))
@@ -237,7 +243,8 @@ class Conversation(private val host: CallHost) {
         val echo = if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(recorder.audioSessionId)?.apply { enabled = true } else null
         val noise = if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(recorder.audioSessionId)?.apply { enabled = true } else null
 
-        val frame = ShortArray(320) // 20 ms
+        val frame = ShortArray(rate / 50) // 20 ms
+        val live = ArrayList<ShortArray>() // realtime: 100 ms of sound, then off it goes
         val preroll = ArrayDeque<ShortArray>()
         val phrase = ArrayList<ShortArray>()
         var inPhrase = false
@@ -263,6 +270,34 @@ class Conversation(private val host: CallHost) {
                 }
                 val slice = frame.copyOf(n)
                 val level = rms(slice, n)
+                // A realtime call: everything heard goes to the provider as it comes, which decides
+                // when the owner has finished. Here only the owner talking over the agent is caught,
+                // to stop its voice on the spot.
+                if (streaming) {
+                    inPhrase = false
+                    phrase.clear()
+                    preroll.clear()
+                    if (pcm?.playing == true) {
+                        if (level > maxOf(floor * 3.0, 220.0) * 2.4) loud++ else loud = 0
+                        if (loud >= 9) {
+                            loud = 0
+                            main.post {
+                                clearPcm()
+                                host.interruptRealtime()
+                            }
+                        }
+                    } else {
+                        loud = 0
+                        if (level < maxOf(floor * 3.0, 220.0)) floor = minOf(1500.0, floor * 0.98 + level * 0.02)
+                    }
+                    live.add(slice)
+                    if (live.sumOf { it.size } >= rate / 10) {
+                        host.sendAudio(pcmBytes(live))
+                        live.clear()
+                    }
+                    continue
+                }
+                live.clear()
                 // While the agent speaks, what is left of its echo must not count as the owner:
                 // it takes a clearly louder, longer sound to interrupt it.
                 val talking = speaking
@@ -313,6 +348,67 @@ class Conversation(private val host: CallHost) {
         }
     }
 
+    private fun pcmBytes(frames: List<ShortArray>): ByteArray {
+        val out = ByteBuffer.allocate(frames.sumOf { it.size } * 2).order(ByteOrder.LITTLE_ENDIAN)
+        for (f in frames) for (s in f) out.putShort(s)
+        return out.array()
+    }
+
+    // ---- realtime voice -----------------------------------------------------------------------
+    //
+    // When Faro can, the call goes through the engine's realtime voice: the microphone streams
+    // to it, and the agent's voice comes back as it is spoken, a few hundredths of a second at a
+    // time, played as it arrives. Faro turns it off (an error, no credential) and the call goes
+    // on the usual way, phrase by phrase.
+
+    @Volatile private var streaming = false
+    private var pcm: PcmStream? = null
+
+    /** Messages of the realtime voice; false when the message is not one of them. */
+    fun realtimeMessage(type: String, msg: org.json.JSONObject): Boolean {
+        when (type) {
+            "rt" -> {
+                if (!active) return true
+                val on = msg.optBoolean("on")
+                if (!on) clearPcm()
+                pcm?.release()
+                pcm = null
+                outRate = msg.optInt("outRate", REALTIME_RATE)
+                streaming = on
+                if (on) host.conversationListening()
+            }
+            "pcm" -> {
+                if (!active || !streaming) return true
+                val bytes = try { android.util.Base64.decode(msg.optString("data"), android.util.Base64.DEFAULT) } catch (_: Exception) { return true }
+                // The phone's own voice for the agent stops: the provider's comes now.
+                if (player != null) stopVoice()
+                val out = pcm ?: PcmStream(outRate, {
+                    main.post {
+                        speaking = true
+                        host.conversationState("speaking")
+                    }
+                }, {
+                    main.post {
+                        speaking = false
+                        host.conversationState("listening")
+                        host.conversationListening()
+                    }
+                }).also { pcm = it }
+                out.push(bytes)
+            }
+            "pcm-clear" -> clearPcm()
+            "state" -> if (active && streaming) host.conversationState(msg.optString("state"))
+            else -> return false
+        }
+        return true
+    }
+
+    private var outRate = REALTIME_RATE
+
+    private fun clearPcm() {
+        pcm?.clear()
+    }
+
     private fun wav(frames: List<ShortArray>, rate: Int): ByteArray {
         val samples = frames.sumOf { it.size }
         // A soft voice is raised (up to 4x, never clipping) so the words come through clearly.
@@ -329,5 +425,85 @@ class Conversation(private val host: CallHost) {
         out.write(header.array())
         out.write(pcm.array())
         return out.toByteArray()
+    }
+}
+
+/**
+ * The agent's voice as it arrives in a realtime call, played straight away (as a phone call
+ * plays the other side). `clear` drops what has not been played: the owner spoke over it.
+ */
+class PcmStream(private val rate: Int, private val onStart: () -> Unit, private val onDrained: () -> Unit) {
+
+    @Volatile var playing = false
+        private set
+    @Volatile private var alive = true
+    @Volatile private var generation = 0
+    /** When what was written so far will have been heard. */
+    @Volatile private var endsAt = 0L
+    private val queue = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
+    private val track: android.media.AudioTrack = run {
+        val format = AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
+        val minimum = android.media.AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        android.media.AudioTrack.Builder()
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setAudioFormat(format)
+            .setTransferMode(android.media.AudioTrack.MODE_STREAM)
+            .setBufferSizeInBytes(maxOf(minimum, rate / 5 * 2)) // about 200 ms
+            .build()
+    }
+    private val thread = Thread({ run() }, "faro-voice-out").also { it.start() }
+
+    fun push(bytes: ByteArray) {
+        if (alive && bytes.isNotEmpty()) queue.offer(bytes)
+    }
+
+    fun clear() {
+        generation++
+        queue.clear()
+        try {
+            track.pause()
+            track.flush()
+            track.play()
+        } catch (_: Exception) {}
+        endsAt = 0
+        if (playing) {
+            playing = false
+            onDrained()
+        }
+    }
+
+    fun release() {
+        alive = false
+        queue.clear()
+        thread.interrupt()
+        try { track.pause(); track.flush(); track.stop() } catch (_: Exception) {}
+        track.release()
+    }
+
+    private fun run() {
+        try { track.play() } catch (_: Exception) { return }
+        while (alive) {
+            val chunk = try { queue.poll(120, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { break }
+            if (chunk == null) {
+                if (playing && System.currentTimeMillis() > endsAt + 150) {
+                    playing = false
+                    onDrained()
+                }
+                continue
+            }
+            val gen = generation
+            if (!playing) {
+                playing = true
+                onStart()
+            }
+            var offset = 0
+            while (offset < chunk.size && alive && gen == generation) {
+                val n = try { track.write(chunk, offset, chunk.size - offset) } catch (_: Exception) { -1 }
+                if (n <= 0) break
+                offset += n
+            }
+            val ms = offset * 1000L / (rate * 2)
+            endsAt = maxOf(System.currentTimeMillis(), endsAt) + ms
+        }
     }
 }

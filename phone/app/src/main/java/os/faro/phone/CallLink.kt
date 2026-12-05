@@ -22,6 +22,14 @@ interface CallHost {
     fun bargeIn()
     fun conversationHearing()
     fun sendSpeech(wav: ByteArray)
+    /** Sound of a realtime call, as it is heard (PCM16 mono). */
+    fun sendAudio(pcm: ByteArray)
+    /** The owner spoke over the agent in a realtime call. */
+    fun interruptRealtime()
+    /** The realtime call's state: thinking, working, speaking. */
+    fun conversationState(state: String) {
+        Prefs.setCallState(ctx, state)
+    }
 }
 
 /**
@@ -69,7 +77,7 @@ class CallLink(private val context: Context, private val onEnded: () -> Unit) : 
                         JSONObject().put("type", "hello").put("app", "faro-phone").put("control", false)
                             .put("model", Build.MANUFACTURER + " " + Build.MODEL).put("android", Build.VERSION.RELEASE).toString()
                     )
-                    if (conversation.active) webSocket.send(JSONObject().put("type", "call").put("on", true).toString())
+                    if (conversation.active) webSocket.send(JSONObject().put("type", "call").put("on", true).put("lang", Prefs.voiceLang(context)).toString())
                 }
             }
 
@@ -108,6 +116,7 @@ class CallLink(private val context: Context, private val onEnded: () -> Unit) : 
 
     private fun handle(ws: WebSocket, text: String) {
         val msg = try { JSONObject(text) } catch (e: Exception) { return }
+        if (conversation.realtimeMessage(msg.optString("type"), msg)) return
         when (msg.optString("type")) {
             "welcome" -> msg.optString("agent").takeIf { it.isNotBlank() }?.let { Prefs.setAgent(context, it.take(40)) }
             "heard" -> if (msg.optString("text").isBlank()) conversationListening() else Prefs.setCallState(context, "thinking")
@@ -132,7 +141,7 @@ class CallLink(private val context: Context, private val onEnded: () -> Unit) : 
     override fun conversationChanged(on: Boolean) {
         Prefs.setTalking(context, on)
         Prefs.setCallState(context, if (on) "listening" else "off")
-        socket?.send(JSONObject().put("type", "call").put("on", on).toString())
+        socket?.send(JSONObject().put("type", "call").put("on", on).put("lang", Prefs.voiceLang(context)).toString())
         // The call stopped by itself (the microphone failed): the service ends with it.
         if (!on && !closed) main.post { onEnded() }
     }
@@ -163,5 +172,15 @@ class CallLink(private val context: Context, private val onEnded: () -> Unit) : 
             )
             Prefs.setCallState(context, "thinking")
         }
+    }
+
+    override fun sendAudio(pcm: ByteArray) {
+        val ws = socket ?: return
+        ws.send(JSONObject().put("type", "pcm").put("data", Base64.encodeToString(pcm, Base64.NO_WRAP)).toString())
+    }
+
+    override fun interruptRealtime() {
+        socket?.send(JSONObject().put("type", "pcm-cancel").toString())
+        Prefs.setCallState(context, "listening")
     }
 }

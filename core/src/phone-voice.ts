@@ -70,7 +70,7 @@ export class PhoneVoice {
   private askedAt = 0;
   private lastFinalAt = 0;
   /** For the owner's diagnostics: whether the agent's answers are being heard here. */
-  readonly seen = { connected: false, chatEvents: 0, finals: 0, lastFinalAt: 0, lastError: '', lastSpeech: '', turns: [] as Turn[] };
+  readonly seen = { connected: false, chatEvents: 0, finals: 0, lastFinalAt: 0, lastError: '', lastSpeech: '', realtime: '', turns: [] as Turn[] };
   /** The turn of the call now running: when each step happened, to see where the seconds go. */
   private turn: Turn | null = null;
   private readonly config: Config;
@@ -215,6 +215,7 @@ export class PhoneVoice {
         return;
       }
       if (frame.type === 'event' && frame.event === 'chat') this.onChat((frame.payload ?? {}) as Raw);
+      if (frame.type === 'event' && frame.event === 'talk.event') this.onTalk((frame.payload ?? {}) as Raw);
       if (frame.type === 'event' && typeof frame.event === 'string' && /^(question|exec\.approval|plugin\.approval)\.requested$/.test(frame.event)) {
         this.phones.notify({ kind: 'approval', title: this.agentName(), body: frame.event.startsWith('question') ? 'question' : 'approval' });
       }
@@ -290,6 +291,8 @@ export class PhoneVoice {
     if (finished) this.lastFinalAt = Date.now();
     // In a call the owner may be anywhere: they stay where they are and hear the answer.
     const inCall = this.phones.inCall();
+    // A realtime call speaks through the provider: the agent's written answer is not read out too.
+    if (inCall && this.rt?.streaming) return;
     const back = usedPhone && !inCall ? this.phones.command(undefined, 'done', {}).catch(() => undefined) : Promise.resolve();
     if (inCall) {
       this.streamToCall(payload);
@@ -401,6 +404,172 @@ export class PhoneVoice {
     this.deliver(text, append, await this.makeVoice(text));
   }
 
+  // ---- realtime calls -------------------------------------------------------------------------
+  //
+  // A call from Faro Phone goes, when it can, through the engine's realtime voice: the phone's
+  // sound streams to the provider, which hears when the owner has finished, answers at once in
+  // its voice, can be talked over, and asks the agent (its memory, tools, the phone) whenever the
+  // conversation needs it ("agent-consult"). Turns take about a second instead of several. If
+  // the provider cannot (no credential, an error), the call goes on as before: phrases turned
+  // into text, the agent's written answer read out.
+
+  private rt: Realtime | null = null;
+
+  /** A phone's call started or ended. */
+  callChanged(phoneId: string, on: boolean, lang: string): void {
+    if (!on) {
+      if (this.rt?.phoneId === phoneId) void this.closeRealtime();
+      return;
+    }
+    if (process.env.FARO_REALTIME_VOICE === 'off') return;
+    void this.openRealtime(phoneId, lang);
+  }
+
+  private async openRealtime(phoneId: string, lang: string): Promise<void> {
+    if (this.rt) await this.closeRealtime();
+    const language = (lang || 'es').slice(0, 2).toLowerCase();
+    const rt: Realtime = { phoneId, sessionId: '', relayId: '', ready: false, streaming: false, inRate: 24_000, outRate: 24_000, turnId: '', language, timer: undefined, turn: null };
+    this.rt = rt;
+    try {
+      const created = (await this.request(
+        'talk.session.create',
+        { sessionKey: this.sessionKey, mode: 'realtime', transport: 'gateway-relay', brain: 'agent-consult', language },
+        15_000,
+      )) as Raw;
+      const sessionId = typeof created.sessionId === 'string' ? created.sessionId : '';
+      if (!sessionId) throw new Error('no session');
+      if (this.rt !== rt) {
+        void this.request('talk.session.close', { sessionId }, 5000).catch(() => undefined);
+        return;
+      }
+      const audio = (created.audio ?? {}) as Raw;
+      rt.sessionId = sessionId;
+      rt.relayId = typeof created.relaySessionId === 'string' ? created.relaySessionId : sessionId;
+      rt.inRate = typeof audio.inputSampleRateHz === 'number' ? audio.inputSampleRateHz : 24_000;
+      rt.outRate = typeof audio.outputSampleRateHz === 'number' ? audio.outputSampleRateHz : 24_000;
+      rt.timer = setTimeout(() => {
+        if (this.rt === rt && !rt.ready) this.fallBack('the realtime voice did not start');
+      }, 12_000);
+      rt.timer.unref();
+    } catch (error) {
+      if (this.rt === rt) this.rt = null;
+      this.seen.realtime = `not available: ${error instanceof Error ? error.message : 'error'}`.slice(0, 200);
+    }
+  }
+
+  private async closeRealtime(): Promise<void> {
+    const rt = this.rt;
+    if (!rt) return;
+    this.rt = null;
+    clearTimeout(rt.timer);
+    if (rt.sessionId) await this.request('talk.session.close', { sessionId: rt.sessionId }, 5000).catch(() => undefined);
+  }
+
+  /** The realtime voice failed during a call: the phone goes on the usual way. */
+  private fallBack(reason: string): void {
+    const rt = this.rt;
+    if (!rt) return;
+    this.seen.realtime = `fell back: ${reason}`.slice(0, 200);
+    this.phones.toPhone(rt.phoneId, { type: 'rt', on: false });
+    void this.closeRealtime();
+  }
+
+  /** Sound from the phone in a realtime call. */
+  audioFromPhone(phoneId: string, pcm: string): void {
+    const rt = this.rt;
+    if (!rt?.ready || rt.phoneId !== phoneId) return;
+    rt.streaming = true;
+    this.fire('talk.session.appendAudio', { sessionId: rt.sessionId, audioBase64: pcm });
+  }
+
+  /** The owner spoke over the agent: its voice stops now, not after the provider notices. */
+  interrupted(phoneId: string): void {
+    const rt = this.rt;
+    if (!rt?.ready || rt.phoneId !== phoneId) return;
+    this.fire('talk.session.cancelOutput', { sessionId: rt.sessionId, ...(rt.turnId ? { turnId: rt.turnId } : {}), reason: 'barge-in' });
+  }
+
+  private onTalk(payload: Raw): void {
+    const rt = this.rt;
+    if (!rt?.relayId) return;
+    const envelope = (payload.talkEvent && typeof payload.talkEvent === 'object' ? payload.talkEvent : {}) as Raw;
+    if (payload.relaySessionId !== rt.relayId && envelope.sessionId !== rt.relayId) return;
+    const type = typeof payload.type === 'string' ? payload.type : typeof envelope.type === 'string' ? envelope.type : '';
+    const turnId = typeof envelope.turnId === 'string' ? envelope.turnId : typeof payload.turnId === 'string' ? payload.turnId : '';
+    const toPhone = (message: Record<string, unknown>) => this.phones.toPhone(rt.phoneId, message);
+    switch (type) {
+      case 'ready':
+        rt.ready = true;
+        clearTimeout(rt.timer);
+        this.seen.realtime = `on ${new Date().toISOString()}`;
+        toPhone({ type: 'rt', on: true, rate: rt.inRate, outRate: rt.outRate });
+        // A phone that cannot stream (an older Faro Phone) never sends sound: the session closes.
+        rt.timer = setTimeout(() => {
+          if (this.rt === rt && !rt.streaming) {
+            this.seen.realtime = 'the phone did not send sound (update Faro Phone)';
+            void this.closeRealtime();
+          }
+        }, 8000);
+        rt.timer.unref();
+        return;
+      case 'responseStarted':
+        if (turnId) rt.turnId = turnId;
+        toPhone({ type: 'state', state: 'thinking' });
+        return;
+      case 'audio':
+        if (typeof payload.audioBase64 !== 'string') return;
+        if (turnId) rt.turnId = turnId;
+        if (rt.turn && !rt.turn.firstVoice) rt.turn.firstVoice = Date.now() - rt.turn.at;
+        toPhone({ type: 'pcm', data: payload.audioBase64 });
+        return;
+      case 'clear':
+        toPhone({ type: 'pcm-clear' });
+        return;
+      case 'transcript': {
+        if (payload.final !== true) return;
+        const text = typeof payload.text === 'string' ? payload.text : '';
+        if (payload.role === 'assistant') {
+          if (rt.turn && rt.turn.done === 0) rt.turn.done = Date.now() - rt.turn.at;
+          return;
+        }
+        // The owner finished a phrase: a turn starts (for the diagnostics).
+        rt.turn = { at: Date.now(), heard: 0, sent: 0, firstWords: 0, firstVoice: 0, done: 0 };
+        this.seen.turns = [rt.turn, ...this.seen.turns].slice(0, 12);
+        this.askedAt = Date.now();
+        // "Modo picante", "sal del modo": the call moves to that conversation.
+        const asked = modeAskedFor(text);
+        if (asked !== undefined) void this.realtimeMode(asked, text);
+        return;
+      }
+      case 'toolCall':
+        toPhone({ type: 'state', state: 'working' });
+        return;
+      case 'error':
+        this.fallBack(typeof payload.message === 'string' ? payload.message : 'error');
+        return;
+      default:
+        if (envelope.type === 'session.closed' || envelope.type === 'session.error') this.fallBack(String(envelope.type));
+    }
+  }
+
+  /** A mode asked for in a realtime call: the call reopens in that mode's conversation. */
+  private async realtimeMode(mode: Mode | null, said: string): Promise<void> {
+    const rt = this.rt;
+    if (!rt) return;
+    this.phones.toPhone(rt.phoneId, { type: 'pcm-clear' });
+    this.phones.toPhone(rt.phoneId, { type: 'rt', on: false });
+    await this.closeRealtime();
+    await this.switchMode(mode, said).catch(() => undefined);
+    if (this.phones.inCall()) await this.openRealtime(rt.phoneId, rt.language);
+  }
+
+  /** A request whose answer does not matter (sound frames, ten a second). */
+  private fire(method: string, params: unknown): void {
+    const ws = this.ws;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ type: 'req', id: `pf${++this.seq}`, method, params }));
+  }
+
   private request(method: string, params: unknown, timeoutMs = 20_000): Promise<unknown> {
     return new Promise((resolve, reject) => {
       const ws = this.ws;
@@ -441,6 +610,21 @@ export function sentencesReady(text: string, first = true): string {
 
 /** "main" and "agent:norton:main" are the same conversation. */
 /** One turn of a call, in milliseconds after the owner's words reached the server (already in text). */
+interface Realtime {
+  phoneId: string;
+  sessionId: string;
+  relayId: string;
+  ready: boolean;
+  /** The phone sends its sound (an older Faro Phone does not: the call stays the usual way). */
+  streaming: boolean;
+  inRate: number;
+  outRate: number;
+  turnId: string;
+  language: string;
+  timer: NodeJS.Timeout | undefined;
+  turn: Turn | null;
+}
+
 export interface Turn {
   at: number;
   /** How long turning the phrase into text took, before `at`. */

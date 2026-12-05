@@ -1280,6 +1280,9 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     rootPending = now;
   });
   phones.onTranscribe = (audio, lang) => transcribe(audio, lang, 'phone');
+  phones.onCall = (id, on, lang) => phoneVoice.callChanged(id, on, lang);
+  phones.onAudio = (id, pcm) => phoneVoice.audioFromPhone(id, pcm);
+  phones.onInterrupt = (id) => phoneVoice.interrupted(id);
   if (options.phoneVoice ?? !config.dev) phoneVoice.start();
   const browserBridge = attachBrowserBridge({
     server,

@@ -117,6 +117,12 @@ export class PhoneChannel {
   voiceFor: ((text: string) => Promise<{ data: string; mime: string } | null>) | undefined;
   /** Turns a phrase recorded on the phone into text (faro-stt). */
   onTranscribe: ((audio: Buffer, lang: string) => Promise<string>) | undefined;
+  /** A phone's call with the agent started or ended (its voice language with it). */
+  onCall: ((phoneId: string, on: boolean, lang: string) => void) | undefined;
+  /** Live sound from a phone in a realtime call: PCM16 mono, base64. */
+  onAudio: ((phoneId: string, pcm: string) => void) | undefined;
+  /** The owner spoke over the agent in a realtime call: its voice stops. */
+  onInterrupt: ((phoneId: string) => void) | undefined;
   private readonly recent: Array<{ at: number; result: string }> = [];
 
   /** The last connection attempts, so the owner can see why a phone does not connect. */
@@ -176,8 +182,19 @@ export class PhoneChannel {
         return;
       }
       if (msg.type === 'call') {
+        const was = phone.view.inCall;
         phone.view.inCall = msg.on === true;
         this.note(phone.view.inCall ? 'call: started' : 'call: ended');
+        if (was !== phone.view.inCall) this.onCall?.(id, phone.view.inCall, str(msg.lang, 10));
+        return;
+      }
+      if (msg.type === 'pcm' && typeof msg.data === 'string') {
+        // About ten small frames a second, only during a call: no per-frame bookkeeping.
+        if (phone.view.inCall && msg.data.length <= 64_000) this.onAudio?.(id, msg.data);
+        return;
+      }
+      if (msg.type === 'pcm-cancel') {
+        if (phone.view.inCall) this.onInterrupt?.(id);
         return;
       }
       if (msg.type === 'ask-audio' && typeof msg.data === 'string') {
@@ -224,6 +241,10 @@ export class PhoneChannel {
     });
     const gone = () => {
       if (this.keys.has(ws)) this.note('disconnected');
+      if (phone.view.inCall && this.phones.get(id)?.ws === ws) {
+        phone.view.inCall = false;
+        this.onCall?.(id, false, '');
+      }
       this.keys.delete(ws);
       if (this.phones.get(id)?.ws === ws) this.phones.delete(id);
       for (const waiting of phone.pending.values()) {
@@ -245,6 +266,12 @@ export class PhoneChannel {
   /** Some phone is in a call with the agent. */
   inCall(): boolean {
     return [...this.phones.values()].some((p) => p.view.inCall && p.ws.readyState === WebSocket.OPEN);
+  }
+
+  /** Sends to one phone, if it is connected. */
+  toPhone(id: string, message: Record<string, unknown>): void {
+    const phone = this.phones.get(id);
+    if (phone && phone.ws.readyState === WebSocket.OPEN) phone.ws.send(JSON.stringify(message));
   }
 
   /** Sends to every phone in a call (the agent's voice). */

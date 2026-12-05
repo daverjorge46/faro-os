@@ -177,7 +177,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
                     attempt = 0
                     setStatus("online")
                     webSocket.send(hello().toString())
-                    if (::conversation.isInitialized && conversation.active) webSocket.send(JSONObject().put("type", "call").put("on", true).toString())
+                    if (::conversation.isInitialized && conversation.active) webSocket.send(JSONObject().put("type", "call").put("on", true).put("lang", Prefs.voiceLang(this)).toString())
                 }
             }
 
@@ -269,6 +269,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
 
     private fun handle(ws: WebSocket, text: String) {
         val msg = try { JSONObject(text) } catch (e: Exception) { return }
+        if (::conversation.isInitialized && conversation.realtimeMessage(msg.optString("type"), msg)) return
         when (msg.optString("type")) {
             "welcome" -> {
                 val agent = msg.optString("agent")
@@ -566,7 +567,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         Prefs.setTalking(this, on)
         if (!on) Prefs.setCallState(this, "off")
         // Faro sends the agent's answers as its own voice while a call is on.
-        socket?.send(JSONObject().put("type", "call").put("on", on).toString())
+        socket?.send(JSONObject().put("type", "call").put("on", on).put("lang", Prefs.voiceLang(this)).toString())
         if (on) strip(listeningLine(), getString(R.string.conv_hint))
         else if (bubble.shown) strip(getString(R.string.conv_ended), null)
     }
@@ -628,6 +629,32 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
 
     override fun conversationHearing() {
         main.post { strip("🎤 " + getString(R.string.conv_hearing)) }
+    }
+
+    /** Sound of a realtime call: straight to Faro, ten small pieces a second (from the microphone's thread). */
+    override fun sendAudio(pcm: ByteArray) {
+        socket?.send(JSONObject().put("type", "pcm").put("data", android.util.Base64.encodeToString(pcm, android.util.Base64.NO_WRAP)).toString())
+    }
+
+    override fun interruptRealtime() {
+        socket?.send(JSONObject().put("type", "pcm-cancel").toString())
+        speakingNow = false
+        strip(listeningLine())
+    }
+
+    override fun conversationState(state: String) {
+        Prefs.setCallState(this, state)
+        when (state) {
+            "thinking", "working" -> {
+                speakingNow = false
+                strip("💭 " + getString(R.string.waiting_agent, agentName))
+            }
+            "speaking" -> {
+                speakingNow = true
+                strip("🔊 $agentName")
+            }
+            "listening" -> speakingNow = false
+        }
     }
 
     /** A phrase the owner said, sent to Faro to be turned into text and passed to the agent. */

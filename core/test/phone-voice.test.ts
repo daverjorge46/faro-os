@@ -60,3 +60,39 @@ test('in a call, speaking again before the answer stops it and gets one answer t
   assert.ok(!calls.some(([m]) => m === 'chat.history'));
   assert.equal(calls.filter(([m]) => m === 'chat.send')[1]![1].message, 'el de trabajo, no el personal');
 });
+
+test('a call goes through the realtime voice, and back to the usual way if it fails', async () => {
+  const { PhoneVoice } = await import('../src/phone-voice.ts');
+  const sent: Array<Record<string, unknown>> = [];
+  const phones = { inCall: () => true, lastActionAt: 0, list: () => [], toCall: () => undefined, notify: () => undefined, toPhone: (_id: string, m: Record<string, unknown>) => sent.push(m) };
+  const voice = new PhoneVoice({} as never, phones as never);
+  const calls: Array<[string, Record<string, unknown>]> = [];
+  const fake = voice as unknown as { request: (m: string, p: Record<string, unknown>) => Promise<unknown>; fire: (m: string, p: Record<string, unknown>) => void; onTalk: (p: Record<string, unknown>) => void };
+  fake.request = async (method, params) => {
+    calls.push([method, params]);
+    if (method === 'talk.session.create') return { sessionId: 's1', relaySessionId: 'r1', audio: { inputSampleRateHz: 24000, outputSampleRateHz: 24000 } };
+    return {};
+  };
+  fake.fire = (method, params) => calls.push([method, params]);
+  voice.callChanged('p1', true, 'es-ES');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(calls[0], ['talk.session.create', { sessionKey: 'main', mode: 'realtime', transport: 'gateway-relay', brain: 'agent-consult', language: 'es' }]);
+  // Sound is not sent before the provider is ready.
+  voice.audioFromPhone('p1', 'AAAA');
+  assert.equal(calls.length, 1);
+  fake.onTalk({ relaySessionId: 'r1', type: 'ready' });
+  assert.deepEqual(sent.at(-1), { type: 'rt', on: true, rate: 24000, outRate: 24000 });
+  voice.audioFromPhone('p1', 'AAAA');
+  assert.deepEqual(calls.at(-1), ['talk.session.appendAudio', { sessionId: 's1', audioBase64: 'AAAA' }]);
+  // Another session's frames are not this call's.
+  fake.onTalk({ relaySessionId: 'other', type: 'audio', audioBase64: 'Zm9v' });
+  fake.onTalk({ relaySessionId: 'r1', type: 'audio', audioBase64: 'YmFy' });
+  assert.deepEqual(sent.at(-1), { type: 'pcm', data: 'YmFy' });
+  fake.onTalk({ relaySessionId: 'r1', type: 'clear' });
+  assert.deepEqual(sent.at(-1), { type: 'pcm-clear' });
+  fake.onTalk({ relaySessionId: 'r1', type: 'error', message: 'quota' });
+  assert.deepEqual(sent.at(-1), { type: 'rt', on: false });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(calls.at(-1), ['talk.session.close', { sessionId: 's1' }]);
+  assert.match(voice.seen.realtime, /fell back: quota/);
+});
