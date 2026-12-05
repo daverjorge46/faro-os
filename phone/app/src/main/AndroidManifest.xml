@@ -59,6 +59,22 @@
             </intent-filter>
         </activity>
 
+        <!-- In Android Auto: the agent in the car's app list, to talk with it from the car's screen. -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
+        <service
+            android:name=".NortonCarAppService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.IOT" />
+            </intent-filter>
+        </service>
+
         <!-- The car tablet's home screen, off until the owner turns it on in the app's settings. -->
         <activity
             android:name=".CarHomeActivity"

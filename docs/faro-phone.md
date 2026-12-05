@@ -55,6 +55,14 @@ On a car tablet with Faro Phone, three things make it work like a car's own scre
 - **Apps beside Faro** (on by default): on a tablet, Maps, Waze or music open in split screen next to Faro, where Android allows it (always on Android 12L and later; on older versions only when the screen is already split). Otherwise they open full screen and the home button brings Faro back.
 - **Music controls** in the car view: play or pause, next and previous, for whatever app is playing, without leaving Faro.
 
+## Android Auto
+
+Faro Phone is also an Android Auto app: plug the phone into any car screen with Android Auto (or connect wirelessly) and the agent appears in the car's app list. Its screen has one button, **Talk with <agent>**, and then shows the call (listening, thinking, speaking) with **Mute** and **Hang up**. Everything runs on the phone, as with Android Auto's own apps: the agent's voice and the music it puts on come out of the car's speakers, and the car's microphone hears you.
+
+Because Faro Phone is installed from your own server and not from Google Play, Android Auto shows it only after this, once on the phone: open the Android Auto settings (Settings → Connected devices → Connection preferences → Android Auto), tap **Version** at the bottom ten times until it says developer settings are on, then in the ⋮ menu → **Developer settings** turn on **Unknown sources**. Unplug and plug the phone again.
+
+The first call needs the microphone permission already given on the phone (any call from Faro Phone gives it).
+
 ## Modes
 
 The 🎭 button (and the mode chip in car mode) changes how the agent talks: Serious, Spicy (cheeky, never sexual), Unhinged, "Therapist", Conspiracy (only silly, harmless theories), Motivation, Storyteller, Language tutor, Argumentative, Meditation, and two for children. In a call, say "modo picante" or "sal del modo".

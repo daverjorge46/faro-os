@@ -111,4 +111,16 @@
     <string name="car_home_on">Android will ask which app is the home screen: choose “Faro (car)”. The home button will then always bring back the car view, and its Apps button lists the other apps. To undo it, come back here.</string>
     <string name="car_home_off">Android will ask which app is the home screen: choose your usual one (for example “Pixel Launcher”).</string>
     <string name="car_home_go">Choose</string>
+    <string name="car_off">Tap to talk with %1$s</string>
+    <string name="car_listening">Listening…</string>
+    <string name="car_thinking">%1$s is thinking…</string>
+    <string name="car_working">%1$s is working…</string>
+    <string name="car_speaking">%1$s is speaking…</string>
+    <string name="car_muted">Microphone muted</string>
+    <string name="car_hint">The voice and the music come from your phone, through the car\'s speakers.</string>
+    <string name="car_talk">Talk with %1$s</string>
+    <string name="car_end">Hang up</string>
+    <string name="car_mute">Mute</string>
+    <string name="car_unmute">Unmute</string>
+    <string name="car_need_mic">Open %1$s on the phone once and allow the microphone, then try again.</string>
 </resources>

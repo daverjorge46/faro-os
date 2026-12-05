@@ -109,4 +109,16 @@
     <string name="car_home_on">Android te preguntará qué app es la pantalla de inicio: elige «Faro (coche)». Desde entonces el botón de inicio siempre vuelve a la vista del coche, y su botón Apps muestra las demás apps. Para deshacerlo, vuelve aquí.</string>
     <string name="car_home_off">Android te preguntará qué app es la pantalla de inicio: elige la de siempre (por ejemplo «Pixel Launcher»).</string>
     <string name="car_home_go">Elegir</string>
+    <string name="car_off">Toca para hablar con %1$s</string>
+    <string name="car_listening">Te escucho…</string>
+    <string name="car_thinking">%1$s está pensando…</string>
+    <string name="car_working">%1$s está trabajando…</string>
+    <string name="car_speaking">%1$s está hablando…</string>
+    <string name="car_muted">Micrófono silenciado</string>
+    <string name="car_hint">La voz y la música salen del móvil por los altavoces del coche.</string>
+    <string name="car_talk">Hablar con %1$s</string>
+    <string name="car_end">Colgar</string>
+    <string name="car_mute">Silenciar</string>
+    <string name="car_unmute">Activar micro</string>
+    <string name="car_need_mic">Abre %1$s en el móvil una vez y permite el micrófono; luego prueba otra vez.</string>
 </resources>
