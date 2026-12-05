@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { FileSourceContext } from './ChatFiles.tsx';
-import { fill, t } from './i18n.ts';
+import { fill, t, lang } from './i18n.ts';
 import { Markdown } from './markdown.tsx';
 import { changeList, newId, readList } from './shared-store.ts';
 import { Expenses } from './Expenses.tsx';
@@ -38,7 +38,7 @@ const TABS: Tab[] = ['goals', 'hundred', 'expenses', 'tasks', 'ideas', 'notes'];
 const AREAS = ['health', 'relationships', 'finance', 'career', 'interests', 'productivity', 'other'] as const;
 const AREA_ICON: Record<string, string> = { health: '♡', relationships: '⚇', finance: '$', career: '▤', interests: '✿', productivity: '▭', other: '◎' };
 
-const day = (at?: number) => (at ? new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' }) : '');
+const day = (at?: number) => (at ? new Date(at).toLocaleDateString(lang, { day: 'numeric', month: 'short' }) : '');
 
 /**
  * Goals, ideas and notes the owner keeps with the agent. They live in the

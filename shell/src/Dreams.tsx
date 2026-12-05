@@ -1,7 +1,8 @@
 import { useContext, useEffect, useState } from 'react';
 import { FileSourceContext } from './ChatFiles.tsx';
 import type { FileSource } from './ChatFiles.tsx';
-import { fill, t } from './i18n.ts';
+import { fill, lang, t } from './i18n.ts';
+import { localDate, useTranslated } from './translate.ts';
 import { Markdown } from './markdown.tsx';
 import { dreamsOf } from './dreams.ts';
 import type { Dream } from './dreams.ts';
@@ -56,6 +57,8 @@ export function Dreams({ agent }: { agent: string }) {
     .filter((at): at is number => typeof at === 'number')
     .sort((a, b) => a - b)[0];
   const asleep = status?.dreaming?.enabled === false;
+  const shownDreams = dreams?.slice(0, shown) ?? [];
+  const bodies = useTranslated(shownDreams.map((dream) => dream.body));
 
   return (
     <>
@@ -63,17 +66,17 @@ export function Dreams({ agent }: { agent: string }) {
         {asleep
           ? fill(t.dreamsOff, { agent })
           : next
-            ? fill(t.dreamsNext, { agent, when: new Date(next).toLocaleString([], { weekday: 'long', hour: '2-digit', minute: '2-digit' }) })
+            ? fill(t.dreamsNext, { agent, when: new Date(next).toLocaleString(lang, { weekday: 'long', hour: '2-digit', minute: '2-digit' }) })
             : fill(t.dreamsIntro, { agent })}
       </p>
       {dreams === null && <p className="muted">{t.loading}</p>}
       {dreams?.length === 0 && <p className="muted">{fill(t.dreamsNone, { agent })}</p>}
       <div className="dreams">
-        {dreams?.slice(0, shown).map((dream, index) => (
+        {shownDreams.map((dream, index) => (
           <article key={`${dream.when}${index}`} className="dream">
-            {dream.when && <p className="dream-when">{dream.when}</p>}
+            {dream.when && <p className="dream-when">{localDate(dream.when)}</p>}
             <div className="dream-body">
-              <Markdown text={dream.body} />
+              <Markdown text={bodies[index] ?? dream.body} />
             </div>
           </article>
         ))}

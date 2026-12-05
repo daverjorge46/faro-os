@@ -1,7 +1,8 @@
+import { useTranslated } from './translate.ts';
 import { useContext, useEffect, useState } from 'react';
 import { FileSourceContext } from './ChatFiles.tsx';
 import { conversationTitle } from './Conversations.tsx';
-import { fill, t } from './i18n.ts';
+import { fill, t, lang } from './i18n.ts';
 import { Markdown } from './markdown.tsx';
 import { Mail } from './Mail.tsx';
 import { Dreams } from './Dreams.tsx';
@@ -36,13 +37,13 @@ interface Run {
 
 type Tab = 'activity' | 'mail' | 'approvals' | 'identity' | 'dreams';
 
-const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const clock = (at: number) => new Date(at).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
 const day = (at: number) => {
   const date = new Date(at);
   const now = new Date();
   if (date.toDateString() === now.toDateString()) return t.agentToday;
   if (date.toDateString() === new Date(now.getTime() - 86_400_000).toDateString()) return t.agentYesterday;
-  return date.toLocaleDateString([], { day: 'numeric', month: 'short' });
+  return date.toLocaleDateString(lang, { day: 'numeric', month: 'short' });
 };
 
 /** The engine's record, one line per piece of work: when it ended, how, where, and how many steps it took. */
@@ -134,6 +135,7 @@ export function AgentSheet({ agent, avatar, online, onAsk, start = 'activity', o
   const source = useContext(FileSourceContext);
   const [tab, setTab] = useState<Tab>(start);
   const [jobs, setJobs] = useState<Job[] | null>(null);
+  const jobNotes = useTranslated((jobs ?? []).map((job) => (job.description ? readable(job.description) : '')));
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [titles, setTitles] = useState<Record<string, string>>({});
   const [approvals, setApprovals] = useState<Array<Record<string, unknown>> | null>(null);
@@ -219,11 +221,11 @@ export function AgentSheet({ agent, avatar, online, onAsk, start = 'activity', o
             <h3>{fill(t.agentScheduled, { count: jobs?.length ?? 0 })}</h3>
             {jobs === null && <p className="muted">{t.loading}</p>}
             <ul className="agent-list">
-              {jobs?.map((job) => (
+              {jobs?.map((job, index) => (
                 <li key={job.id} className={job.enabled === false ? 'off' : ''}>
                   <div>
                     <strong>{job.name ?? job.id}</strong>
-                    {job.description && readable(job.description) && <p className="muted small">{readable(job.description)}</p>}
+                    {job.description && readable(job.description) && <p className="muted small">{jobNotes[index] || readable(job.description)}</p>}
                     <p className="muted small">
                       {[job.enabled === false ? t.agentPaused : job.state?.nextRunAtMs ? fill(t.agentNext, { when: `${day(job.state.nextRunAtMs)} ${clock(job.state.nextRunAtMs)}` }) : '', job.state?.lastRunAtMs ? fill(t.agentLast, { when: `${day(job.state.lastRunAtMs)} ${clock(job.state.lastRunAtMs)}`, status: job.state.lastStatus ?? '' }) : '']
                         .filter(Boolean)

@@ -96,20 +96,67 @@ export class PhoneVoice {
   }
 
   /** What the owner said in the bubble, sent to the agent as their own chat message. */
-  async ask(text: string): Promise<void> {
-    const message = text.trim().slice(0, 4000);
+  async ask(text: string, heardMs = 0): Promise<void> {
+    let message = text.trim().slice(0, 4000);
     if (!message) throw new Error('nothing to send');
     // "Modo picante", "sal del modo": the call moves to that mode's conversation, or back.
     const asked = modeAskedFor(message);
     if (asked !== undefined) return this.switchMode(asked, message);
+    const inCall = this.phones.inCall();
+    // In a call the owner kept talking before the answer was over: the agent stops that answer
+    // and gives one answer to everything said, instead of answering the old phrase first and
+    // the new one after it (where the talk got out of step).
+    if (inCall) message = await this.supersede(message);
     this.askedAt = Date.now();
-    if (this.phones.inCall()) {
-      this.turn = { at: this.askedAt, sent: 0, firstWords: 0, firstVoice: 0, done: 0 };
+    if (inCall) {
+      this.turn = { at: this.askedAt, heard: heardMs, sent: 0, firstWords: 0, firstVoice: 0, done: 0 };
       this.seen.turns = [this.turn, ...this.seen.turns].slice(0, 12);
     }
+    const turn = this.turn;
+    const said = message;
     // Talking wants quick answers: light thinking for what the owner says on the phone.
-    await this.request('chat.send', { sessionKey: this.sessionKey, message, deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') });
-    if (this.turn) this.turn.sent = Date.now() - this.turn.at;
+    const sending = this.request('chat.send', { sessionKey: this.sessionKey, message, deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') }) as Promise<{ runId?: string } | undefined>;
+    if (inCall) this.running = { said, runId: '', sending, turn };
+    const reply = await sending;
+    if (this.running?.sending === sending && typeof reply?.runId === 'string') this.running.runId = reply.runId;
+    if (turn) turn.sent = Date.now() - turn.at;
+  }
+
+  /** The answer of the call being written or spoken now (until it is over). */
+  private running: { said: string; runId: string; sending: Promise<unknown>; turn: Turn | null } | null = null;
+  /** Answers the owner talked over: what is left of them is not spoken. */
+  private readonly dropped = new Set<string>();
+
+  /**
+   * The owner spoke again while the last answer was still coming. Unless the agent is busy
+   * doing something on the phone for them (then "ok" must not stop it), that answer is stopped.
+   * If none of it was heard yet, the new phrase goes with the one before it, so the agent
+   * answers both at once.
+   */
+  private async supersede(message: string): Promise<string> {
+    const previous = this.running;
+    if (!previous || previous.turn?.done) return message;
+    if (Date.now() - (previous.turn?.at ?? 0) > 90_000) return message;
+    if (this.phones.lastActionAt > (previous.turn?.at ?? Date.now())) return message;
+    await previous.sending.catch(() => undefined);
+    if (previous.turn?.done) return message;
+    this.running = null;
+    if (previous.runId) this.dropped.add(previous.runId);
+    if (this.stream.runId && (!previous.runId || this.stream.runId === previous.runId)) this.dropped.add(this.stream.runId);
+    if (this.dropped.size > 20) this.dropped.delete(this.dropped.values().next().value as string);
+    if (previous.turn) previous.turn.done = -1;
+    await this.request('chat.abort', { sessionKey: this.sessionKey, ...(previous.runId ? { runId: previous.runId } : {}) }, 5000).catch(() => undefined);
+    if (previous.turn?.firstVoice) return message;
+    // Nothing heard yet: one question. The earlier phrase is already in the conversation as
+    // the owner's message; it is repeated only if the conversation did not keep it.
+    const kept = await this.lastOwnerMessage().catch(() => '');
+    return kept.trim() === previous.said.trim() ? message : `${previous.said} ${message}`.slice(0, 4000);
+  }
+
+  private async lastOwnerMessage(): Promise<string> {
+    const history = (await this.request('chat.history', { sessionKey: this.sessionKey, limit: 6 }, 4000)) as { messages?: Raw[] };
+    const mine = (history.messages ?? []).filter((m) => m.role === 'user');
+    return textOf(mine[mine.length - 1]?.content);
   }
 
   /** Whether replies should go to the phone: the owner is using it with the agent right now. */
@@ -268,10 +315,15 @@ export class PhoneVoice {
    */
   private streamToCall(payload: Raw): void {
     const runId = typeof payload.runId === 'string' ? payload.runId : '';
+    // An answer the owner talked over: what is left of it is not said.
+    if (runId && this.dropped.has(runId)) return;
     if (runId !== this.stream.runId) this.stream = { runId, text: '', said: 0, parts: 0 };
+    if (runId && this.running && !this.running.runId) this.running.runId = runId;
     const text = textOf((payload.message as Raw | undefined)?.content);
     if (this.turn && !this.turn.firstWords && text) this.turn.firstWords = Date.now() - this.turn.at;
-    if (this.turn && payload.state === 'final') this.turn.done = Date.now() - this.turn.at;
+    const over = payload.state === 'final' || payload.state === 'error' || payload.state === 'aborted';
+    if (this.turn && over && this.turn.done === 0) this.turn.done = Date.now() - this.turn.at;
+    if (over && this.running && (!this.running.runId || this.running.runId === runId)) this.running = null;
     // A new message within the same answer (after the agent used a tool): start reading it from the top.
     if (!text.startsWith(this.stream.text.slice(0, this.stream.said))) this.stream.said = 0;
     this.stream.text = text;
@@ -292,8 +344,17 @@ export class PhoneVoice {
     const text = speakable(chunk);
     if (!text) return;
     const append = this.stream.parts++ > 0;
-    // One after another: each part's voice is made in order, the phone plays them back to back.
-    this.speaking = this.speaking.then(() => this.speakInCall(text, append)).catch(() => undefined);
+    const runId = this.stream.runId;
+    // Each part's voice is made at once (while the part before it still plays), and the parts
+    // go to the phone in order, so there is no gap between them.
+    const made = this.makeVoice(text);
+    this.speaking = this.speaking
+      .then(async () => {
+        const voice = await made;
+        if (runId && this.dropped.has(runId)) return;
+        this.deliver(text, append, voice);
+      })
+      .catch(() => undefined);
   }
 
   /**
@@ -311,23 +372,33 @@ export class PhoneVoice {
     }
   }
 
-  /** The agent's answer, in its own voice (the engine's), to the phone in a call; the phone's voice if that fails. */
-  private async speakInCall(text: string, append = false): Promise<void> {
-    if (!text) return;
-    const lang = languageOf(text);
+  /** The agent's words in its own voice (the engine's), or null (then the phone reads them). */
+  private async makeVoice(text: string): Promise<{ data: string; mime: string } | null> {
     try {
       const speech = (await this.request('tts.speak', { text: text.slice(0, 2500) }, 45_000)) as { audioBase64?: string; mimeType?: string };
-      if (speech.audioBase64) {
-        this.seen.lastSpeech = `agent voice ${new Date().toISOString()}`;
-        if (this.turn && !this.turn.firstVoice) this.turn.firstVoice = Date.now() - this.turn.at;
-        this.phones.toCall({ type: 'voice', text, lang, data: speech.audioBase64, mime: speech.mimeType ?? 'audio/mpeg', append });
-        return;
-      }
+      if (speech.audioBase64) return { data: speech.audioBase64, mime: speech.mimeType ?? 'audio/mpeg' };
       this.seen.lastSpeech = 'engine returned no audio';
     } catch (error) {
       this.seen.lastSpeech = `engine voice failed: ${error instanceof Error ? error.message : 'error'}`.slice(0, 200);
     }
+    return null;
+  }
+
+  private deliver(text: string, append: boolean, voice: { data: string; mime: string } | null): void {
+    const lang = languageOf(text);
+    if (voice) {
+      this.seen.lastSpeech = `agent voice ${new Date().toISOString()}`;
+      if (this.turn && !this.turn.firstVoice) this.turn.firstVoice = Date.now() - this.turn.at;
+      this.phones.toCall({ type: 'voice', text, lang, data: voice.data, mime: voice.mime, append });
+      return;
+    }
     this.phones.toCall({ type: 'voice', text, lang, data: '', append });
+  }
+
+  /** Words to the call in the agent's voice (mode changes and the like), as a new answer. */
+  private async speakInCall(text: string, append = false): Promise<void> {
+    if (!text) return;
+    this.deliver(text, append, await this.makeVoice(text));
   }
 
   private request(method: string, params: unknown, timeoutMs = 20_000): Promise<unknown> {
@@ -360,6 +431,11 @@ export function sentencesReady(text: string, first = true): string {
     end = m.index + 1;
     if (first) break;
   }
+  // A long first sentence: its first clause goes ahead, so the voice starts sooner.
+  if (end < 0 && first) {
+    const comma = text.lastIndexOf(', ', 120);
+    if (comma >= 40 && text.length > comma + 2) end = comma + 1;
+  }
   return end > 0 ? text.slice(0, end) : '';
 }
 
@@ -367,9 +443,12 @@ export function sentencesReady(text: string, first = true): string {
 /** One turn of a call, in milliseconds after the owner's words reached the server (already in text). */
 export interface Turn {
   at: number;
+  /** How long turning the phrase into text took, before `at`. */
+  heard: number;
   sent: number;
   firstWords: number;
   firstVoice: number;
+  /** When the answer was over; -1: the owner talked over it and it was stopped. */
   done: number;
 }
 

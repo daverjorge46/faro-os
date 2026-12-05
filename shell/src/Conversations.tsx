@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { fill, t } from './i18n.ts';
+import { fill, t, lang } from './i18n.ts';
 
 type Request = <T>(method: string, params?: unknown, timeoutMs?: number) => Promise<T>;
 
@@ -43,7 +43,7 @@ function when(at: number): string {
   if (!at) return '';
   const date = new Date(at);
   const today = new Date().toDateString() === date.toDateString();
-  return today ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : date.toLocaleDateString([], { day: 'numeric', month: 'short' });
+  return today ? date.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) : date.toLocaleDateString(lang, { day: 'numeric', month: 'short' });
 }
 
 interface Props {

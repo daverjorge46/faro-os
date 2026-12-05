@@ -28,9 +28,11 @@ The design goal is that someone who is not at ease with phones (older people, pe
 - **It answers in its own voice**, the one chosen in **Faro → Settings → Voice**, and starts speaking as soon as its first sentence is written.
 - **Mute** (🎙 in the bubble, or next to the phone button in Faro) to talk with someone else while the agent keeps working; tap again to be heard.
 - **The bubble** floats over other apps during a call and only says what is going on: listening, thinking, working, speaking. The words are in Faro's chat.
+- **One answer to what you said, even in pieces**: if you speak again before the agent has answered (you paused mid-thought, or you add "no, the other one"), it stops that answer and gives one answer to everything you said. If you speak while it talks, it stops and listens. While it is doing something on the phone for you, a short "ok" does not stop it.
+- **A soft tone** tells you your phrase reached the agent: it is its turn. It can be turned off in the app's settings (Voice → Tone when heard).
 - **Bluetooth**: the call uses a Bluetooth headset or car audio when there is one, otherwise the loudspeaker; music keeps its route.
 
-How a turn works: the phone records your phrase and sends it to your server, which turns it into text (faster-whisper, on the server, only the parts with a voice), gives it to the agent with light thinking, and sends each sentence of the answer back as audio while the agent writes the rest.
+How a turn works: the phone records your phrase and sends it to your server, which turns it into text (faster-whisper, on the server, only the parts with a voice), gives it to the agent with light thinking, and sends each sentence of the answer back as audio while the agent writes the rest (the voice of each sentence is made while the one before it plays). Where the seconds of each turn go (transcription, the agent's first words, its first sound) is shown in Menu → Phones, under the call diagnostics.
 
 ## The agent using the phone
 

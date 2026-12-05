@@ -4,6 +4,8 @@
  * moment), the next times they fall on, and how to say them in words.
  */
 
+import { lang } from './i18n.ts';
+
 export interface Schedule {
   kind?: string;
   expr?: string;
@@ -119,7 +121,7 @@ export function upcoming(schedule: Schedule, from: number, until: number, limit 
 }
 
 const two = (n: number) => String(n).padStart(2, '0');
-const clockOf = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const clockOf = (ms: number) => new Date(ms).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
 
 export interface Words {
   daily: string;
@@ -137,7 +139,7 @@ export function describe(schedule: Schedule, words: Words, next?: number): strin
   const fill = (text: string, values: Record<string, string>) => text.replace(/\{(\w+)\}/g, (_, k: string) => values[k] ?? '');
   if (schedule.kind === 'at') {
     const at = schedule.atMs ?? (schedule.at ? Date.parse(schedule.at) : NaN);
-    return Number.isFinite(at) ? fill(words.once, { when: `${new Date(at).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${clockOf(at)}` }) : words.custom;
+    return Number.isFinite(at) ? fill(words.once, { when: `${new Date(at).toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'short' })} ${clockOf(at)}` }) : words.custom;
   }
   if (schedule.kind === 'every' && schedule.everyMs) {
     const minutes = Math.round(schedule.everyMs / 60_000);

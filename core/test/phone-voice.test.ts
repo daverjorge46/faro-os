@@ -22,3 +22,41 @@ test('a call hears each finished sentence while the agent writes', async () => {
   assert.equal(sentencesReady('Cuesta 3.5 dólares en total hoy', true), '');
   assert.equal(sentencesReady('Primero esto está listo. Después lo otro también. Y', false), 'Primero esto está listo. Después lo otro también.');
 });
+
+test('a long first sentence starts with its first clause', async () => {
+  const { sentencesReady } = await import('../src/phone-voice.ts');
+  assert.equal(sentencesReady('Claro, he mirado el correo de esta mañana con calma, y te cuento lo que'), 'Claro, he mirado el correo de esta mañana con calma,');
+  assert.equal(sentencesReady('Claro, he mirado el correo de esta mañana con calma, y te cuento lo que', false), '');
+});
+
+test('in a call, speaking again before the answer stops it and gets one answer to both', async () => {
+  const { PhoneVoice } = await import('../src/phone-voice.ts');
+  const phones = { inCall: () => true, lastActionAt: 0, list: () => [], toCall: () => undefined, notify: () => undefined };
+  const run = async (kept: string, heardFirst: boolean) => {
+    const calls: Array<[string, Record<string, unknown>]> = [];
+    const voice = new PhoneVoice({} as never, phones as never);
+    const fake = voice as unknown as { request: (m: string, p: Record<string, unknown>) => Promise<unknown>; running: { turn: { firstVoice: number } } | null };
+    fake.request = async (method, params) => {
+      calls.push([method, params]);
+      if (method === 'chat.send') return { runId: `run${calls.length}` };
+      if (method === 'chat.history') return { messages: kept ? [{ role: 'user', content: [{ type: 'text', text: kept }] }] : [] };
+      return {};
+    };
+    await voice.ask('quiero ver el correo');
+    if (heardFirst) fake.running!.turn.firstVoice = 900;
+    await voice.ask('el de trabajo, no el personal');
+    return calls;
+  };
+  // The first phrase is in the conversation: it is stopped, and the new phrase goes on its own.
+  let calls = await run('quiero ver el correo', false);
+  assert.deepEqual(calls.find(([m]) => m === 'chat.abort')?.[1], { sessionKey: 'main', runId: 'run1' });
+  assert.equal(calls.filter(([m]) => m === 'chat.send')[1]![1].message, 'el de trabajo, no el personal');
+  // The conversation did not keep it: both phrases go together.
+  calls = await run('', false);
+  assert.equal(calls.filter(([m]) => m === 'chat.send')[1]![1].message, 'quiero ver el correo el de trabajo, no el personal');
+  // Part of the answer was heard: it stops, and the new phrase is a new question.
+  calls = await run('', true);
+  assert.ok(calls.some(([m]) => m === 'chat.abort'));
+  assert.ok(!calls.some(([m]) => m === 'chat.history'));
+  assert.equal(calls.filter(([m]) => m === 'chat.send')[1]![1].message, 'el de trabajo, no el personal');
+});

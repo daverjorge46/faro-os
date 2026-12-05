@@ -131,6 +131,8 @@ class Handler(BaseHTTPRequestHandler):
                     vad_filter=True,
                     vad_parameters={"min_silence_duration_ms": 400, "speech_pad_ms": 250},
                     condition_on_previous_text=False,
+                    # Plain text is all Faro needs: no word times to work out.
+                    without_timestamps=True,
                     no_speech_threshold=0.5,
                     initial_prompt=prompt(lang, names),
                 )

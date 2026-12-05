@@ -1,3 +1,4 @@
+import { useTranslated } from './translate.ts';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import type { SystemState } from './api.ts';
@@ -1170,6 +1171,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const shown = aside.length ? [...chat.messages, ...aside].sort((a, b) => a.at - b.at) : chat.messages;
   const slash = /^\/([\w-]*)$/.exec(draft);
   const offered = slash ? skills.filter((skill) => skill.name.includes(slash[1]!.toLowerCase())).slice(0, 30) : [];
+  const offeredText = useTranslated(offered.map((skill) => skill.description));
 
   return (
     <FileSourceContext.Provider value={fileSource}>
@@ -1317,7 +1319,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         )}
         {offered.length > 0 && (
           <ul className="chat-slash" aria-label={t.slashHint}>
-            {offered.map((skill) => (
+            {offered.map((skill, index) => (
               <li key={skill.name}>
                 <button
                   type="button"
@@ -1327,7 +1329,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
                   }}
                 >
                   <strong>/{skill.name}</strong>
-                  <span>{skill.description}</span>
+                  <span>{offeredText[index] ?? skill.description}</span>
                 </button>
               </li>
             ))}

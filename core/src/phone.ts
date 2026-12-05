@@ -112,7 +112,7 @@ export class PhoneChannel {
   /** When the agent last looked at or touched a phone's screen (not counting speech). */
   lastActionAt = 0;
   /** Where what the owner says in the phone's bubble goes (the agent's chat). */
-  onAsk: ((text: string) => Promise<void>) | undefined;
+  onAsk: ((text: string, heardMs?: number) => Promise<void>) | undefined;
   /** Makes words into the agent's own voice, when it can (set by Faro: the engine's voice). */
   voiceFor: ((text: string) => Promise<{ data: string; mime: string } | null>) | undefined;
   /** Turns a phrase recorded on the phone into text (faro-stt). */
@@ -189,13 +189,14 @@ export class PhoneChannel {
         if (!audio.length || audio.length > 12 * 1024 * 1024) return fail('audio missing or too long');
         phone.view.lastCommandAt = Date.now();
         const ask = this.onAsk;
+        const started = Date.now();
         this.onTranscribe(audio, str(msg.lang, 10))
           .then(async (text) => {
             const said = text.trim();
             heard(said);
             if (!said) return;
             this.note('ask: spoken on the phone');
-            await ask(said);
+            await ask(said, Date.now() - started);
           })
           .catch((error: unknown) => fail(error instanceof Error ? error.message : 'error'));
         return;

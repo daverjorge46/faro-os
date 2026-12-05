@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { FileSourceContext } from './ChatFiles.tsx';
-import { fill, t } from './i18n.ts';
+import { fill, t, lang } from './i18n.ts';
 import { describe, upcoming } from './schedule.ts';
 import type { Schedule } from './schedule.ts';
 
@@ -31,9 +31,9 @@ const dayLabel = (at: number) => {
   const tomorrow = new Date(Date.now() + 86_400_000);
   if (d.toDateString() === today.toDateString()) return t.tasksToday;
   if (d.toDateString() === tomorrow.toDateString()) return t.tasksTomorrow;
-  return d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' });
+  return d.toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'short' });
 };
-const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const clock = (at: number) => new Date(at).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
 const when = (at: number) => `${dayLabel(at)} ${clock(at)}`;
 /** Jobs the engine or a plugin keeps for itself (memory upkeep and the like). */
 const isSystem = (job: Job) => /^\[managed-by=/.test(job.description ?? '') || /^[a-z0-9-]+:/.test(job.declarationKey ?? '');

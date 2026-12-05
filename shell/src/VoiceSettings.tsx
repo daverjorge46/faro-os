@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Gateway } from './gateway.ts';
-import { fill, t } from './i18n.ts';
+import { fill, t, lang } from './i18n.ts';
 import { PAUSES, chooseServerSpeech, pauseMs, serverSpeechChosen, setPauseMs } from './stream-mic.ts';
 
 interface VoiceConfig {
@@ -137,7 +137,7 @@ export function VoiceSection({ agentName, onError }: { agentName: string; onErro
         >
           {PAUSES.map((ms) => (
             <option key={ms} value={ms}>
-              {fill(t.voicePauseOption, { seconds: (ms / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 }) })}
+              {fill(t.voicePauseOption, { seconds: (ms / 1000).toLocaleString(lang, { maximumFractionDigits: 1 }) })}
             </option>
           ))}
         </select>

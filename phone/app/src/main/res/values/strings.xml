@@ -88,6 +88,8 @@
     <string name="row_pause_sub">How long it waits after you stop talking</string>
     <string name="row_access">Phone control (Accessibility)</string>
     <string name="row_access_sub">Lets %1$s use your apps when you ask. Calls work without it.</string>
+    <string name="row_tone">Tone when heard</string>
+    <string name="row_tone_sub">In a call, a soft beep when your phrase reaches the agent</string>
     <string name="row_paused">Pause on this phone</string>
     <string name="row_paused_sub">The agent cannot use the phone while it is paused</string>
     <string name="val_on">On</string>

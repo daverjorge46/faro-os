@@ -54,6 +54,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
+export const translateTexts = (texts: string[], to: 'es' | 'en') => call<{ texts: string[]; translated: boolean }>('POST', '/api/translate', { texts, to });
 export const getState = () => call<SystemState>('GET', '/api/state');
 export const logout = () => call<{ ok: true }>('POST', '/api/logout', {});
 export const listDevices = () => call<{ devices: Device[] }>('GET', '/api/devices').then((r) => r.devices);

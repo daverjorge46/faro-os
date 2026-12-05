@@ -313,8 +313,8 @@ export class TaskRouter {
     return { answer: openAiAnswer(body), usage: openAiUsage((body as { usage?: unknown }).usage) };
   }
 
-  private async askGemini(prompt: string, model: string, system?: string): Promise<{ answer: string; usage: Usage | null }> {
-    const video = youtubeUrl(prompt);
+  private async askGemini(prompt: string, model: string, system?: string, watch = true): Promise<{ answer: string; usage: Usage | null }> {
+    const video = watch ? youtubeUrl(prompt) : undefined;
     const parts = video ? [{ file_data: { file_uri: video } }, { text: prompt }] : [{ text: prompt }];
     const response = await this.fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
@@ -332,5 +332,58 @@ export class TaskRouter {
     const input = number(body.usageMetadata?.promptTokenCount);
     const output = number(body.usageMetadata?.candidatesTokenCount);
     return { answer, usage: input === undefined || output === undefined ? null : { inputTokens: input, outputTokens: output } };
+  }
+
+  // ---- translation ------------------------------------------------------------
+
+  private readonly translated = new Map<string, string>();
+
+  /** Whether texts can be put into the owner's language: a provider ready in the vault. */
+  canTranslate(): boolean {
+    return this.ready('gemini') || this.ready('xai');
+  }
+
+  /**
+   * Texts the engine writes in English (the agent's dreams, skill descriptions) in the language
+   * the owner reads Faro in. Through a provider the owner put in the vault (Gemini first, it is
+   * quick), never through the agent: its conversations feed its memory. Each text is put into
+   * the language once; the result is kept.
+   */
+  async translate(texts: string[], to: 'es' | 'en'): Promise<string[]> {
+    const key = (text: string) => createHash('sha256').update(`${to}\n${text}`).digest('hex').slice(0, 32);
+    const stored = (k: string) => this.translated.get(k) ?? this.store.getMeta(`tr_${k}`);
+    const missing = [...new Set(texts.filter((text) => text.trim() && stored(key(text)) === undefined))];
+    if (missing.length) {
+      const target: ApiTarget | undefined = this.ready('gemini') ? 'gemini' : this.ready('xai') ? 'xai' : undefined;
+      if (!target) throw new RouterError(503, 'No provider to translate with');
+      const language = to === 'es' ? 'Spanish (neutral, natural)' : 'English';
+      const system = `Translate each string of the JSON array into ${language}. Keep Markdown, names, numbers, emoji and line breaks. If a string is already in ${language}, return it unchanged. Answer with only a JSON array of strings, same length and order.`;
+      for (let i = 0; i < missing.length; i += 20) {
+        const batch = missing.slice(i, i + 20);
+        const model = this.model(target)!;
+        const { answer } = target === 'gemini' ? await this.askGemini(JSON.stringify(batch), model, system, false) : await this.askXai(JSON.stringify(batch), model, system);
+        const list = jsonArray(answer);
+        if (!list || list.length !== batch.length) throw new RouterError(502, 'The translation came back incomplete');
+        batch.forEach((text, j) => {
+          const k = key(text);
+          this.translated.set(k, list[j]!);
+          this.store.setMeta(`tr_${k}`, list[j]!);
+        });
+      }
+    }
+    return texts.map((text) => (text.trim() ? (stored(key(text)) ?? text) : text));
+  }
+}
+
+/** A JSON array of strings in a model's answer (it may wrap it in a code fence). */
+export function jsonArray(answer: string): string[] | null {
+  const start = answer.indexOf('[');
+  const end = answer.lastIndexOf(']');
+  if (start < 0 || end <= start) return null;
+  try {
+    const value: unknown = JSON.parse(answer.slice(start, end + 1));
+    return Array.isArray(value) && value.every((v) => typeof v === 'string') ? (value as string[]) : null;
+  } catch {
+    return null;
   }
 }

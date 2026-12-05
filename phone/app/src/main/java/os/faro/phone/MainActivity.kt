@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private lateinit var openFaroButton: View
     private lateinit var callValue: TextView
     private lateinit var speakSwitch: android.widget.Switch
+    private lateinit var toneSwitch: android.widget.Switch
     private lateinit var langValue: TextView
     private lateinit var pauseLenValue: TextView
     private lateinit var accessValue: TextView
@@ -193,6 +194,7 @@ class MainActivity : Activity() {
         callValue.text = if (Prefs.talking(this)) getString(R.string.conv_end_with, agent) else getString(R.string.conv_start, agent)
         callValue.setTextColor(if (Prefs.talking(this)) Style.DANGER else Style.LAMP)
         speakSwitch.isChecked = Prefs.voice(this)
+        toneSwitch.isChecked = Prefs.heardTone(this)
         langValue.text = if (Prefs.voiceLang(this).startsWith("es")) "Español" else "English"
         pauseLenValue.text = String.format(java.util.Locale.getDefault(), "%.1f s", Prefs.pauseMs(this) / 1000.0)
         val assistant = isAssistant()
@@ -374,6 +376,8 @@ class MainActivity : Activity() {
             val steps = listOf(800, 1000, 1200, 1500, 2200)
             Prefs.setPauseMs(c, steps[(steps.indexOf(Prefs.pauseMs(c)) + 1) % steps.size])
         }
+        toneSwitch = switch { Prefs.setHeardTone(c, it) }
+        row(voice, getString(R.string.row_tone), getString(R.string.row_tone_sub), toneSwitch) { Prefs.setHeardTone(c, !Prefs.heardTone(c)) }
         row(voice, getString(R.string.voice_test), labelColor = Style.LAMP) { testVoice() }
 
         // Phone control

@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from 'react';
 import { FileSourceContext } from './ChatFiles.tsx';
-import { fill, t } from './i18n.ts';
+import { fill, t, lang } from './i18n.ts';
 
 /** What the agent keeps in `faro/mail.json` after it checks the owner's mailboxes. */
 interface MailMessage {
@@ -25,8 +25,8 @@ const when = (at: number) => {
   const date = new Date(at);
   const today = new Date();
   return date.toDateString() === today.toDateString()
-    ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : date.toLocaleDateString([], { day: 'numeric', month: 'short' });
+    ? date.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })
+    : date.toLocaleDateString(lang, { day: 'numeric', month: 'short' });
 };
 
 /**

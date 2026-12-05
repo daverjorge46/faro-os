@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from 'react';
 import { isText, kindOf, mediaKind, nameOf } from './chat-files.ts';
 import { FileSourceContext } from './ChatFiles.tsx';
-import { fill, t } from './i18n.ts';
+import { fill, t, lang } from './i18n.ts';
 import { ViewerContext } from './Viewer.tsx';
 
 interface Entry {
@@ -24,7 +24,7 @@ function sizeOf(bytes?: number): string {
 }
 
 function dayOf(at?: number): string {
-  return at ? new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' }) : '';
+  return at ? new Date(at).toLocaleDateString(lang, { day: 'numeric', month: 'short' }) : '';
 }
 
 /** The engine's own folders and version control: nothing the owner made or asked for. */

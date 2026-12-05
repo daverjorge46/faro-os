@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { saveNames } from './api.ts';
 import type { SystemState } from './api.ts';
 import { Gateway } from './gateway.ts';
-import { fill, t } from './i18n.ts';
+import { fill, t, lang } from './i18n.ts';
 import QRCode from 'qrcode';
 import { withAddress } from './pairing-code.ts';
 import { groupPending, type Pending } from './pending-groups.ts';
@@ -26,7 +26,7 @@ interface Phone {
 
 
 
-const ago = (at?: number) => (at ? new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+const ago = (at?: number) => (at ? new Date(at).toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 
 /**
  * Phones paired with the agent through the engine's own app (OpenClaw for

@@ -1049,6 +1049,19 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       }
     }
 
+    if (route === 'POST /api/translate') {
+      const { texts, to } = await readJson(req);
+      if (to !== 'es' && to !== 'en') throw new HttpError(400, 'Unknown language');
+      if (!Array.isArray(texts) || texts.length > 60 || !texts.every((x) => typeof x === 'string' && x.length <= 8000)) throw new HttpError(400, 'Texts missing or too long');
+      if (!router.canTranslate()) return sendJson(res, 200, { texts, translated: false });
+      try {
+        return sendJson(res, 200, { texts: await router.translate(texts as string[], to), translated: true });
+      } catch (error) {
+        if (error instanceof RouterError) return sendJson(res, 200, { texts, translated: false, error: error.message });
+        throw error;
+      }
+    }
+
     if (route === 'POST /api/ask') {
       const { prompt, target, spoken } = await readJson(req);
       if (typeof prompt !== 'string') throw new HttpError(400, 'Write a task first');
@@ -1255,7 +1268,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     },
   });
   const phoneVoice = new PhoneVoice(config, phones, agentName);
-  phones.onAsk = (text) => phoneVoice.ask(text);
+  phones.onAsk = (text, heardMs) => phoneVoice.ask(text, heardMs);
   phones.voiceFor = (text) => phoneVoice.voiceFor(text);
   setTimeout(brandPhoneApp, 10_000).unref();
   setInterval(brandPhoneApp, 10 * 60_000).unref();

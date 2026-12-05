@@ -514,3 +514,10 @@ test('google from Faro Phone: the session goes back only to the app that holds t
   const session = ok.headers.getSetCookie().find((c) => c.startsWith('faro_dev_session='))!.split(';')[0]!;
   assert.equal((await (await call('GET', '/state', session)).json()).authenticated, true);
 });
+
+test('a translation is read from the model answer, fence or not', async () => {
+  const { jsonArray } = await import('../src/router.ts');
+  assert.deepEqual(jsonArray('```json\n["Hola", "Adiós"]\n```'), ['Hola', 'Adiós']);
+  assert.equal(jsonArray('no list here'), null);
+  assert.equal(jsonArray('[1, 2]'), null);
+});

@@ -62,6 +62,8 @@ class Conversation(private val host: CallHost) {
         thread?.interrupt()
         thread = null
         stopVoice()
+        try { tone?.release() } catch (_: Exception) {}
+        tone = null
         leaveCall()
         host.conversationChanged(false)
     }
@@ -192,6 +194,23 @@ class Conversation(private val host: CallHost) {
 
     // ---- listening --------------------------------------------------------------------------
 
+    private var tone: android.media.ToneGenerator? = null
+
+    /**
+     * A short soft tone when a phrase goes to the agent: the owner knows it was heard and that
+     * the agent is answering, so the two do not talk over each other. While it sounds it does
+     * not count as the owner speaking.
+     */
+    private fun heardIt() {
+        if (!Prefs.heardTone(host.ctx)) return
+        speaking = true
+        main.post {
+            if (tone == null) tone = try { android.media.ToneGenerator(AudioManager.STREAM_VOICE_CALL, 35) } catch (_: Exception) { null }
+            try { tone?.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 120) } catch (_: Exception) {}
+            main.postDelayed({ if (player == null) speaking = false }, 450)
+        }
+    }
+
     private fun rms(frame: ShortArray, n: Int): Double {
         var sum = 0.0
         for (i in 0 until n) sum += frame[i].toDouble() * frame[i]
@@ -277,8 +296,10 @@ class Conversation(private val host: CallHost) {
                 if (quietMs >= Prefs.pauseMs(host.ctx) || phraseMs >= 25_000) {
                     inPhrase = false
                     loud = 0
-                    if (phraseMs - quietMs >= 350) host.sendSpeech(wav(phrase, rate))
-                    else host.conversationListening()
+                    if (phraseMs - quietMs >= 350) {
+                        host.sendSpeech(wav(phrase, rate))
+                        heardIt()
+                    } else host.conversationListening()
                     phrase.clear()
                 }
             }

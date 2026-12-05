@@ -86,6 +86,8 @@
     <string name="row_pause_sub">Cuánto espera cuando dejas de hablar</string>
     <string name="row_access">Control del teléfono (Accesibilidad)</string>
     <string name="row_access_sub">Permite que %1$s use tus apps cuando se lo pidas. Las llamadas funcionan sin esto.</string>
+    <string name="row_tone">Tono al escucharte</string>
+    <string name="row_tone_sub">En una llamada, un pitido suave cuando tu frase llega al agente</string>
     <string name="row_paused">Pausar en este teléfono</string>
     <string name="row_paused_sub">Mientras está en pausa, el agente no puede usar el teléfono</string>
     <string name="val_on">Activado</string>

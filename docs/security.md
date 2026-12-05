@@ -128,6 +128,7 @@ faro-core cannot reach the agent's workspace. A deletion is a request file faro-
 - **Keys do not come back.** The API returns only the last four characters. `faro-core` makes the calls to the provider itself, so a key never reaches a browser after it is stored.
 - **What this does not cover.** Root on this machine can read the master key. A backup that contains both `faro.sqlite` and `vault.key` contains the keys.
 - **Tasks sent to a provider leave this machine.** A task routed to xAI or Google is sent to that company with your key. The box shows where each task went and why.
+- **Translations leave this machine too.** Some things the engine writes only in English (the agent's dreams, skill descriptions, its notes on scheduled tasks) are shown in Faro's language by sending them to the provider in the vault (Gemini first, else xAI) with your key. Dreams summarise your conversations, so their text goes to that company. Without a provider in the vault nothing is sent and they stay in English. Each translation is kept in `faro.sqlite`, so a text is sent once.
 - **The agent's task endpoint.** The single box hands tasks to the agent through the engine's OpenAI-compatible HTTP endpoint, which the installer turns on. It gives full operator access to the engine, and is reachable the same way as the rest of the engine: on loopback, through `faro-core`, by a signed-in device.
 
 Tests: `core/test/hub.test.ts`.
