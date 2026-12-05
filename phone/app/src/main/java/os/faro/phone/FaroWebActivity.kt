@@ -141,6 +141,12 @@ class FaroWebActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (signInBack(intent.data)) return
+        // The home button while Faro is open: back to the car view, without loading the page again.
+        val showing = Uri.parse(web.url ?: "")
+        if (intent.getBooleanExtra(EXTRA_CAR, false) && showing.host == host && showing.getQueryParameter("section") == null) {
+            web.evaluateJavascript("window.dispatchEvent(new Event('faro:car'))", null)
+            return
+        }
         intent.data?.takeIf { it.host == host }?.let { web.loadUrl(it.toString()) }
     }
 
@@ -412,13 +418,59 @@ class FaroWebActivity : Activity() {
                 else -> null
             }
             intent ?: return false
-            return try {
-                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                true
-            } catch (_: Exception) {
-                false
-            }
+            return beside(intent)
         }
+
+        /** The car view: any app from the tablet's list (Faro is its home screen, so it has no other). */
+        @JavascriptInterface
+        fun launch(pkg: String): Boolean {
+            if (!fromFaro() || pkg == packageName) return false
+            val intent = packageManager.getLaunchIntentForPackage(pkg) ?: return false
+            return beside(intent)
+        }
+
+        /** The apps a person can open, with their names and small icons, for the car view's list. */
+        @JavascriptInterface
+        fun listApps(): String {
+            if (!fromFaro()) return "[]"
+            val pm = packageManager
+            val all = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                .filter { it.activityInfo.packageName != packageName }
+                .distinctBy { it.activityInfo.packageName }
+                .sortedBy { it.loadLabel(pm).toString().lowercase() }
+            val list = org.json.JSONArray()
+            for (info in all.take(120)) {
+                list.put(
+                    org.json.JSONObject()
+                        .put("p", info.activityInfo.packageName)
+                        .put("l", info.loadLabel(pm).toString())
+                        .put("i", iconOf(info.loadIcon(pm)))
+                )
+            }
+            return list.toString()
+        }
+
+        /** Music without leaving Faro: play or pause, next, previous, for whatever app is playing. */
+        @JavascriptInterface
+        fun media(action: String) {
+            if (!fromFaro()) return
+            val key = when (action) {
+                "toggle" -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                "next" -> android.view.KeyEvent.KEYCODE_MEDIA_NEXT
+                "previous" -> android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                else -> return
+            }
+            val audio = getSystemService(android.media.AudioManager::class.java)
+            audio.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, key))
+            audio.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, key))
+        }
+
+        @JavascriptInterface
+        fun musicPlaying(): Boolean = getSystemService(android.media.AudioManager::class.java).isMusicActive
+
+        /** Whether Faro is this tablet's home screen (then the car view has no "exit"). */
+        @JavascriptInterface
+        fun isHome(): Boolean = CarHomeActivity.isHome(this@FaroWebActivity)
 
         /** The car view keeps the screen on while it is open. */
         @JavascriptInterface
@@ -463,7 +515,42 @@ class FaroWebActivity : Activity() {
         packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
     } catch (e: Exception) { "?" }
 
+    /**
+     * Opens an app from the car view. On a tablet it goes beside Faro (split screen: the map on
+     * one side, the call and the buttons on the other) where Android allows it; otherwise full
+     * screen, and the home button or the bubble brings Faro back.
+     */
+    private fun beside(intent: Intent): Boolean {
+        var flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        if (resources.configuration.smallestScreenWidthDp >= 560 && Prefs.splitApps(this)) flags = flags or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
+        return try {
+            startActivity(intent.addFlags(flags))
+            true
+        } catch (_: Exception) {
+            try {
+                startActivity(intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
+
+    private fun iconOf(drawable: android.graphics.drawable.Drawable): String {
+        val size = 96
+        val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+        val out = java.io.ByteArrayOutputStream()
+        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        bitmap.recycle()
+        return "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }
+
     companion object {
+        /** Opened by the home button (Faro is the car tablet's home screen): the car view. */
+        const val EXTRA_CAR = "os.faro.phone.CAR"
         private const val PICK_FILES = 11
         private const val ASK_MIC = 12
         private const val ASK_CALL = 13

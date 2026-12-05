@@ -59,6 +59,23 @@
             </intent-filter>
         </activity>
 
+        <!-- The car tablet's home screen, off until the owner turns it on in the app's settings. -->
+        <activity
+            android:name=".CarHomeActivity"
+            android:enabled="false"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/car_home_label"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- Faro Phone's own settings: link, accessibility, voice, pause. -->
         <activity
             android:name=".MainActivity"

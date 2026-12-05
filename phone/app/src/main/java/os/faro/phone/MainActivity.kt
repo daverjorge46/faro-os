@@ -37,6 +37,8 @@ class MainActivity : Activity() {
     private lateinit var callValue: TextView
     private lateinit var speakSwitch: android.widget.Switch
     private lateinit var toneSwitch: android.widget.Switch
+    private lateinit var homeValue: TextView
+    private lateinit var splitSwitch: android.widget.Switch
     private lateinit var langValue: TextView
     private lateinit var pauseLenValue: TextView
     private lateinit var accessValue: TextView
@@ -195,6 +197,10 @@ class MainActivity : Activity() {
         callValue.setTextColor(if (Prefs.talking(this)) Style.DANGER else Style.LAMP)
         speakSwitch.isChecked = Prefs.voice(this)
         toneSwitch.isChecked = Prefs.heardTone(this)
+        splitSwitch.isChecked = Prefs.splitApps(this)
+        val home = CarHomeActivity.isHome(this)
+        homeValue.text = getString(if (home) R.string.val_on else R.string.val_off)
+        homeValue.setTextColor(if (home) Style.OK else Style.MUTED)
         langValue.text = if (Prefs.voiceLang(this).startsWith("es")) "Español" else "English"
         pauseLenValue.text = String.format(java.util.Locale.getDefault(), "%.1f s", Prefs.pauseMs(this) / 1000.0)
         val assistant = isAssistant()
@@ -208,6 +214,27 @@ class MainActivity : Activity() {
         (unlinkRow.parent as? View)?.visibility = if (url != null) View.VISIBLE else View.GONE
         testRow.visibility = if (url != null) View.VISIBLE else View.GONE
         refreshing = false
+    }
+
+    /**
+     * Faro as the home screen (for a tablet in the car), or back to the usual one. Android lets
+     * only the owner choose the home app: this offers Faro and opens that choice.
+     */
+    private fun chooseHome() {
+        val home = CarHomeActivity.isHome(this)
+        android.app.AlertDialog.Builder(this)
+            .setTitle(getString(R.string.row_car_home))
+            .setMessage(getString(if (home) R.string.car_home_off else R.string.car_home_on))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(getString(R.string.car_home_go)) { _, _ ->
+                if (!home) CarHomeActivity.offer(this, true)
+                try {
+                    startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                } catch (_: Exception) {
+                    startActivity(Intent(Settings.ACTION_SETTINGS))
+                }
+            }
+            .show()
     }
 
     private fun talk() {
@@ -396,6 +423,13 @@ class MainActivity : Activity() {
         control.addView(accessHelp)
         pausedSwitch = switch { Prefs.setPaused(c, it) }
         pausedRow = row(control, getString(R.string.row_paused), getString(R.string.row_paused_sub), pausedSwitch) { Prefs.setPaused(c, !Prefs.paused(c)) }
+
+        // Car tablet: Faro as its home screen, apps beside Faro.
+        val car = section(root, getString(R.string.sec_car).uppercase())
+        homeValue = value()
+        row(car, getString(R.string.row_car_home), getString(R.string.row_car_home_sub), homeValue) { chooseHome() }
+        splitSwitch = switch { Prefs.setSplitApps(c, it) }
+        row(car, getString(R.string.row_split), getString(R.string.row_split_sub), splitSwitch) { Prefs.setSplitApps(c, !Prefs.splitApps(c)) }
 
         // Unlink, apart, in red.
         val danger = section(root, "")

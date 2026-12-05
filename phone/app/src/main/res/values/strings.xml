@@ -102,4 +102,13 @@
     <string name="link_confirm_title">Link this phone?</string>
     <string name="link_confirm">Link this phone to the Faro at %1$s? Only if it is your own Faro: whoever runs it will be able to use this phone.</string>
     <string name="link_confirm_other">This phone is linked to %2$s. Link it to %1$s instead? Only if %1$s is your own Faro: whoever runs it will be able to use this phone.</string>
+    <string name="car_home_label">Faro (car)</string>
+    <string name="sec_car">Car tablet</string>
+    <string name="row_car_home">Faro as home screen</string>
+    <string name="row_car_home_sub">The home button always brings back the car view</string>
+    <string name="row_split">Apps beside Faro</string>
+    <string name="row_split_sub">On a tablet, maps or music open on one side and Faro on the other</string>
+    <string name="car_home_on">Android will ask which app is the home screen: choose “Faro (car)”. The home button will then always bring back the car view, and its Apps button lists the other apps. To undo it, come back here.</string>
+    <string name="car_home_off">Android will ask which app is the home screen: choose your usual one (for example “Pixel Launcher”).</string>
+    <string name="car_home_go">Choose</string>
 </resources>

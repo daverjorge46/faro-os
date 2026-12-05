@@ -100,4 +100,13 @@
     <string name="link_confirm_title">¿Vincular este teléfono?</string>
     <string name="link_confirm">¿Vincular este teléfono con el Faro de %1$s? Solo si es tu propio Faro: quien lo gestione podrá usar este teléfono.</string>
     <string name="link_confirm_other">Este teléfono está vinculado a %2$s. ¿Vincularlo a %1$s en su lugar? Solo si %1$s es tu propio Faro: quien lo gestione podrá usar este teléfono.</string>
+    <string name="car_home_label">Faro (coche)</string>
+    <string name="sec_car">Tablet del coche</string>
+    <string name="row_car_home">Faro como pantalla de inicio</string>
+    <string name="row_car_home_sub">El botón de inicio siempre vuelve a la vista del coche</string>
+    <string name="row_split">Apps al lado de Faro</string>
+    <string name="row_split_sub">En una tablet, el mapa o la música se abren a un lado y Faro al otro</string>
+    <string name="car_home_on">Android te preguntará qué app es la pantalla de inicio: elige «Faro (coche)». Desde entonces el botón de inicio siempre vuelve a la vista del coche, y su botón Apps muestra las demás apps. Para deshacerlo, vuelve aquí.</string>
+    <string name="car_home_off">Android te preguntará qué app es la pantalla de inicio: elige la de siempre (por ejemplo «Pixel Launcher»).</string>
+    <string name="car_home_go">Elegir</string>
 </resources>

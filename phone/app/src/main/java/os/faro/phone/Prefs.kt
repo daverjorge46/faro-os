@@ -31,6 +31,9 @@ object Prefs {
     /** Silence that ends a phrase in a spoken conversation. */
     fun pauseMs(c: Context): Int = of(c).getInt("pause-ms", 1200)
     fun setPauseMs(c: Context, ms: Int) = of(c).edit().putInt("pause-ms", ms).apply()
+    /** On a tablet, apps opened from the car view go beside Faro (split screen). */
+    fun splitApps(c: Context): Boolean = of(c).getBoolean("split-apps", true)
+    fun setSplitApps(c: Context, on: Boolean) = of(c).edit().putBoolean("split-apps", on).apply()
     /** A soft tone in a call when a phrase has gone to the agent. */
     fun heardTone(c: Context): Boolean = of(c).getBoolean("heard-tone", true)
     fun setHeardTone(c: Context, on: Boolean) = of(c).edit().putBoolean("heard-tone", on).apply()

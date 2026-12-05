@@ -49,6 +49,12 @@ It never looks at or uses banking, wallet, authenticator or password apps, never
 
 The car icon at the top of the chat opens a dark, large screen for a dashboard tablet or a phone in a holder: one big button to talk with the agent (with mute and hang up), what it last said in large letters, the time, one-tap **Maps, Waze, music and phone**, and ready-made phrases. It keeps the screen on and is remembered on that device, so a car tablet opens straight into it. For a tablet without its own data, share the phone's hotspot.
 
+On a car tablet with Faro Phone, three things make it work like a car's own screen (Android does not let an ordinary app show Maps or Spotify inside its window; only Android Auto can):
+
+- **Faro as the home screen** (app settings → Car tablet → Faro as home screen): the home button always comes back to the car view. Its **Apps** button lists every app of the tablet, since there is no other app list then. To undo it, the same row opens Android's choice of home app again.
+- **Apps beside Faro** (on by default): on a tablet, Maps, Waze or music open in split screen next to Faro, where Android allows it (always on Android 12L and later; on older versions only when the screen is already split). Otherwise they open full screen and the home button brings Faro back.
+- **Music controls** in the car view: play or pause, next and previous, for whatever app is playing, without leaving Faro.
+
 ## Modes
 
 The 🎭 button (and the mode chip in car mode) changes how the agent talks: Serious, Spicy (cheeky, never sexual), Unhinged, "Therapist", Conspiracy (only silly, harmless theories), Motivation, Storyteller, Language tutor, Argumentative, Meditation, and two for children. In a call, say "modo picante" or "sal del modo".

@@ -7,6 +7,16 @@ export type CarCall = 'off' | 'listening' | 'thinking' | 'speaking';
 interface CarApps {
   openApp?(kind: string): boolean;
   keepAwake?(on: boolean): void;
+  launch?(pkg: string): boolean;
+  listApps?(): string;
+  media?(action: 'toggle' | 'next' | 'previous'): void;
+  musicPlaying?(): boolean;
+}
+
+interface TabletApp {
+  p: string;
+  l: string;
+  i: string;
 }
 
 const APPS: Array<{ kind: string; icon: string; web?: string }> = [
@@ -84,6 +94,26 @@ export function CarMode({
     if (web) window.open(web, '_blank', 'noopener');
   };
   const apps = APPS.filter((a) => app?.openApp || a.web);
+  // Every app of the tablet, for when Faro is its home screen (there is no other app list then).
+  const [all, setAll] = useState<TabletApp[] | null>(null);
+  const showAll = () => {
+    try {
+      setAll(JSON.parse(app?.listApps?.() ?? '[]') as TabletApp[]);
+    } catch {
+      setAll([]);
+    }
+  };
+  // Music from any app, played and skipped without leaving Faro.
+  const [playing, setPlaying] = useState(() => !!app?.musicPlaying?.());
+  useEffect(() => {
+    if (!app?.musicPlaying) return;
+    const tick = window.setInterval(() => setPlaying(!!app.musicPlaying?.()), 2000);
+    return () => window.clearInterval(tick);
+  }, [app]);
+  const press = (action: 'toggle' | 'next' | 'previous') => {
+    app?.media?.(action);
+    window.setTimeout(() => setPlaying(!!app?.musicPlaying?.()), 600);
+  };
 
   const state = call === 'off' ? (working ? 'working' : 'idle') : muted ? 'muted' : call;
   const line =
@@ -146,6 +176,25 @@ export function CarMode({
                   {t.carApps[a.kind as keyof typeof t.carApps]}
                 </button>
               ))}
+              {app?.listApps && (
+                <button type="button" onClick={showAll}>
+                  <span aria-hidden="true">▦</span>
+                  {t.carAllApps}
+                </button>
+              )}
+            </div>
+          )}
+          {app?.media && (
+            <div className="car-music" role="group" aria-label={t.carMusic}>
+              <button type="button" onClick={() => press('previous')} aria-label={t.carPrevious}>
+                ⏮
+              </button>
+              <button type="button" className="car-music-main" onClick={() => press('toggle')} aria-label={playing ? t.carPause : t.carPlay}>
+                {playing ? '⏸' : '▶'}
+              </button>
+              <button type="button" onClick={() => press('next')} aria-label={t.carNext}>
+                ⏭
+              </button>
             </div>
           )}
           <div className="car-phrases">
@@ -157,6 +206,32 @@ export function CarMode({
           </div>
         </section>
       </div>
+
+      {all && (
+        <div className="car-all" role="dialog" aria-modal="true" aria-label={t.carAllApps}>
+          <header className="car-top">
+            <strong>{t.carAllApps}</strong>
+            <button type="button" className="car-exit" onClick={() => setAll(null)}>
+              {t.close}
+            </button>
+          </header>
+          <div className="car-all-grid">
+            {all.map((a) => (
+              <button
+                key={a.p}
+                type="button"
+                onClick={() => {
+                  setAll(null);
+                  app?.launch?.(a.p);
+                }}
+              >
+                <img src={a.i} alt="" />
+                <span>{a.l}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

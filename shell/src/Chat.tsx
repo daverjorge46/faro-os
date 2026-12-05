@@ -316,7 +316,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       return false;
     }
   });
-  // A fun mode: its own conversation, opened with the mode's instructions, deleted when left.
+  // A fun mode: its own conversation, opened with the mode's instructions and memory, kept to go on later.
   const [modeId, setModeId] = useState<string | null>(() => modeOfSession(sessionKey.current)?.id ?? null);
   const [modesOpen, setModesOpen] = useState(false);
   const mode = modeById(modeId);
@@ -355,6 +355,12 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       await gw.request('chat.send', { sessionKey: key, message: modeOpening(next, voiceLangNow.current.startsWith('en') ? 'en' : 'es', remembered), deliver: false, thinking: 'low', idempotencyKey: crypto.randomUUID() });
     })().catch((error: unknown) => setNotice(error instanceof Error ? error.message : 'error'));
   };
+  // Faro is the car tablet's home screen: its home button brings the car view back.
+  useEffect(() => {
+    const back = () => setCar(true);
+    window.addEventListener('faro:car', back);
+    return () => window.removeEventListener('faro:car', back);
+  });
   const setCar = (on: boolean) => {
     setCarState(on);
     try {

@@ -5365,6 +5365,75 @@ button.chat-title {
   font-size: 1.6rem;
 }
 
+.car-music {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+}
+
+.car-music button {
+  width: 72px;
+  height: 64px;
+  border: 1px solid var(--car-line);
+  border-radius: 20px;
+  background: var(--car-raised);
+  color: var(--car-text);
+  font-size: 1.6rem;
+  cursor: pointer;
+}
+
+.car-music .car-music-main {
+  width: 104px;
+  color: var(--car-lamp);
+}
+
+.car-all {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: inherit;
+  background: var(--car-bg);
+}
+
+.car-all-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 12px;
+  overflow-y: auto;
+  align-content: start;
+}
+
+.car-all-grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-height: 112px;
+  padding: 12px 6px;
+  border: 1px solid var(--car-line);
+  border-radius: 20px;
+  background: var(--car-raised);
+  color: var(--car-text);
+  font: inherit;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.car-all-grid img {
+  width: 52px;
+  height: 52px;
+}
+
+.car-all-grid span {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .car-phrases {
   display: flex;
   gap: 10px;
