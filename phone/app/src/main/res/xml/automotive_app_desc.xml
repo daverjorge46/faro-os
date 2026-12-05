@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Faro Phone in Android Auto: a templated app (a button and the call's state). -->
+<!-- Faro Phone in Android Auto: a media app (one item: talk with the agent). -->
 <automotiveApp>
-    <uses name="template" />
+    <uses name="media" />
 </automotiveApp>

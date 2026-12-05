@@ -59,19 +59,16 @@
             </intent-filter>
         </activity>
 
-        <!-- In Android Auto: the agent in the car's app list, to talk with it from the car's screen. -->
+        <!-- In Android Auto: the agent in the car's app list (as a media app, the kind Android Auto
+             allows from outside Google Play), to talk with it from the car's screen. -->
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
-        <meta-data
-            android:name="androidx.car.app.minCarApiLevel"
-            android:value="1" />
         <service
-            android:name=".NortonCarAppService"
+            android:name=".NortonMediaService"
             android:exported="true">
             <intent-filter>
-                <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.IOT" />
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
 

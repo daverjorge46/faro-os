@@ -57,9 +57,9 @@ On a car tablet with Faro Phone, three things make it work like a car's own scre
 
 ## Android Auto
 
-Faro Phone is also an Android Auto app: plug the phone into any car screen with Android Auto (or connect wirelessly) and the agent appears in the car's app list. Its screen has one button, **Talk with <agent>**, and then shows the call (listening, thinking, speaking) with **Mute** and **Hang up**. Everything runs on the phone, as with Android Auto's own apps: the agent's voice and the music it puts on come out of the car's speakers, and the car's microphone hears you.
+Faro Phone is also an Android Auto app: plug the phone into any car screen with Android Auto (or connect wirelessly) and the agent appears in the car's app list, next to the music players (Android Auto lets apps from outside Google Play in only as media apps). Its one item, **Talk with <agent>**, starts the call with ▶; the screen then shows the call (listening, thinking, speaking), with a mute button, and ⏸ hangs up. Everything runs on the phone, as with Android Auto's own apps: the agent's voice and the music it puts on come out of the car's speakers, and the car's microphone hears you.
 
-Because Faro Phone is installed from your own server and not from Google Play, Android Auto shows it only after this, once on the phone: open the Android Auto settings (Settings → Connected devices → Connection preferences → Android Auto), tap **Version** at the bottom ten times until it says developer settings are on, then in the ⋮ menu → **Developer settings** turn on **Unknown sources**. Unplug and plug the phone again.
+Because Faro Phone is installed from your own server and not from Google Play, Android Auto shows it only after this, once on the phone: open the Android Auto settings (Settings → Connected devices → Connection preferences → Android Auto), tap **Version** at the bottom ten times until it says developer settings are on, then in the ⋮ menu → **Developer settings** turn on **Unknown sources**. Then in Android Auto's settings → **Customize launcher**, make sure the agent is ticked. Unplug and plug the phone again.
 
 The first call needs the microphone permission already given on the phone (any call from Faro Phone gives it).
 
