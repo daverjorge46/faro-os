@@ -177,7 +177,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
                     attempt = 0
                     setStatus("online")
                     webSocket.send(hello().toString())
-                    if (::conversation.isInitialized && conversation.active) webSocket.send(JSONObject().put("type", "call").put("on", true).put("lang", Prefs.voiceLang(this)).toString())
+                    if (::conversation.isInitialized && conversation.active) webSocket.send(JSONObject().put("type", "call").put("on", true).put("lang", Prefs.voiceLang(this@FaroAccessibilityService)).toString())
                 }
             }
 
