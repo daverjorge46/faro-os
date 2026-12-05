@@ -109,7 +109,10 @@ class NortonMediaService : MediaBrowserService() {
                 PlaybackState.CustomAction.Builder(MUTE, getString(if (Conversation.muted) R.string.car_unmute else R.string.car_mute), if (Conversation.muted) R.drawable.ic_mic_off else R.drawable.ic_mic).build()
             )
         }
-        problem?.let { state.setErrorMessage(PlaybackState.ERROR_CODE_APP_ERROR, it) }
+        problem?.let {
+            state.setState(PlaybackState.STATE_ERROR, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f)
+            state.setErrorMessage(it)
+        }
         session.setPlaybackState(state.build())
     }
 
