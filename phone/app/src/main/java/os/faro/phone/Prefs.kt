@@ -34,6 +34,9 @@ object Prefs {
     /** On a tablet, apps opened from the car view go beside Faro (split screen). */
     fun splitApps(c: Context): Boolean = of(c).getBoolean("split-apps", true)
     fun setSplitApps(c: Context, on: Boolean) = of(c).edit().putBoolean("split-apps", on).apply()
+    /** In a call, the phone turns what the owner says into text itself (else the server does). */
+    fun localHearing(c: Context): Boolean = of(c).getBoolean("local-hearing", true)
+    fun setLocalHearing(c: Context, on: Boolean) = of(c).edit().putBoolean("local-hearing", on).apply()
     /** A soft tone in a call when a phrase has gone to the agent. */
     fun heardTone(c: Context): Boolean = of(c).getBoolean("heard-tone", true)
     fun setHeardTone(c: Context, on: Boolean) = of(c).edit().putBoolean("heard-tone", on).apply()

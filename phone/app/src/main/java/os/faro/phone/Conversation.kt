@@ -62,6 +62,8 @@ class Conversation(private val host: CallHost) {
         if (!active) return
         active = false
         streaming = false
+        hearing?.cancel()
+        hearing = null
         pcm?.release()
         pcm = null
         thread?.interrupt()
@@ -264,6 +266,8 @@ class Conversation(private val host: CallHost) {
                 if (muted) {
                     inPhrase = false
                     loud = 0
+                    hearing?.cancel()
+                    hearing = null
                     phrase.clear()
                     preroll.clear()
                     continue
@@ -275,6 +279,8 @@ class Conversation(private val host: CallHost) {
                 // to stop its voice on the spot.
                 if (streaming) {
                     inPhrase = false
+                    hearing?.cancel()
+                    hearing = null
                     phrase.clear()
                     preroll.clear()
                     if (pcm?.playing == true) {
@@ -315,6 +321,10 @@ class Conversation(private val host: CallHost) {
                         phrase.clear()
                         phrase.addAll(preroll)
                         preroll.clear()
+                        // The phone starts turning the phrase into text while it is said.
+                        hearing?.cancel()
+                        hearing = LocalHearing.begin(host.ctx, rate)
+                        for (f in phrase) hearing?.write(f)
                         quietMs = 0
                         phraseMs = 0
                         voice = level
@@ -324,6 +334,7 @@ class Conversation(private val host: CallHost) {
                     continue
                 }
                 phrase.add(slice)
+                hearing?.write(slice)
                 phraseMs += 20
                 voice = if (level > voice) level else maxOf(level, voice * 0.999)
                 val quietBelow = maxOf(maxOf(floor * 3.0, 220.0) * 0.8, voice * 0.28)
@@ -331,10 +342,25 @@ class Conversation(private val host: CallHost) {
                 if (quietMs >= Prefs.pauseMs(host.ctx) || phraseMs >= 25_000) {
                     inPhrase = false
                     loud = 0
+                    val local = hearing
+                    hearing = null
                     if (phraseMs - quietMs >= 350) {
-                        host.sendSpeech(wav(phrase, rate))
                         heardIt()
-                    } else host.conversationListening()
+                        if (local == null) host.sendSpeech(wav(phrase, rate))
+                        else {
+                            // The text from the phone, or the phrase to the server if it could not.
+                            val sound = wav(phrase, rate)
+                            val started = System.currentTimeMillis()
+                            local.finish { text ->
+                                if (!active) return@finish
+                                if (text != null) host.sendHeard(text, System.currentTimeMillis() - started)
+                                else host.sendSpeech(sound)
+                            }
+                        }
+                    } else {
+                        local?.cancel()
+                        host.conversationListening()
+                    }
                     phrase.clear()
                 }
             }
@@ -362,6 +388,8 @@ class Conversation(private val host: CallHost) {
     // on the usual way, phrase by phrase.
 
     @Volatile private var streaming = false
+    /** The phone hearing the phrase being said (null: it goes to the server). */
+    private var hearing: LocalHearing? = null
     private var pcm: PcmStream? = null
 
     /** Messages of the realtime voice; false when the message is not one of them. */

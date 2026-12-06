@@ -22,6 +22,8 @@ interface CallHost {
     fun bargeIn()
     fun conversationHearing()
     fun sendSpeech(wav: ByteArray)
+    /** A phrase the phone turned into text itself (how long that took after the pause, in ms). */
+    fun sendHeard(text: String, ms: Long)
     /** Sound of a realtime call, as it is heard (PCM16 mono). */
     fun sendAudio(pcm: ByteArray)
     /** The owner spoke over the agent in a realtime call. */
@@ -182,5 +184,13 @@ class CallLink(private val context: Context, private val onEnded: () -> Unit) : 
     override fun interruptRealtime() {
         socket?.send(JSONObject().put("type", "pcm-cancel").toString())
         Prefs.setCallState(context, "listening")
+    }
+
+    override fun sendHeard(text: String, ms: Long) {
+        main.post {
+            val ws = socket ?: return@post
+            ws.send(JSONObject().put("type", "ask").put("text", text.take(2000)).put("heard", ms).toString())
+            Prefs.setCallState(context, "thinking")
+        }
     }
 }

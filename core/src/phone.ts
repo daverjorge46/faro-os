@@ -224,7 +224,9 @@ export class PhoneChannel {
         if (!this.allow(`ask:${id}`)) return reply(false, 'too many messages, wait a minute');
         phone.view.lastCommandAt = Date.now();
         this.note('ask: from the phone');
-        this.onAsk(msg.text).then(
+        // A phrase of a call the phone turned into text itself (how long that took, in ms).
+        const heard = typeof msg.heard === 'number' && msg.heard >= 0 ? Math.min(msg.heard, 60_000) : 0;
+        this.onAsk(msg.text, heard).then(
           () => reply(true),
           (error: unknown) => reply(false, error instanceof Error ? error.message : 'error'),
         );

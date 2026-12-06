@@ -657,6 +657,20 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         }
     }
 
+    /** A phrase the phone turned into text: an answer to the agent's question on screen, or a message to it. */
+    override fun sendHeard(text: String, ms: Long) {
+        main.post {
+            if (guide.answerFromSpeech(text)) {
+                strip("💭 " + getString(R.string.waiting_agent, agentName), getString(R.string.you_said, text))
+                return@post
+            }
+            val ws = socket
+            if (ws == null) { strip(getString(R.string.status_offline), null); return@post }
+            ws.send(JSONObject().put("type", "ask").put("text", text.take(2000)).put("heard", ms).toString())
+            strip("💭 " + getString(R.string.waiting_agent, agentName))
+        }
+    }
+
     /** A phrase the owner said, sent to Faro to be turned into text and passed to the agent. */
     override fun sendSpeech(wav: ByteArray) {
         main.post {

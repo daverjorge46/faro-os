@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     private lateinit var callValue: TextView
     private lateinit var speakSwitch: android.widget.Switch
     private lateinit var toneSwitch: android.widget.Switch
+    private lateinit var hearSwitch: android.widget.Switch
     private lateinit var homeValue: TextView
     private lateinit var splitSwitch: android.widget.Switch
     private lateinit var langValue: TextView
@@ -197,6 +198,7 @@ class MainActivity : Activity() {
         callValue.setTextColor(if (Prefs.talking(this)) Style.DANGER else Style.LAMP)
         speakSwitch.isChecked = Prefs.voice(this)
         toneSwitch.isChecked = Prefs.heardTone(this)
+        hearSwitch.isChecked = Prefs.localHearing(this)
         splitSwitch.isChecked = Prefs.splitApps(this)
         val home = CarHomeActivity.isHome(this)
         homeValue.text = getString(if (home) R.string.val_on else R.string.val_off)
@@ -403,6 +405,8 @@ class MainActivity : Activity() {
             val steps = listOf(800, 1000, 1200, 1500, 2200)
             Prefs.setPauseMs(c, steps[(steps.indexOf(Prefs.pauseMs(c)) + 1) % steps.size])
         }
+        hearSwitch = switch { Prefs.setLocalHearing(c, it) }
+        row(voice, getString(R.string.row_hear_here), getString(R.string.row_hear_here_sub), hearSwitch) { Prefs.setLocalHearing(c, !Prefs.localHearing(c)) }
         toneSwitch = switch { Prefs.setHeardTone(c, it) }
         row(voice, getString(R.string.row_tone), getString(R.string.row_tone_sub), toneSwitch) { Prefs.setHeardTone(c, !Prefs.heardTone(c)) }
         row(voice, getString(R.string.voice_test), labelColor = Style.LAMP) { testVoice() }
