@@ -80,6 +80,10 @@ ensure(entries, 'cua-computer', { enabled: true }, 'plugins.entries.cua-computer
 const agentsConfig = ensure(config, 'agents', {}, 'agents');
 const agentDefaults = ensure(agentsConfig, 'defaults', {}, 'agents.defaults');
 ensure(agentDefaults, 'contextPruning', { mode: 'cache-ttl', ttl: '5m' }, 'agents.defaults.contextPruning');
+// When the conversation is summarised, the last six exchanges stay word for word (the engine
+// keeps three): the agent still has what was just said, and the rest stays searchable.
+const compaction = ensure(agentDefaults, 'compaction', {}, 'agents.defaults.compaction');
+ensure(compaction, 'recentTurnsPreserve', 6, 'agents.defaults.compaction.recentTurnsPreserve');
 
 if (changes.length) {
   const temp = `${file}.faro-migrate`;

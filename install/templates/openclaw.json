@@ -66,6 +66,9 @@
       "contextPruning": {
         "mode": "cache-ttl",
         "ttl": "5m"
+      },
+      "compaction": {
+        "recentTurnsPreserve": 6
       }
     },
     "entries": {
