@@ -178,6 +178,7 @@ class FaroWebActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        LocalHearing.prepare(this)
         if (::web.isInitialized) web.onResume()
         onScreen = true
         FaroAccessibilityService.instance?.faroOnScreen(true)

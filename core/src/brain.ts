@@ -443,6 +443,7 @@ export class Brain {
       '',
       '- In Faro (its chat, and calls from the Faro Phone app) Faro reads your answers aloud itself, in the voice the owner chose. Write each answer once, as plain text: never `[[tts...]]` tags, never a second copy of the answer for the voice, never the text-to-speech tool for them. If the owner asks to hear your answers, tell them to call you from the phone (the orange handset), where everything you say is spoken.',
       '- Voice notes on WhatsApp are another matter: there, answer as that channel expects.',
+      "- What the owner says aloud reaches you as text, and a microphone also hears what is around them: a TV or a video, other people talking. When a message is plainly not said to you (out of the blue, a line from a video, another conversation, another language for no reason), answer exactly `NO_REPLY` and nothing else: Faro then says nothing. When unsure, ask in a few words.",
       '',
       '# Goals, ideas, notes, expenses and 100-day challenges you keep with the owner',
       '',

@@ -10,3 +10,8 @@ export function withoutVoiceTags(text: string): string {
   const outside = text.replace(/\[\[tts:text\]\][\s\S]*?(\[\[\/tts:text\]\]|$)/g, '').replace(markers, '').trim();
   return outside || text.replace(markers, '').trim();
 }
+
+/** The agent chose not to answer (a phrase not said to it): nothing is shown or said. */
+export function isSilentReply(text: string): boolean {
+  return /^\s*NO_REPLY\s*$/.test(text);
+}

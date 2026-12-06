@@ -110,3 +110,10 @@ test("the engine's voice tags are neither shown nor read aloud", async () => {
   assert.equal(speakable('[[tts]]Hola, George.'), 'Hola, George.');
   assert.equal(withoutVoiceTags('Sin etiquetas [[enlace]]'), 'Sin etiquetas [[enlace]]');
 });
+
+test('an answer of NO_REPLY is a silence', async () => {
+  const { isSilentReply } = await import('../src/voice-tags.ts');
+  assert.equal(isSilentReply(' NO_REPLY\n'), true);
+  assert.equal(isSilentReply('No'), false);
+  assert.equal(isSilentReply('NO_REPLY, pero…'), false);
+});

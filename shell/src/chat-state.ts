@@ -1,5 +1,5 @@
 import { MODE_MARK } from './modes.ts';
-import { withoutVoiceTags } from './voice-tags.ts';
+import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
 /**
  * What the chat shows, worked out from the engine's history and live events.
  * Pure functions, so the rules can be tested without a browser or an engine.
@@ -98,6 +98,7 @@ export function fromHistory(raw: unknown): ChatMessage[] {
     // The engine's summary of the older part of the conversation (kept in the history so the
     // agent remembers it): not something the owner wrote.
     if (item.role === 'user' && text.startsWith('This session is being continued from a previous conversation')) return;
+    if (item.role === 'assistant' && isSilentReply(text)) return;
     const media = mediaOf(item.content);
     if (!text && media.length === 0) return;
     messages.push({ id: `h${index}`, role: item.role, text, at: typeof item.timestamp === 'number' ? item.timestamp : 0, tools: [], ...(media.length ? { media } : {}) });
@@ -116,7 +117,9 @@ export function withSendFailure(state: ChatState, id: string, reason: string): C
 function settle(state: ChatState, runId: string, text: string, at: number, failed?: string, media: Media[] = []): ChatState {
   if (state.settled === runId) return state;
   const run = state.run?.runId === runId ? state.run : null;
-  const body = text.trim() || withoutVoiceTags(run?.text ?? '').trim();
+  const said = text.trim() || withoutVoiceTags(run?.text ?? '').trim();
+  // The agent chose not to answer (something it heard was not said to it).
+  const body = isSilentReply(said) ? '' : said;
   const messages = state.messages.map((m) => (m.pending ? { ...m, pending: false } : m));
   if (body || failed || run?.tools.length || media.length) {
     messages.push({ id: `r${runId}`, role: 'assistant', text: body, at, tools: run?.tools ?? [], ...(failed ? { failed } : {}), ...(media.length ? { media } : {}) });

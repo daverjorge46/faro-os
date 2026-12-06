@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { withoutVoiceTags } from './voice-tags.ts';
+import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
 import { modeAskedFor, modeMemoryPath, modeOpening, modeSession } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
@@ -323,7 +323,9 @@ export class PhoneVoice {
     if (runId && this.dropped.has(runId)) return;
     if (runId !== this.stream.runId) this.stream = { runId, text: '', said: 0, parts: 0 };
     if (runId && this.running && !this.running.runId) this.running.runId = runId;
-    const text = withoutVoiceTags(textOf((payload.message as Raw | undefined)?.content));
+    const raw = withoutVoiceTags(textOf((payload.message as Raw | undefined)?.content));
+    // NO_REPLY (and while it is being written, its first letters): the agent stays quiet.
+    const text = isSilentReply(raw) || /^\s*NO_?R?E?P?L?Y?\s*$/.test(raw) ? '' : raw;
     if (this.turn && !this.turn.firstWords && text) this.turn.firstWords = Date.now() - this.turn.at;
     const over = payload.state === 'final' || payload.state === 'error' || payload.state === 'aborted';
     if (this.turn && over && this.turn.done === 0) this.turn.done = Date.now() - this.turn.at;

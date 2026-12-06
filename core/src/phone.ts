@@ -34,6 +34,8 @@ export interface PhoneView {
   inCall: boolean;
   /** False when the phone connected only to talk (its phone control is off). */
   control: boolean;
+  /** How the phone last turned a phrase of a call into text (on the phone, or why not). */
+  hearing?: string;
 }
 
 interface Pending {
@@ -196,6 +198,7 @@ export class PhoneChannel {
       if (msg.type === 'note' && typeof msg.text === 'string') {
         // How the phone turned the last phrase into text (on the phone, or why not).
         this.note(`hearing: ${str(msg.text, 120)}`);
+        phone.view.hearing = str(msg.text, 120);
         return;
       }
       if (msg.type === 'pcm-cancel') {

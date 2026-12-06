@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var speakSwitch: android.widget.Switch
     private lateinit var toneSwitch: android.widget.Switch
     private lateinit var hearSwitch: android.widget.Switch
+    private lateinit var hearSub: TextView
     private lateinit var homeValue: TextView
     private lateinit var splitSwitch: android.widget.Switch
     private lateinit var langValue: TextView
@@ -77,7 +78,11 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Prefs.of(this).registerOnSharedPreferenceChangeListener(listener)
+        // The phone gets its speech recognition ready now, not at the first call; the line
+        // under "Transcribe on the phone" says how it goes.
+        LocalHearing.prepare(this)
         refresh()
+        window.decorView.postDelayed({ if (!isFinishing) refresh() }, 4000)
     }
 
     override fun onPause() {
@@ -199,6 +204,12 @@ class MainActivity : Activity() {
         speakSwitch.isChecked = Prefs.voice(this)
         toneSwitch.isChecked = Prefs.heardTone(this)
         hearSwitch.isChecked = Prefs.localHearing(this)
+        hearSub.text = when {
+            !Prefs.localHearing(this) -> getString(R.string.row_hear_here_sub)
+            LocalHearing.isReady -> getString(R.string.hear_ready)
+            LocalHearing.problem.isNotBlank() -> getString(R.string.hear_problem, LocalHearing.problem)
+            else -> getString(R.string.hear_preparing)
+        }
         splitSwitch.isChecked = Prefs.splitApps(this)
         val home = CarHomeActivity.isHome(this)
         homeValue.text = getString(if (home) R.string.val_on else R.string.val_off)
@@ -406,7 +417,8 @@ class MainActivity : Activity() {
             Prefs.setPauseMs(c, steps[(steps.indexOf(Prefs.pauseMs(c)) + 1) % steps.size])
         }
         hearSwitch = switch { Prefs.setLocalHearing(c, it) }
-        row(voice, getString(R.string.row_hear_here), getString(R.string.row_hear_here_sub), hearSwitch) { Prefs.setLocalHearing(c, !Prefs.localHearing(c)) }
+        val hearRow = row(voice, getString(R.string.row_hear_here), getString(R.string.row_hear_here_sub), hearSwitch) { Prefs.setLocalHearing(c, !Prefs.localHearing(c)) }
+        hearSub = (hearRow.getChildAt(0) as LinearLayout).getChildAt(1) as TextView
         toneSwitch = switch { Prefs.setHeardTone(c, it) }
         row(voice, getString(R.string.row_tone), getString(R.string.row_tone_sub), toneSwitch) { Prefs.setHeardTone(c, !Prefs.heardTone(c)) }
         row(voice, getString(R.string.voice_test), labelColor = Style.LAMP) { testVoice() }

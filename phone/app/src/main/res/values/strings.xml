@@ -90,6 +90,9 @@
     <string name="row_access_sub">Lets %1$s use your apps when you ask. Calls work without it.</string>
     <string name="row_hear_here">Transcribe on the phone</string>
     <string name="row_hear_here_sub">Quicker answers in calls: the phone turns your words into text itself</string>
+    <string name="hear_ready">Ready: your words become text on the phone</string>
+    <string name="hear_preparing">Getting ready…</string>
+    <string name="hear_problem">Not working: %1$s</string>
     <string name="row_tone">Tone when heard</string>
     <string name="row_tone_sub">In a call, a soft beep when your phrase reaches the agent</string>
     <string name="row_paused">Pause on this phone</string>

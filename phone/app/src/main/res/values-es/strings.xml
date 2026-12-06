@@ -88,6 +88,9 @@
     <string name="row_access_sub">Permite que %1$s use tus apps cuando se lo pidas. Las llamadas funcionan sin esto.</string>
     <string name="row_hear_here">Transcribir en el teléfono</string>
     <string name="row_hear_here_sub">Respuestas más rápidas en llamadas: el móvil pasa tu voz a texto él mismo</string>
+    <string name="hear_ready">Listo: tu voz se pasa a texto en el móvil</string>
+    <string name="hear_preparing">Preparándose…</string>
+    <string name="hear_problem">No funciona: %1$s</string>
     <string name="row_tone">Tono al escucharte</string>
     <string name="row_tone_sub">En una llamada, un pitido suave cuando tu frase llega al agente</string>
     <string name="row_paused">Pausar en este teléfono</string>

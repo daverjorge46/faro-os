@@ -43,6 +43,9 @@ class LocalHearing private constructor(private val inRate: Int) {
         @Volatile private var preparing = false
         /** One phrase at a time: the next waits for this one's text (else it goes to the server). */
         @Volatile private var busy = false
+        /** Ready to turn phrases into text here (for the app's settings). */
+        val isReady: Boolean get() = ready
+
         /** Why the last phrase was not heard here (for the call's diagnostics on the server). */
         @Volatile var problem = ""
             private set

@@ -53,8 +53,10 @@ class Conversation(private val host: CallHost) {
         muted = false
         streaming = false
         active = true
-        // The phone gets ready to turn phrases into text itself (once per language).
+        // The phone gets ready to turn phrases into text itself (once per language); each call
+        // tells Faro again how that goes.
         LocalHearing.prepare(host.ctx)
+        lastNote = ""
         enterCall()
         host.conversationChanged(true)
         thread = Thread({ listen() }, "faro-call").also { it.start() }
