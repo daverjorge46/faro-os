@@ -421,7 +421,9 @@ export class PhoneVoice {
       if (this.rt?.phoneId === phoneId) void this.closeRealtime();
       return;
     }
-    if (process.env.FARO_REALTIME_VOICE === 'off') return;
+    // Off unless asked for: with the engine's realtime voice every answer still waits for the
+    // agent (slower than the usual way), and in a noisy room it took Spanish for Chinese.
+    if (process.env.FARO_REALTIME_VOICE !== 'on') return;
     void this.openRealtime(phoneId, lang);
   }
 

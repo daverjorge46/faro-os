@@ -402,6 +402,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return sendJson(res, 200, {
         systemName: systemName(),
         agentName: agentName(),
+        realtimeVoice: process.env.FARO_REALTIME_VOICE === 'on',
         claimed: isClaimed(),
         authenticated: !!auth,
         device: auth?.credential ? deviceView(auth.credential, auth.credential.id) : null,

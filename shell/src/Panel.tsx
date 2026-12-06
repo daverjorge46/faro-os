@@ -463,7 +463,7 @@ export function Panel({
         {section === 'voice' && admin && (
           <>
             <VoiceSection agentName={state.agentName} onError={report} />
-            <CallVoiceSection onError={report} />
+            {state.realtimeVoice && <CallVoiceSection onError={report} />}
           </>
         )}
         {section === 'phones' && admin && <PhonesSection state={state} onState={onStateChange} onError={report} />}

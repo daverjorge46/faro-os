@@ -11,6 +11,8 @@ export interface Device {
 export interface SystemState {
   systemName: string;
   agentName: string;
+  /** Calls from Faro Phone go through the engine's realtime voice (FARO_REALTIME_VOICE=on). */
+  realtimeVoice?: boolean;
   claimed: boolean;
   authenticated: boolean;
   device: Device | null;

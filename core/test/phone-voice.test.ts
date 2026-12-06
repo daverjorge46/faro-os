@@ -65,6 +65,7 @@ test('a call goes through the realtime voice, and back to the usual way if it fa
   const { PhoneVoice } = await import('../src/phone-voice.ts');
   const sent: Array<Record<string, unknown>> = [];
   const phones = { inCall: () => true, lastActionAt: 0, list: () => [], toCall: () => undefined, notify: () => undefined, toPhone: (_id: string, m: Record<string, unknown>) => sent.push(m) };
+  process.env.FARO_REALTIME_VOICE = 'on';
   const voice = new PhoneVoice({} as never, phones as never);
   const calls: Array<[string, Record<string, unknown>]> = [];
   const fake = voice as unknown as { request: (m: string, p: Record<string, unknown>) => Promise<unknown>; fire: (m: string, p: Record<string, unknown>) => void; onTalk: (p: Record<string, unknown>) => void };
@@ -95,4 +96,5 @@ test('a call goes through the realtime voice, and back to the usual way if it fa
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(calls.at(-1), ['talk.session.close', { sessionId: 's1' }]);
   assert.match(voice.seen.realtime, /fell back: quota/);
+  delete process.env.FARO_REALTIME_VOICE;
 });
