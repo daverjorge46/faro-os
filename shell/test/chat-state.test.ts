@@ -98,3 +98,11 @@ test('what the engine delivers with an answer is kept, from its own links only',
   const done = reduce(emptyChat, { event: 'chat', payload: { sessionKey: KEY, runId: 'm1', state: 'final', message: { content } } }, KEY, 2);
   assert.equal(done.messages.at(-1)?.media?.length, 2);
 });
+
+test("the engine's summary of older talk is not shown as the owner's message", () => {
+  const messages = fromHistory([
+    { role: 'user', content: [{ type: 'text', text: 'This session is being continued from a previous conversation that ran out of context. Summary: …' }], timestamp: 1 },
+    { role: 'user', content: [{ type: 'text', text: 'Hola' }], timestamp: 2 },
+  ]);
+  assert.deepEqual(messages.map((m) => m.text), ['Hola']);
+});

@@ -92,6 +92,9 @@ export function fromHistory(raw: unknown): ChatMessage[] {
     const text = item.role === 'user' ? withoutEnvelope(body) : body;
     // A mode's opening instructions: Faro's, not the owner's words.
     if (item.role === 'user' && text.startsWith(MODE_MARK)) return;
+    // The engine's summary of the older part of the conversation (kept in the history so the
+    // agent remembers it): not something the owner wrote.
+    if (item.role === 'user' && text.startsWith('This session is being continued from a previous conversation')) return;
     const media = mediaOf(item.content);
     if (!text && media.length === 0) return;
     messages.push({ id: `h${index}`, role: item.role, text, at: typeof item.timestamp === 'number' ? item.timestamp : 0, tools: [], ...(media.length ? { media } : {}) });
