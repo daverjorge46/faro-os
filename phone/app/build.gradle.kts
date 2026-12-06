@@ -47,4 +47,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Passkeys inside the app's Faro screen (WebView WebAuthn).
     implementation("androidx.webkit:webkit:1.14.0")
+    // Phrases of a call turned into text on the phone (Google's on-device speech recognition).
+    implementation("com.google.mlkit:genai-speech-recognition:1.0.0-alpha2")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }

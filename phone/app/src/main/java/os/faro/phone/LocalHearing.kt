@@ -1,66 +1,120 @@
 package os.faro.phone
 
 import android.content.Context
-import android.content.Intent
-import android.media.AudioFormat
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
+import com.google.mlkit.genai.common.DownloadStatus
+import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.speechrecognition.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Locale
 import java.util.concurrent.LinkedBlockingQueue
 
 /**
- * A phrase of a call turned into text on the phone itself (Google's on-device recognition),
- * while the owner says it: when the pause comes, the text is ready, instead of the phrase
- * going to the server to be transcribed there (about two seconds). Nothing leaves the phone
- * but the text. If the phone cannot (Android older than 13, no recognition for the language,
- * an error), the phrase goes to the server as before.
+ * A phrase of a call turned into text on the phone itself (Google's ML Kit speech recognition,
+ * its advanced model on phones that have it, like the Pixel 10), while the owner says it: when
+ * the pause comes, the text is ready, instead of the phrase going to the server to be
+ * transcribed there (about two seconds). Nothing leaves the phone but the text. If the phone
+ * cannot (older Android, the language still downloading, an error), the phrase goes to the
+ * server as before.
  *
- * The call's own microphone feeds it (the recognizer does not open one), so the echo
- * cancelling and the noise handling of the call stay the same.
+ * The call's own microphone feeds it, as it hears (16 kHz, real time), so the echo cancelling
+ * and the noise handling of the call stay the same.
  */
-@android.annotation.TargetApi(33)
-class LocalHearing private constructor(private val ctx: Context, private val inRate: Int, private val lang: String) {
+class LocalHearing private constructor(private val inRate: Int) {
 
     companion object {
         private const val RATE = 16_000
-        /** Languages the phone said it cannot recognise, until the app restarts. */
-        private val missing = mutableSetOf<String>()
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val main = Handler(Looper.getMainLooper())
+        private var client: SpeechRecognizer? = null
+        private var clientLang = ""
+        @Volatile private var ready = false
+        @Volatile private var preparing = false
+        /** One phrase at a time: the next waits for this one's text (else it goes to the server). */
+        @Volatile private var busy = false
         /** Why the last phrase was not heard here (for the call's diagnostics on the server). */
         @Volatile var problem = ""
             private set
 
-        /** Starts hearing a phrase, or null when the phone cannot. */
+        private fun localeFor(lang: String): Locale = if (lang.startsWith("en")) Locale.US else Locale("es", "ES")
+
+        /** Gets the phone ready for the call's language (the model may need downloading once). */
+        fun prepare(ctx: Context) {
+            if (Build.VERSION.SDK_INT < 31 || !Prefs.localHearing(ctx)) return
+            val lang = Prefs.voiceLang(ctx)
+            if ((ready || preparing) && clientLang == lang) return
+            preparing = true
+            ready = false
+            scope.launch {
+                try {
+                    try { client?.close() } catch (_: Exception) {}
+                    val options = speechRecognizerOptions {
+                        locale = localeFor(lang)
+                        preferredMode = SpeechRecognizerOptions.Mode.MODE_ADVANCED
+                    }
+                    val c = SpeechRecognition.getClient(options)
+                    client = c
+                    clientLang = lang
+                    when (c.checkStatus()) {
+                        FeatureStatus.AVAILABLE -> ready = true
+                        FeatureStatus.DOWNLOADABLE -> {
+                            problem = "downloading the language"
+                            c.download().collect { status ->
+                                if (status is DownloadStatus.DownloadCompleted) ready = true
+                                if (status is DownloadStatus.DownloadFailed) problem = "language download failed"
+                            }
+                        }
+                        FeatureStatus.DOWNLOADING -> problem = "the language is downloading"
+                        else -> problem = "not available on this phone"
+                    }
+                } catch (e: Exception) {
+                    problem = "could not start: ${e.javaClass.simpleName} ${e.message ?: ""}".take(110)
+                } finally {
+                    preparing = false
+                }
+            }
+        }
+
+        /** Starts hearing a phrase, or null when the phone cannot (then it goes to the server). */
         fun begin(ctx: Context, inRate: Int): LocalHearing? {
-            if (Build.VERSION.SDK_INT < 33) { problem = "Android older than 13"; return null }
+            if (Build.VERSION.SDK_INT < 31) { problem = "Android older than 12"; return null }
             if (!Prefs.localHearing(ctx)) { problem = "turned off"; return null }
-            if (Prefs.voiceLang(ctx) in missing) { problem = "no ${Prefs.voiceLang(ctx)} on the phone (download asked)"; return null }
-            if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)) { problem = "no on-device recognition"; return null }
-            return try { LocalHearing(ctx, inRate, Prefs.voiceLang(ctx)).also { it.start() } } catch (e: Exception) { problem = "could not start: ${e.javaClass.simpleName}"; null }
+            prepare(ctx)
+            val c = client
+            if (!ready || c == null) { if (problem.isBlank()) problem = "getting ready"; return null }
+            if (busy) { problem = "still hearing the phrase before"; return null }
+            return try { LocalHearing(inRate).also { it.start(c) } } catch (e: Exception) {
+                problem = "could not start: ${e.javaClass.simpleName}"
+                null
+            }
         }
     }
 
-    private val main = Handler(Looper.getMainLooper())
     private val pipe = ParcelFileDescriptor.createPipe()
     private val out: OutputStream = ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])
     private val queue = LinkedBlockingQueue<ByteArray>()
     private val end = ByteArray(0)
-    private var recognizer: SpeechRecognizer? = null
-    @Volatile private var text: String? = null
-    @Volatile private var over = false
+    private val finals = StringBuilder()
+    @Volatile private var partial = ""
+    @Volatile private var failed = false
     @Volatile private var finished = false
+    private var job: Job? = null
+    private var source: AudioSource? = null
     private var done: ((String?) -> Unit)? = null
     /** Where the resampling is between frames (24 kHz in, 16 kHz out). */
     private var carry = 0.0
 
-    // Written apart from the microphone's thread: the pipe can fill while the recognizer starts.
+    // Written apart from the microphone's thread, as the sound comes (real time, as it wants).
     private val writer = Thread({
         try {
             while (true) {
@@ -70,31 +124,37 @@ class LocalHearing private constructor(private val ctx: Context, private val inR
             }
         } catch (_: Exception) {}
         try { out.close() } catch (_: Exception) {}
-    }, "faro-hearing").also { it.start() }
+    }, "faro-hearing")
 
-    private fun start() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
-            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-            .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pipe[0])
-            .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
-            .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
-            .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, RATE)
-            // Faro decides when the phrase is over (its pause): the recognizer must not stop first.
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 15_000L)
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 15_000L)
-        main.post {
+    private fun start(c: SpeechRecognizer) {
+        busy = true
+        val audio = AudioSource.fromPfd(pipe[0], AudioSource.Mode.STREAMING)
+        source = audio
+        writer.start()
+        job = scope.launch {
             try {
-                val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx)
-                recognizer = r
-                r.setRecognitionListener(listener)
-                r.startListening(intent)
+                c.startRecognition(speechRecognizerRequest { audioSource = audio }).collect { response ->
+                    when (response) {
+                        is SpeechRecognizerResponse.PartialTextResponse -> partial = response.text
+                        is SpeechRecognizerResponse.FinalTextResponse -> {
+                            if (finals.isNotEmpty()) finals.append(' ')
+                            finals.append(response.text)
+                            partial = ""
+                        }
+                        is SpeechRecognizerResponse.ErrorResponse -> {
+                            problem = "error: $response".take(110)
+                            failed = true
+                        }
+                        else -> {}
+                    }
+                }
             } catch (e: Exception) {
-                problem = "recognizer failed: ${e.javaClass.simpleName}"
-                over = true
-                deliver()
+                if (!finished) {
+                    problem = "error: ${e.javaClass.simpleName} ${e.message ?: ""}".take(110)
+                    failed = true
+                }
+            } finally {
+                main.post { deliver() }
             }
         }
     }
@@ -117,70 +177,42 @@ class LocalHearing private constructor(private val ctx: Context, private val inR
     fun finish(then: (String?) -> Unit) {
         if (finished) return
         finished = true
-        done = then
-        // Heard before the end of the phrase: it may have stopped early, so the text is not trusted.
-        if (over) text = null
+        main.post { done = then }
         queue.offer(end)
-        main.postDelayed({
-            if (!over) problem = "no answer in 3 s"
-            over = true
-            deliver()
-        }, 3000)
-        deliver()
+        // The last words come right after the end of the sound; what is there after 2 s is the phrase.
+        main.postDelayed({ deliver(force = true) }, 2000)
     }
 
     /** The phrase was dropped (too short, muted). */
     fun cancel() {
         finished = true
-        done = null
+        main.post { done = null }
         queue.offer(end)
-        main.post { close() }
+        stop()
     }
 
-    private fun deliver() {
-        if (!over || !finished) return
+    private fun deliver(force: Boolean = false) {
         val then = done ?: return
+        if (!force && job?.isActive == true) return
         done = null
-        close()
-        then(text?.trim()?.takeIf { it.isNotEmpty() })
+        val text = (finals.toString() + " " + partial).trim()
+        stop()
+        if (failed && text.isEmpty()) return then(null)
+        if (text.isEmpty()) {
+            if (!failed) problem = "heard nothing"
+            return then(null)
+        }
+        then(text)
     }
 
-    private fun close() {
-        try { recognizer?.cancel() } catch (_: Exception) {}
-        try { recognizer?.destroy() } catch (_: Exception) {}
-        recognizer = null
-        try { pipe[0].close() } catch (_: Exception) {}
-    }
-
-    private val listener = object : RecognitionListener {
-        override fun onResults(results: Bundle?) {
-            val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-            // Results before Faro's end of the phrase are not the whole phrase.
-            text = if (finished) heard else null
-            if (!finished) problem = "stopped before the end of the phrase"
-            else if (heard.isNullOrBlank()) problem = "heard nothing"
-            over = true
-            deliver()
+    private fun stop() {
+        val c = client
+        val running = job
+        scope.launch {
+            try { if (running?.isActive == true) c?.stopRecognition() } catch (_: Exception) {}
+            running?.cancel()
+            try { source?.close() } catch (_: Exception) {}
+            busy = false
         }
-
-        override fun onError(error: Int) {
-            problem = "error $error"
-            if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) {
-                missing += lang
-                // The phone can fetch the language for next time (Android asks the owner if needed).
-                if (Build.VERSION.SDK_INT >= 33) try { recognizer?.triggerModelDownload(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)) } catch (_: Exception) {}
-            }
-            text = null
-            over = true
-            deliver()
-        }
-
-        override fun onReadyForSpeech(params: Bundle?) {}
-        override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(rmsdB: Float) {}
-        override fun onBufferReceived(buffer: ByteArray?) {}
-        override fun onEndOfSpeech() {}
-        override fun onPartialResults(partialResults: Bundle?) {}
-        override fun onEvent(eventType: Int, params: Bundle?) {}
     }
 }
