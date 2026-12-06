@@ -346,15 +346,22 @@ class Conversation(private val host: CallHost) {
                     hearing = null
                     if (phraseMs - quietMs >= 350) {
                         heardIt()
-                        if (local == null) host.sendSpeech(wav(phrase, rate))
-                        else {
+                        if (local == null) {
+                            note(LocalHearing.problem)
+                            host.sendSpeech(wav(phrase, rate))
+                        } else {
                             // The text from the phone, or the phrase to the server if it could not.
                             val sound = wav(phrase, rate)
                             val started = System.currentTimeMillis()
                             local.finish { text ->
                                 if (!active) return@finish
-                                if (text != null) host.sendHeard(text, System.currentTimeMillis() - started)
-                                else host.sendSpeech(sound)
+                                if (text != null) {
+                                    note("on the phone in ${System.currentTimeMillis() - started} ms")
+                                    host.sendHeard(text, System.currentTimeMillis() - started)
+                                } else {
+                                    note(LocalHearing.problem)
+                                    host.sendSpeech(sound)
+                                }
                             }
                         }
                     } else {
@@ -372,6 +379,14 @@ class Conversation(private val host: CallHost) {
             noise?.release()
             recorder.release()
         }
+    }
+
+    /** Tells Faro how the last phrase was turned into text (each change once, not every phrase). */
+    private var lastNote = ""
+    private fun note(text: String) {
+        if (text.isBlank() || text == lastNote) return
+        lastNote = text
+        host.hearingNote(text)
     }
 
     private fun pcmBytes(frames: List<ShortArray>): ByteArray {

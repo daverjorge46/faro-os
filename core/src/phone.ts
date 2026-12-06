@@ -193,6 +193,11 @@ export class PhoneChannel {
         if (phone.view.inCall && msg.data.length <= 64_000) this.onAudio?.(id, msg.data);
         return;
       }
+      if (msg.type === 'note' && typeof msg.text === 'string') {
+        // How the phone turned the last phrase into text (on the phone, or why not).
+        this.note(`hearing: ${str(msg.text, 120)}`);
+        return;
+      }
       if (msg.type === 'pcm-cancel') {
         if (phone.view.inCall) this.onInterrupt?.(id);
         return;

@@ -24,6 +24,8 @@ interface CallHost {
     fun sendSpeech(wav: ByteArray)
     /** A phrase the phone turned into text itself (how long that took after the pause, in ms). */
     fun sendHeard(text: String, ms: Long)
+    /** How phrases are being turned into text (for the diagnostics on the server). */
+    fun hearingNote(note: String) {}
     /** Sound of a realtime call, as it is heard (PCM16 mono). */
     fun sendAudio(pcm: ByteArray)
     /** The owner spoke over the agent in a realtime call. */
@@ -192,5 +194,9 @@ class CallLink(private val context: Context, private val onEnded: () -> Unit) : 
             ws.send(JSONObject().put("type", "ask").put("text", text.take(2000)).put("heard", ms).toString())
             Prefs.setCallState(context, "thinking")
         }
+    }
+
+    override fun hearingNote(note: String) {
+        socket?.send(JSONObject().put("type", "note").put("text", note.take(120)).toString())
     }
 }

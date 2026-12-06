@@ -33,13 +33,17 @@ class LocalHearing private constructor(private val ctx: Context, private val inR
         private const val RATE = 16_000
         /** Languages the phone said it cannot recognise, until the app restarts. */
         private val missing = mutableSetOf<String>()
+        /** Why the last phrase was not heard here (for the call's diagnostics on the server). */
+        @Volatile var problem = ""
+            private set
 
         /** Starts hearing a phrase, or null when the phone cannot. */
         fun begin(ctx: Context, inRate: Int): LocalHearing? {
-            if (Build.VERSION.SDK_INT < 33) return null
-            if (!Prefs.localHearing(ctx) || Prefs.voiceLang(ctx) in missing) return null
-            if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)) return null
-            return try { LocalHearing(ctx, inRate, Prefs.voiceLang(ctx)).also { it.start() } } catch (_: Exception) { null }
+            if (Build.VERSION.SDK_INT < 33) { problem = "Android older than 13"; return null }
+            if (!Prefs.localHearing(ctx)) { problem = "turned off"; return null }
+            if (Prefs.voiceLang(ctx) in missing) { problem = "no ${Prefs.voiceLang(ctx)} on the phone (download asked)"; return null }
+            if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)) { problem = "no on-device recognition"; return null }
+            return try { LocalHearing(ctx, inRate, Prefs.voiceLang(ctx)).also { it.start() } } catch (e: Exception) { problem = "could not start: ${e.javaClass.simpleName}"; null }
         }
     }
 
@@ -87,7 +91,8 @@ class LocalHearing private constructor(private val ctx: Context, private val inR
                 recognizer = r
                 r.setRecognitionListener(listener)
                 r.startListening(intent)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                problem = "recognizer failed: ${e.javaClass.simpleName}"
                 over = true
                 deliver()
             }
@@ -116,7 +121,11 @@ class LocalHearing private constructor(private val ctx: Context, private val inR
         // Heard before the end of the phrase: it may have stopped early, so the text is not trusted.
         if (over) text = null
         queue.offer(end)
-        main.postDelayed({ over = true; deliver() }, 3000)
+        main.postDelayed({
+            if (!over) problem = "no answer in 3 s"
+            over = true
+            deliver()
+        }, 3000)
         deliver()
     }
 
@@ -148,11 +157,14 @@ class LocalHearing private constructor(private val ctx: Context, private val inR
             val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
             // Results before Faro's end of the phrase are not the whole phrase.
             text = if (finished) heard else null
+            if (!finished) problem = "stopped before the end of the phrase"
+            else if (heard.isNullOrBlank()) problem = "heard nothing"
             over = true
             deliver()
         }
 
         override fun onError(error: Int) {
+            problem = "error $error"
             if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) {
                 missing += lang
                 // The phone can fetch the language for next time (Android asks the owner if needed).

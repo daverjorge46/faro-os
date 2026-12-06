@@ -1,4 +1,5 @@
 import { MODE_MARK } from './modes.ts';
+import { withoutVoiceTags } from './voice-tags.ts';
 /**
  * What the chat shows, worked out from the engine's history and live events.
  * Pure functions, so the rules can be tested without a browser or an engine.
@@ -55,11 +56,13 @@ export const emptyChat: ChatState = { messages: [], run: null, settled: null, st
 type Raw = Record<string, unknown>;
 
 function textOf(content: unknown): string {
-  if (typeof content === 'string') return content;
+  if (typeof content === 'string') return withoutVoiceTags(content);
   if (!Array.isArray(content)) return '';
-  return content
-    .map((part) => (part && typeof part === 'object' && (part as Raw).type === 'text' && typeof (part as Raw).text === 'string' ? ((part as Raw).text as string) : ''))
-    .join('');
+  return withoutVoiceTags(
+    content
+      .map((part) => (part && typeof part === 'object' && (part as Raw).type === 'text' && typeof (part as Raw).text === 'string' ? ((part as Raw).text as string) : ''))
+      .join(''),
+  );
 }
 
 /** What an answer carries besides words. Only the engine's own links are taken: a path on this site. */

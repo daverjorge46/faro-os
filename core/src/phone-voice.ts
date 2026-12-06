@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { withoutVoiceTags } from './voice-tags.ts';
 import { modeAskedFor, modeMemoryPath, modeOpening, modeSession } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
@@ -23,7 +24,7 @@ type Raw = Record<string, unknown>;
 
 /** Plain words for the voice: no Markdown, code or links read out symbol by symbol. */
 export function speakable(text: string): string {
-  let out = text
+  let out = withoutVoiceTags(text)
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
@@ -322,7 +323,7 @@ export class PhoneVoice {
     if (runId && this.dropped.has(runId)) return;
     if (runId !== this.stream.runId) this.stream = { runId, text: '', said: 0, parts: 0 };
     if (runId && this.running && !this.running.runId) this.running.runId = runId;
-    const text = textOf((payload.message as Raw | undefined)?.content);
+    const text = withoutVoiceTags(textOf((payload.message as Raw | undefined)?.content));
     if (this.turn && !this.turn.firstWords && text) this.turn.firstWords = Date.now() - this.turn.at;
     const over = payload.state === 'final' || payload.state === 'error' || payload.state === 'aborted';
     if (this.turn && over && this.turn.done === 0) this.turn.done = Date.now() - this.turn.at;

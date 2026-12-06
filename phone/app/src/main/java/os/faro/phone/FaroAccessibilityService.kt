@@ -636,6 +636,10 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         socket?.send(JSONObject().put("type", "pcm").put("data", android.util.Base64.encodeToString(pcm, android.util.Base64.NO_WRAP)).toString())
     }
 
+    override fun hearingNote(note: String) {
+        socket?.send(JSONObject().put("type", "note").put("text", note.take(120)).toString())
+    }
+
     override fun interruptRealtime() {
         socket?.send(JSONObject().put("type", "pcm-cancel").toString())
         speakingNow = false
