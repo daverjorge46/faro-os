@@ -187,3 +187,162 @@ export function VoiceSection({ agentName, onError }: { agentName: string; onErro
     </form>
   );
 }
+
+/** What the realtime voice says when a session opens: collected and played as it comes. */
+async function hearGreeting(gw: Gateway, voice: string, language: string, events: Set<(payload: Record<string, unknown>) => void>): Promise<void> {
+  const context = new AudioContext({ sampleRate: 24_000 });
+  let at = 0;
+  let sessionId = '';
+  let relayId = '';
+  let heard = 0;
+  let finish: () => void = () => undefined;
+  const over = new Promise<void>((resolve) => (finish = resolve));
+  const listener = (payload: Record<string, unknown>) => {
+    const envelope = (payload.talkEvent ?? {}) as Record<string, unknown>;
+    if (!relayId || (payload.relaySessionId !== relayId && envelope.sessionId !== relayId)) return;
+    const type = payload.type ?? envelope.type;
+    if (type === 'audio' && typeof payload.audioBase64 === 'string') {
+      const bytes = Uint8Array.from(atob(payload.audioBase64), (c) => c.charCodeAt(0));
+      const samples = new Int16Array(bytes.buffer, 0, Math.floor(bytes.length / 2));
+      const buffer = context.createBuffer(1, samples.length, 24_000);
+      const channel = buffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) channel[i] = samples[i]! / 32768;
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(context.destination);
+      at = Math.max(at, context.currentTime + 0.05);
+      source.start(at);
+      at += buffer.duration;
+      heard += buffer.duration;
+      // A few seconds are enough to know the voice.
+      if (heard > 7) finish();
+    }
+    if (type === 'audioDone' || type === 'responseDone' || type === 'error' || type === 'close') finish();
+  };
+  events.add(listener);
+  try {
+    const created = await gw.request<{ sessionId?: string; relaySessionId?: string }>(
+      'talk.session.create',
+      { sessionKey: 'main', mode: 'realtime', transport: 'gateway-relay', brain: 'agent-consult', voice, language },
+      20_000,
+    );
+    sessionId = created.sessionId ?? '';
+    relayId = created.relaySessionId ?? sessionId;
+    await Promise.race([over, new Promise((resolve) => window.setTimeout(resolve, 15_000))]);
+    // Let what is already scheduled finish playing.
+    await new Promise((resolve) => window.setTimeout(resolve, Math.max(0, (at - context.currentTime) * 1000)));
+    if (!heard) throw new Error(t.voiceNoSound);
+  } finally {
+    events.delete(listener);
+    if (sessionId) await gw.request('talk.session.close', { sessionId }).catch(() => undefined);
+    void context.close();
+  }
+}
+
+/**
+ * The voice of calls from Faro Phone (the engine's realtime voice). It is the engine's own
+ * setting (`talk.realtime.speakerVoice`); the voices are those of the model the engine uses.
+ */
+export function CallVoiceSection({ onError }: { onError: (error: unknown) => void }) {
+  const gateway = useRef<Gateway | null>(null);
+  const events = useRef(new Set<(payload: Record<string, unknown>) => void>());
+  const [voices, setVoices] = useState<string[] | null>(null);
+  const [voice, setVoice] = useState('');
+  const [saved, setSaved] = useState('');
+  const [missing, setMissing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    const gw = new Gateway({
+      onStatus: () => undefined,
+      onEvent: (event) => {
+        if (event.event === 'talk.event') for (const listener of events.current) listener(event.payload);
+      },
+      onReady: () => {
+        void (async () => {
+          const config = await gw.request<{ config?: { talk?: { realtime?: { speakerVoice?: string; model?: string } } } }>('config.get', {});
+          const realtime = config.config?.talk?.realtime ?? {};
+          // The list of voices is ready a moment after the engine starts.
+          let catalog: { realtime?: { ready?: boolean; providers?: Array<{ id: string; configured?: boolean; defaultModel?: string; voices?: string[]; activeVoices?: string[]; voicesByModel?: Record<string, string[]> }>; activeProvider?: string } } = {};
+          for (let i = 0; i < 12; i++) {
+            catalog = await gw.request<typeof catalog>('talk.catalog', {}).catch(() => ({}));
+            if (catalog.realtime) break;
+            await new Promise((resolve) => window.setTimeout(resolve, 500));
+          }
+          const provider = catalog.realtime?.providers?.find((p) => p.id === catalog.realtime?.activeProvider) ?? catalog.realtime?.providers?.find((p) => p.configured);
+          if (!catalog.realtime?.ready || !provider) {
+            setMissing(true);
+            setVoices([]);
+            return;
+          }
+          const model = realtime.model ?? provider.defaultModel ?? '';
+          const list = provider.voicesByModel?.[model] ?? provider.activeVoices ?? provider.voices ?? [];
+          const current = realtime.speakerVoice ?? list[0] ?? '';
+          setVoices(list);
+          setVoice((existing) => existing || current);
+          setSaved((existing) => existing || current);
+        })().catch(onError);
+      },
+    });
+    gateway.current = gw;
+    gw.start();
+    return () => gw.stop();
+  }, [onError]);
+
+  if (!voices) return <p className="muted">{t.loading}</p>;
+  if (missing) return <p className="muted">{t.callVoiceMissing}</p>;
+
+  const save = async () => {
+    const gw = gateway.current;
+    if (!gw) throw new Error('offline');
+    const { hash } = await gw.request<{ hash?: string }>('config.get', {});
+    await gw.request('config.patch', { raw: JSON.stringify({ talk: { realtime: { speakerVoice: voice } } }), ...(hash ? { baseHash: hash } : {}) });
+    setSaved(voice);
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    save()
+      .then(() => {
+        setDone(true);
+        window.setTimeout(() => setDone(false), 1500);
+      })
+      .catch(onError)
+      .finally(() => setBusy(false));
+  };
+  const listen = () => {
+    const gw = gateway.current;
+    if (!gw) return;
+    setBusy(true);
+    hearGreeting(gw, voice, lang.startsWith('en') ? 'en' : 'es', events.current)
+      .catch(onError)
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <form className="settings voice-settings" onSubmit={submit}>
+      <h3>{t.callVoiceTitle}</h3>
+      <p className="muted">{t.callVoiceIntro}</p>
+      <label>
+        <span>{t.voiceName}</span>
+        <select value={voice} onChange={(e) => setVoice(e.target.value)}>
+          {voice && !voices.includes(voice) && <option value={voice}>{voice}</option>}
+          {voices.map((v) => (
+            <option key={v} value={v}>
+              {v.charAt(0).toUpperCase() + v.slice(1)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="voice-buttons">
+        <button type="button" className="button quiet" onClick={listen} disabled={busy || !voice}>
+          {busy ? t.callVoiceWait : t.voiceListen}
+        </button>
+        <button type="submit" className="button" disabled={busy || voice === saved}>
+          {done ? t.saved : t.save}
+        </button>
+      </div>
+    </form>
+  );
+}

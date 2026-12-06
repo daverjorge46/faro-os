@@ -5627,3 +5627,15 @@ button.chat-title {
   grid-template-columns: minmax(0, 1fr);
   overflow-x: hidden;
 }
+
+/* The voice of calls, under the chat's voice. */
+.voice-settings + .voice-settings {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.voice-settings h3 {
+  margin: 0;
+  font-size: 1rem;
+}
