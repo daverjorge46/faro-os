@@ -7,6 +7,7 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.common.audio.AudioSource
 import com.google.mlkit.genai.speechrecognition.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -211,7 +212,7 @@ class LocalHearing private constructor(private val inRate: Int) {
         scope.launch {
             try { if (running?.isActive == true) c?.stopRecognition() } catch (_: Exception) {}
             running?.cancel()
-            try { source?.close() } catch (_: Exception) {}
+            try { pipe[0].close() } catch (_: Exception) {}
             busy = false
         }
     }
