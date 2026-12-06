@@ -116,7 +116,7 @@ export function withSendFailure(state: ChatState, id: string, reason: string): C
 function settle(state: ChatState, runId: string, text: string, at: number, failed?: string, media: Media[] = []): ChatState {
   if (state.settled === runId) return state;
   const run = state.run?.runId === runId ? state.run : null;
-  const body = text.trim() || run?.text.trim() || '';
+  const body = text.trim() || withoutVoiceTags(run?.text ?? '').trim();
   const messages = state.messages.map((m) => (m.pending ? { ...m, pending: false } : m));
   if (body || failed || run?.tools.length || media.length) {
     messages.push({ id: `r${runId}`, role: 'assistant', text: body, at, tools: run?.tools ?? [], ...(failed ? { failed } : {}), ...(media.length ? { media } : {}) });

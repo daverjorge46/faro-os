@@ -1,4 +1,5 @@
 import { useTranslated } from './translate.ts';
+import { withoutVoiceTags } from './voice-tags.ts';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import type { SystemState } from './api.ts';
@@ -1308,7 +1309,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             <div className="chat-row agent live">
               <Tools tools={run.tools} />
               <BrowserCard tools={run.tools} />
-              {run.text ? <Markdown text={run.text} /> : <p className="chat-thinking">{fill(t.voiceThinking, { agent })}</p>}
+              {run.text ? <Markdown text={withoutVoiceTags(run.text)} /> : <p className="chat-thinking">{fill(t.voiceThinking, { agent })}</p>}
             </div>
           )}
         </div>
@@ -1527,7 +1528,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             call={carCall}
             muted={nativeCall ? appMuted : muted}
             heard={heard || (lastAsk?.text ?? '').slice(0, 160)}
-            answer={(chat.run?.text || lastAnswer?.text || '').replace(/^MEDIA:.*$/gm, '').replace(/\*\*|__|`+|^#+\s*|^>\s*/gm, '').trim().slice(0, 600)}
+            answer={withoutVoiceTags(chat.run?.text || lastAnswer?.text || '').replace(/^MEDIA:.*$/gm, '').replace(/\*\*|__|`+|^#+\s*|^>\s*/gm, '').trim().slice(0, 600)}
             working={!!chat.run}
             onCall={() => (nativeCall ? toggleAppCall() : voice === 'off' ? startCall() : endVoice())}
             onMute={() => (nativeCall ? toggleAppMute() : toggleMute())}

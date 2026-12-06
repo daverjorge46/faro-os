@@ -428,7 +428,7 @@ export class Brain {
     const manifest = [
       '---',
       `name: ${CHAT_SKILL}`,
-      'description: How to hand a file to the owner, and how the owner hands you a secret. Whenever you create or fetch a file for them (image, screenshot, PDF, Word, Excel, audio, video), save it inside your workspace and write a line `MEDIA: <path>` on its own in your answer. The chat then shows it in place. Files the owner attaches arrive as paths under /var/lib/faro-inbox; read them from there.',
+      'description: How to hand a file to the owner, and how the owner hands you a secret. Whenever you create or fetch a file for them (image, screenshot, PDF, Word, Excel, audio, video), save it inside your workspace and write a line `MEDIA: <path>` on its own in your answer. The chat then shows it in place. Files the owner attaches arrive as paths under /var/lib/faro-inbox; read them from there. In Faro and its phone calls Faro speaks your answers itself: write them once as plain text, never with [[tts]] tags.',
       '---',
       '',
       '# Showing files in the chat',

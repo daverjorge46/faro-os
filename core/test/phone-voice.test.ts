@@ -104,8 +104,9 @@ test("the engine's voice tags are neither shown nor read aloud", async () => {
   const { speakable } = await import('../src/phone-voice.ts');
   const both = '[[tts:text]]¡Qué bueno! Me alegra que me oigas.[[/tts:text]]\n\n¡Qué bueno, George! Dime en qué te ayudo.';
   assert.equal(withoutVoiceTags(both), '¡Qué bueno, George! Dime en qué te ayudo.');
-  // Still being written: the voice block is hidden until it ends.
-  assert.equal(withoutVoiceTags('[[tts:text]]¡Qué bueno! Me ale'), '');
+  // The voice block is all there is: its words stay, the tags go.
+  assert.equal(withoutVoiceTags('[[tts:text]]Te leo muy bien, George.[[/tts:text]]'), 'Te leo muy bien, George.');
+  assert.equal(withoutVoiceTags('[[tts:text]]¡Qué bueno! Me ale'), '¡Qué bueno! Me ale');
   assert.equal(speakable('[[tts]]Hola, George.'), 'Hola, George.');
   assert.equal(withoutVoiceTags('Sin etiquetas [[enlace]]'), 'Sin etiquetas [[enlace]]');
 });
