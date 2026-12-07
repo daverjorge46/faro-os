@@ -27,6 +27,7 @@ class NortonMediaService : MediaBrowserService() {
     private val prefs by lazy { Prefs.of(this) }
     private val changed = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "call-state" || key == "talking") show()
+        if (key == "car-menu") { notifyChildrenChanged(ROOT); notifyChildrenChanged(MODES); notifyChildrenChanged(CHATS) }
     }
 
     private val agent get() = Prefs.agent(this) ?: getString(R.string.agent_default)
@@ -36,7 +37,7 @@ class NortonMediaService : MediaBrowserService() {
         session = MediaSession(this, "Norton").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() = start()
-                override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) = start()
+                override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) = pick(mediaId)
                 override fun onPause() = end()
                 override fun onStop() = end()
                 override fun onCustomAction(action: String, extras: Bundle?) {
@@ -55,6 +56,7 @@ class NortonMediaService : MediaBrowserService() {
     }
 
     override fun onDestroy() {
+        carConnected = false
         prefs.unregisterOnSharedPreferenceChangeListener(changed)
         session.release()
         super.onDestroy()
@@ -62,26 +64,60 @@ class NortonMediaService : MediaBrowserService() {
 
     override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot? {
         if (clientPackageName !in ALLOWED && clientPackageName != packageName) return null
+        if (clientPackageName in ALLOWED) carConnected = true
         session.isActive = true
         return BrowserRoot(ROOT, null)
     }
 
+    /**
+     * The car screen's menu: talk with the agent (the main conversation), the modes, and the
+     * latest conversations; picking one starts the call in it. Faro sends the list to the phone.
+     */
     override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowser.MediaItem>>) {
-        if (parentId != ROOT) {
-            result.sendResult(mutableListOf())
-            return
+        val menu = try { org.json.JSONObject(Prefs.carMenu(this)) } catch (_: Exception) { org.json.JSONObject() }
+        val english = Prefs.voiceLang(this).startsWith("en")
+        val items = mutableListOf<MediaBrowser.MediaItem>()
+        fun playable(id: String, title: String, subtitle: String?) =
+            items.add(MediaBrowser.MediaItem(MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(subtitle).build(), MediaBrowser.MediaItem.FLAG_PLAYABLE))
+        fun folder(id: String, title: String, subtitle: String?) =
+            items.add(MediaBrowser.MediaItem(MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(subtitle).build(), MediaBrowser.MediaItem.FLAG_BROWSABLE))
+        when (parentId) {
+            ROOT -> {
+                playable(TALK, getString(R.string.car_talk, agent), getString(R.string.car_hint))
+                val modes = menu.optJSONArray("modes")
+                if (modes != null && modes.length() > 0) folder(MODES, getString(R.string.car_modes), getString(R.string.car_modes_sub))
+                val chats = menu.optJSONArray("conversations")
+                if (chats != null && chats.length() > 0) folder(CHATS, getString(R.string.car_chats), getString(R.string.car_chats_sub))
+            }
+            MODES -> {
+                val modes = menu.optJSONArray("modes") ?: org.json.JSONArray()
+                for (i in 0 until modes.length()) {
+                    val m = modes.optJSONObject(i) ?: continue
+                    val name = m.optString(if (english) "en" else "es").ifBlank { m.optString("es") }
+                    playable(PICK + m.optString("key"), "${m.optString("icon")} $name".trim(), null)
+                }
+            }
+            CHATS -> {
+                val chats = menu.optJSONArray("conversations") ?: org.json.JSONArray()
+                for (i in 0 until chats.length()) {
+                    val c = chats.optJSONObject(i) ?: continue
+                    val at = c.optLong("at")
+                    val title = c.optString("title").ifBlank {
+                        if (at > 0) getString(R.string.car_chat_started, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(at)))
+                        else getString(R.string.car_chats)
+                    }
+                    playable(PICK + c.optString("key"), title, null)
+                }
+            }
         }
-        val talk = MediaDescription.Builder()
-            .setMediaId(TALK)
-            .setTitle(getString(R.string.car_talk, agent))
-            .setSubtitle(getString(R.string.car_hint))
-            .build()
-        result.sendResult(mutableListOf(MediaBrowser.MediaItem(talk, MediaBrowser.MediaItem.FLAG_PLAYABLE)))
+        result.sendResult(items)
     }
 
     /** What the car's screen shows: the call's state, with play (talk), pause (hang up) and mute. */
     private fun show() {
         val talking = Prefs.talking(this)
+        // The conversation the call is in (a mode, a conversation), or the agent's name.
+        val shownTitle = Prefs.callTitle(this)?.takeIf { talking } ?: agent
         val line = when {
             !talking -> getString(R.string.car_off, agent)
             Conversation.muted -> getString(R.string.car_muted)
@@ -95,9 +131,9 @@ class NortonMediaService : MediaBrowserService() {
         session.setMetadata(
             MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, TALK)
-                .putString(MediaMetadata.METADATA_KEY_TITLE, agent)
+                .putString(MediaMetadata.METADATA_KEY_TITLE, shownTitle)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, line)
-                .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, agent)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, shownTitle)
                 .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, line)
                 .build()
         )
@@ -118,6 +154,34 @@ class NortonMediaService : MediaBrowserService() {
 
     /** Why the call could not start, shown on the car's screen until the next try. */
     private var problem: String? = null
+
+    /** Something picked on the car screen: talk in that conversation (the main one for "Talk"). */
+    private fun pick(mediaId: String?) {
+        val key = mediaId?.takeIf { it.startsWith(PICK) }?.removePrefix(PICK)?.takeIf { it.isNotBlank() }
+        val title = if (key == null) null else titleOf(key)
+        Prefs.setCallTarget(this, key ?: "main", title)
+        if (Prefs.talking(this)) {
+            // Already in a call: it ends, and starts again in the conversation picked.
+            FaroVoiceService.end(this)
+            android.os.Handler(mainLooper).postDelayed({ start() }, 900)
+            return
+        }
+        start()
+    }
+
+    private fun titleOf(key: String): String? {
+        val menu = try { org.json.JSONObject(Prefs.carMenu(this)) } catch (_: Exception) { return null }
+        val english = Prefs.voiceLang(this).startsWith("en")
+        for (list in listOf("modes", "conversations")) {
+            val items = menu.optJSONArray(list) ?: continue
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                if (item.optString("key") != key) continue
+                return if (list == "modes") "${item.optString("icon")} ${item.optString(if (english) "en" else "es")}".trim() else item.optString("title").ifBlank { null }
+            }
+        }
+        return null
+    }
 
     /** Starts the call on the phone, as the bubble or the power button do. */
     private fun start() {
@@ -146,9 +210,15 @@ class NortonMediaService : MediaBrowserService() {
     }
 
     companion object {
+        /** Android Auto is showing the agent (the phone is in the car): calls go through the car's speakers. */
+        @Volatile var carConnected = false
+            private set
         private const val ROOT = "norton-root"
         private const val TALK = "norton-talk"
         private const val MUTE = "norton-mute"
+        private const val MODES = "norton-modes"
+        private const val CHATS = "norton-chats"
+        private const val PICK = "pick:"
 
         /** Android Auto on the phone, and Android Automotive's media centre. */
         private val ALLOWED = setOf(

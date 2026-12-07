@@ -34,6 +34,18 @@ object Prefs {
     /** On a tablet, apps opened from the car view go beside Faro (split screen). */
     fun splitApps(c: Context): Boolean = of(c).getBoolean("split-apps", true)
     fun setSplitApps(c: Context, on: Boolean) = of(c).edit().putBoolean("split-apps", on).apply()
+    /** What the car screen lists (modes, latest conversations), as Faro last sent it. */
+    fun carMenu(c: Context): String = of(c).getString("car-menu", "") ?: ""
+    fun setCarMenu(c: Context, json: String) = of(c).edit().putString("car-menu", json).apply()
+    /** The conversation chosen on the car screen for the next call, and its name (shown there). */
+    fun setCallTarget(c: Context, key: String?, title: String?) = of(c).edit().putString("call-target", key).putString("call-title", title).apply()
+    fun callTitle(c: Context): String? = of(c).getString("call-title", null)
+    /** The chosen conversation, once: the call that starts takes it. */
+    fun takeCallTarget(c: Context): String? {
+        val key = of(c).getString("call-target", null)
+        if (key != null) of(c).edit().remove("call-target").apply()
+        return key
+    }
     /** In a call, the phone turns what the owner says into text itself (else the server does). */
     fun localHearing(c: Context): Boolean = of(c).getBoolean("local-hearing", true)
     fun setLocalHearing(c: Context, on: Boolean) = of(c).edit().putBoolean("local-hearing", on).apply()

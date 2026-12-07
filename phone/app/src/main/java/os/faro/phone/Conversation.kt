@@ -90,8 +90,38 @@ class Conversation(private val host: CallHost) {
 
     // ---- audio routing: like a phone call ----------------------------------------------------
 
+    /**
+     * In the car with Android Auto (and no Bluetooth hands-free, as with a USB cable), the call
+     * is not a phone call: the agent's voice goes out as media, which Android Auto plays through
+     * the car's speakers, and the music stops while the call lasts (it comes back after).
+     */
+    @Volatile var inCar = false
+        private set
+    private var focus: android.media.AudioFocusRequest? = null
+
+    private fun carAttributes(): AudioAttributes =
+        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+
+    /** How the agent's voice is played: as a call, or in the car as media. */
+    fun voiceAttributes(): AudioAttributes =
+        if (inCar) carAttributes()
+        else AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+
     private fun enterCall() {
         previousMode = audio.mode
+        val handsFree = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET }
+        // Android Auto showing the agent, or the phone in car mode (Android Auto running).
+        val carMode = host.ctx.getSystemService(android.app.UiModeManager::class.java)?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_CAR
+        inCar = (NortonMediaService.carConnected || carMode) && !handsFree
+        if (inCar) {
+            val request = android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(carAttributes())
+                .setOnAudioFocusChangeListener { }
+                .build()
+            focus = request
+            try { audio.requestAudioFocus(request) } catch (_: Exception) {}
+            return
+        }
         audio.mode = AudioManager.MODE_IN_COMMUNICATION
         // Headphones if there are any (Bluetooth first), otherwise the loudspeaker, hands-free.
         val preferred = listOf(
@@ -116,6 +146,12 @@ class Conversation(private val host: CallHost) {
     }
 
     private fun leaveCall() {
+        if (inCar) {
+            focus?.let { try { audio.abandonAudioFocusRequest(it) } catch (_: Exception) {} }
+            focus = null
+            inCar = false
+            return
+        }
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             try { audio.clearCommunicationDevice() } catch (_: Exception) {}
         } else {
@@ -160,12 +196,7 @@ class Conversation(private val host: CallHost) {
         try {
             file.writeBytes(bytes)
             val p = MediaPlayer()
-            p.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-            )
+            p.setAudioAttributes(voiceAttributes())
             p.setDataSource(file.path)
             playerDone = onDone
             p.setOnCompletionListener { finishVoice() }
@@ -311,6 +342,17 @@ class Conversation(private val host: CallHost) {
                 // While the agent speaks, what is left of its echo must not count as the owner:
                 // it takes a clearly louder, longer sound to interrupt it.
                 val talking = speaking
+                // In the car the agent's voice comes from the car's speakers, all around the
+                // phone: it would hear itself. While it speaks, nothing is heard (no talking over it).
+                if (talking && inCar) {
+                    inPhrase = false
+                    loud = 0
+                    hearing?.cancel()
+                    hearing = null
+                    phrase.clear()
+                    preroll.clear()
+                    continue
+                }
                 val threshold = maxOf(floor * 3.0, 220.0) * (if (talking) 2.4 else 1.0)
                 val needed = if (talking) 9 else 4
                 if (!inPhrase) {
@@ -429,7 +471,7 @@ class Conversation(private val host: CallHost) {
                 val bytes = try { android.util.Base64.decode(msg.optString("data"), android.util.Base64.DEFAULT) } catch (_: Exception) { return true }
                 // The phone's own voice for the agent stops: the provider's comes now.
                 if (player != null) stopVoice()
-                val out = pcm ?: PcmStream(outRate, {
+                val out = pcm ?: PcmStream(outRate, voiceAttributes(), {
                     main.post {
                         speaking = true
                         host.conversationState("speaking")
@@ -479,7 +521,7 @@ class Conversation(private val host: CallHost) {
  * The agent's voice as it arrives in a realtime call, played straight away (as a phone call
  * plays the other side). `clear` drops what has not been played: the owner spoke over it.
  */
-class PcmStream(private val rate: Int, private val onStart: () -> Unit, private val onDrained: () -> Unit) {
+class PcmStream(private val rate: Int, private val attributes: AudioAttributes, private val onStart: () -> Unit, private val onDrained: () -> Unit) {
 
     @Volatile var playing = false
         private set
@@ -492,7 +534,7 @@ class PcmStream(private val rate: Int, private val onStart: () -> Unit, private 
         val format = AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
         val minimum = android.media.AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         android.media.AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setAudioAttributes(attributes)
             .setAudioFormat(format)
             .setTransferMode(android.media.AudioTrack.MODE_STREAM)
             .setBufferSizeInBytes(maxOf(minimum, rate / 5 * 2)) // about 200 ms

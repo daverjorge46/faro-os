@@ -126,4 +126,9 @@
     <string name="car_mute">Silenciar</string>
     <string name="car_unmute">Activar micro</string>
     <string name="car_need_mic">Abre %1$s en el móvil una vez y permite el micrófono; luego prueba otra vez.</string>
+    <string name="car_modes">Modos</string>
+    <string name="car_modes_sub">Habla en un modo: picante, serio, cuentacuentos…</string>
+    <string name="car_chats">Conversaciones</string>
+    <string name="car_chats_sub">Sigue hablando en una de las últimas</string>
+    <string name="car_chat_started">Conversación del %1$s</string>
 </resources>

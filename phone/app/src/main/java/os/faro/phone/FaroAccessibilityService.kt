@@ -276,6 +276,10 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
                 if (agent.isNotBlank()) Prefs.setAgent(this, agent.take(40))
                 return
             }
+            "car-menu" -> {
+                Prefs.setCarMenu(this, msg.toString().take(20_000))
+                return
+            }
             "asked" -> {
                 if (!msg.optBoolean("ok")) strip("⚠️ " + getString(R.string.ask_failed, msg.optString("error")), null)
                 return
@@ -567,7 +571,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         Prefs.setTalking(this, on)
         if (!on) Prefs.setCallState(this, "off")
         // Faro sends the agent's answers as its own voice while a call is on.
-        socket?.send(JSONObject().put("type", "call").put("on", on).put("lang", Prefs.voiceLang(this)).toString())
+        socket?.send(JSONObject().put("type", "call").put("on", on).put("lang", Prefs.voiceLang(this)).apply { if (on) Prefs.takeCallTarget(this)?.let { put("session", it) } }.toString())
         if (on) strip(listeningLine(), getString(R.string.conv_hint))
         else if (bubble.shown) strip(getString(R.string.conv_ended), null)
     }

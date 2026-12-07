@@ -123,6 +123,7 @@ class CallLink(private val context: Context, private val onEnded: () -> Unit) : 
         if (conversation.realtimeMessage(msg.optString("type"), msg)) return
         when (msg.optString("type")) {
             "welcome" -> msg.optString("agent").takeIf { it.isNotBlank() }?.let { Prefs.setAgent(context, it.take(40)) }
+            "car-menu" -> Prefs.setCarMenu(context, msg.toString().take(20_000))
             "heard" -> if (msg.optString("text").isBlank()) conversationListening() else Prefs.setCallState(context, "thinking")
             "asked" -> if (!msg.optBoolean("ok")) conversationListening()
             "voice" -> {
@@ -145,7 +146,7 @@ class CallLink(private val context: Context, private val onEnded: () -> Unit) : 
     override fun conversationChanged(on: Boolean) {
         Prefs.setTalking(context, on)
         Prefs.setCallState(context, if (on) "listening" else "off")
-        socket?.send(JSONObject().put("type", "call").put("on", on).put("lang", Prefs.voiceLang(context)).toString())
+        socket?.send(JSONObject().put("type", "call").put("on", on).put("lang", Prefs.voiceLang(context)).apply { if (on) Prefs.takeCallTarget(context)?.let { put("session", it) } }.toString())
         // The call stopped by itself (the microphone failed): the service ends with it.
         if (!on && !closed) main.post { onEnded() }
     }

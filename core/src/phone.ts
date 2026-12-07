@@ -119,8 +119,10 @@ export class PhoneChannel {
   voiceFor: ((text: string) => Promise<{ data: string; mime: string } | null>) | undefined;
   /** Turns a phrase recorded on the phone into text (faro-stt). */
   onTranscribe: ((audio: Buffer, lang: string) => Promise<string>) | undefined;
-  /** A phone's call with the agent started or ended (its voice language with it). */
-  onCall: ((phoneId: string, on: boolean, lang: string) => void) | undefined;
+  /** A phone's call with the agent started or ended (its voice language with it, and the conversation chosen on the car screen). */
+  onCall: ((phoneId: string, on: boolean, lang: string, session?: string) => void) | undefined;
+  /** What the car screen lists: the modes and the latest conversations. */
+  onMenu: (() => Promise<Record<string, unknown>>) | undefined;
   /** Live sound from a phone in a realtime call: PCM16 mono, base64. */
   onAudio: ((phoneId: string, pcm: string) => void) | undefined;
   /** The owner spoke over the agent in a realtime call: its voice stops. */
@@ -165,6 +167,7 @@ export class PhoneChannel {
     this.phones.set(id, phone);
     this.note('connected');
     ws.send(JSON.stringify({ type: 'welcome', agent: this.options.agentName() }));
+    this.sendMenu(ws);
 
     ws.on('message', (data, binary) => {
       if (binary) return;
@@ -187,7 +190,10 @@ export class PhoneChannel {
         const was = phone.view.inCall;
         phone.view.inCall = msg.on === true;
         this.note(phone.view.inCall ? 'call: started' : 'call: ended');
-        if (was !== phone.view.inCall) this.onCall?.(id, phone.view.inCall, str(msg.lang, 10));
+        const session = typeof msg.session === 'string' && /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,159}$/.test(msg.session) ? msg.session : undefined;
+        if (was !== phone.view.inCall) this.onCall?.(id, phone.view.inCall, str(msg.lang, 10), session);
+        // After a call the car screen's list of conversations is brought up to date.
+        if (!phone.view.inCall) this.sendMenu(ws);
         return;
       }
       if (msg.type === 'pcm' && typeof msg.data === 'string') {
@@ -276,6 +282,15 @@ export class PhoneChannel {
   /** Some phone is in a call with the agent. */
   inCall(): boolean {
     return [...this.phones.values()].some((p) => p.view.inCall && p.ws.readyState === WebSocket.OPEN);
+  }
+
+  /** The car screen's menu (modes, latest conversations), for Android Auto. */
+  private sendMenu(ws: WebSocket): void {
+    void this.onMenu?.()
+      .then((menu) => {
+        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'car-menu', ...menu }));
+      })
+      .catch(() => undefined);
   }
 
   /** Sends to one phone, if it is connected. */

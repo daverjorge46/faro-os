@@ -128,4 +128,9 @@
     <string name="car_mute">Mute</string>
     <string name="car_unmute">Unmute</string>
     <string name="car_need_mic">Open %1$s on the phone once and allow the microphone, then try again.</string>
+    <string name="car_modes">Modes</string>
+    <string name="car_modes_sub">Talk in a mode: funny, serious, storyteller…</string>
+    <string name="car_chats">Conversations</string>
+    <string name="car_chats_sub">Go on talking in one of the latest</string>
+    <string name="car_chat_started">Conversation of %1$s</string>
 </resources>

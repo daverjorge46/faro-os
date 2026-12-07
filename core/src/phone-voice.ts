@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
-import { modeAskedFor, modeMemoryPath, modeOpening, modeSession } from './modes.ts';
+import { MODES, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
 import type { Config } from './config.ts';
@@ -263,6 +263,30 @@ export class PhoneVoice {
     await this.request('chat.send', { sessionKey: key, message: modeOpening(mode, lang, file?.file?.content ?? ''), deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') });
   }
 
+  /** A call chosen on the car screen: a mode (opened as when asked for aloud) or a conversation. */
+  private async useSession(key: string): Promise<void> {
+    const mode = modeOfSession(key);
+    if (mode) return this.switchMode(mode, '').catch(() => undefined);
+    this.setSession(sameSession(key, 'main') ? 'main' : key);
+  }
+
+  /** What the car screen lists (Android Auto): the modes, and the latest conversations. */
+  async carMenu(): Promise<Record<string, unknown>> {
+    const modes = MODES.map((m) => ({ key: modeSession(m.id), icon: m.icon, es: m.name.es, en: m.name.en }));
+    const list = (await this.request('sessions.list', { limit: 80 }, 8000).catch(() => ({}))) as { sessions?: Raw[] };
+    const conversations = (list.sessions ?? [])
+      .filter((s) => typeof s.key === 'string' && s.isMain !== true && s.isBackground !== true && s.classification !== 'cron' && s.classification !== 'subagent')
+      .filter((s) => !/:(cron|subagent|hook|heartbeat|openai-user)(:|$)/.test(String(s.key)) && !modeOfSession(String(s.key)))
+      .sort((a, b) => Number(b.updatedAt ?? 0) - Number(a.updatedAt ?? 0))
+      .slice(0, 8)
+      .map((s) => {
+        const named = [s.label, s.displayName, s.derivedTitle].find((v) => typeof v === 'string' && v.trim()) as string | undefined;
+        const at = Number(s.createdAt ?? s.updatedAt ?? 0);
+        return { key: String(s.key).replace(/^agent:[^:]+:/, ''), title: named?.trim().slice(0, 60) ?? '', at };
+      });
+    return { modes, conversations };
+  }
+
   /** The conversation the phone talks to: the main one, or the one open in Faro when its call button was pressed (a mode's too). */
   setSession(key: string): void {
     this.sessionKey = key;
@@ -419,7 +443,9 @@ export class PhoneVoice {
   private rt: Realtime | null = null;
 
   /** A phone's call started or ended. */
-  callChanged(phoneId: string, on: boolean, lang: string): void {
+  callChanged(phoneId: string, on: boolean, lang: string, session?: string): void {
+    // A conversation chosen on the car screen (a mode or one of the latest): the call goes there.
+    if (on && session) void this.useSession(session);
     if (!on) {
       if (this.rt?.phoneId === phoneId) void this.closeRealtime();
       // The next call starts in the main conversation (Faro's call button points it again to
