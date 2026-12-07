@@ -66,6 +66,7 @@ class Conversation(private val host: CallHost) {
         if (!active) return
         active = false
         streaming = false
+        Prefs.setCallSaid(host.ctx, "")
         hearing?.cancel()
         hearing = null
         pcm?.release()
@@ -318,7 +319,13 @@ class Conversation(private val host: CallHost) {
                     hearing = null
                     phrase.clear()
                     preroll.clear()
-                    if (pcm?.playing == true) {
+                    // In the car the voice comes from the speakers all around: while it plays the
+                    // provider hears silence, not itself (no talking over it there).
+                    val playing = pcm?.playing == true
+                    if (playing && inCar) {
+                        loud = 0
+                        java.util.Arrays.fill(slice, 0.toShort())
+                    } else if (playing) {
                         if (level > maxOf(floor * 3.0, 220.0) * 2.4) loud++ else loud = 0
                         if (loud >= 9) {
                             loud = 0
@@ -486,6 +493,7 @@ class Conversation(private val host: CallHost) {
                 out.push(bytes)
             }
             "pcm-clear" -> clearPcm()
+            "said" -> if (active) Prefs.setCallSaid(host.ctx, msg.optString("text"))
             "state" -> if (active && streaming) host.conversationState(msg.optString("state"))
             else -> return false
         }

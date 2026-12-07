@@ -1270,6 +1270,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     },
   });
   const phoneVoice = new PhoneVoice(config, phones, agentName);
+  phoneVoice.liveKey = () => vault.reveal('gemini') ?? null;
   phones.onAsk = (text, heardMs) => phoneVoice.ask(text, heardMs);
   phones.voiceFor = (text) => phoneVoice.voiceFor(text);
   setTimeout(brandPhoneApp, 10_000).unref();

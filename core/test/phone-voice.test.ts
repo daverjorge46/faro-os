@@ -61,42 +61,89 @@ test('in a call, speaking again before the answer stops it and gets one answer t
   assert.equal(calls.filter(([m]) => m === 'chat.send')[1]![1].message, 'el de trabajo, no el personal');
 });
 
-test('a call goes through the realtime voice, and back to the usual way if it fails', async () => {
+test('Gemini Live: the newest native-audio model, and the session settings', async () => {
+  const { chooseLiveModel, setupMessage } = await import('../src/gemini-live.ts');
+  const live = ['bidiGenerateContent'];
+  assert.equal(
+    chooseLiveModel([
+      { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-live-2.5-flash-preview', supportedGenerationMethods: live },
+      { name: 'models/gemini-2.5-flash-native-audio-preview-09-2025', supportedGenerationMethods: live },
+      { name: 'models/gemini-2.5-flash-native-audio-preview-12-2025', supportedGenerationMethods: live },
+    ]),
+    'models/gemini-2.5-flash-native-audio-preview-12-2025',
+  );
+  assert.equal(chooseLiveModel([{ name: 'models/x', supportedGenerationMethods: ['generateContent'] }]), null);
+  const setup = setupMessage({ key: 'k', model: 'gemini-x', voice: 'Charon', instructions: 'Eres Norton.', inputRate: 24000, tools: [{ name: 'play_music', description: 'Plays music', parameters: { query: 'What' }, required: ['query'] }] }) as Record<string, any>;
+  assert.equal(setup.model, 'models/gemini-x');
+  assert.deepEqual(setup.generationConfig.responseModalities, ['AUDIO']);
+  assert.equal(setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Charon');
+  assert.equal(setup.systemInstruction.parts[0].text, 'Eres Norton.');
+  assert.deepEqual(setup.tools[0].functionDeclarations[0].parameters, { type: 'OBJECT', properties: { query: { type: 'STRING', description: 'What' } }, required: ['query'] });
+  assert.ok('inputAudioTranscription' in setup && 'outputAudioTranscription' in setup);
+});
+
+test('Gemini Live: its messages become the call\'s events', async () => {
+  const { GeminiLive } = await import('../src/gemini-live.ts');
+  const got: string[] = [];
+  const live = new GeminiLive({ key: 'k', model: 'm', voice: 'v', instructions: '', tools: [], inputRate: 24000 }, {
+    ready: () => got.push('ready'),
+    audio: (pcm) => got.push(`audio ${pcm}`),
+    interrupted: () => got.push('interrupted'),
+    heard: (t) => got.push(`heard ${t}`),
+    said: (t) => got.push(`said ${t}`),
+    turnDone: () => got.push('done'),
+    tools: (calls) => got.push(`tools ${calls.map((c) => `${c.id}:${c.name}:${JSON.stringify(c.args)}`).join(',')}`),
+    closed: (r) => got.push(`closed ${r}`),
+  });
+  const handle = (m: Record<string, unknown>) => (live as unknown as { handle: (m: Record<string, unknown>) => void }).handle(m);
+  handle({ setupComplete: {} });
+  handle({ serverContent: { inputTranscription: { text: 'pon música' } } });
+  handle({ toolCall: { functionCalls: [{ id: 'c1', name: 'play_music', args: { query: 'salsa' } }] } });
+  handle({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: 'QUJD' } }] }, outputTranscription: { text: 'Pongo salsa.' } } });
+  handle({ serverContent: { interrupted: true } });
+  handle({ serverContent: { turnComplete: true } });
+  handle({ goAway: { timeLeft: '10s' } });
+  assert.deepEqual(got, ['ready', 'heard pon música', 'tools c1:play_music:{"query":"salsa"}', 'said Pongo salsa.', 'audio QUJD', 'interrupted', 'done', 'closed the session reached its time limit']);
+});
+
+test('without a Gemini key a call goes the usual way, and a quick action is asked as text', async () => {
   const { PhoneVoice } = await import('../src/phone-voice.ts');
   const sent: Array<Record<string, unknown>> = [];
   const phones = { inCall: () => true, lastActionAt: 0, list: () => [], toCall: () => undefined, notify: () => undefined, toPhone: (_id: string, m: Record<string, unknown>) => sent.push(m) };
-  process.env.FARO_REALTIME_VOICE = 'on';
   const voice = new PhoneVoice({} as never, phones as never);
   const calls: Array<[string, Record<string, unknown>]> = [];
-  const fake = voice as unknown as { request: (m: string, p: Record<string, unknown>) => Promise<unknown>; fire: (m: string, p: Record<string, unknown>) => void; onTalk: (p: Record<string, unknown>) => void };
+  (voice as unknown as { request: (m: string, p: Record<string, unknown>) => Promise<unknown> }).request = async (method, params) => {
+    calls.push([method, params]);
+    return method === 'chat.send' ? { runId: 'r1' } : {};
+  };
+  voice.callChanged('p1', true, 'es-ES', undefined, '¿Qué tengo hoy en el calendario?');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(calls.find(([m]) => m === 'chat.send')?.[1].message, '¿Qué tengo hoy en el calendario?');
+  assert.ok(!sent.some((m) => m.type === 'rt'));
+});
+
+test('in a realtime call, the agent\'s answer to a request goes back to the voice model', async () => {
+  const { PhoneVoice } = await import('../src/phone-voice.ts');
+  const phones = { inCall: () => true, lastActionAt: 0, list: () => [], toCall: () => undefined, notify: () => undefined, toPhone: () => undefined };
+  const voice = new PhoneVoice({} as never, phones as never);
+  const calls: Array<[string, Record<string, unknown>]> = [];
+  const fake = voice as unknown as {
+    request: (m: string, p: Record<string, unknown>) => Promise<unknown>;
+    rt: unknown;
+    runLiveTool: (name: string, args: Record<string, unknown>) => Promise<string>;
+    onChat: (p: Record<string, unknown>) => void;
+  };
   fake.request = async (method, params) => {
     calls.push([method, params]);
-    if (method === 'talk.session.create') return { sessionId: 's1', relaySessionId: 'r1', audio: { inputSampleRateHz: 24000, outputSampleRateHz: 24000 } };
-    return {};
+    return method === 'chat.send' ? { runId: 'r1' } : {};
   };
-  fake.fire = (method, params) => calls.push([method, params]);
-  voice.callChanged('p1', true, 'es-ES');
+  fake.rt = { phoneId: 'p1', ready: true, streaming: true, sessionKey: 'main', transcript: [], heard: '', said: '' };
+  const answer = fake.runLiveTool('ask_agent', { request: 'recuérdame llamar a Ángeles a las 5' });
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(calls[0], ['talk.session.create', { sessionKey: 'main', mode: 'realtime', transport: 'gateway-relay', brain: 'agent-consult', language: 'es' }]);
-  // Sound is not sent before the provider is ready.
-  voice.audioFromPhone('p1', 'AAAA');
-  assert.equal(calls.length, 1);
-  fake.onTalk({ relaySessionId: 'r1', type: 'ready' });
-  assert.deepEqual(sent.at(-1), { type: 'rt', on: true, rate: 24000, outRate: 24000 });
-  voice.audioFromPhone('p1', 'AAAA');
-  assert.deepEqual(calls.at(-1), ['talk.session.appendAudio', { sessionId: 's1', audioBase64: 'AAAA' }]);
-  // Another session's frames are not this call's.
-  fake.onTalk({ relaySessionId: 'other', type: 'audio', audioBase64: 'Zm9v' });
-  fake.onTalk({ relaySessionId: 'r1', type: 'audio', audioBase64: 'YmFy' });
-  assert.deepEqual(sent.at(-1), { type: 'pcm', data: 'YmFy' });
-  fake.onTalk({ relaySessionId: 'r1', type: 'clear' });
-  assert.deepEqual(sent.at(-1), { type: 'pcm-clear' });
-  fake.onTalk({ relaySessionId: 'r1', type: 'error', message: 'quota' });
-  assert.deepEqual(sent.at(-1), { type: 'rt', on: false });
-  await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(calls.at(-1), ['talk.session.close', { sessionId: 's1' }]);
-  assert.match(voice.seen.realtime, /fell back: quota/);
-  delete process.env.FARO_REALTIME_VOICE;
+  assert.match(String(calls.find(([m]) => m === 'chat.send')?.[1].message), /recuérdame llamar a Ángeles a las 5/);
+  fake.onChat({ sessionKey: 'main', state: 'final', message: { content: [{ type: 'text', text: 'Hecho: recordatorio a las **5 PM**.' }] } });
+  assert.equal(await answer, 'Hecho: recordatorio a las 5 PM.');
 });
 
 test("the engine's voice tags are neither shown nor read aloud", async () => {

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
+import { GeminiLive, pickLiveModel, type LiveTool } from './gemini-live.ts';
 import { MODES, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
@@ -216,7 +217,6 @@ export class PhoneVoice {
         return;
       }
       if (frame.type === 'event' && frame.event === 'chat') this.onChat((frame.payload ?? {}) as Raw);
-      if (frame.type === 'event' && frame.event === 'talk.event') this.onTalk((frame.payload ?? {}) as Raw);
       if (frame.type === 'event' && typeof frame.event === 'string' && /^(question|exec\.approval|plugin\.approval)\.requested$/.test(frame.event)) {
         this.phones.notify({ kind: 'approval', title: this.agentName(), body: frame.event.startsWith('question') ? 'question' : 'approval' });
       }
@@ -317,7 +317,14 @@ export class PhoneVoice {
     // In a call the owner may be anywhere: they stay where they are and hear the answer.
     const inCall = this.phones.inCall();
     // A realtime call speaks through the provider: the agent's written answer is not read out too.
-    if (inCall && this.rt?.streaming) return;
+    // What the agent answers goes back to the voice model, which says it in its own words.
+    if (inCall && this.rt?.ready) {
+      if (finished && this.consulting) {
+        const text = payload.state === 'final' ? speakable(textOf((payload.message as Raw | undefined)?.content)) : `the agent stopped (${String(payload.state)})`;
+        this.consulting.resolve(isSilentReply(text) ? 'done' : text.slice(0, 4000));
+      }
+      return;
+    }
     const back = usedPhone && !inCall ? this.phones.command(undefined, 'done', {}).catch(() => undefined) : Promise.resolve();
     if (inCall) {
       this.streamToCall(payload);
@@ -431,27 +438,22 @@ export class PhoneVoice {
     this.deliver(text, append, await this.makeVoice(text));
   }
 
-  // ---- realtime calls -------------------------------------------------------------------------
+  // ---- realtime calls (Gemini Live) ----------------------------------------------------------
   //
-  // A call from Faro Phone goes, when it can, through the engine's realtime voice: the phone's
-  // sound streams to the provider, which hears when the owner has finished, answers at once in
-  // its voice, can be talked over, and asks the agent (its memory, tools, the phone) whenever the
-  // conversation needs it ("agent-consult"). Turns take about a second instead of several. If
-  // the provider cannot (no credential, an error), the call goes on as before: phrases turned
-  // into text, the agent's written answer read out.
+  // A call from Faro Phone goes, when it can, through Gemini Live: the phone's sound streams to
+  // Google's realtime voice model, which hears when the owner has finished, answers at once in
+  // its voice and stops when talked over. It knows the owner (their memory files are in its
+  // instructions) and answers what it can by itself; for anything to do (reminders, messages,
+  // the phone, the web) it asks the agent, and music and directions it starts on the phone
+  // directly. Without a Gemini key in the vault, or if it fails, the call goes on the usual way:
+  // phrases turned into text, the agent's written answer read out.
 
   private rt: Realtime | null = null;
+  /** The Gemini key in the vault, or null (set by the app). */
+  liveKey: () => string | null = () => null;
 
   /** A phone's call started or ended. */
   callChanged(phoneId: string, on: boolean, lang: string, session?: string, ask?: string): void {
-    // A conversation chosen on the car screen (a mode or one of the latest): the call goes there;
-    // a quick action's question is asked as the call starts.
-    if (on && (session || ask)) {
-      void (async () => {
-        if (session) await this.useSession(session);
-        if (ask) await this.ask(ask).catch(() => undefined);
-      })();
-    }
     if (!on) {
       if (this.rt?.phoneId === phoneId) void this.closeRealtime();
       // The next call starts in the main conversation (Faro's call button points it again to
@@ -459,41 +461,101 @@ export class PhoneVoice {
       if (!this.phones.inCall()) this.setSession('main');
       return;
     }
-    // Off unless asked for: with the engine's realtime voice every answer still waits for the
-    // agent (slower than the usual way), and in a noisy room it took Spanish for Chinese.
-    if (process.env.FARO_REALTIME_VOICE !== 'on') return;
-    void this.openRealtime(phoneId, lang);
+    const key = process.env.FARO_REALTIME_VOICE === 'off' ? null : this.liveKey();
+    void (async () => {
+      // A conversation chosen on the car screen (a mode or one of the latest): the call goes there.
+      if (session) await this.useSession(session);
+      if (key) await this.openRealtime(phoneId, lang, key, ask);
+      // Without the realtime voice, a quick action's question is asked the usual way.
+      else if (ask) await this.ask(ask).catch(() => undefined);
+    })();
   }
 
-  private async openRealtime(phoneId: string, lang: string): Promise<void> {
+  private async openRealtime(phoneId: string, lang: string, key: string, ask?: string): Promise<void> {
     if (this.rt) await this.closeRealtime();
-    const language = (lang || 'es').slice(0, 2).toLowerCase();
-    const rt: Realtime = { phoneId, sessionId: '', relayId: '', ready: false, streaming: false, inRate: 24_000, outRate: 24_000, turnId: '', language, timer: undefined, turn: null };
+    const rt: Realtime = { phoneId, live: null, ready: false, streaming: false, timer: undefined, turn: null, heard: '', said: '', transcript: [], ask, sessionKey: this.sessionKey };
     this.rt = rt;
     try {
-      const created = (await this.request(
-        'talk.session.create',
-        { sessionKey: this.sessionKey, mode: 'realtime', transport: 'gateway-relay', brain: 'agent-consult', language },
-        15_000,
-      )) as Raw;
-      const sessionId = typeof created.sessionId === 'string' ? created.sessionId : '';
-      if (!sessionId) throw new Error('no session');
-      if (this.rt !== rt) {
-        void this.request('talk.session.close', { sessionId }, 5000).catch(() => undefined);
-        return;
-      }
-      const audio = (created.audio ?? {}) as Raw;
-      rt.sessionId = sessionId;
-      rt.relayId = typeof created.relaySessionId === 'string' ? created.relaySessionId : sessionId;
-      rt.inRate = typeof audio.inputSampleRateHz === 'number' ? audio.inputSampleRateHz : 24_000;
-      rt.outRate = typeof audio.outputSampleRateHz === 'number' ? audio.outputSampleRateHz : 24_000;
+      const [model, instructions] = await Promise.all([pickLiveModel(key), this.liveInstructions(lang)]);
+      if (this.rt !== rt) return;
+      const live = new GeminiLive(
+        { key, model, voice: process.env.FARO_LIVE_VOICE || 'Charon', instructions, tools: LIVE_TOOLS, inputRate: PHONE_RATE },
+        {
+          ready: () => {
+            if (this.rt !== rt) return;
+            rt.ready = true;
+            this.seen.realtime = `on ${new Date().toISOString()} (${model})`;
+            this.phones.toPhone(phoneId, { type: 'rt', on: true, rate: PHONE_RATE, outRate: 24_000 });
+            // A phone that cannot stream (an older Faro Phone) never sends sound: the usual way then.
+            rt.timer = setTimeout(() => {
+              if (this.rt === rt && !rt.streaming) {
+                this.seen.realtime = 'the phone did not send sound (update Faro Phone)';
+                void this.closeRealtime();
+              }
+            }, 8000);
+            rt.timer.unref();
+            if (rt.ask) live.sendText(rt.ask);
+          },
+          audio: (pcm) => {
+            if (this.rt !== rt) return;
+            if (rt.turn && !rt.turn.firstVoice) rt.turn.firstVoice = Date.now() - rt.turn.at;
+            this.phones.toPhone(phoneId, { type: 'pcm', data: pcm });
+          },
+          interrupted: () => this.phones.toPhone(phoneId, { type: 'pcm-clear' }),
+          heard: (text) => {
+            if (this.rt !== rt) return;
+            // The owner's words start a turn (for the call's diagnostics).
+            if (!rt.heard) {
+              rt.turn = { at: Date.now(), heard: 0, sent: 0, firstWords: 0, firstVoice: 0, done: 0 };
+              this.seen.turns = [rt.turn, ...this.seen.turns].slice(0, 12);
+            }
+            rt.heard += text;
+          },
+          said: (text) => {
+            if (this.rt === rt) rt.said += text;
+          },
+          turnDone: () => {
+            if (this.rt !== rt) return;
+            if (rt.turn && rt.turn.done === 0) rt.turn.done = Date.now() - rt.turn.at;
+            const heard = rt.heard.trim();
+            const said = rt.said.trim();
+            if (heard) rt.transcript.push(`- ${this.ownerWord()}: ${heard}`);
+            if (said) rt.transcript.push(`- ${this.agentName()}: ${said}`);
+            if (said) this.phones.toPhone(phoneId, { type: 'said', text: said.slice(-240) });
+            rt.heard = '';
+            rt.said = '';
+            // "Modo picante", "sal del modo": the call moves to that conversation.
+            const asked = heard ? modeAskedFor(heard) : undefined;
+            if (asked !== undefined) void this.realtimeMode(asked, heard);
+          },
+          tools: (calls) => {
+            if (this.rt !== rt) return;
+            this.phones.toPhone(phoneId, { type: 'state', state: 'working' });
+            void Promise.all(calls.map(async (call) => ({ id: call.id, name: call.name, result: await this.runLiveTool(call.name, call.args).catch((e: unknown) => `error: ${e instanceof Error ? e.message : 'failed'}`) }))).then((responses) => {
+              if (this.rt === rt) rt.live?.answerTools(responses);
+            });
+          },
+          closed: (reason) => {
+            if (this.rt !== rt) return;
+            // Google ends a voice session after some minutes: a long call goes on in a new one.
+            if (/time limit/.test(reason) && rt.ready && this.phones.inCall()) {
+              void this.closeRealtime().then(() => this.openRealtime(phoneId, lang, key));
+              return;
+            }
+            this.fallBack(reason);
+          },
+        },
+      );
+      rt.live = live;
+      live.open();
       rt.timer = setTimeout(() => {
-        if (this.rt === rt && !rt.ready) this.fallBack('the realtime voice did not start');
+        if (this.rt === rt && !rt.ready) this.fallBack('Gemini Live did not start');
       }, 12_000);
       rt.timer.unref();
     } catch (error) {
       if (this.rt === rt) this.rt = null;
       this.seen.realtime = `not available: ${error instanceof Error ? error.message : 'error'}`.slice(0, 200);
+      if (ask) await this.ask(ask).catch(() => undefined);
     }
   }
 
@@ -502,7 +564,14 @@ export class PhoneVoice {
     if (!rt) return;
     this.rt = null;
     clearTimeout(rt.timer);
-    if (rt.sessionId) await this.request('talk.session.close', { sessionId: rt.sessionId }, 5000).catch(() => undefined);
+    rt.live?.close();
+    // What was said in the call goes into the conversation, so the agent knows it afterwards.
+    if (rt.heard.trim()) rt.transcript.push(`- ${this.ownerWord()}: ${rt.heard.trim()}`);
+    if (rt.said.trim()) rt.transcript.push(`- ${this.agentName()}: ${rt.said.trim()}`);
+    if (rt.transcript.length) {
+      const message = `${CALL_MARK} ${CALL_NOTE}\n\n${rt.transcript.join('\n')}`.slice(0, 12_000);
+      await this.request('chat.send', { sessionKey: rt.sessionKey, message, deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') }).catch(() => undefined);
+    }
   }
 
   /** The realtime voice failed during a call: the phone goes on the usual way. */
@@ -519,95 +588,113 @@ export class PhoneVoice {
     const rt = this.rt;
     if (!rt?.ready || rt.phoneId !== phoneId) return;
     rt.streaming = true;
-    this.fire('talk.session.appendAudio', { sessionId: rt.sessionId, audioBase64: pcm });
+    rt.live?.sendAudio(pcm);
   }
 
-  /** The owner spoke over the agent: its voice stops now, not after the provider notices. */
+  /** The owner spoke over the agent: the phone already stopped its voice; Gemini notices by itself. */
   interrupted(phoneId: string): void {
-    const rt = this.rt;
-    if (!rt?.ready || rt.phoneId !== phoneId) return;
-    this.fire('talk.session.cancelOutput', { sessionId: rt.sessionId, ...(rt.turnId ? { turnId: rt.turnId } : {}), reason: 'barge-in' });
-  }
-
-  private onTalk(payload: Raw): void {
-    const rt = this.rt;
-    if (!rt?.relayId) return;
-    const envelope = (payload.talkEvent && typeof payload.talkEvent === 'object' ? payload.talkEvent : {}) as Raw;
-    if (payload.relaySessionId !== rt.relayId && envelope.sessionId !== rt.relayId) return;
-    const type = typeof payload.type === 'string' ? payload.type : typeof envelope.type === 'string' ? envelope.type : '';
-    const turnId = typeof envelope.turnId === 'string' ? envelope.turnId : typeof payload.turnId === 'string' ? payload.turnId : '';
-    const toPhone = (message: Record<string, unknown>) => this.phones.toPhone(rt.phoneId, message);
-    switch (type) {
-      case 'ready':
-        rt.ready = true;
-        clearTimeout(rt.timer);
-        this.seen.realtime = `on ${new Date().toISOString()}`;
-        toPhone({ type: 'rt', on: true, rate: rt.inRate, outRate: rt.outRate });
-        // A phone that cannot stream (an older Faro Phone) never sends sound: the session closes.
-        rt.timer = setTimeout(() => {
-          if (this.rt === rt && !rt.streaming) {
-            this.seen.realtime = 'the phone did not send sound (update Faro Phone)';
-            void this.closeRealtime();
-          }
-        }, 8000);
-        rt.timer.unref();
-        return;
-      case 'responseStarted':
-        if (turnId) rt.turnId = turnId;
-        toPhone({ type: 'state', state: 'thinking' });
-        return;
-      case 'audio':
-        if (typeof payload.audioBase64 !== 'string') return;
-        if (turnId) rt.turnId = turnId;
-        if (rt.turn && !rt.turn.firstVoice) rt.turn.firstVoice = Date.now() - rt.turn.at;
-        toPhone({ type: 'pcm', data: payload.audioBase64 });
-        return;
-      case 'clear':
-        toPhone({ type: 'pcm-clear' });
-        return;
-      case 'transcript': {
-        if (payload.final !== true) return;
-        const text = typeof payload.text === 'string' ? payload.text : '';
-        if (payload.role === 'assistant') {
-          if (rt.turn && rt.turn.done === 0) rt.turn.done = Date.now() - rt.turn.at;
-          return;
-        }
-        // The owner finished a phrase: a turn starts (for the diagnostics).
-        rt.turn = { at: Date.now(), heard: 0, sent: 0, firstWords: 0, firstVoice: 0, done: 0 };
-        this.seen.turns = [rt.turn, ...this.seen.turns].slice(0, 12);
-        this.askedAt = Date.now();
-        // "Modo picante", "sal del modo": the call moves to that conversation.
-        const asked = modeAskedFor(text);
-        if (asked !== undefined) void this.realtimeMode(asked, text);
-        return;
-      }
-      case 'toolCall':
-        toPhone({ type: 'state', state: 'working' });
-        return;
-      case 'error':
-        this.fallBack(typeof payload.message === 'string' ? payload.message : 'error');
-        return;
-      default:
-        if (envelope.type === 'session.closed' || envelope.type === 'session.error') this.fallBack(String(envelope.type));
-    }
+    void phoneId;
   }
 
   /** A mode asked for in a realtime call: the call reopens in that mode's conversation. */
   private async realtimeMode(mode: Mode | null, said: string): Promise<void> {
     const rt = this.rt;
     if (!rt) return;
+    const key = this.liveKey();
     this.phones.toPhone(rt.phoneId, { type: 'pcm-clear' });
-    this.phones.toPhone(rt.phoneId, { type: 'rt', on: false });
     await this.closeRealtime();
     await this.switchMode(mode, said).catch(() => undefined);
-    if (this.phones.inCall()) await this.openRealtime(rt.phoneId, rt.language);
+    if (key && this.phones.inCall()) await this.openRealtime(rt.phoneId, 'es', key);
   }
 
-  /** A request whose answer does not matter (sound frames, ten a second). */
-  private fire(method: string, params: unknown): void {
-    const ws = this.ws;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({ type: 'req', id: `pf${++this.seq}`, method, params }));
+  private ownerWord(): string {
+    return 'George';
+  }
+
+  /** The model's instructions: who it is, who the owner is (their memory files), how to talk, its tools. */
+  private async liveInstructions(lang: string): Promise<string> {
+    const agent = this.agentName();
+    const agentId = await this.agentId();
+    const file = async (name: string) =>
+      ((await this.request('agents.files.get', { agentId, name }, 6000).catch(() => ({}))) as { file?: { content?: string } }).file?.content ?? '';
+    const [soul, user, memory] = await Promise.all([file('SOUL.md'), file('USER.md'), file('MEMORY.md')]);
+    const mode = modeOfSession(this.sessionKey);
+    const english = lang.startsWith('en');
+    const now = new Date().toLocaleString(english ? 'en-US' : 'es-ES', { timeZone: process.env.TZ || 'America/New_York', dateStyle: 'full', timeStyle: 'short' });
+    return [
+      `You are ${agent}, the personal assistant of the owner, in a live voice call from their phone (often while they drive). It is ${now}.`,
+      english ? 'Speak English unless they speak another language.' : 'Habla siempre en español (el de la persona: natural, cercano), salvo que te hablen en otro idioma.',
+      'Talk like on the phone: short, warm, natural sentences; one idea at a time; no lists, no markdown, no emoji, never read out links or code. Let them interrupt you.',
+      'If something you hear is plainly not said to you (a TV, a video, other people talking), say nothing.',
+      '',
+      'Tools. Answer by yourself what you can from what you know below. Use the tools when they help:',
+      `- ask_agent: for anything to DO or to look up: reminders, calendar, email, WhatsApp messages, notes, the web, files, the server, the phone's apps, or facts about the owner's life that are not below. Before calling it say a few words ("Dame un momento, lo miro"). It may take some seconds; then tell them the result in a few words.`,
+      '- play_music: music, in YouTube Music (their music app).',
+      '- navigate: directions, in Google Maps (in the car, Android Auto shows them).',
+      '- search_memory: something they told you before that is not below (people, dates, past conversations).',
+      'Never say passwords, keys or codes. Before anything that sends, buys, deletes or messages someone, ask_agent handles the confirmation: do not promise it is done until it says so.',
+      mode ? `\nYou are in the mode "${mode.name[english ? 'en' : 'es']}". ${mode.prompt}` : '',
+      soul ? `\n# Your character\n${soul.slice(0, 2500)}` : '',
+      user ? `\n# The owner\n${user.slice(0, 6000)}` : '',
+      memory ? `\n# What you remember\n${memory.slice(0, 8000)}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  private cachedAgentId = '';
+  private async agentId(): Promise<string> {
+    if (this.cachedAgentId) return this.cachedAgentId;
+    const list = (await this.request('agents.list', {}, 6000).catch(() => ({}))) as { defaultId?: string; agents?: Array<{ id?: string }> };
+    this.cachedAgentId = list.defaultId ?? list.agents?.[0]?.id ?? 'main';
+    return this.cachedAgentId;
+  }
+
+  /** What the voice model asked for: the agent, music, directions, the memory. */
+  private async runLiveTool(name: string, args: Record<string, unknown>): Promise<string> {
+    const text = (key: string) => (typeof args[key] === 'string' ? (args[key] as string).trim() : '');
+    if (name === 'play_music') {
+      const query = text('query');
+      if (!query) return 'say what to play';
+      const result = await this.phones.command(this.rt?.phoneId, 'play', { query }, 15_000);
+      return JSON.stringify(result);
+    }
+    if (name === 'navigate') {
+      const to = text('destination');
+      if (!to) return 'say where to';
+      const result = await this.phones.command(this.rt?.phoneId, 'navigate', { to, mode: text('mode') || 'd' }, 15_000);
+      return JSON.stringify(result);
+    }
+    if (name === 'search_memory') {
+      const query = text('query');
+      const found = (await this.request('memory.search', { query, agentId: await this.agentId(), limit: 5 }, 10_000)) as { results?: Array<{ snippet?: string }> };
+      const snippets = (found.results ?? []).map((r) => (r.snippet ?? '').slice(0, 500)).filter(Boolean);
+      return snippets.length ? snippets.join('\n---\n') : 'nothing found';
+    }
+    if (name === 'ask_agent') return this.consult(text('request'));
+    return `unknown tool ${name}`;
+  }
+
+  /** A request to the agent from the voice call: sent in the conversation, its answer awaited. */
+  private consulting: { since: number; resolve: (text: string) => void } | null = null;
+
+  private consult(request: string): Promise<string> {
+    if (!request) return Promise.resolve('say what to ask');
+    return new Promise<string>((resolve) => {
+      const done = (answer: string) => {
+        clearTimeout(timer);
+        if (this.consulting?.resolve === finish) this.consulting = null;
+        resolve(answer);
+      };
+      const finish = (text: string) => done(text || 'done');
+      const timer = setTimeout(() => done('The agent is still working on it; the answer will be in the Faro chat.'), 120_000);
+      timer.unref();
+      this.consulting = { since: Date.now(), resolve: finish };
+      const message = `${CALL_ASK_MARK} ${request}`;
+      this.request('chat.send', { sessionKey: this.rt?.sessionKey ?? this.sessionKey, message, deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') }).catch((e: unknown) =>
+        done(`could not ask the agent: ${e instanceof Error ? e.message : 'error'}`),
+      );
+    });
   }
 
   private request(method: string, params: unknown, timeoutMs = 20_000): Promise<unknown> {
@@ -652,18 +739,59 @@ export function sentencesReady(text: string, first = true): string {
 /** One turn of a call, in milliseconds after the owner's words reached the server (already in text). */
 interface Realtime {
   phoneId: string;
-  sessionId: string;
-  relayId: string;
+  live: GeminiLive | null;
   ready: boolean;
   /** The phone sends its sound (an older Faro Phone does not: the call stays the usual way). */
   streaming: boolean;
-  inRate: number;
-  outRate: number;
-  turnId: string;
-  language: string;
   timer: NodeJS.Timeout | undefined;
   turn: Turn | null;
+  /** What the owner and the model are saying in this turn (pieces of the transcripts). */
+  heard: string;
+  said: string;
+  /** The call so far, line by line, for the conversation afterwards. */
+  transcript: string[];
+  /** A quick action's question, asked as the call opens. */
+  ask: string | undefined;
+  /** The conversation the call is in. */
+  sessionKey: string;
 }
+
+/** The phone records and plays at 24 kHz in a realtime call (Faro Phone's Conversation). */
+const PHONE_RATE = 24_000;
+
+/** The voice model's tools: the agent for anything to do, and the quick ones it starts itself. */
+const LIVE_TOOLS: LiveTool[] = [
+  {
+    name: 'ask_agent',
+    description: 'Ask the full agent to do something or look something up (reminders, calendar, email, messages, notes, the web, files, the phone, the owner\'s life). Returns its answer.',
+    parameters: { request: 'What the owner wants, in their words, with all the details they gave.' },
+    required: ['request'],
+  },
+  {
+    name: 'play_music',
+    description: 'Plays music in YouTube Music on the owner\'s phone, straight away.',
+    parameters: { query: 'Song, artist, album, playlist or kind of music.' },
+    required: ['query'],
+  },
+  {
+    name: 'navigate',
+    description: 'Starts directions in Google Maps on the phone (shown on the car screen with Android Auto).',
+    parameters: { destination: 'Where to: an address, a place, "home", "nearest gas station"…', mode: 'd driving (default), w walking, b bicycle.' },
+    required: ['destination'],
+  },
+  {
+    name: 'search_memory',
+    description: 'Searches what the owner told the agent before (notes, people, dates, past conversations).',
+    parameters: { query: 'What to look for.' },
+    required: ['query'],
+  },
+];
+
+/** A call's transcript, added to the conversation afterwards (the agent need not answer it). */
+export const CALL_MARK = '📞';
+const CALL_NOTE = 'Voice call (transcript, for your memory; reply NO_REPLY unless something in it needs doing):';
+/** A request from the voice call to the agent. */
+export const CALL_ASK_MARK = '📞';
 
 export interface Turn {
   at: number;

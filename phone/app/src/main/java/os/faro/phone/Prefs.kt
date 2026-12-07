@@ -60,6 +60,9 @@ object Prefs {
     /** The call as Faro shows it: off, listening, thinking, working, speaking. */
     fun callState(c: Context): String = of(c).getString("call-state", "off") ?: "off"
     fun setCallState(c: Context, state: String) = of(c).edit().putString("call-state", state).apply()
+    /** The agent's last words in a call, shown on the car's screen. */
+    fun callSaid(c: Context): String = of(c).getString("call-said", "") ?: ""
+    fun setCallSaid(c: Context, text: String) = of(c).edit().putString("call-said", text).apply()
     fun agent(c: Context): String? = of(c).getString(AGENT, null)?.takeIf { it.isNotBlank() }
 
     fun setUrl(c: Context, url: String?) = of(c).edit().putString(URL, url).apply()

@@ -26,7 +26,7 @@ class NortonMediaService : MediaBrowserService() {
     private lateinit var session: MediaSession
     private val prefs by lazy { Prefs.of(this) }
     private val changed = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "call-state" || key == "talking") show()
+        if (key == "call-state" || key == "talking" || key == "call-said") show()
         if (key == "car-menu") { notifyChildrenChanged(ROOT); notifyChildrenChanged(MODES); notifyChildrenChanged(CHATS) }
         if (key == VOICE_LANG_KEY) { notifyChildrenChanged(ROOT); notifyChildrenChanged(QUICK) }
     }
@@ -175,13 +175,16 @@ class NortonMediaService : MediaBrowserService() {
                 else -> getString(R.string.car_listening)
             }
         }
+        // While it listens, the agent's last words stay on screen (the chat, in short).
+        val said = Prefs.callSaid(this).takeIf { talking && it.isNotBlank() && Prefs.callState(this) in setOf("listening", "speaking") }
+        val subtitle = said?.let { "$line · ${it.takeLast(120)}" } ?: line
         session.setMetadata(
             MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, TALK)
                 .putString(MediaMetadata.METADATA_KEY_TITLE, shownTitle)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, line)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, subtitle)
                 .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, shownTitle)
-                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, line)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, subtitle)
                 .build()
         )
         val state = PlaybackState.Builder()
