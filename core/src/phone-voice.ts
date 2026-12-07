@@ -586,6 +586,14 @@ export class PhoneVoice {
     void this.closeRealtime();
   }
 
+  /** Words the agent says on the phone during a realtime call: the call's voice says them. */
+  sayInCall(text: string): boolean {
+    const rt = this.rt;
+    if (!rt?.ready || !rt.live) return false;
+    rt.live.sendText(`${SAY_MARK} ${text.slice(0, 1200)}`);
+    return true;
+  }
+
   /** Sound from the phone in a realtime call. */
   audioFromPhone(phoneId: string, pcm: string): void {
     const rt = this.rt;
@@ -629,6 +637,7 @@ export class PhoneVoice {
       english ? 'Speak English unless they speak another language.' : 'Habla siempre en español (el de la persona: natural, cercano), salvo que te hablen en otro idioma.',
       'Talk like on the phone: short, warm, natural sentences; one idea at a time; no lists, no markdown, no emoji, never read out links or code. Let them interrupt you.',
       'If something you hear is plainly not said to you (a TV, a video, other people talking), say nothing.',
+      `A message starting with ${SAY_MARK} comes from the agent while it works on the phone: say it to the owner faithfully, in a few words, and do not answer it.`,
       '',
       'Tools. Answer by yourself what you can from what you know below. Use the tools when they help:',
       `- ask_agent: for anything to DO or to look up: reminders, calendar, email, WhatsApp messages, notes, the web, files, the server, the phone's apps, or facts about the owner's life that are not below. Before calling it say a few words ("Dame un momento, lo miro"). It may take some seconds; then tell them the result in a few words.`,
@@ -814,6 +823,8 @@ const LIVE_TOOLS: LiveTool[] = [
 /** A call's transcript, added to the conversation afterwards (the agent need not answer it). */
 export const CALL_MARK = '📞';
 const CALL_NOTE = 'Voice call (transcript, for your memory; reply NO_REPLY unless something in it needs doing):';
+/** Words from the agent for the call's voice to say. */
+const SAY_MARK = '[say]';
 /** A request from the voice call to the agent. */
 export const CALL_ASK_MARK = '📞';
 

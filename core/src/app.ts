@@ -1302,6 +1302,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   phoneVoice.liveVoice = () => store.getMeta('live_voice') ?? DEFAULT_LIVE_VOICE;
   phones.onAsk = (text, heardMs) => phoneVoice.ask(text, heardMs);
   phones.voiceFor = (text) => phoneVoice.voiceFor(text);
+  phones.sayInCall = (text) => phoneVoice.sayInCall(text);
   setTimeout(brandPhoneApp, 10_000).unref();
   setInterval(brandPhoneApp, 10 * 60_000).unref();
   // faro-sudo asks the owner: the phone says so too.

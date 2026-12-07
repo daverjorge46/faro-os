@@ -294,10 +294,9 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
                 val text = msg.optString("text")
                 val bytes = try { android.util.Base64.decode(msg.optString("data"), android.util.Base64.DEFAULT) } catch (e: Exception) { null }
                 strip("🔊 $agentName", text.take(300))
-                if (bytes == null || bytes.isEmpty()) {
-                    speak(text, msg.optString("lang"))
-                    return
-                }
+                // Without the agent's voice the words only show: the phone's own voice (another,
+                // often a woman's) never speaks in a call.
+                if (bytes == null || bytes.isEmpty()) return
                 speakingNow = true
                 conversation.play(bytes, msg.optString("mime", "audio/mpeg"), msg.optBoolean("append")) {
                     speakingNow = false
@@ -466,6 +465,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             !args.optBoolean("speak", true) -> "quiet"
             !Prefs.voice(this) && !conversation.active -> "voice off in the app"
             audio != null && audio.isNotEmpty() -> playVoice(audio, args.optString("mime", "audio/mpeg"))
+            // In a call only the agent's own voice speaks (Gemini's, or Faro's): the words just show.
+            conversation.active -> "shown only (in a call)"
             else -> speak(text, args.optString("lang"))
         }
         done(JSONObject().put("shown", bubble.shown).put("voice", voice), null)

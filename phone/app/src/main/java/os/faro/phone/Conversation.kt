@@ -124,6 +124,7 @@ class Conversation(private val host: CallHost) {
             return
         }
         audio.mode = AudioManager.MODE_IN_COMMUNICATION
+        quietMusic()
         // Headphones if there are any (Bluetooth first), otherwise the loudspeaker, hands-free.
         val preferred = listOf(
             AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
@@ -146,6 +147,38 @@ class Conversation(private val host: CallHost) {
         }
     }
 
+    /**
+     * While the owner talks with the agent the music, videos and podcasts go down to the minimum
+     * (the agent speaks on the call's own volume, so it is not affected), and come back to where
+     * they were when the call ends, unless the owner, or the agent asked by them, set them since.
+     */
+    private var musicBefore = -1
+    private var musicSet = -1
+
+    private fun quietMusic() {
+        try {
+            val stream = AudioManager.STREAM_MUSIC
+            val now = audio.getStreamVolume(stream)
+            val min = audio.getStreamMinVolume(stream)
+            if (now <= min) return
+            musicBefore = now
+            audio.setStreamVolume(stream, min, 0)
+            musicSet = audio.getStreamVolume(stream)
+        } catch (_: Exception) {
+            musicBefore = -1
+        }
+    }
+
+    private fun restoreMusic() {
+        val before = musicBefore
+        musicBefore = -1
+        if (before < 0) return
+        try {
+            val stream = AudioManager.STREAM_MUSIC
+            if (audio.getStreamVolume(stream) == musicSet) audio.setStreamVolume(stream, before, 0)
+        } catch (_: Exception) {}
+    }
+
     private fun leaveCall() {
         if (inCar) {
             focus?.let { try { audio.abandonAudioFocusRequest(it) } catch (_: Exception) {} }
@@ -153,6 +186,7 @@ class Conversation(private val host: CallHost) {
             inCar = false
             return
         }
+        restoreMusic()
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             try { audio.clearCommunicationDevice() } catch (_: Exception) {}
         } else {

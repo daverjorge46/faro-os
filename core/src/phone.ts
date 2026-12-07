@@ -117,6 +117,8 @@ export class PhoneChannel {
   onAsk: ((text: string, heardMs?: number) => Promise<void>) | undefined;
   /** Makes words into the agent's own voice, when it can (set by Faro: the engine's voice). */
   voiceFor: ((text: string) => Promise<{ data: string; mime: string } | null>) | undefined;
+  /** In a realtime call, words the agent says on the phone are said by the call's voice (true when taken). */
+  sayInCall: ((text: string) => boolean) | undefined;
   /** Turns a phrase recorded on the phone into text (faro-stt). */
   onTranscribe: ((audio: Buffer, lang: string) => Promise<string>) | undefined;
   /** A phone's call with the agent started or ended (its voice language with it, and the conversation chosen on the car screen). */
@@ -415,8 +417,10 @@ export class PhoneChannel {
     const timeoutMs = body.cmd === 'confirm' ? (Math.min(120, Math.max(10, seconds ?? 60)) + 10) * 1000 : body.cmd === 'wait' ? (Math.min(25, Math.max(1, seconds ?? 10)) + 5) * 1000 : undefined;
     // What the agent says aloud on the phone goes in its own voice (Faro's), not the phone's.
     const spoken = body.cmd === 'say' ? args.text : body.cmd === 'confirm' ? args.text : body.cmd === 'point' ? args.caption : undefined;
+    // In a realtime call one voice speaks: the call's. The phone only shows the words.
+    if (typeof spoken === 'string' && spoken.trim() && args.speak !== false && this.sayInCall?.(spoken)) args.speak = false;
     if (typeof spoken === 'string' && spoken.trim() && args.speak !== false && this.voiceFor) {
-      const voice = await this.voiceFor(spoken).catch(() => null);
+      const voice = (await this.voiceFor(spoken).catch(() => null)) ?? (await this.voiceFor(spoken).catch(() => null));
       if (voice) Object.assign(args, { audio: voice.data, mime: voice.mime });
     }
     const result = await this.command(typeof body.phone === 'string' ? body.phone : undefined, body.cmd, args, timeoutMs);
