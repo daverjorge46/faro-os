@@ -263,7 +263,7 @@ export class PhoneVoice {
     await this.request('chat.send', { sessionKey: key, message: modeOpening(mode, lang, file?.file?.content ?? ''), deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') });
   }
 
-  /** The conversation the phone talks to: the main one, or a mode the owner opened in Faro. */
+  /** The conversation the phone talks to: the main one, or the one open in Faro when its call button was pressed (a mode's too). */
   setSession(key: string): void {
     this.sessionKey = key;
   }
@@ -422,6 +422,9 @@ export class PhoneVoice {
   callChanged(phoneId: string, on: boolean, lang: string): void {
     if (!on) {
       if (this.rt?.phoneId === phoneId) void this.closeRealtime();
+      // The next call starts in the main conversation (Faro's call button points it again to
+      // the conversation open there; the power button or the bubble do not).
+      if (!this.phones.inCall()) this.setSession('main');
       return;
     }
     // Off unless asked for: with the engine's realtime voice every answer still waits for the

@@ -383,7 +383,11 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     return () => window.clearInterval(timer);
   }, [nativeCall]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleAppCall = () => {
-    if (appCall === 'off') phoneApp?.startCall?.();
+    // The call talks to the conversation open here, not always the main one.
+    if (appCall === 'off') {
+      callTalksTo(sessionKey.current || 'main');
+      phoneApp?.startCall?.();
+    }
     else phoneApp?.endCall?.();
     window.setTimeout(() => setAppCall(phoneApp?.callState?.() ?? 'off'), 300);
   };
@@ -524,6 +528,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       if (key && key === sessionKey.current) return;
       sessionKey.current = key;
       store(SESSION_KEY, key || null);
+      // During the app's call, the call follows to the conversation opened.
+      if ((phoneApp?.callState?.() ?? 'off') !== 'off') callTalksTo(key || 'main');
       setModeId(modeOfSession(key)?.id ?? null);
       pinned.current = true;
       setChat(emptyChat);

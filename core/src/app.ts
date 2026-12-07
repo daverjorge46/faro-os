@@ -891,8 +891,9 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     // The conversation the phone's calls talk to: the main one, or a fun mode opened in Faro.
     if (route === 'POST /api/voice/session') {
       const body = (await readJson(req).catch(() => ({}))) as { key?: unknown };
-      const key = typeof body.key === 'string' && /^(main|faro-mode-[a-z-]{2,30})$/.test(body.key) ? body.key : null;
-      if (!key) return sendJson(res, 400, { error: 'key is main or faro-mode-<id>' });
+      // The conversation open in Faro when a call starts there (or a mode's): the call talks to it.
+      const key = typeof body.key === 'string' && /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,159}$/.test(body.key) ? body.key : null;
+      if (!key) return sendJson(res, 400, { error: 'key is a conversation key' });
       phoneVoice.setSession(key);
       return sendJson(res, 200, { key });
     }
