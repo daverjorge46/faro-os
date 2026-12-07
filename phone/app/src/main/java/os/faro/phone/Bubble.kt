@@ -148,7 +148,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX; downY = event.rawY; startX = p.x; startY = p.y; moved = false; held = false
-                    o.pressed = true
+                    o.held = true
                     o.postDelayed(hold, 600)
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -167,7 +167,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     o.removeCallbacks(hold)
-                    o.pressed = false
+                    o.held = false
                     if (moved) Prefs.setBubbleAt(service, p.x, p.y)
                     else if (!held && event.actionMasked == MotionEvent.ACTION_UP) {
                         o.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -338,7 +338,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         private val badge = c.getDrawable(R.drawable.ic_mic_off)?.mutate()
         private val name = (Prefs.agent(c) ?: c.getString(R.string.agent_default)).take(1).uppercase()
         private var running = false
-        var pressed = false
+        var held = false
             set(v) { field = v; invalidate() }
         var mood = Mood.IDLE
             set(v) { if (field != v) { field = v; invalidate() } }
@@ -431,7 +431,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
             }
             // The picture.
             canvas.save()
-            val scale = if (pressed) 0.94f else 1f
+            val scale = if (held) 0.94f else 1f
             canvas.scale(scale, scale, cx, cy)
             canvas.translate(cx - r, cy - r)
             canvas.drawCircle(r, r, r, facePaint)
