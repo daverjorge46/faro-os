@@ -195,3 +195,61 @@ export function setupMessage(options: LiveOptions): Record<string, unknown> {
     contextWindowCompression: { slidingWindow: {} },
   };
 }
+
+/** Gemini's voices, with the style Google gives each (they all speak Spanish and English). */
+export const LIVE_VOICES: Array<{ id: string; style: string }> = [
+  ['Charon', 'Informative'], ['Puck', 'Upbeat'], ['Orus', 'Firm'], ['Fenrir', 'Excitable'], ['Iapetus', 'Clear'], ['Umbriel', 'Easy-going'],
+  ['Algieba', 'Smooth'], ['Algenib', 'Gravelly'], ['Rasalgethi', 'Informative'], ['Alnilam', 'Firm'], ['Schedar', 'Even'], ['Gacrux', 'Mature'],
+  ['Achird', 'Friendly'], ['Zubenelgenubi', 'Casual'], ['Sadachbia', 'Lively'], ['Sadaltager', 'Knowledgeable'], ['Enceladus', 'Breathy'],
+  ['Kore', 'Firm'], ['Zephyr', 'Bright'], ['Leda', 'Youthful'], ['Aoede', 'Breezy'], ['Callirrhoe', 'Easy-going'], ['Autonoe', 'Bright'],
+  ['Despina', 'Smooth'], ['Erinome', 'Clear'], ['Laomedeia', 'Upbeat'], ['Achernar', 'Soft'], ['Pulcherrima', 'Forward'], ['Vindemiatrix', 'Gentle'], ['Sulafat', 'Warm'],
+].map(([id, style]) => ({ id: id!, style: style! }));
+
+export const DEFAULT_LIVE_VOICE = 'Charon';
+
+/** A short sample of a voice, as calls will sound: a brief Gemini Live session that says `text`. WAV. */
+export async function liveSample(key: string, voice: string, text: string): Promise<Buffer> {
+  const model = await pickLiveModel(key);
+  return new Promise<Buffer>((resolve, reject) => {
+    const parts: Buffer[] = [];
+    let live: GeminiLive | null = null;
+    const timer = setTimeout(() => finish(new Error('Gemini Live did not answer')), 20_000);
+    const finish = (error?: Error) => {
+      clearTimeout(timer);
+      live?.close();
+      if (error && !parts.length) return reject(error);
+      resolve(wav(Buffer.concat(parts), 24_000));
+    };
+    live = new GeminiLive(
+      { key, model, voice, instructions: 'Read aloud exactly the text you are given, warmly and naturally, and nothing else.', tools: [], inputRate: 24_000 },
+      {
+        ready: () => live?.sendText(text),
+        audio: (pcm) => parts.push(Buffer.from(pcm, 'base64')),
+        interrupted: () => undefined,
+        heard: () => undefined,
+        said: () => undefined,
+        turnDone: () => finish(),
+        tools: () => undefined,
+        closed: (reason) => finish(new Error(reason)),
+      },
+    );
+    live.open();
+  });
+}
+
+function wav(pcm: Buffer, rate: number): Buffer {
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0);
+  head.writeUInt32LE(36 + pcm.length, 4);
+  head.write('WAVEfmt ', 8);
+  head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20);
+  head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(rate, 24);
+  head.writeUInt32LE(rate * 2, 28);
+  head.writeUInt16LE(2, 32);
+  head.writeUInt16LE(16, 34);
+  head.write('data', 36);
+  head.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([head, pcm]);
+}

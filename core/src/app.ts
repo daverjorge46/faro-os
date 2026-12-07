@@ -17,6 +17,7 @@ import { RateLimiter } from './ratelimit.ts';
 import { attachEngineBridge, clientIpFor } from './bridge.ts';
 import { attachBrowserBridge, browsableUrl, BrowserUnavailable, SharedBrowser } from './browser.ts';
 import { PhoneChannel, PhoneError, isPhoneCommand } from './phone.ts';
+import { DEFAULT_LIVE_VOICE, LIVE_VOICES, liveSample } from './gemini-live.ts';
 import { PhoneVoice } from './phone-voice.ts';
 import { proxyToEngine } from './proxy.ts';
 import { RootAccess, isValidArgv, startRootSocket } from './root.ts';
@@ -888,6 +889,33 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       }
       return sendJson(res, 200, { log: log.slice(-20_000) });
     }
+    // The voice of calls (Gemini Live): the voices, the one chosen, and a sample of each.
+    if (route === 'GET /api/voice/live') {
+      return sendJson(res, 200, { available: Boolean(vault.reveal('gemini')), voice: store.getMeta('live_voice') ?? DEFAULT_LIVE_VOICE, voices: LIVE_VOICES });
+    }
+    if (route === 'POST /api/voice/live') {
+      const body = (await readJson(req).catch(() => ({}))) as { voice?: unknown };
+      const voice = LIVE_VOICES.find((v) => v.id === body.voice)?.id;
+      if (!voice) return sendJson(res, 400, { error: 'voice is one of the Gemini voices' });
+      store.setMeta('live_voice', voice);
+      return sendJson(res, 200, { voice });
+    }
+    if (route === 'POST /api/voice/live/sample') {
+      const body = (await readJson(req).catch(() => ({}))) as { voice?: unknown; text?: unknown };
+      const voice = LIVE_VOICES.find((v) => v.id === body.voice)?.id;
+      const key = vault.reveal('gemini');
+      if (!voice) return sendJson(res, 400, { error: 'voice is one of the Gemini voices' });
+      if (!key) return sendJson(res, 409, { error: 'no Gemini key in the vault' });
+      const text = typeof body.text === 'string' && body.text.trim() ? body.text.trim().slice(0, 300) : `Hola, soy ${agentName()}. Así sonaré en tus llamadas.`;
+      try {
+        const audio = await liveSample(key, voice, text);
+        res.writeHead(200, { 'content-type': 'audio/wav', 'content-length': audio.length, 'cache-control': 'no-store' });
+        res.end(audio);
+      } catch (error) {
+        return sendJson(res, 502, { error: error instanceof Error ? error.message.slice(0, 200) : 'Gemini Live failed' });
+      }
+      return;
+    }
     // The conversation the phone's calls talk to: the main one, or a fun mode opened in Faro.
     if (route === 'POST /api/voice/session') {
       const body = (await readJson(req).catch(() => ({}))) as { key?: unknown };
@@ -1271,6 +1299,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   });
   const phoneVoice = new PhoneVoice(config, phones, agentName);
   phoneVoice.liveKey = () => vault.reveal('gemini') ?? null;
+  phoneVoice.liveVoice = () => store.getMeta('live_voice') ?? DEFAULT_LIVE_VOICE;
   phones.onAsk = (text, heardMs) => phoneVoice.ask(text, heardMs);
   phones.voiceFor = (text) => phoneVoice.voiceFor(text);
   setTimeout(brandPhoneApp, 10_000).unref();

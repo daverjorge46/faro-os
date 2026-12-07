@@ -300,6 +300,14 @@ class Conversation(private val host: CallHost) {
                 // Muted: the microphone stays open (so headphones and music keep their route),
                 // but nothing is kept, sent or taken as the owner speaking over the agent.
                 if (muted) {
+                    // A realtime call keeps getting sound (silence), or Google ends it as idle.
+                    if (streaming) {
+                        live.add(ShortArray(n))
+                        if (live.sumOf { it.size } >= rate / 10) {
+                            host.sendAudio(pcmBytes(live))
+                            live.clear()
+                        }
+                    }
                     inPhrase = false
                     loud = 0
                     hearing?.cancel()

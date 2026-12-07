@@ -57,6 +57,22 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export const translateTexts = (texts: string[], to: 'es' | 'en') => call<{ texts: string[]; translated: boolean }>('POST', '/api/translate', { texts, to });
+export interface LiveVoices {
+  available: boolean;
+  voice: string;
+  voices: Array<{ id: string; style: string }>;
+}
+export const getLiveVoices = () => call<LiveVoices>('GET', '/api/voice/live');
+export const setLiveVoice = (voice: string) => call<{ voice: string }>('POST', '/api/voice/live', { voice });
+/** A sample of a call voice (WAV), said by Gemini Live itself. */
+export async function liveVoiceSample(voice: string, text: string): Promise<Blob> {
+  const response = await fetch('/faro/api/voice/live/sample', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ voice, text }) });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(response.status, body.error ?? `HTTP ${response.status}`);
+  }
+  return response.blob();
+}
 export const getState = () => call<SystemState>('GET', '/api/state');
 export const logout = () => call<{ ok: true }>('POST', '/api/logout', {});
 export const listDevices = () => call<{ devices: Device[] }>('GET', '/api/devices').then((r) => r.devices);

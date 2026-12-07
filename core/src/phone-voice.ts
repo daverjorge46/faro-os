@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
-import { GeminiLive, pickLiveModel, type LiveTool } from './gemini-live.ts';
+import { DEFAULT_LIVE_VOICE, GeminiLive, pickLiveModel, type LiveTool } from './gemini-live.ts';
 import { MODES, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
@@ -451,6 +451,8 @@ export class PhoneVoice {
   private rt: Realtime | null = null;
   /** The Gemini key in the vault, or null (set by the app). */
   liveKey: () => string | null = () => null;
+  /** The Gemini voice chosen in Faro → Settings → Voice (set by the app). */
+  liveVoice: () => string = () => DEFAULT_LIVE_VOICE;
 
   /** A phone's call started or ended. */
   callChanged(phoneId: string, on: boolean, lang: string, session?: string, ask?: string): void {
@@ -471,15 +473,15 @@ export class PhoneVoice {
     })();
   }
 
-  private async openRealtime(phoneId: string, lang: string, key: string, ask?: string): Promise<void> {
+  private async openRealtime(phoneId: string, lang: string, key: string, ask?: string, reopened = 0): Promise<void> {
     if (this.rt) await this.closeRealtime();
-    const rt: Realtime = { phoneId, live: null, ready: false, streaming: false, timer: undefined, turn: null, heard: '', said: '', transcript: [], ask, sessionKey: this.sessionKey };
+    const rt: Realtime = { phoneId, live: null, ready: false, streaming: false, timer: undefined, turn: null, heard: '', said: '', transcript: [], ask, sessionKey: this.sessionKey, reopened };
     this.rt = rt;
     try {
       const [model, instructions] = await Promise.all([pickLiveModel(key), this.liveInstructions(lang)]);
       if (this.rt !== rt) return;
       const live = new GeminiLive(
-        { key, model, voice: process.env.FARO_LIVE_VOICE || 'Charon', instructions, tools: LIVE_TOOLS, inputRate: PHONE_RATE },
+        { key, model, voice: process.env.FARO_LIVE_VOICE || this.liveVoice(), instructions, tools: LIVE_TOOLS, inputRate: PHONE_RATE },
         {
           ready: () => {
             if (this.rt !== rt) return;
@@ -538,8 +540,9 @@ export class PhoneVoice {
           closed: (reason) => {
             if (this.rt !== rt) return;
             // Google ends a voice session after some minutes: a long call goes on in a new one.
-            if (/time limit/.test(reason) && rt.ready && this.phones.inCall()) {
-              void this.closeRealtime().then(() => this.openRealtime(phoneId, lang, key));
+            if (/time limit|inactivity|1011|unavailable/i.test(reason) && rt.ready && this.phones.inCall() && (rt.reopened ?? 0) < 3) {
+              const reopened = (rt.reopened ?? 0) + 1;
+              void this.closeRealtime().then(() => this.openRealtime(phoneId, lang, key, undefined, reopened));
               return;
             }
             this.fallBack(reason);
@@ -629,10 +632,11 @@ export class PhoneVoice {
       '',
       'Tools. Answer by yourself what you can from what you know below. Use the tools when they help:',
       `- ask_agent: for anything to DO or to look up: reminders, calendar, email, WhatsApp messages, notes, the web, files, the server, the phone's apps, or facts about the owner's life that are not below. Before calling it say a few words ("Dame un momento, lo miro"). It may take some seconds; then tell them the result in a few words.`,
-      '- play_music: music, in YouTube Music (their music app).',
+      '- play_music: music, in YouTube Music (their music app). Its answer has "sound": true only when music is really playing; with "sound": false say it opened but is not playing yet and offer to try again (media_control play, or ask_agent to tap it).',
+      '- media_control: play, pause, next or previous song, and the volume (up, down, a level, mute). Use it for those, never ask_agent.',
       '- navigate: directions, in Google Maps (in the car, Android Auto shows them).',
       '- search_memory: something they told you before that is not below (people, dates, past conversations).',
-      'Never say passwords, keys or codes. Before anything that sends, buys, deletes or messages someone, ask_agent handles the confirmation: do not promise it is done until it says so.',
+      'Never say something is done unless the tool\'s answer shows it was; if it failed or is unclear, say so plainly. Never say passwords, keys or codes. Before anything that sends, buys, deletes or messages someone, ask_agent handles the confirmation: do not promise it is done until it says so.',
       mode ? `\nYou are in the mode "${mode.name[english ? 'en' : 'es']}". ${mode.prompt}` : '',
       soul ? `\n# Your character\n${soul.slice(0, 2500)}` : '',
       user ? `\n# The owner\n${user.slice(0, 6000)}` : '',
@@ -663,6 +667,15 @@ export class PhoneVoice {
       const to = text('destination');
       if (!to) return 'say where to';
       const result = await this.phones.command(this.rt?.phoneId, 'navigate', { to, mode: text('mode') || 'd' }, 15_000);
+      return JSON.stringify(result);
+    }
+    if (name === 'media_control') {
+      const action = text('action');
+      const value = Number(text('value') || '0');
+      const params: Record<string, unknown> = { action };
+      if (action === 'volume') params.level = value;
+      else if (value > 0) params.steps = value;
+      const result = await this.phones.command(this.rt?.phoneId, 'media', params, 10_000);
       return JSON.stringify(result);
     }
     if (name === 'search_memory') {
@@ -754,6 +767,8 @@ interface Realtime {
   ask: string | undefined;
   /** The conversation the call is in. */
   sessionKey: string;
+  /** How many times this call's voice session was renewed (Google ends idle or long ones). */
+  reopened?: number;
 }
 
 /** The phone records and plays at 24 kHz in a realtime call (Faro Phone's Conversation). */
@@ -778,6 +793,15 @@ const LIVE_TOOLS: LiveTool[] = [
     description: 'Starts directions in Google Maps on the phone (shown on the car screen with Android Auto).',
     parameters: { destination: 'Where to: an address, a place, "home", "nearest gas station"…', mode: 'd driving (default), w walking, b bicycle.' },
     required: ['destination'],
+  },
+  {
+    name: 'media_control',
+    description: 'Controls the music and the volume on the phone without touching the screen. Answers whether sound is playing and the volume (0-100) afterwards.',
+    parameters: {
+      action: 'One of: play, pause, toggle, next, previous, volume-up, volume-down, volume, mute, unmute.',
+      value: 'For volume: the level 0-100. For volume-up / volume-down: how many steps (default 2).',
+    },
+    required: ['action'],
   },
   {
     name: 'search_memory',

@@ -744,6 +744,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             "point" -> point(args, done)
             "play" -> play(args, done)
             "navigate" -> navigate(args, done)
+            "media" -> media(args, done)
             else -> done(null, "unknown command: $cmd")
         }
     }
@@ -873,7 +874,19 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         if (installed) intent.setPackage(music)
         try {
             startActivity(intent)
-            done(JSONObject().put("playing", query).put("app", if (installed) music else "the phone's music app"), null)
+            // Opening the app is not playing: after a moment the phone checks that sound comes out,
+            // and presses play if it does not; the answer says what really happened.
+            val app = if (installed) music else "the phone's music app"
+            checkPlaying(4000) { playing ->
+                if (playing) done(JSONObject().put("playing", query).put("app", app).put("sound", true), null)
+                else {
+                    mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+                    checkPlaying(2500) { now ->
+                        if (now) done(JSONObject().put("playing", query).put("app", app).put("sound", true).put("note", "pressed play"), null)
+                        else done(JSONObject().put("opened", app).put("query", query).put("sound", false).put("note", "the app opened but nothing is playing yet: look at the screen and tap the result or play"), null)
+                    }
+                }
+            }
         } catch (_: Exception) {
             // No app takes the request: YouTube Music's search, on the web if need be.
             try {
@@ -882,6 +895,58 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             } catch (e: Exception) {
                 done(null, "could not play: ${e.javaClass.simpleName}")
             }
+        }
+    }
+
+    private val audio by lazy { getSystemService(android.media.AudioManager::class.java) }
+
+    /** Whether sound is playing after [delayMs] (any app's music, video or podcast). */
+    private fun checkPlaying(delayMs: Long, then: (Boolean) -> Unit) {
+        android.os.Handler(mainLooper).postDelayed({ then(audio.isMusicActive) }, delayMs)
+    }
+
+    /** A media button, as headphones press it: the app playing (or the last one) gets it. */
+    private fun mediaKey(code: Int) {
+        val now = android.os.SystemClock.uptimeMillis()
+        audio.dispatchMediaKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, code, 0))
+        audio.dispatchMediaKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, code, 0))
+    }
+
+    /**
+     * The music and the volume without touching the screen: play, pause, toggle, next, previous,
+     * volume up / down / a level (0-100) / mute / unmute. The answer says what is playing and the
+     * volume afterwards, so the agent never claims what did not happen.
+     */
+    private fun media(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val stream = android.media.AudioManager.STREAM_MUSIC
+        val max = audio.getStreamMaxVolume(stream).coerceAtLeast(1)
+        val ui = android.media.AudioManager.FLAG_SHOW_UI
+        val steps = args.optInt("steps", 2).coerceIn(1, 10)
+        when (val action = args.optString("action")) {
+            "play" -> mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+            "pause" -> mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)
+            "toggle" -> mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            "next" -> mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_NEXT)
+            "previous" -> mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            "volume-up" -> repeat(steps) { audio.adjustStreamVolume(stream, android.media.AudioManager.ADJUST_RAISE, if (it == 0) ui else 0) }
+            "volume-down" -> repeat(steps) { audio.adjustStreamVolume(stream, android.media.AudioManager.ADJUST_LOWER, if (it == 0) ui else 0) }
+            "mute" -> audio.adjustStreamVolume(stream, android.media.AudioManager.ADJUST_MUTE, ui)
+            "unmute" -> audio.adjustStreamVolume(stream, android.media.AudioManager.ADJUST_UNMUTE, ui)
+            "volume" -> {
+                val level = args.optInt("level", -1)
+                if (level !in 0..100) { done(null, "level is 0 to 100"); return }
+                audio.setStreamVolume(stream, (level * max + 50) / 100, ui)
+            }
+            else -> { done(null, "action is play, pause, toggle, next, previous, volume-up, volume-down, volume, mute or unmute (got \"$action\")"); return }
+        }
+        checkPlaying(if (args.optString("action").startsWith("volume") || args.optString("action").endsWith("mute")) 200 else 1500) { playing ->
+            done(
+                JSONObject()
+                    .put("playing", playing)
+                    .put("volume", audio.getStreamVolume(stream) * 100 / max)
+                    .put("muted", audio.isStreamMute(stream)),
+                null,
+            )
         }
     }
 
