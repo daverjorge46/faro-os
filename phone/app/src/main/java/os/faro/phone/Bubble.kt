@@ -60,6 +60,16 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
 
     /** `state` may start with an emoji naming the moment (🎤 💭 🔊 ⚙️ ⚠️ 🔇): it becomes the orb's effect. */
     fun show(state: String, line: String?, talking: Boolean) {
+        // The bubble must never take the phone's control down with it.
+        try {
+            showNow(state, line, talking)
+        } catch (e: Exception) {
+            android.util.Log.e("FaroBubble", "show failed", e)
+            remove()
+        }
+    }
+
+    private fun showNow(state: String, line: String?, talking: Boolean) {
         if (!Prefs.bubble(service)) return
         if (orb == null && !create()) return
         val (mood, text) = when {
@@ -91,6 +101,8 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         if (touchable == !on) return
         touchable = !on
         forEachWindow { view, p ->
+            // The caption never takes touches.
+            if (view === caption) return@forEachWindow
             p.flags = if (on) p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
             update(view, p)
         }
@@ -124,7 +136,15 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         try { wm.updateViewLayout(view, p) } catch (_: Exception) {}
     }
 
-    private fun create(): Boolean {
+    private fun create(): Boolean = try {
+        createNow()
+    } catch (e: Exception) {
+        android.util.Log.e("FaroBubble", "create failed", e)
+        remove()
+        false
+    }
+
+    private fun createNow(): Boolean {
         val metrics = service.resources.displayMetrics
         val o = OrbView(service, avatar())
         val p = overlay().apply {
@@ -197,10 +217,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         closeButton = Style.iconButton(service, R.drawable.ic_close, 48f, false) { onClose() }.apply {
             contentDescription = service.getString(R.string.orb_close)
         }
-        for (b in listOf(talkButton, muteButton, closeButton)) {
-            b.layoutParams = null
-            b.elevation = dp(8f).toFloat()
-        }
+        for (b in listOf(talkButton, muteButton, closeButton)) b.elevation = dp(8f).toFloat()
 
         val c = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
@@ -361,8 +378,14 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         }
 
         override fun onDraw(canvas: Canvas) {
-            val cx = width / 2f
-            val cy = height / 2f
+            try {
+                paintOrb(canvas, width / 2f, height / 2f)
+            } catch (_: Exception) {
+                running = false
+            }
+        }
+
+        private fun paintOrb(canvas: Canvas, cx: Float, cy: Float) {
             val r = face / 2
             val moving = ValueAnimator.areAnimatorsEnabled()
             val t = if (moving) (SystemClock.uptimeMillis() % 100_000L) / 1000f else 0f
