@@ -62,25 +62,43 @@ class LocalHearing private constructor(private val inRate: Int) {
             scope.launch {
                 try {
                     try { client?.close() } catch (_: Exception) {}
-                    val options = speechRecognizerOptions {
-                        locale = localeFor(lang)
-                        preferredMode = SpeechRecognizerOptions.Mode.MODE_ADVANCED
-                    }
-                    val c = SpeechRecognition.getClient(options)
-                    client = c
-                    clientLang = lang
-                    when (c.checkStatus()) {
-                        FeatureStatus.AVAILABLE -> ready = true
-                        FeatureStatus.DOWNLOADABLE -> {
-                            problem = "downloading the language"
-                            c.download().collect { status ->
-                                if (status is DownloadStatus.DownloadCompleted) ready = true
-                                if (status is DownloadStatus.DownloadFailed) problem = "language download failed"
-                            }
+                    client = null
+                    // The advanced model where the phone has it (Pixel 10), else the basic one
+                    // (most phones with Android 12 or later).
+                    var last = "not available on this phone"
+                    for (mode in listOf(SpeechRecognizerOptions.Mode.MODE_ADVANCED, SpeechRecognizerOptions.Mode.MODE_BASIC)) {
+                        val options = speechRecognizerOptions {
+                            locale = localeFor(lang)
+                            preferredMode = mode
                         }
-                        FeatureStatus.DOWNLOADING -> problem = "the language is downloading"
-                        else -> problem = "not available on this phone"
+                        val c = SpeechRecognition.getClient(options)
+                        val status = try { c.checkStatus() } catch (e: Exception) {
+                            last = "could not check: ${e.javaClass.simpleName} ${e.message ?: ""}".take(110)
+                            try { c.close() } catch (_: Exception) {}
+                            continue
+                        }
+                        if (status == FeatureStatus.UNAVAILABLE) {
+                            try { c.close() } catch (_: Exception) {}
+                            continue
+                        }
+                        client = c
+                        clientLang = lang
+                        when (status) {
+                            FeatureStatus.AVAILABLE -> ready = true
+                            FeatureStatus.DOWNLOADABLE -> {
+                                problem = "downloading the language"
+                                c.download().collect { download ->
+                                    if (download is DownloadStatus.DownloadCompleted) ready = true
+                                    if (download is DownloadStatus.DownloadFailed) problem = "language download failed"
+                                }
+                            }
+                            FeatureStatus.DOWNLOADING -> problem = "the language is downloading"
+                            else -> problem = "status $status"
+                        }
+                        if (ready) problem = ""
+                        return@launch
                     }
+                    problem = last
                 } catch (e: Exception) {
                     problem = "could not start: ${e.javaClass.simpleName} ${e.message ?: ""}".take(110)
                 } finally {
