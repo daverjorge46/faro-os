@@ -26,22 +26,22 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * The agent on top of the phone's screens: its picture in a circle, with its state shown around
- * it as in Faro (a soft breathing ring while it listens, ripples while it speaks, a turning arc
- * while it works, red when something went wrong). Round buttons sit in an arc beside it (talk or
- * hang up, mute, close) and its words show in a caption under or over it. Touching the picture
- * opens the chat in Faro; holding it starts or ends a call; it can be dragged anywhere.
- *
- * Each piece is a window of its own, so the empty space between them lets touches through to the
- * app underneath. Everything is big enough to hit easily (48 dp and up), named for TalkBack, and
- * still when the phone's animations are off.
+ * The agent on top of the phone's screens: one round bubble with a lamp-coloured border holding
+ * everything: what it is doing at the top, its picture in the middle with its state shown around
+ * it as in Faro (a breathing ring while it listens, dots while it thinks, a turning arc while it
+ * works, ripples while it speaks, red on a problem), and big round buttons round it (talk or hang
+ * up, mute, close). Its last words show in a card just under (or over) the circle. Touching the
+ * picture opens the chat in Faro; holding it starts or ends a call; the circle can be dragged.
+ * Everything is big enough to hit easily (48 dp and up), named for TalkBack, and still when the
+ * phone's animations are off.
  */
 class Bubble(private val service: FaroAccessibilityService, private val onTalk: () -> Unit, private val onMute: () -> Unit, private val onFaro: () -> Unit, private val onClose: () -> Unit) {
 
     private val wm = service.getSystemService(WindowManager::class.java)
+    /** The round bubble: a bordered disc with the agent in the middle and its buttons round it. */
+    private var disc: android.widget.FrameLayout? = null
+    private var discParams: WindowManager.LayoutParams? = null
     private var orb: OrbView? = null
-    private var orbParams: WindowManager.LayoutParams? = null
-    private val buttons = mutableListOf<Pair<View, WindowManager.LayoutParams>>()
     private var caption: LinearLayout? = null
     private var captionParams: WindowManager.LayoutParams? = null
     private lateinit var stateView: TextView
@@ -53,7 +53,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
     private var hasCaption = false
     private var touchable = true
 
-    val shown: Boolean get() = orb != null
+    val shown: Boolean get() = disc != null
 
     private fun dp(v: Float) = Style.dp(service, v)
     private val agent: String get() = Prefs.agent(service) ?: service.getString(R.string.agent_default)
@@ -88,7 +88,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         stateView.text = text.trim()
         lineView.text = line.orEmpty()
         lineView.visibility = if (line.isNullOrBlank()) View.GONE else View.VISIBLE
-        hasCaption = text.isNotBlank() || !line.isNullOrBlank()
+        hasCaption = !line.isNullOrBlank()
         talkButton.setImageResource(if (talking) R.drawable.ic_stop else R.drawable.ic_mic)
         talkButton.contentDescription = service.getString(if (talking) R.string.conv_end_with else R.string.orb_talk, agent)
         muteButton.setImageResource(if (Conversation.muted) R.drawable.ic_mic_off else R.drawable.ic_mic)
@@ -96,32 +96,25 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         layout()
     }
 
-    /** While the agent taps or swipes, its touches go through the orb and its buttons to the app underneath. */
+    /** While the agent taps or swipes, its touches go through the bubble to the app underneath. */
     fun passThrough(on: Boolean) {
         if (touchable == !on) return
         touchable = !on
-        forEachWindow { view, p ->
-            // The caption never takes touches.
-            if (view === caption) return@forEachWindow
-            p.flags = if (on) p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-            update(view, p)
-        }
+        val d = disc ?: return
+        val p = discParams ?: return
+        p.flags = if (on) p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        update(d, p)
     }
 
     fun remove() {
-        forEachWindow { view, _ -> try { wm.removeView(view) } catch (_: Exception) {} }
+        disc?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        caption?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         orb?.stop()
         orb = null
-        orbParams = null
+        disc = null
+        discParams = null
         caption = null
         captionParams = null
-        buttons.clear()
-    }
-
-    private fun forEachWindow(action: (View, WindowManager.LayoutParams) -> Unit) {
-        orb?.let { o -> orbParams?.let { action(o, it) } }
-        for ((v, p) in buttons) action(v, p)
-        caption?.let { c -> captionParams?.let { action(c, it) } }
     }
 
     private fun overlay(): WindowManager.LayoutParams = WindowManager.LayoutParams(
@@ -144,30 +137,69 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         false
     }
 
+    private val discSize get() = dp(DISC_DP)
+
     private fun createNow(): Boolean {
         val metrics = service.resources.displayMetrics
-        val o = OrbView(service, avatar())
-        val p = overlay().apply {
-            val saved = Prefs.bubbleAt(service)
-            x = (saved?.first ?: dp(12f)).coerceIn(0, maxOf(0, metrics.widthPixels - o.sizePx))
-            y = (saved?.second ?: (metrics.heightPixels * 0.62f).toInt()).coerceIn(0, maxOf(0, metrics.heightPixels - o.sizePx))
+        val size = discSize
+        val d = android.widget.FrameLayout(service).apply {
+            // One closed circle with a lamp-coloured border holds everything, so it reads as one
+            // thing above any screen.
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xF0131929.toInt())
+                setStroke(dp(3f), Style.LAMP)
+            }
+            elevation = dp(12f).toFloat()
+            clipChildren = false
         }
-        // Touch: open the chat. Hold: start or end a call. Drag: move it (the buttons and caption follow).
+        val p = overlay().apply {
+            width = size
+            height = size
+            val saved = Prefs.bubbleAt(service)
+            x = (saved?.first ?: dp(12f)).coerceIn(0, maxOf(0, metrics.widthPixels - size))
+            y = (saved?.second ?: (metrics.heightPixels * 0.55f).toInt()).coerceIn(0, maxOf(0, metrics.heightPixels - size))
+        }
+        val o = OrbView(service, avatar())
+        d.addView(o, android.widget.FrameLayout.LayoutParams(o.sizePx, o.sizePx, Gravity.CENTER))
+        // What it is doing, at the top inside the circle.
+        stateView = TextView(service).apply {
+            setTextColor(Style.TEXT)
+            textSize = 13f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            maxLines = 1
+            gravity = Gravity.CENTER
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        d.addView(stateView, android.widget.FrameLayout.LayoutParams(dp(150f), android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(26f) })
+
+        talkButton = Style.iconButton(service, R.drawable.ic_mic, TALK_DP, true) { onTalk() }
+        muteButton = Style.iconButton(service, R.drawable.ic_mic, BUTTON_DP, false) { onMute() }
+        closeButton = Style.iconButton(service, R.drawable.ic_close, BUTTON_DP, false) { onClose() }.apply {
+            contentDescription = service.getString(R.string.orb_close)
+        }
+        for (b in listOf(talkButton, muteButton, closeButton)) {
+            val s = dp(if (b === talkButton) TALK_DP else BUTTON_DP)
+            d.addView(b, android.widget.FrameLayout.LayoutParams(s, s, Gravity.TOP or Gravity.START))
+        }
+
+        // Touch the agent: open the chat. Hold: start or end a call. Drag the bubble anywhere.
         var downX = 0f
         var downY = 0f
         var startX = 0
         var startY = 0
         var moved = false
-        var held = false
+        var longPressed = false
         val hold = Runnable {
-            held = true
+            longPressed = true
             o.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             onTalk()
         }
-        o.setOnTouchListener { _, event ->
+        val drag = View.OnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = event.rawX; downY = event.rawY; startX = p.x; startY = p.y; moved = false; held = false
+                    downX = event.rawX; downY = event.rawY; startX = p.x; startY = p.y; moved = false; longPressed = false
                     o.held = true
                     o.postDelayed(hold, 600)
                 }
@@ -176,20 +208,21 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
                     val dy = event.rawY - downY
                     if (!moved && abs(dx) + abs(dy) > dp(10f)) {
                         moved = true
+                        o.held = false
                         o.removeCallbacks(hold)
                     }
                     if (moved) {
-                        p.x = (startX + dx).toInt().coerceIn(0, maxOf(0, metrics.widthPixels - o.sizePx))
-                        p.y = (startY + dy).toInt().coerceIn(0, maxOf(0, metrics.heightPixels - o.sizePx))
-                        update(o, p)
-                        layout()
+                        p.x = (startX + dx).toInt().coerceIn(0, maxOf(0, metrics.widthPixels - size))
+                        p.y = (startY + dy).toInt().coerceIn(0, maxOf(0, metrics.heightPixels - size))
+                        update(d, p)
+                        placeCaption()
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     o.removeCallbacks(hold)
                     o.held = false
                     if (moved) Prefs.setBubbleAt(service, p.x, p.y)
-                    else if (!held && event.actionMasked == MotionEvent.ACTION_UP) {
+                    else if (!longPressed && event.actionMasked == MotionEvent.ACTION_UP) {
                         o.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                         onFaro()
                     }
@@ -197,6 +230,8 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
             }
             true
         }
+        o.setOnTouchListener(drag)
+        d.setOnTouchListener(drag)
         // TalkBack: a double tap opens the chat; the "hold" action calls or hangs up.
         o.accessibilityDelegate = object : View.AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
@@ -212,30 +247,15 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
             }
         }
 
-        talkButton = Style.iconButton(service, R.drawable.ic_mic, 54f, true) { onTalk() }
-        muteButton = Style.iconButton(service, R.drawable.ic_mic, 48f, false) { onMute() }
-        closeButton = Style.iconButton(service, R.drawable.ic_close, 48f, false) { onClose() }.apply {
-            contentDescription = service.getString(R.string.orb_close)
-        }
-        for (b in listOf(talkButton, muteButton, closeButton)) b.elevation = dp(8f).toFloat()
-
         val c = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
-            background = Style.rounded(service, 0xF2131929.toInt(), 18f, 0x66FFB547)
+            background = Style.rounded(service, 0xF2131929.toInt(), 18f, Style.LAMP)
             elevation = dp(10f).toFloat()
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         val maxText = minOf(metrics.widthPixels - dp(48f), dp(280f))
-        stateView = TextView(service).apply {
-            setTextColor(Style.TEXT)
-            textSize = 15f
-            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-            maxLines = 1
-            maxWidth = maxText
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
         lineView = TextView(service).apply {
             setTextColor(0xFFD4DAE8.toInt())
             textSize = 14f
@@ -243,77 +263,57 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
             maxWidth = maxText
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        c.addView(stateView)
         c.addView(lineView)
         // The caption only shows; touches go through it.
         val cp = overlay().apply { flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE }
 
-        return try {
-            wm.addView(o, p)
-            orb = o
-            orbParams = p
-            for (b in listOf(talkButton, muteButton, closeButton)) {
-                val bp = overlay()
-                wm.addView(b, bp)
-                buttons += b to bp
-            }
-            wm.addView(c, cp)
-            caption = c
-            captionParams = cp
-            o.start()
-            true
-        } catch (e: Exception) {
-            remove()
-            false
-        }
+        wm.addView(d, p)
+        disc = d
+        discParams = p
+        orb = o
+        wm.addView(c, cp)
+        caption = c
+        captionParams = cp
+        o.start()
+        return true
     }
 
-    /** The buttons in an arc on the side of the orb that faces the middle of the screen; the caption above or below. */
+    /** The buttons round the agent inside the circle: talk at the bottom, mute and close either side. */
     private fun layout() {
-        val o = orb ?: return
-        val p = orbParams ?: return
-        val metrics = service.resources.displayMetrics
-        val w = metrics.widthPixels
-        val h = metrics.heightPixels
-        val cx = p.x + o.sizePx / 2
-        val cy = p.y + o.sizePx / 2
-        val toRight = cx < w / 2
-        val shownButtons = buildList {
-            if (talking) add(muteButton)
-            add(talkButton)
-            add(closeButton)
-        }
+        val d = disc ?: return
+        val size = discSize
+        val c = size / 2f
+        val radius = dp(RING_DP).toFloat()
         muteButton.visibility = if (talking) View.VISIBLE else View.GONE
-        val radius = o.sizePx / 2 + dp(34f)
-        val spread = if (shownButtons.size == 3) 58.0 else 34.0
-        // Near the top or bottom the arc turns so every button stays on screen.
-        val tilt = when {
-            cy < radius + dp(30f) -> 30.0
-            cy > h - radius - dp(30f) -> -30.0
-            else -> 0.0
+        // The state is at the top: the buttons take the lower half, talk in the middle.
+        val places = if (talking) listOf(talkButton to 90.0, muteButton to 150.0, closeButton to 30.0) else listOf(talkButton to 90.0, closeButton to 30.0)
+        for ((b, degrees) in places) {
+            val lp = b.layoutParams as android.widget.FrameLayout.LayoutParams
+            val a = degrees * PI / 180
+            lp.leftMargin = (c + cos(a) * radius - lp.width / 2f).toInt()
+            lp.topMargin = (c + sin(a) * radius - lp.height / 2f).toInt()
+            b.layoutParams = lp
         }
-        shownButtons.forEachIndexed { i, b ->
-            val bp = buttons.first { it.first === b }.second
-            val size = dp(if (b === talkButton) 54f else 48f)
-            val offset = if (shownButtons.size == 1) 0.0 else -spread + i * (2 * spread / (shownButtons.size - 1))
-            val angle = (offset + tilt) * PI / 180
-            val dx = cos(angle) * radius * (if (toRight) 1 else -1)
-            val dy = sin(angle) * radius
-            bp.width = size
-            bp.height = size
-            bp.x = (cx + dx - size / 2).toInt().coerceIn(0, w - size)
-            bp.y = (cy + dy - size / 2).toInt().coerceIn(0, h - size)
-            update(b, bp)
-        }
+        d.requestLayout()
+        placeCaption()
+    }
+
+    /** The caption under the circle (over it when the circle is low on the screen). */
+    private fun placeCaption() {
+        val p = discParams ?: return
         val c = caption ?: return
         val cp = captionParams ?: return
         c.visibility = if (hasCaption) View.VISIBLE else View.GONE
         if (!hasCaption) return
+        val metrics = service.resources.displayMetrics
+        val w = metrics.widthPixels
+        val h = metrics.heightPixels
+        val size = discSize
         c.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.AT_MOST))
-        val below = cy < h / 2
-        val gap = radius + dp(30f)
+        val cx = p.x + size / 2
+        val below = p.y + size / 2 < h / 2
         cp.x = (cx - c.measuredWidth / 2).coerceIn(dp(8f), maxOf(dp(8f), w - c.measuredWidth - dp(8f)))
-        cp.y = (if (below) cy + gap else cy - gap - c.measuredHeight).coerceIn(0, maxOf(0, h - c.measuredHeight))
+        cp.y = (if (below) p.y + size + dp(4f) else p.y - dp(4f) - c.measuredHeight).coerceIn(0, maxOf(0, h - c.measuredHeight))
         update(c, cp)
     }
 
@@ -334,6 +334,14 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
     }
 
     enum class Mood { IDLE, LISTEN, THINK, SPEAK, WORK, MUTED, ALERT }
+
+    private companion object {
+        /** The circle, the ring the buttons sit on, and the buttons (all at least 48 dp to hit). */
+        const val DISC_DP = 216f
+        const val RING_DP = 76f
+        const val BUTTON_DP = 48f
+        const val TALK_DP = 54f
+    }
 
     /** The round picture and its state effects, drawn by hand (still when the phone's animations are off). */
     private class OrbView(c: Context, picture: Bitmap?) : View(c) {
