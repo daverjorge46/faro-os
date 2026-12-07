@@ -317,21 +317,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         update(c, cp)
     }
 
-    /** The agent's picture (the app's icon, which Faro makes from it), or Faro's light without one. */
-    private fun avatar(): Bitmap? = try {
-        val drawable = service.getDrawable(R.drawable.ic_launcher_fg) ?: throw IllegalStateException()
-        val size = dp(64f)
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(Style.RAISED)
-        // The icon keeps a margin round the picture (Android crops it to many shapes): zoom past it.
-        val zoom = (size * 0.2f).toInt()
-        drawable.setBounds(-zoom / 2, -zoom / 2, size + zoom / 2, size + zoom / 2)
-        drawable.draw(canvas)
-        bitmap
-    } catch (_: Exception) {
-        null
-    }
+    private fun avatar(): Bitmap? = Avatar.square(service, dp(64f))
 
     enum class Mood { IDLE, LISTEN, THINK, SPEAK, WORK, MUTED, ALERT }
 

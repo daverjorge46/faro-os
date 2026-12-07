@@ -147,4 +147,16 @@
     <string name="orb_talk">Hablar con %1$s</string>
     <string name="orb_open_chat">Abrir el chat con %1$s</string>
     <string name="orb_close">Cerrar</string>
+    <string name="widget_button_name">Hablar con Norton</string>
+    <string name="widget_button_description">Un toque para hablar con tu agente (o colgar).</string>
+    <string name="widget_card_name">Norton</string>
+    <string name="widget_card_description">Tu agente: su estado, su última respuesta y preguntas rápidas.</string>
+    <string name="widget_ready">%1$s está listo · toca para hablar</string>
+    <string name="widget_no_control">%1$s está listo (control del teléfono apagado)</string>
+    <string name="widget_listening">%1$s te escucha</string>
+    <string name="widget_thinking">%1$s está pensando</string>
+    <string name="widget_working">%1$s está trabajando</string>
+    <string name="widget_speaking">%1$s está hablando</string>
+    <string name="widget_unpaired">Aún sin vincular con Faro</string>
+    <string name="widget_no_reply">Aquí verás sus respuestas.</string>
 </resources>

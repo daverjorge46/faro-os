@@ -149,4 +149,16 @@
     <string name="orb_talk">Talk to %1$s</string>
     <string name="orb_open_chat">Open the chat with %1$s</string>
     <string name="orb_close">Close</string>
+    <string name="widget_button_name">Talk with Norton</string>
+    <string name="widget_button_description">One touch to talk with your agent (or hang up).</string>
+    <string name="widget_card_name">Norton</string>
+    <string name="widget_card_description">Your agent: its state, its last answer and quick questions.</string>
+    <string name="widget_ready">%1$s is ready · touch to talk</string>
+    <string name="widget_no_control">%1$s is ready (phone control is off)</string>
+    <string name="widget_listening">%1$s is listening</string>
+    <string name="widget_thinking">%1$s is thinking</string>
+    <string name="widget_working">%1$s is working</string>
+    <string name="widget_speaking">%1$s is speaking</string>
+    <string name="widget_unpaired">Not linked to Faro yet</string>
+    <string name="widget_no_reply">Its answers will show here.</string>
 </resources>

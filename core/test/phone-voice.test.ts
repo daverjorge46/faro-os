@@ -31,7 +31,7 @@ test('a long first sentence starts with its first clause', async () => {
 
 test('in a call, speaking again before the answer stops it and gets one answer to both', async () => {
   const { PhoneVoice } = await import('../src/phone-voice.ts');
-  const phones = { inCall: () => true, lastActionAt: 0, list: () => [], toCall: () => undefined, notify: () => undefined };
+  const phones = { inCall: () => true, lastActionAt: 0, list: () => [], toCall: () => undefined, notify: () => undefined, toAll: () => undefined };
   const run = async (kept: string, heardFirst: boolean) => {
     const calls: Array<[string, Record<string, unknown>]> = [];
     const voice = new PhoneVoice({} as never, phones as never);
@@ -110,7 +110,7 @@ test('Gemini Live: its messages become the call\'s events', async () => {
 test('without a Gemini key a call goes the usual way, and a quick action is asked as text', async () => {
   const { PhoneVoice } = await import('../src/phone-voice.ts');
   const sent: Array<Record<string, unknown>> = [];
-  const phones = { inCall: () => true, lastActionAt: 0, list: () => [], toCall: () => undefined, notify: () => undefined, toPhone: (_id: string, m: Record<string, unknown>) => sent.push(m) };
+  const phones = { inCall: () => true, lastActionAt: 0, list: () => [], toCall: () => undefined, notify: () => undefined, toPhone: (_id: string, m: Record<string, unknown>) => sent.push(m), toAll: () => undefined };
   const voice = new PhoneVoice({} as never, phones as never);
   const calls: Array<[string, Record<string, unknown>]> = [];
   (voice as unknown as { request: (m: string, p: Record<string, unknown>) => Promise<unknown> }).request = async (method, params) => {
@@ -125,7 +125,7 @@ test('without a Gemini key a call goes the usual way, and a quick action is aske
 
 test('in a realtime call, the agent\'s answer to a request goes back to the voice model', async () => {
   const { PhoneVoice } = await import('../src/phone-voice.ts');
-  const phones = { inCall: () => true, lastActionAt: 0, list: () => [], toCall: () => undefined, notify: () => undefined, toPhone: () => undefined };
+  const phones = { inCall: () => true, lastActionAt: 0, list: () => [], toCall: () => undefined, notify: () => undefined, toPhone: () => undefined, toAll: () => undefined };
   const voice = new PhoneVoice({} as never, phones as never);
   const calls: Array<[string, Record<string, unknown>]> = [];
   const fake = voice as unknown as {

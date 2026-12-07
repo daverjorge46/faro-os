@@ -125,6 +125,39 @@
             </intent-filter>
         </activity>
 
+        <!-- The home-screen widgets: the round button, and the card. -->
+        <activity
+            android:name=".WidgetActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <receiver
+            android:name=".NortonButtonWidget"
+            android:exported="true"
+            android:label="@string/widget_button_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_button_info" />
+        </receiver>
+
+        <receiver
+            android:name=".NortonCardWidget"
+            android:exported="true"
+            android:label="@string/widget_card_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_card_info" />
+        </receiver>
+
         <!-- The phone's digital assistant: a voice interaction service, its session, and a speech
              recognizer that passes requests on to the phone's own. -->
         <service

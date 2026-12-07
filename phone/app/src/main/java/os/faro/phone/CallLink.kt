@@ -123,7 +123,11 @@ class CallLink(private val context: Context, private val onEnded: () -> Unit) : 
         if (conversation.realtimeMessage(msg.optString("type"), msg)) return
         when (msg.optString("type")) {
             "welcome" -> msg.optString("agent").takeIf { it.isNotBlank() }?.let { Prefs.setAgent(context, it.take(40)) }
-            "car-menu" -> Prefs.setCarMenu(context, msg.toString().take(20_000))
+            "car-menu" -> {
+                msg.optJSONObject("reply")?.let { Prefs.setLastReply(context, it.optString("text"), it.optLong("at")) }
+                Prefs.setCarMenu(context, msg.toString().take(20_000))
+            }
+            "reply" -> Prefs.setLastReply(context, msg.optString("text"), msg.optLong("at"))
             "heard" -> if (msg.optString("text").isBlank()) conversationListening() else Prefs.setCallState(context, "thinking")
             "asked" -> if (!msg.optBoolean("ok")) conversationListening()
             "voice" -> {

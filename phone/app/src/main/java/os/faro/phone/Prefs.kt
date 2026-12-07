@@ -56,10 +56,21 @@ object Prefs {
     fun setHeardTone(c: Context, on: Boolean) = of(c).edit().putBoolean("heard-tone", on).apply()
     /** A spoken conversation is going on (shown on the app's screen). */
     fun talking(c: Context): Boolean = of(c).getBoolean("talking", false)
-    fun setTalking(c: Context, on: Boolean) = of(c).edit().putBoolean("talking", on).apply()
+    fun setTalking(c: Context, on: Boolean) { of(c).edit().putBoolean("talking", on).apply(); NortonWidgets.refresh(c) }
     /** The call as Faro shows it: off, listening, thinking, working, speaking. */
     fun callState(c: Context): String = of(c).getString("call-state", "off") ?: "off"
-    fun setCallState(c: Context, state: String) = of(c).edit().putString("call-state", state).apply()
+    fun setCallState(c: Context, state: String) {
+        val changed = callState(c) != state
+        of(c).edit().putString("call-state", state).apply()
+        if (changed) NortonWidgets.refresh(c)
+    }
+    /** The agent's last answer and when (for the home-screen widget). */
+    fun lastReply(c: Context): Pair<String, Long> = (of(c).getString("last-reply", "") ?: "") to of(c).getLong("last-reply-at", 0L)
+    fun setLastReply(c: Context, text: String, at: Long) {
+        if (text.isBlank() || at <= lastReply(c).second) return
+        of(c).edit().putString("last-reply", text.take(300)).putLong("last-reply-at", at).apply()
+        NortonWidgets.refresh(c)
+    }
     /** The agent's last words in a call, shown on the car's screen. */
     fun callSaid(c: Context): String = of(c).getString("call-said", "") ?: ""
     fun setCallSaid(c: Context, text: String) = of(c).edit().putString("call-said", text).apply()

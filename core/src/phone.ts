@@ -303,6 +303,12 @@ export class PhoneChannel {
     if (phone && phone.ws.readyState === WebSocket.OPEN) phone.ws.send(JSON.stringify(message));
   }
 
+  /** Sends to every connected phone. */
+  toAll(message: Record<string, unknown>): void {
+    const text = JSON.stringify(message);
+    for (const phone of this.phones.values()) if (phone.ws.readyState === WebSocket.OPEN) phone.ws.send(text);
+  }
+
   /** Sends to every phone in a call (the agent's voice). */
   toCall(message: Record<string, unknown>): void {
     const text = JSON.stringify(message);

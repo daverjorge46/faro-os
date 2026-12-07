@@ -284,8 +284,11 @@ export class PhoneVoice {
         const at = Number(s.createdAt ?? s.updatedAt ?? 0);
         return { key: String(s.key).replace(/^agent:[^:]+:/, ''), title: named?.trim().slice(0, 60) ?? '', at };
       });
-    return { modes, conversations };
+    return { modes, conversations, reply: this.lastReply };
   }
+
+  /** The agent's last answer, for the phone's widget (sent as it comes, and on every reconnect). */
+  private lastReply: { text: string; at: number } | null = null;
 
   /** The conversation the phone talks to: the main one, or the one open in Faro when its call button was pressed (a mode's too). */
   setSession(key: string): void {
@@ -304,6 +307,13 @@ export class PhoneVoice {
     if (payload.state === 'final' && !this.phones.inCall()) {
       const said = speakable(textOf((payload.message as Raw | undefined)?.content));
       if (said) this.phones.notify({ kind: 'done', title: this.agentName(), body: said.slice(0, 240) });
+    }
+    if (payload.state === 'final') {
+      const said = speakable(textOf((payload.message as Raw | undefined)?.content));
+      if (said && !isSilentReply(said)) {
+        this.lastReply = { text: said.slice(0, 300), at: Date.now() };
+        this.phones.toAll({ type: 'reply', ...this.lastReply });
+      }
     }
     this.seen.chatEvents++;
     if (finished) {
@@ -523,7 +533,11 @@ export class PhoneVoice {
             const said = rt.said.trim();
             if (heard) rt.transcript.push(`- ${this.ownerWord()}: ${heard}`);
             if (said) rt.transcript.push(`- ${this.agentName()}: ${said}`);
-            if (said) this.phones.toPhone(phoneId, { type: 'said', text: said.slice(-240) });
+            if (said) {
+              this.phones.toPhone(phoneId, { type: 'said', text: said.slice(-240) });
+              this.lastReply = { text: said.slice(-300), at: Date.now() };
+              this.phones.toAll({ type: 'reply', ...this.lastReply });
+            }
             rt.heard = '';
             rt.said = '';
             // "Modo picante", "sal del modo": the call moves to that conversation.

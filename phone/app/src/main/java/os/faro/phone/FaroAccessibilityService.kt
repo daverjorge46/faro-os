@@ -88,6 +88,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         super.onServiceConnected()
         prefs = Prefs.of(this)
         instance = this
+        NortonWidgets.refresh(this)
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         val filter = IntentFilter(ACTION_PAUSE)
         if (Build.VERSION.SDK_INT >= 33) {
@@ -145,6 +146,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         try { prefs.unregisterOnSharedPreferenceChangeListener(prefListener) } catch (_: Exception) {}
         try { unregisterReceiver(pauseReceiver) } catch (_: Exception) {}
         if (instance === this) instance = null
+        NortonWidgets.refresh(this)
         tearDownVoice()
         Prefs.setStatus(this, "off")
         getSystemService(NotificationManager::class.java).cancel(NOTIF_ID)
@@ -276,7 +278,12 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
                 if (agent.isNotBlank()) Prefs.setAgent(this, agent.take(40))
                 return
             }
+            "reply" -> {
+                Prefs.setLastReply(this, msg.optString("text"), msg.optLong("at"))
+                return
+            }
             "car-menu" -> {
+                msg.optJSONObject("reply")?.let { Prefs.setLastReply(this, it.optString("text"), it.optLong("at")) }
                 Prefs.setCarMenu(this, msg.toString().take(20_000))
                 return
             }
