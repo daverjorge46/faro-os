@@ -143,4 +143,8 @@
     <string name="quick_messages">¿Tengo mensajes nuevos?</string>
     <string name="quick_news">Las noticias de hoy, en corto</string>
     <string name="quick_weather">¿Qué tiempo hace?</string>
+    <string name="orb_describe">%1$s · %2$s</string>
+    <string name="orb_talk">Hablar con %1$s</string>
+    <string name="orb_open_chat">Abrir el chat con %1$s</string>
+    <string name="orb_close">Cerrar</string>
 </resources>
