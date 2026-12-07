@@ -443,9 +443,15 @@ export class PhoneVoice {
   private rt: Realtime | null = null;
 
   /** A phone's call started or ended. */
-  callChanged(phoneId: string, on: boolean, lang: string, session?: string): void {
-    // A conversation chosen on the car screen (a mode or one of the latest): the call goes there.
-    if (on && session) void this.useSession(session);
+  callChanged(phoneId: string, on: boolean, lang: string, session?: string, ask?: string): void {
+    // A conversation chosen on the car screen (a mode or one of the latest): the call goes there;
+    // a quick action's question is asked as the call starts.
+    if (on && (session || ask)) {
+      void (async () => {
+        if (session) await this.useSession(session);
+        if (ask) await this.ask(ask).catch(() => undefined);
+      })();
+    }
     if (!on) {
       if (this.rt?.phoneId === phoneId) void this.closeRealtime();
       // The next call starts in the main conversation (Faro's call button points it again to

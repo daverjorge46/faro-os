@@ -19,7 +19,7 @@ const REVALIDATE_MS = 30_000;
 const UPGRADES_PER_MINUTE = 20;
 const KEEP_SHOTS = 40;
 
-export const PHONE_COMMANDS = ['info', 'apps', 'open', 'screenshot', 'tree', 'tap', 'longpress', 'swipe', 'scroll', 'type', 'key', 'say', 'done', 'confirm', 'wait', 'notifications', 'point'] as const;
+export const PHONE_COMMANDS = ['info', 'apps', 'open', 'screenshot', 'tree', 'tap', 'longpress', 'swipe', 'scroll', 'type', 'key', 'say', 'done', 'confirm', 'wait', 'notifications', 'point', 'play', 'navigate'] as const;
 export type PhoneCommand = (typeof PHONE_COMMANDS)[number];
 
 export interface PhoneView {
@@ -120,7 +120,7 @@ export class PhoneChannel {
   /** Turns a phrase recorded on the phone into text (faro-stt). */
   onTranscribe: ((audio: Buffer, lang: string) => Promise<string>) | undefined;
   /** A phone's call with the agent started or ended (its voice language with it, and the conversation chosen on the car screen). */
-  onCall: ((phoneId: string, on: boolean, lang: string, session?: string) => void) | undefined;
+  onCall: ((phoneId: string, on: boolean, lang: string, session?: string, ask?: string) => void) | undefined;
   /** What the car screen lists: the modes and the latest conversations. */
   onMenu: (() => Promise<Record<string, unknown>>) | undefined;
   /** Live sound from a phone in a realtime call: PCM16 mono, base64. */
@@ -191,7 +191,9 @@ export class PhoneChannel {
         phone.view.inCall = msg.on === true;
         this.note(phone.view.inCall ? 'call: started' : 'call: ended');
         const session = typeof msg.session === 'string' && /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,159}$/.test(msg.session) ? msg.session : undefined;
-        if (was !== phone.view.inCall) this.onCall?.(id, phone.view.inCall, str(msg.lang, 10), session);
+        // A quick action on the car screen: the call starts with that question.
+        const ask = typeof msg.ask === 'string' && msg.ask.trim() ? msg.ask.trim().slice(0, 200) : undefined;
+        if (was !== phone.view.inCall) this.onCall?.(id, phone.view.inCall, str(msg.lang, 10), session, ask);
         // After a call the car screen's list of conversations is brought up to date.
         if (!phone.view.inCall) this.sendMenu(ws);
         return;

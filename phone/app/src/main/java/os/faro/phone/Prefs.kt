@@ -38,13 +38,15 @@ object Prefs {
     fun carMenu(c: Context): String = of(c).getString("car-menu", "") ?: ""
     fun setCarMenu(c: Context, json: String) = of(c).edit().putString("car-menu", json).apply()
     /** The conversation chosen on the car screen for the next call, and its name (shown there). */
-    fun setCallTarget(c: Context, key: String?, title: String?) = of(c).edit().putString("call-target", key).putString("call-title", title).apply()
+    fun setCallTarget(c: Context, key: String?, title: String?, ask: String? = null) =
+        of(c).edit().putString("call-target", key).putString("call-title", title).putString("call-ask", ask).apply()
     fun callTitle(c: Context): String? = of(c).getString("call-title", null)
-    /** The chosen conversation, once: the call that starts takes it. */
-    fun takeCallTarget(c: Context): String? {
+    /** The chosen conversation and first question (a quick action), once: the call that starts takes them. */
+    fun takeCallTarget(c: Context): Pair<String?, String?> {
         val key = of(c).getString("call-target", null)
-        if (key != null) of(c).edit().remove("call-target").apply()
-        return key
+        val ask = of(c).getString("call-ask", null)
+        if (key != null || ask != null) of(c).edit().remove("call-target").remove("call-ask").apply()
+        return key to ask
     }
     /** In a call, the phone turns what the owner says into text itself (else the server does). */
     fun localHearing(c: Context): Boolean = of(c).getBoolean("local-hearing", true)

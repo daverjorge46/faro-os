@@ -131,4 +131,16 @@
     <string name="car_chats">Conversaciones</string>
     <string name="car_chats_sub">Sigue hablando en una de las últimas</string>
     <string name="car_chat_started">Conversación del %1$s</string>
+    <string name="act_play">🎵 Poniendo %1$s</string>
+    <string name="act_navigate">🧭 Camino a %1$s</string>
+    <string name="car_quick">Accesos rápidos</string>
+    <string name="car_quick_sub">Casa, gasolina, tu música, tu día…</string>
+    <string name="quick_home">Llévame a casa</string>
+    <string name="quick_fuel">Busca la gasolinera más cercana en mi camino</string>
+    <string name="quick_music">Pon mi música</string>
+    <string name="quick_eta">¿Cuánto me falta para llegar?</string>
+    <string name="quick_today">¿Qué tengo hoy?</string>
+    <string name="quick_messages">¿Tengo mensajes nuevos?</string>
+    <string name="quick_news">Las noticias de hoy, en corto</string>
+    <string name="quick_weather">¿Qué tiempo hace?</string>
 </resources>

@@ -133,4 +133,16 @@
     <string name="car_chats">Conversations</string>
     <string name="car_chats_sub">Go on talking in one of the latest</string>
     <string name="car_chat_started">Conversation of %1$s</string>
+    <string name="act_play">🎵 Playing %1$s</string>
+    <string name="act_navigate">🧭 Directions to %1$s</string>
+    <string name="car_quick">Quick actions</string>
+    <string name="car_quick_sub">Home, fuel, your music, your day…</string>
+    <string name="quick_home">Take me home</string>
+    <string name="quick_fuel">Find the nearest gas station on my way</string>
+    <string name="quick_music">Play my music</string>
+    <string name="quick_eta">How long until I get there?</string>
+    <string name="quick_today">What do I have today?</string>
+    <string name="quick_messages">Do I have new messages?</string>
+    <string name="quick_news">Today\'s news, in short</string>
+    <string name="quick_weather">What\'s the weather like?</string>
 </resources>

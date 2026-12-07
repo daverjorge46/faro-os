@@ -28,6 +28,7 @@ class NortonMediaService : MediaBrowserService() {
     private val changed = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "call-state" || key == "talking") show()
         if (key == "car-menu") { notifyChildrenChanged(ROOT); notifyChildrenChanged(MODES); notifyChildrenChanged(CHATS) }
+        if (key == VOICE_LANG_KEY) { notifyChildrenChanged(ROOT); notifyChildrenChanged(QUICK) }
     }
 
     private val agent get() = Prefs.agent(this) ?: getString(R.string.agent_default)
@@ -66,35 +67,51 @@ class NortonMediaService : MediaBrowserService() {
         if (clientPackageName !in ALLOWED && clientPackageName != packageName) return null
         if (clientPackageName in ALLOWED) carConnected = true
         session.isActive = true
-        return BrowserRoot(ROOT, null)
+        // Android Auto: lists by default; the modes ask for a grid of cards.
+        return BrowserRoot(ROOT, Bundle().apply {
+            putBoolean("android.media.browse.CONTENT_STYLE_SUPPORTED", true)
+            putInt(STYLE_BROWSABLE, 1)
+            putInt(STYLE_PLAYABLE, 1)
+        })
     }
 
     /**
-     * The car screen's menu: talk with the agent (the main conversation), the modes, and the
-     * latest conversations; picking one starts the call in it. Faro sends the list to the phone.
+     * The car screen's menu: talk with the agent (the main conversation), quick actions (a first
+     * question, asked as the call starts), the modes as big cards, and the latest conversations;
+     * picking one starts the call in it. Faro sends the modes and conversations to the phone.
      */
     override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowser.MediaItem>>) {
         val menu = try { org.json.JSONObject(Prefs.carMenu(this)) } catch (_: Exception) { org.json.JSONObject() }
         val english = Prefs.voiceLang(this).startsWith("en")
         val items = mutableListOf<MediaBrowser.MediaItem>()
-        fun playable(id: String, title: String, subtitle: String?) =
-            items.add(MediaBrowser.MediaItem(MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(subtitle).build(), MediaBrowser.MediaItem.FLAG_PLAYABLE))
-        fun folder(id: String, title: String, subtitle: String?) =
-            items.add(MediaBrowser.MediaItem(MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(subtitle).build(), MediaBrowser.MediaItem.FLAG_BROWSABLE))
+        fun item(id: String, title: String, subtitle: String?, icon: String?, flags: Int, childrenStyle: Int = 0) {
+            val d = MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(subtitle)
+            if (icon != null) d.setIconBitmap(emojiIcon(icon))
+            // How Android Auto lays out what is inside: 1 a list, 2 a grid of cards.
+            if (childrenStyle != 0) d.setExtras(Bundle().apply {
+                putInt(STYLE_PLAYABLE, childrenStyle)
+                putInt(STYLE_BROWSABLE, childrenStyle)
+            })
+            items.add(MediaBrowser.MediaItem(d.build(), flags))
+        }
+        val play = MediaBrowser.MediaItem.FLAG_PLAYABLE
+        val open = MediaBrowser.MediaItem.FLAG_BROWSABLE
         when (parentId) {
             ROOT -> {
-                playable(TALK, getString(R.string.car_talk, agent), getString(R.string.car_hint))
+                item(TALK, getString(R.string.car_talk, agent), getString(R.string.car_hint), "🎙️", play)
+                item(QUICK, getString(R.string.car_quick), getString(R.string.car_quick_sub), "⚡", open, 1)
                 val modes = menu.optJSONArray("modes")
-                if (modes != null && modes.length() > 0) folder(MODES, getString(R.string.car_modes), getString(R.string.car_modes_sub))
+                if (modes != null && modes.length() > 0) item(MODES, getString(R.string.car_modes), getString(R.string.car_modes_sub), "🎭", open, 2)
                 val chats = menu.optJSONArray("conversations")
-                if (chats != null && chats.length() > 0) folder(CHATS, getString(R.string.car_chats), getString(R.string.car_chats_sub))
+                if (chats != null && chats.length() > 0) item(CHATS, getString(R.string.car_chats), getString(R.string.car_chats_sub), "💬", open, 1)
             }
+            QUICK -> for ((icon, label) in quickActions()) item(ASK + label, label, null, icon, play)
             MODES -> {
                 val modes = menu.optJSONArray("modes") ?: org.json.JSONArray()
                 for (i in 0 until modes.length()) {
                     val m = modes.optJSONObject(i) ?: continue
                     val name = m.optString(if (english) "en" else "es").ifBlank { m.optString("es") }
-                    playable(PICK + m.optString("key"), "${m.optString("icon")} $name".trim(), null)
+                    item(PICK + m.optString("key"), name, null, m.optString("icon").ifBlank { "🎭" }, play)
                 }
             }
             CHATS -> {
@@ -106,11 +123,41 @@ class NortonMediaService : MediaBrowserService() {
                         if (at > 0) getString(R.string.car_chat_started, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(at)))
                         else getString(R.string.car_chats)
                     }
-                    playable(PICK + c.optString("key"), title, null)
+                    item(PICK + c.optString("key"), title, null, "💬", play)
                 }
             }
         }
         result.sendResult(items)
+    }
+
+    /** One tap for what is asked most in the car: each starts the call with that question. */
+    private fun quickActions(): List<Pair<String, String>> = listOf(
+        "🏠" to getString(R.string.quick_home),
+        "⛽" to getString(R.string.quick_fuel),
+        "🎵" to getString(R.string.quick_music),
+        "⏱️" to getString(R.string.quick_eta),
+        "📅" to getString(R.string.quick_today),
+        "💬" to getString(R.string.quick_messages),
+        "📰" to getString(R.string.quick_news),
+        "🌤️" to getString(R.string.quick_weather),
+    )
+
+    private val icons = HashMap<String, android.graphics.Bitmap>()
+
+    /** An emoji as a card's picture, on a round tile in Faro's colours. */
+    private fun emojiIcon(emoji: String): android.graphics.Bitmap = icons.getOrPut(emoji) {
+        val size = 192
+        val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val tile = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1E2433.toInt() }
+        canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), 44f, 44f, tile)
+        val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 112f
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+        val y = size / 2f - (text.descent() + text.ascent()) / 2f
+        canvas.drawText(emoji, size / 2f, y, text)
+        bitmap
     }
 
     /** What the car's screen shows: the call's state, with play (talk), pause (hang up) and mute. */
@@ -155,11 +202,12 @@ class NortonMediaService : MediaBrowserService() {
     /** Why the call could not start, shown on the car's screen until the next try. */
     private var problem: String? = null
 
-    /** Something picked on the car screen: talk in that conversation (the main one for "Talk"). */
+    /** Something picked on the car screen: talk in that conversation (the main one for "Talk"), or a quick action. */
     private fun pick(mediaId: String?) {
+        val ask = mediaId?.takeIf { it.startsWith(ASK) }?.removePrefix(ASK)?.takeIf { it.isNotBlank() }
         val key = mediaId?.takeIf { it.startsWith(PICK) }?.removePrefix(PICK)?.takeIf { it.isNotBlank() }
         val title = if (key == null) null else titleOf(key)
-        Prefs.setCallTarget(this, key ?: "main", title)
+        Prefs.setCallTarget(this, key ?: "main", title, ask)
         if (Prefs.talking(this)) {
             // Already in a call: it ends, and starts again in the conversation picked.
             FaroVoiceService.end(this)
@@ -219,6 +267,11 @@ class NortonMediaService : MediaBrowserService() {
         private const val MODES = "norton-modes"
         private const val CHATS = "norton-chats"
         private const val PICK = "pick:"
+        private const val ASK = "ask:"
+        private const val QUICK = "norton-quick"
+        private const val VOICE_LANG_KEY = "voice-lang"
+        private const val STYLE_BROWSABLE = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT"
+        private const val STYLE_PLAYABLE = "android.media.browse.CONTENT_STYLE_PLAYABLE_HINT"
 
         /** Android Auto on the phone, and Android Automotive's media centre. */
         private val ALLOWED = setOf(

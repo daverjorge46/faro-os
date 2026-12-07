@@ -1282,7 +1282,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     rootPending = now;
   });
   phones.onTranscribe = (audio, lang) => transcribe(audio, lang, 'phone');
-  phones.onCall = (id, on, lang, session) => phoneVoice.callChanged(id, on, lang, session);
+  phones.onCall = (id, on, lang, session, ask) => phoneVoice.callChanged(id, on, lang, session, ask);
   phones.onMenu = () => phoneVoice.carMenu();
   phones.onAudio = (id, pcm) => phoneVoice.audioFromPhone(id, pcm);
   phones.onInterrupt = (id) => phoneVoice.interrupted(id);

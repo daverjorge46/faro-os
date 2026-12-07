@@ -437,6 +437,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
 
     private fun describe(cmd: String, args: JSONObject): String? = when (cmd) {
         "open" -> getString(R.string.act_open, args.optString("name").ifBlank { args.optString("package") })
+        "play" -> getString(R.string.act_play, args.optString("query"))
+        "navigate" -> getString(R.string.act_navigate, args.optString("to"))
         "tap", "longpress" -> args.optString("text").takeIf { it.isNotBlank() }?.let { getString(R.string.act_tap, it) } ?: getString(R.string.act_tap_point)
         "type" -> getString(R.string.act_type)
         "swipe", "scroll" -> getString(R.string.act_scroll)
@@ -571,7 +573,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         Prefs.setTalking(this, on)
         if (!on) Prefs.setCallState(this, "off")
         // Faro sends the agent's answers as its own voice while a call is on.
-        socket?.send(JSONObject().put("type", "call").put("on", on).put("lang", Prefs.voiceLang(this)).apply { if (on) Prefs.takeCallTarget(this)?.let { put("session", it) } }.toString())
+        socket?.send(JSONObject().put("type", "call").put("on", on).put("lang", Prefs.voiceLang(this)).apply { if (on) Prefs.takeCallTarget(this).let { (key, ask) -> key?.let { put("session", it) }; ask?.let { put("ask", it) } } }.toString())
         if (on) strip(listeningLine(), getString(R.string.conv_hint))
         else if (bubble.shown) strip(getString(R.string.conv_ended), null)
     }
@@ -740,6 +742,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             "wait" -> waitFor(args, done)
             "notifications" -> done(notifications(args.optInt("limit", 15)), null)
             "point" -> point(args, done)
+            "play" -> play(args, done)
+            "navigate" -> navigate(args, done)
             else -> done(null, "unknown command: $cmd")
         }
     }
@@ -853,6 +857,54 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         startActivity(intent)
         done(JSONObject().put("opened", pkg), null)
+    }
+
+    /** Music the owner asked for, played in YouTube Music (their music app) without tapping. */
+    private fun play(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val query = args.optString("query").trim().take(200)
+        if (query.isEmpty()) { done(null, "say what to play"); return }
+        val music = "com.google.android.apps.youtube.music"
+        val installed = packageManager.getLaunchIntentForPackage(music) != null
+        if (installed && isPrivate(music)) { done(null, "$music is on the private list"); return }
+        val intent = Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            .putExtra(android.app.SearchManager.QUERY, query)
+            .putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (installed) intent.setPackage(music)
+        try {
+            startActivity(intent)
+            done(JSONObject().put("playing", query).put("app", if (installed) music else "the phone's music app"), null)
+        } catch (_: Exception) {
+            // No app takes the request: YouTube Music's search, on the web if need be.
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/search?q=" + Uri.encode(query))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                done(JSONObject().put("searching", query).put("note", "opened the search: tap the first result to play it"), null)
+            } catch (e: Exception) {
+                done(null, "could not play: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** Directions in Google Maps, started at once (Android Auto shows them on the car screen). */
+    private fun navigate(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val to = args.optString("to").trim().take(200)
+        if (to.isEmpty()) { done(null, "say where to"); return }
+        val mode = args.optString("mode", "d").take(1).takeIf { it in setOf("d", "w", "b", "l") } ?: "d"
+        val maps = "com.google.android.apps.maps"
+        if (isPrivate(maps)) { done(null, "$maps is on the private list"); return }
+        val guide = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=" + Uri.encode(to) + "&mode=" + mode))
+            .setPackage(maps).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(guide)
+            done(JSONObject().put("navigating", to).put("app", maps), null)
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(to))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                done(JSONObject().put("showing", to).put("note", "Google Maps is not there: opened the map app"), null)
+            } catch (e: Exception) {
+                done(null, "could not open the map: ${e.javaClass.simpleName}")
+            }
+        }
     }
 
     private var returnTo: String? = null
