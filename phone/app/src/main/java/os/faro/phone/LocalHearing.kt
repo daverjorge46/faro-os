@@ -166,6 +166,9 @@ class LocalHearing private constructor(private val inRate: Int) {
                         is SpeechRecognizerResponse.ErrorResponse -> {
                             problem = "error: $response".take(110)
                             failed = true
+                            // The recognizer closes itself after a while unused: a new one for
+                            // the next phrase (this one goes to the server).
+                            if ("closed" in response.toString()) ready = false
                         }
                         else -> {}
                     }
@@ -174,6 +177,7 @@ class LocalHearing private constructor(private val inRate: Int) {
                 if (!finished) {
                     problem = "error: ${e.javaClass.simpleName} ${e.message ?: ""}".take(110)
                     failed = true
+                    if ("closed" in (e.message ?: "")) ready = false
                 }
             } finally {
                 main.post { deliver() }
