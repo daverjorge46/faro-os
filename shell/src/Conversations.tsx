@@ -20,6 +20,9 @@ export function conversationTitle(entry: Record<string, unknown>): string {
   for (const value of [entry.label, entry.displayName, entry.derivedTitle]) if (typeof value === 'string' && value.trim()) return value.trim();
   const key = String(entry.key ?? '');
   if (key.includes(':openai-user:')) return t.convBox;
+  // No name yet: when it started (it can be renamed).
+  const at = typeof entry.createdAt === 'number' ? entry.createdAt : typeof entry.updatedAt === 'number' ? entry.updatedAt : 0;
+  if (at) return fill(t.convStarted, { when: new Date(at).toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) });
   return t.convUntitled;
 }
 
