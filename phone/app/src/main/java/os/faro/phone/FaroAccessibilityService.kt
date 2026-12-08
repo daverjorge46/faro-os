@@ -600,6 +600,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             if (!conversation.active) return@post
             Conversation.muted = on
             if (!speakingNow) strip(listeningLine()) else strip(lastState)
+            NortonWidgets.refresh(this)
         }
     }
 

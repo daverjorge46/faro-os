@@ -161,4 +161,14 @@
     <string name="widget_speaking">%1$s is speaking</string>
     <string name="widget_unpaired">Not linked to Faro yet</string>
     <string name="widget_no_reply">Its answers will show here.</string>
+    <string name="widget_orb_name">Norton bubble</string>
+    <string name="widget_orb_description">The floating bubble on your home screen: talk, chat, and its state.</string>
+    <string name="widget_preview_state">Norton is ready</string>
+    <string name="widget_preview_reply">Its answers show here.</string>
+    <string name="widget_quick_today">📅 My day</string>
+    <string name="widget_quick_music">🎵 Music</string>
+    <string name="widget_quick_home">🏠 Home</string>
+    <string name="widget_open_chat">Open the chat</string>
+    <string name="conv_muted_short">Microphone off</string>
+    <string name="widget_ready_short">%1$s is ready</string>
 </resources>

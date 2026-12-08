@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The round widget: the floating bubble's closed circle with its orange border. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="#F0131929" />
+    <stroke android:width="3dp" android:color="#FFFFB547" />
+</shape>

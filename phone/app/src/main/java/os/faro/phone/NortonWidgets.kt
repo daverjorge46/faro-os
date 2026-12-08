@@ -31,6 +31,8 @@ object NortonWidgets {
             if (button.isNotEmpty()) manager.updateAppWidget(button, buttonViews(c))
             val card = manager.getAppWidgetIds(ComponentName(c, NortonCardWidget::class.java))
             if (card.isNotEmpty()) manager.updateAppWidget(card, cardViews(c))
+            val orb = manager.getAppWidgetIds(ComponentName(c, NortonOrbWidget::class.java))
+            if (orb.isNotEmpty()) manager.updateAppWidget(orb, orbViews(c))
         } catch (_: Exception) {
         }
     }
@@ -78,6 +80,49 @@ object NortonWidgets {
     private fun picture(c: Context, look: Look, size: Float) =
         Avatar.badge(c, Style.dp(c, size), ring(look), dim = look == Look.OFFLINE)
 
+    /**
+     * The round widget: the state at the top, the agent in the middle (a touch opens the chat),
+     * talk or hang up below it, and either side music and "my day", or, in a call, mute.
+     */
+    fun orbViews(c: Context): RemoteViews {
+        val look = look(c)
+        val inCall = look == Look.CALL
+        val muted = inCall && Conversation.muted
+        return RemoteViews(c.packageName, R.layout.widget_orb).apply {
+            setTextViewText(R.id.widget_state, if (muted) c.getString(R.string.conv_muted_short) else shortState(c, look))
+            setImageViewBitmap(R.id.widget_avatar, picture(c, look, 64f))
+            setContentDescription(R.id.widget_avatar, c.getString(R.string.widget_open_chat))
+            setOnClickPendingIntent(R.id.widget_avatar, chatIntent(c))
+            setImageViewResource(R.id.widget_talk, if (inCall) R.drawable.ic_stop else R.drawable.ic_mic)
+            setContentDescription(R.id.widget_talk, c.getString(if (inCall) R.string.conv_end_with else R.string.orb_talk, agent(c)))
+            setOnClickPendingIntent(R.id.widget_talk, callIntent(c, null, 1))
+            if (inCall) {
+                setImageViewResource(R.id.widget_left, if (muted) R.drawable.ic_mic_off else R.drawable.ic_mic)
+                setContentDescription(R.id.widget_left, c.getString(if (muted) R.string.conv_unmute else R.string.conv_mute))
+                setOnClickPendingIntent(R.id.widget_left, muteIntent(c))
+            } else {
+                setImageViewResource(R.id.widget_left, R.drawable.ic_music)
+                setContentDescription(R.id.widget_left, c.getString(R.string.quick_music))
+                setOnClickPendingIntent(R.id.widget_left, callIntent(c, c.getString(R.string.quick_music), 11))
+            }
+            setImageViewResource(R.id.widget_right, R.drawable.ic_today)
+            setContentDescription(R.id.widget_right, c.getString(R.string.quick_today))
+            setOnClickPendingIntent(R.id.widget_right, callIntent(c, c.getString(R.string.quick_today), 10))
+        }
+    }
+
+    /** A short state for the round widget's top line. */
+    private fun shortState(c: Context, look: Look): String = when (look) {
+        Look.OFFLINE -> c.getString(R.string.widget_unpaired)
+        Look.READY -> c.getString(R.string.widget_ready_short, agent(c))
+        Look.CALL -> stateLine(c, look)
+    }
+
+    private fun muteIntent(c: Context): PendingIntent {
+        val intent = Intent(c, NortonOrbWidget::class.java).setAction(NortonOrbWidget.ACTION_MUTE)
+        return PendingIntent.getBroadcast(c, 70, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
     private fun buttonViews(c: Context): RemoteViews {
         val look = look(c)
         return RemoteViews(c.packageName, R.layout.widget_button).apply {
@@ -104,14 +149,15 @@ object NortonWidgets {
                 setViewVisibility(R.id.widget_when, View.VISIBLE)
             }
             setOnClickPendingIntent(R.id.widget_text, chatIntent(c))
+            // A short label on each button (it has to fit), the whole question asked.
             val quick = listOf(
-                Triple(R.id.widget_quick1, "📅", R.string.quick_today),
-                Triple(R.id.widget_quick2, "🎵", R.string.quick_music),
-                Triple(R.id.widget_quick3, "🏠", R.string.quick_home),
+                Triple(R.id.widget_quick1, R.string.widget_quick_today, R.string.quick_today),
+                Triple(R.id.widget_quick2, R.string.widget_quick_music, R.string.quick_music),
+                Triple(R.id.widget_quick3, R.string.widget_quick_home, R.string.quick_home),
             )
-            quick.forEachIndexed { i, (id, icon, label) ->
-                val text = c.getString(label)
-                setTextViewText(id, "$icon  $text")
+            quick.forEachIndexed { i, (id, label, question) ->
+                val text = c.getString(question)
+                setTextViewText(id, c.getString(label))
                 setContentDescription(id, text)
                 setOnClickPendingIntent(id, callIntent(c, text, 10 + i))
             }
@@ -127,4 +173,23 @@ class NortonButtonWidget : AppWidgetProvider() {
 /** The card on the home screen: state, last answer, quick questions. */
 class NortonCardWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = NortonWidgets.refresh(context)
+}
+
+/** The round widget (2×2), like the floating bubble: its state, the agent, and its buttons round it. */
+class NortonOrbWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = NortonWidgets.refresh(context)
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_MUTE) {
+            // Mute or unmute the call, as the bubble's button does.
+            FaroAccessibilityService.instance?.setMuted(!Conversation.muted) ?: run { Conversation.muted = !Conversation.muted }
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ NortonWidgets.refresh(context) }, 150)
+            return
+        }
+        super.onReceive(context, intent)
+    }
+
+    companion object {
+        const val ACTION_MUTE = "os.faro.phone.WIDGET_MUTE"
+    }
 }

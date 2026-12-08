@@ -159,4 +159,14 @@
     <string name="widget_speaking">%1$s está hablando</string>
     <string name="widget_unpaired">Aún sin vincular con Faro</string>
     <string name="widget_no_reply">Aquí verás sus respuestas.</string>
+    <string name="widget_orb_name">Burbuja de Norton</string>
+    <string name="widget_orb_description">La burbuja flotante en tu pantalla de inicio: hablar, el chat y su estado.</string>
+    <string name="widget_preview_state">Norton está listo</string>
+    <string name="widget_preview_reply">Aquí verás sus respuestas.</string>
+    <string name="widget_quick_today">📅 Mi día</string>
+    <string name="widget_quick_music">🎵 Música</string>
+    <string name="widget_quick_home">🏠 A casa</string>
+    <string name="widget_open_chat">Abrir el chat</string>
+    <string name="conv_muted_short">Micrófono apagado</string>
+    <string name="widget_ready_short">%1$s está listo</string>
 </resources>

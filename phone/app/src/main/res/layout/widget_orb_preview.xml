@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The round widget (2×2): the floating bubble on the home screen. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <FrameLayout
+        android:layout_width="192dp"
+        android:layout_height="192dp"
+        android:layout_gravity="center"
+        android:background="@drawable/widget_orb_bg">
+
+        <TextView
+            android:id="@+id/widget_state"
+            android:layout_width="124dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="22dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="@string/widget_preview_state"
+            android:textColor="#FFF4F6FB"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/widget_avatar"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="64dp"
+            android:layout_marginTop="52dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/widget_preview_face" />
+
+        <ImageView
+            android:id="@+id/widget_left"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="102dp"
+            android:background="@drawable/widget_orb_button"
+            android:padding="11dp"
+            android:src="@drawable/ic_music"
+            android:tint="#FFFFB547" />
+
+        <ImageView
+            android:id="@+id/widget_talk"
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="71dp"
+            android:layout_marginTop="125dp"
+            android:background="@drawable/widget_orb_talk"
+            android:padding="13dp"
+            android:src="@drawable/ic_mic"
+            android:tint="#FF1A1206" />
+
+        <ImageView
+            android:id="@+id/widget_right"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="128dp"
+            android:layout_marginTop="102dp"
+            android:background="@drawable/widget_orb_button"
+            android:padding="11dp"
+            android:src="@drawable/ic_today"
+            android:tint="#FFFFB547" />
+    </FrameLayout>
+</FrameLayout>
