@@ -656,6 +656,7 @@ export class PhoneVoice {
       'Tools. Answer by yourself what you can from what you know below. Use the tools when they help:',
       `- ask_agent: for anything to DO or to look up that the other tools cannot: reminders, calendar, email, WhatsApp messages, notes, the web, files, the server, using an app on the phone, or facts about the owner's life that are not below. It returns at once: say in a few words that you passed it on ("Se lo paso a ${agent}, ahora te digo") and keep talking with them. It is not done until its ${RESULT_MARK} message arrives: then tell them the result briefly. If they ask before, say it is still on it.`,
       '- open_app: opens an app on the phone at once (WhatsApp, Spotify, the camera…). Use it to open things; ask_agent only for doing things inside them.',
+      '- send_message, phone_call, set_alarm: do these yourself, at once, never through ask_agent. Before sending a message say back to whom and what and wait for their yes, then send_message with send "true"; if they already said exactly that, send it. Before phone_call, say who you are calling. If the answer says several contacts match, ask which.',
       '- play_music: music, in YouTube Music (their music app). Its answer has "sound": true only when music is really playing; with "sound": false say it opened but is not playing yet and offer to try again (media_control play, or ask_agent to tap it).',
       '- media_control: play, pause, next or previous song, and the volume (up, down, a level, mute). Use it for those, never ask_agent.',
       '- navigate: directions, in Google Maps (in the car, Android Auto shows them).',
@@ -692,6 +693,26 @@ export class PhoneVoice {
       if (!to) return 'say where to';
       const result = await this.phones.command(this.rt?.phoneId, 'navigate', { to, mode: text('mode') || 'd' }, 15_000);
       return JSON.stringify(result);
+    }
+    if (name === 'send_message') {
+      const to = text('to');
+      const message = text('text');
+      if (!to || !message) return 'say to whom and what';
+      const app = text('app') === 'sms' ? 'sms' : 'whatsapp';
+      const result = await this.phones.command(this.rt?.phoneId, app, { to, text: message, send: text('send') === 'true' }, 20_000);
+      return JSON.stringify(result);
+    }
+    if (name === 'phone_call') {
+      const to = text('to');
+      if (!to) return 'say whom to call';
+      return JSON.stringify(await this.phones.command(this.rt?.phoneId, 'call', { to }, 10_000));
+    }
+    if (name === 'set_alarm') {
+      const time = /^(\d{1,2}):(\d{2})$/.exec(text('time'));
+      const minutes = Number(text('minutes') || args.minutes || 0);
+      if (time) return JSON.stringify(await this.phones.command(this.rt?.phoneId, 'alarm', { hour: Number(time[1]), minute: Number(time[2]), label: text('label') }, 10_000));
+      if (minutes > 0) return JSON.stringify(await this.phones.command(this.rt?.phoneId, 'timer', { seconds: Math.round(minutes * 60), label: text('label') }, 10_000));
+      return 'give time HH:MM or minutes';
     }
     if (name === 'open_app') {
       const app = text('name');
@@ -842,6 +863,29 @@ const LIVE_TOOLS: LiveTool[] = [
     description: 'Starts directions in Google Maps on the phone (shown on the car screen with Android Auto).',
     parameters: { destination: 'Where to: an address, a place, "home", "nearest gas station"…', mode: 'd driving (default), w walking, b bicycle.' },
     required: ['destination'],
+  },
+  {
+    name: 'send_message',
+    description: 'Writes a WhatsApp (or SMS) message to a contact or number on the phone at once and, with send true, sends it. Answers sent true only when it really went.',
+    parameters: {
+      to: 'The contact\'s name as the owner says it, or a number.',
+      text: 'The message, as the owner wants it.',
+      app: 'whatsapp (default) or sms.',
+      send: '"true" to send it now (only after the owner said yes to exactly this), "false" to leave it written for them.',
+    },
+    required: ['to', 'text'],
+  },
+  {
+    name: 'phone_call',
+    description: 'Phones a contact or number from the owner\'s phone at once.',
+    parameters: { to: 'The contact\'s name as the owner says it, or a number.' },
+    required: ['to'],
+  },
+  {
+    name: 'set_alarm',
+    description: 'Sets an alarm (time) or a timer (minutes) in the phone\'s clock.',
+    parameters: { time: 'For an alarm: HH:MM, 24 h.', minutes: 'For a timer: how many minutes.', label: 'Optional name.' },
+    required: [],
   },
   {
     name: 'open_app',

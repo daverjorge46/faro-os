@@ -19,7 +19,7 @@ const REVALIDATE_MS = 30_000;
 const UPGRADES_PER_MINUTE = 20;
 const KEEP_SHOTS = 40;
 
-export const PHONE_COMMANDS = ['info', 'apps', 'open', 'screenshot', 'tree', 'tap', 'longpress', 'swipe', 'scroll', 'type', 'key', 'say', 'done', 'confirm', 'wait', 'notifications', 'point', 'play', 'navigate', 'media'] as const;
+export const PHONE_COMMANDS = ['info', 'apps', 'open', 'screenshot', 'tree', 'tap', 'longpress', 'swipe', 'scroll', 'type', 'key', 'say', 'done', 'confirm', 'wait', 'notifications', 'point', 'play', 'navigate', 'media', 'contacts', 'whatsapp', 'sms', 'call', 'alarm', 'timer', 'run'] as const;
 export type PhoneCommand = (typeof PHONE_COMMANDS)[number];
 
 export interface PhoneView {
@@ -331,7 +331,9 @@ export class PhoneChannel {
     const id = randomBytes(8).toString('hex');
     phone.view.lastCommandAt = Date.now();
     if (!['say', 'done', 'info', 'apps'].includes(cmd)) this.lastActionAt = Date.now();
-    const log = (result: string) => this.note(`${cmd}: ${result}`);
+    // How long each command took on the phone, to see where a slow task spends its time.
+    const started = Date.now();
+    const log = (result: string) => this.note(`${cmd}: ${result} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         phone.pending.delete(id);
@@ -420,7 +422,14 @@ export class PhoneChannel {
     const args = body.args && typeof body.args === 'object' && !Array.isArray(body.args) ? (body.args as Record<string, unknown>) : {};
     // A question waits for the owner's answer; waiting for the screen waits for the screen.
     const seconds = typeof args.seconds === 'number' && Number.isFinite(args.seconds) ? args.seconds : undefined;
-    const timeoutMs = body.cmd === 'confirm' ? (Math.min(120, Math.max(10, seconds ?? 60)) + 10) * 1000 : body.cmd === 'wait' ? (Math.min(25, Math.max(1, seconds ?? 10)) + 5) * 1000 : undefined;
+    const timeoutMs =
+      body.cmd === 'confirm'
+        ? (Math.min(120, Math.max(10, seconds ?? 60)) + 10) * 1000
+        : body.cmd === 'wait'
+          ? (Math.min(25, Math.max(1, seconds ?? 10)) + 5) * 1000
+          : body.cmd === 'run'
+            ? 130_000
+            : undefined;
     // What the agent says aloud on the phone goes in its own voice (Faro's), not the phone's.
     const spoken = body.cmd === 'say' ? args.text : body.cmd === 'confirm' ? args.text : body.cmd === 'point' ? args.caption : undefined;
     // In a realtime call one voice speaks: the call's. The phone only shows the words.

@@ -429,7 +429,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             if (conversation.active && !speakingNow) strip("⚙️ " + getString(R.string.agent_doing, agentName, action))
         }
         // Remember where the owner was before the agent took them elsewhere: 'done' goes back there.
-        if (cmd == "open" && returnTo == null) returnTo = foreground() ?: ""
+        if (cmd in setOf("open", "whatsapp", "sms", "run") && returnTo == null) returnTo = foreground() ?: ""
         // If the agent goes quiet without saying it is done, go back anyway after a while.
         main.removeCallbacks(idleReturn)
         if (returnTo != null && cmd != "done") main.postDelayed(idleReturn, 60_000L)
@@ -726,7 +726,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
 
     private fun execute(cmd: String, args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         // Navigation away from a private app is always allowed; everything else is not.
-        val free = cmd == "info" || cmd == "apps" || cmd == "key" || cmd == "open" || cmd == "done" || cmd == "confirm" || cmd == "notifications"
+        val free = cmd == "info" || cmd == "apps" || cmd == "key" || cmd == "open" || cmd == "done" || cmd == "confirm" || cmd == "notifications" ||
+            cmd == "contacts" || cmd == "whatsapp" || cmd == "sms" || cmd == "call" || cmd == "alarm" || cmd == "timer" || cmd == "run"
         // Anything the agent does next takes the "tap here" ring away.
         if (cmd != "point" && cmd != "confirm") guide.clearPoint()
         if (!free) {
@@ -753,6 +754,13 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             "play" -> play(args, done)
             "navigate" -> navigate(args, done)
             "media" -> media(args, done)
+            "contacts" -> contacts(args, done)
+            "whatsapp" -> whatsapp(args, done)
+            "sms" -> sms(args, done)
+            "call" -> call(args, done)
+            "alarm" -> alarm(args, done)
+            "timer" -> timer(args, done)
+            "run" -> runSteps(args, done)
             else -> done(null, "unknown command: $cmd")
         }
     }
@@ -956,6 +964,220 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
                 null,
             )
         }
+    }
+
+
+    // ---- shortcuts: what people do every day, in one step instead of ten ------------------------
+
+    private fun granted(permission: String) = checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /** Contacts whose name contains the words asked for, with their numbers. */
+    private fun findContacts(query: String, limit: Int = 8): List<Pair<String, List<String>>> {
+        if (!granted(android.Manifest.permission.READ_CONTACTS)) throw IllegalStateException("Faro Phone cannot read contacts: open Faro Phone and allow Contacts")
+        val found = LinkedHashMap<String, MutableList<String>>()
+        val uri = android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+        val columns = arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER)
+        val words = query.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (words.isEmpty()) return emptyList()
+        val where = words.joinToString(" AND ") { "${android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?" }
+        contentResolver.query(uri, columns, where, words.map { "%$it%" }.toTypedArray(), "${android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC")?.use { cursor ->
+            while (cursor.moveToNext() && found.size <= limit) {
+                val name = cursor.getString(0) ?: continue
+                val number = cursor.getString(1) ?: continue
+                val list = found.getOrPut(name) { mutableListOf() }
+                val digits = number.filter { it.isDigit() || it == '+' }
+                if (list.none { it.filter(Char::isDigit) == digits.filter(Char::isDigit) }) list += number
+            }
+        }
+        return found.entries.take(limit).map { it.key to it.value }
+    }
+
+    private fun contacts(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        try {
+            val out = JSONArray()
+            for ((name, numbers) in findContacts(args.optString("query"))) out.put(JSONObject().put("name", name).put("numbers", JSONArray(numbers)))
+            done(JSONObject().put("contacts", out), null)
+        } catch (e: Exception) {
+            done(null, e.message)
+        }
+    }
+
+    /**
+     * Who to write to or call: a number as given, or the one contact whose name matches. Several
+     * matches come back as an error listing them, so the agent asks which one.
+     */
+    private fun resolveNumber(to: String): Pair<String, String> {
+        val digits = to.filter { it.isDigit() }
+        if (digits.length >= 7 && to.none { it.isLetter() }) return to to to
+        val matches = findContacts(to, 6)
+        if (matches.isEmpty()) throw IllegalStateException("no contact called \"$to\"")
+        val exact = matches.filter { it.first.equals(to, ignoreCase = true) }
+        val pick = when {
+            exact.size == 1 -> exact[0]
+            matches.size == 1 -> matches[0]
+            else -> throw IllegalStateException("several contacts match \"$to\": " + matches.joinToString("; ") { "${it.first} (${it.second.joinToString(", ")})" } + ". Say which one.")
+        }
+        if (pick.second.size > 1 && pick.second.map { it.filter(Char::isDigit) }.distinct().size > 1) {
+            throw IllegalStateException("${pick.first} has several numbers: ${pick.second.joinToString(", ")}. Say which one (give the number).")
+        }
+        val number = pick.second.firstOrNull() ?: throw IllegalStateException("${pick.first} has no phone number")
+        return pick.first to number
+    }
+
+    /** A number as WhatsApp wants it: country code and digits (numbers without one are taken as US). */
+    private fun international(number: String): String {
+        val digits = number.filter { it.isDigit() }
+        return when {
+            number.trim().startsWith("+") -> digits
+            number.trim().startsWith("00") -> digits.removePrefix("00")
+            digits.length == 10 -> "1$digits"
+            else -> digits
+        }
+    }
+
+    /** The send button of the app on screen (WhatsApp, Messages…), found by its id or its name. */
+    private fun sendButton(): android.view.accessibility.AccessibilityNodeInfo? {
+        val root = rootInActiveWindow ?: return null
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        var seen = 0
+        while (queue.isNotEmpty() && seen < 1500) {
+            val node = queue.removeFirst()
+            seen++
+            val id = node.viewIdResourceName.orEmpty()
+            val label = node.contentDescription?.toString().orEmpty().lowercase()
+            val sendLike = id.endsWith(":id/send") || id.contains("send_message_button") || label == "send" || label == "enviar" || label.startsWith("send sms") || label.startsWith("enviar sms") || label == "send message" || label == "enviar mensaje"
+            if (sendLike && node.isVisibleToUser && node.isEnabled) return node
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        }
+        return null
+    }
+
+    /** Waits for the send button and presses it; the answer says whether it was really sent. */
+    private fun pressSend(seconds: Int, done: (Boolean) -> Unit) {
+        val until = System.currentTimeMillis() + seconds * 1000L
+        fun check() {
+            val button = sendButton()
+            var target = button
+            while (target != null && !target.isClickable) target = target.parent
+            if (target != null && target.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)) {
+                done(true)
+            } else if (System.currentTimeMillis() > until) done(false)
+            else main.postDelayed({ check() }, 350L)
+        }
+        main.postDelayed({ check() }, 600L)
+    }
+
+    /**
+     * A WhatsApp message in one step: the chat opens with the text written (no searching or typing
+     * on screen) and, only with send: true (after the owner said yes), it is sent.
+     */
+    private fun whatsapp(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val text = args.optString("text").take(4000)
+        val (name, number) = try { resolveNumber(args.optString("to").trim()) } catch (e: Exception) { done(null, e.message); return }
+        val pkg = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
+            ?: run { done(null, "WhatsApp is not installed"); return }
+        if (isPrivate(pkg)) { done(null, "$pkg is on the private list"); return }
+        val uri = android.net.Uri.parse("https://api.whatsapp.com/send?phone=${international(number)}&text=${android.net.Uri.encode(text)}")
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            done(null, "WhatsApp did not open: ${e.message}"); return
+        }
+        val base = JSONObject().put("to", name).put("number", number).put("app", "WhatsApp")
+        if (!args.optBoolean("send") || text.isBlank()) { done(base.put("written", text.isNotBlank()).put("sent", false), null); return }
+        pressSend(10) { sent -> done(base.put("sent", sent).apply { if (!sent) put("note", "the chat is open with the text written, but the send button was not found: look at the screen") }, null) }
+    }
+
+    /** A text message (SMS) in one step, like WhatsApp: written, and sent only with send: true. */
+    private fun sms(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val text = args.optString("text").take(2000)
+        val (name, number) = try { resolveNumber(args.optString("to").trim()) } catch (e: Exception) { done(null, e.message); return }
+        try {
+            startActivity(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:${android.net.Uri.encode(number)}")).putExtra("sms_body", text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            done(null, "no messages app: ${e.message}"); return
+        }
+        val base = JSONObject().put("to", name).put("number", number).put("app", "Messages")
+        if (!args.optBoolean("send") || text.isBlank()) { done(base.put("written", text.isNotBlank()).put("sent", false), null); return }
+        pressSend(10) { sent -> done(base.put("sent", sent).apply { if (!sent) put("note", "written but the send button was not found: look at the screen") }, null) }
+    }
+
+    /** A phone call to a contact or number (dialled straight away when the app may; else the dialer opens). */
+    private fun call(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val (name, number) = try { resolveNumber(args.optString("to").trim()) } catch (e: Exception) { done(null, e.message); return }
+        val direct = granted(android.Manifest.permission.CALL_PHONE)
+        try {
+            startActivity(Intent(if (direct) Intent.ACTION_CALL else Intent.ACTION_DIAL, android.net.Uri.parse("tel:${android.net.Uri.encode(number)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            done(JSONObject().put("to", name).put("number", number).put("calling", direct).apply { if (!direct) put("note", "the dialer is open with the number: tap call (Faro Phone may not call by itself)") }, null)
+        } catch (e: Exception) {
+            done(null, "could not call: ${e.message}")
+        }
+    }
+
+    /** An alarm in the clock app, without opening it. */
+    private fun alarm(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val hour = args.optInt("hour", -1)
+        val minute = args.optInt("minute", 0)
+        if (hour !in 0..23 || minute !in 0..59) { done(null, "hour 0-23 and minute 0-59"); return }
+        val intent = Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
+            .putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
+            .putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute)
+            .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        args.optString("label").takeIf { it.isNotBlank() }?.let { intent.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, it.take(80)) }
+        try { startActivity(intent); done(JSONObject().put("alarm", "%02d:%02d".format(hour, minute)), null) } catch (e: Exception) { done(null, "no clock app: ${e.message}") }
+    }
+
+    /** A timer in the clock app, without opening it. */
+    private fun timer(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val seconds = args.optInt("seconds", 0)
+        if (seconds !in 1..86_400) { done(null, "seconds 1-86400"); return }
+        val intent = Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+            .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, seconds)
+            .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        args.optString("label").takeIf { it.isNotBlank() }?.let { intent.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, it.take(80)) }
+        try { startActivity(intent); done(JSONObject().put("timer", seconds), null) } catch (e: Exception) { done(null, "no clock app: ${e.message}") }
+    }
+
+    /**
+     * Several steps in one command, run by the phone one after another (a short settle between
+     * them; "until" waits for a text to show before the next). It stops at the first step that
+     * fails and says which, with what is on screen then, so the agent thinks once, not per step.
+     */
+    private fun runSteps(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val steps = args.optJSONArray("steps") ?: run { done(null, "steps: a list of {cmd, ...}"); return }
+        if (steps.length() == 0 || steps.length() > 20) { done(null, "1 to 20 steps"); return }
+        val allowed = setOf("open", "tap", "longpress", "type", "key", "swipe", "scroll", "wait", "play", "navigate", "media", "whatsapp", "sms", "alarm", "timer")
+        val results = JSONArray()
+        fun finish(error: String?, at: Int) {
+            val out = JSONObject().put("completed", at).put("of", steps.length()).put("results", results)
+            if (error != null) {
+                out.put("failed", JSONObject().put("step", at + 1).put("error", error))
+                out.put("screen", tree(150))
+            } else if (args.optBoolean("look")) out.put("screen", tree(150))
+            done(out, null)
+        }
+        fun step(i: Int) {
+            if (i >= steps.length()) { finish(null, i); return }
+            val s = steps.optJSONObject(i) ?: run { finish("step is not an object", i); return }
+            val cmd = s.optString("cmd")
+            if (cmd !in allowed) { finish("\"$cmd\" cannot be a step", i); return }
+            run(cmd, s) { result, error ->
+                if (error != null) { finish(error, i); return@run }
+                results.put(JSONObject().put("cmd", cmd).put("ok", true).apply { result?.let { put("result", it) } })
+                val until = s.optString("until").trim()
+                val settle = s.optLong("pause", 350L).coerceIn(0L, 5000L)
+                main.postDelayed({
+                    if (until.isEmpty()) step(i + 1)
+                    else waitFor(JSONObject().put("text", until).put("seconds", s.optInt("seconds", 8))) { _, waitError ->
+                        if (waitError != null) finish(waitError, i + 1) else step(i + 1)
+                    }
+                }, settle)
+            }
+        }
+        step(0)
     }
 
     /** Directions in Google Maps, started at once (Android Auto shows them on the car screen). */

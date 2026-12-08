@@ -64,7 +64,7 @@ class MainActivity : Activity() {
             window.insetsController?.setSystemBarsAppearance(if (Style.dark) 0 else light, light)
         }
         setContentView(buildUi())
-        val wanted = mutableListOf("android.permission.RECORD_AUDIO")
+        val wanted = mutableListOf("android.permission.RECORD_AUDIO", "android.permission.READ_CONTACTS", "android.permission.CALL_PHONE")
         if (Build.VERSION.SDK_INT >= 33) wanted += "android.permission.POST_NOTIFICATIONS"
         requestPermissions(wanted.toTypedArray(), 1)
         handleLink(intent)
