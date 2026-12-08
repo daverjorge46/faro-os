@@ -460,6 +460,9 @@ export class PhoneVoice {
   private readonly callOn = new Set<string>();
   /** The Gemini key in the vault, or null (set by the app). */
   liveKey: () => string | null = () => null;
+  /** The phone's hands (set by the app): a fast model doing a whole task on the phone. */
+  phoneTask: (goal: string) => Promise<{ ok: boolean; summary: string; steps: number }> = () => Promise.reject(new Error("the phone's hands are off"));
+  handsOn: () => boolean = () => false;
   /** The Gemini voice chosen in Faro → Settings → Voice (set by the app). */
   liveVoice: () => string = () => DEFAULT_LIVE_VOICE;
 
@@ -663,7 +666,8 @@ export class PhoneVoice {
       '',
       'Tools. Answer by yourself what you can from what you know below. Use the tools when they help:',
       `- ask_agent: for anything to DO or to look up that the other tools cannot: reminders, calendar, email, WhatsApp messages, notes, the web, files, the server, using an app on the phone, or facts about the owner's life that are not below. It returns at once: say in a few words that you passed it on ("Se lo paso a ${agent}, ahora te digo") and keep talking with them. It is not done until its ${RESULT_MARK} message arrives: then tell them the result briefly. If they ask before, say it is still on it.`,
-      '- open_app: opens an app on the phone at once (WhatsApp, Spotify, the camera…). Use it to open things; ask_agent only for doing things inside them.',
+      '- open_app: opens an app on the phone at once (WhatsApp, Spotify, the camera…).',
+      '- phone_task: a whole task inside the phone\'s apps (book an Uber, look something up in an app, change a setting), done fast by the phone\'s hands. Prefer it to ask_agent for anything that is only about using the phone; if it answers that the hands are off, use ask_agent.',
       '- send_message, phone_call, set_alarm: do these yourself, at once, never through ask_agent. Before sending a message say back to whom and what and wait for their yes, then send_message with send "true"; if they already said exactly that, send it. Before phone_call, say who you are calling. If the answer says several contacts match, ask which.',
       '- play_music: music, in YouTube Music (their music app). Its answer has "sound": true only when music is really playing; with "sound": false say it opened but is not playing yet and offer to try again (media_control play, or ask_agent to tap it).',
       '- media_control: play, pause, next or previous song, and the volume (up, down, a level, mute). Use it for those, never ask_agent.',
@@ -701,6 +705,17 @@ export class PhoneVoice {
       if (!to) return 'say where to';
       const result = await this.phones.command(this.rt?.phoneId, 'navigate', { to, mode: text('mode') || 'd' }, 15_000);
       return JSON.stringify(result);
+    }
+    if (name === 'phone_task') {
+      const goal = text('task');
+      if (!goal) return 'say what to do';
+      if (!this.handsOn()) return 'the phone\'s hands are off: use ask_agent for this';
+      const rt = this.rt;
+      void this.phoneTask(goal).then(
+        (r) => rt?.live?.sendText(`${RESULT_MARK} (${goal.slice(0, 120)}) ${r.ok ? r.summary : `it could not be done: ${r.summary}`}`),
+        (e: unknown) => rt?.live?.sendText(`${RESULT_MARK} (${goal.slice(0, 120)}) it could not be done: ${e instanceof Error ? e.message : 'error'}`),
+      );
+      return `Started on the phone. Tell the owner in a few words that you are doing it; it is NOT done yet. The result comes as a ${RESULT_MARK} message.`;
     }
     if (name === 'send_message') {
       const to = text('to');
@@ -871,6 +886,12 @@ const LIVE_TOOLS: LiveTool[] = [
     description: 'Starts directions in Google Maps on the phone (shown on the car screen with Android Auto).',
     parameters: { destination: 'Where to: an address, a place, "home", "nearest gas station"…', mode: 'd driving (default), w walking, b bicycle.' },
     required: ['destination'],
+  },
+  {
+    name: 'phone_task',
+    description: 'Does a whole task inside the phone\'s apps by itself, fast (book an Uber, find something in an app, change a setting…). Returns at once; the result comes later as a [result] message.',
+    parameters: { task: 'What to do, with every detail the owner gave.' },
+    required: ['task'],
   },
   {
     name: 'send_message',

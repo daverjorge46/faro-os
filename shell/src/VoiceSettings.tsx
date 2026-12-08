@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Gateway } from './gateway.ts';
-import { getLiveVoices, liveVoiceSample, setLiveVoice, type LiveVoices } from './api.ts';
+import { getHands, getLiveVoices, liveVoiceSample, setHands, setLiveVoice, type HandsSettings, type LiveVoices } from './api.ts';
 import { fill, t, lang } from './i18n.ts';
 import { PAUSES, chooseServerSpeech, pauseMs, serverSpeechChosen, setPauseMs } from './stream-mic.ts';
 
@@ -262,6 +262,104 @@ export function CallVoiceSection({ agentName, onError }: { agentName: string; on
           {done ? t.saved : t.save}
         </button>
       </div>
+    </form>
+  );
+}
+
+/**
+ * The phone's hands: who does tasks inside the phone's apps. The agent, step by step with its big
+ * model (slower), or a fast model that does the whole task by itself and asks before sending or
+ * buying. The recommended model is marked; the last tasks show how long they took.
+ */
+export function HandsSection({ agentName, onError }: { agentName: string; onError: (error: unknown) => void }) {
+  const [info, setInfo] = useState<HandsSettings | null>(null);
+  const [provider, setProvider] = useState<HandsSettings['provider']>('agent');
+  const [model, setModel] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    getHands()
+      .then((result) => {
+        setInfo(result);
+        setProvider(result.provider);
+        setModel(result.model);
+      })
+      .catch(onError);
+  }, [onError]);
+
+  if (!info) return <p className="muted">{t.loading}</p>;
+  const current = info.providers.find((p) => p.id === provider);
+  const models = current?.models ?? [];
+  const pickProvider = (next: HandsSettings['provider']) => {
+    setProvider(next);
+    const list = info.providers.find((p) => p.id === next)?.models ?? [];
+    setModel(list.find((m) => m.recommended)?.id ?? list[0]?.id ?? '');
+  };
+  const changed = provider !== info.provider || model !== info.model;
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setHands(provider, provider === 'agent' ? '' : model)
+      .then(() => {
+        setInfo({ ...info, provider, model: provider === 'agent' ? '' : model });
+        setDone(true);
+        window.setTimeout(() => setDone(false), 1500);
+      })
+      .catch(onError)
+      .finally(() => setBusy(false));
+  };
+  const names: Record<string, string> = { agent: fill(t.handsAgent, { agent: agentName }), gemini: 'Google Gemini', anthropic: 'Anthropic Claude' };
+
+  return (
+    <form className="settings voice-settings" onSubmit={submit}>
+      <h3>{t.handsTitle}</h3>
+      <p className="muted">{fill(t.handsIntro, { agent: agentName })}</p>
+      <label>
+        <span>{t.handsProvider}</span>
+        <select value={provider} onChange={(e) => pickProvider(e.target.value as HandsSettings['provider'])}>
+          {info.providers.map((p) => (
+            <option key={p.id} value={p.id} disabled={!p.available}>
+              {names[p.id]}
+              {p.available ? '' : ` · ${p.id === 'anthropic' ? t.handsNeedsAnthropic : t.handsNeedsKey}`}
+            </option>
+          ))}
+        </select>
+      </label>
+      {provider !== 'agent' && (
+        <label>
+          <span>{t.handsModel}</span>
+          <select value={model} onChange={(e) => setModel(e.target.value)}>
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.id}
+                {m.recommended ? ` · ${t.handsRecommended}` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="voice-buttons">
+        <button type="submit" className="button" disabled={busy || !changed || (provider !== 'agent' && !model)}>
+          {done ? t.saved : t.save}
+        </button>
+      </div>
+      {info.recent.length > 0 && (
+        <div className="hands-recent">
+          <h4>{t.handsRecent}</h4>
+          <ul>
+            {info.recent.slice(0, 5).map((r) => (
+              <li key={r.at}>
+                <strong>{r.outcome === 'done' ? '✓' : '✗'}</strong> {r.goal}
+                <span className="muted small">
+                  {' · '}
+                  {fill(t.handsRunLine, { steps: String(r.steps), seconds: (r.ms / 1000).toFixed(1), think: (r.thinkMs / 1000).toFixed(1), act: (r.actMs / 1000).toFixed(1), model: r.model })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </form>
   );
 }

@@ -117,6 +117,8 @@ export class PhoneChannel {
   onAsk: ((text: string, heardMs?: number) => Promise<void>) | undefined;
   /** Makes words into the agent's own voice, when it can (set by Faro: the engine's voice). */
   voiceFor: ((text: string) => Promise<{ data: string; mime: string } | null>) | undefined;
+  /** A whole task done by the phone's hands (set by the app). */
+  onTask: ((goal: string, phoneId?: string) => Promise<Record<string, unknown>>) | undefined;
   /** In a realtime call, words the agent says on the phone are said by the call's voice (true when taken). */
   sayInCall: ((text: string) => boolean) | undefined;
   /** Turns a phrase recorded on the phone into text (faro-stt). */
@@ -418,8 +420,19 @@ export class PhoneChannel {
     } catch {
       throw new PhoneError(400, 'malformed JSON');
     }
-    if (!isPhoneCommand(body.cmd)) throw new PhoneError(400, `cmd is one of ${PHONE_COMMANDS.join(', ')}`);
     const args = body.args && typeof body.args === 'object' && !Array.isArray(body.args) ? (body.args as Record<string, unknown>) : {};
+    // A whole task for the phone's hands (a fast model on this server), not one command.
+    if (body.cmd === 'task') {
+      const goal = typeof args.goal === 'string' ? args.goal.trim().slice(0, 1000) : '';
+      if (!goal) throw new PhoneError(400, 'task needs a goal');
+      if (!this.onTask) throw new PhoneError(503, "the phone's hands are not available");
+      try {
+        return await this.onTask(goal, typeof body.phone === 'string' ? body.phone : undefined);
+      } catch (error) {
+        throw new PhoneError(409, error instanceof Error ? error.message : 'the task failed');
+      }
+    }
+    if (!isPhoneCommand(body.cmd)) throw new PhoneError(400, `cmd is one of ${PHONE_COMMANDS.join(', ')}`);
     // A question waits for the owner's answer; waiting for the screen waits for the screen.
     const seconds = typeof args.seconds === 'number' && Number.isFinite(args.seconds) ? args.seconds : undefined;
     const timeoutMs =

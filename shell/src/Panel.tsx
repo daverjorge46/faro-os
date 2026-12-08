@@ -6,7 +6,7 @@ import { addPerson, applyUpdate, checkUpdate, createInvite, formatCommand, getBr
 import type { BrainStatus, Device, HubState, Invite, PeopleState, RootState, SystemState, UpdateStatus } from './api.ts';
 import { BrainSection } from './Brain.tsx';
 import { AskSection, VaultSection } from './Hub.tsx';
-import { CallVoiceSection, VoiceSection } from './VoiceSettings.tsx';
+import { CallVoiceSection, HandsSection, VoiceSection } from './VoiceSettings.tsx';
 import { prefs as currentPrefs, setPrefs } from './prefs.ts';
 import type { EnterSends, TextSize, Theme } from './prefs.ts';
 import { fill, formatDate, languageChoice, setLanguageChoice, t } from './i18n.ts';
@@ -464,6 +464,7 @@ export function Panel({
           <>
             <VoiceSection agentName={state.agentName} onError={report} />
             <CallVoiceSection agentName={state.agentName} onError={report} />
+          <HandsSection agentName={state.agentName} onError={report} />
           </>
         )}
         {section === 'phones' && admin && <PhonesSection state={state} onState={onStateChange} onError={report} />}

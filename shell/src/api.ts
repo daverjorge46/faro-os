@@ -73,6 +73,14 @@ export async function liveVoiceSample(voice: string, text: string): Promise<Blob
   }
   return response.blob();
 }
+export interface HandsSettings {
+  provider: 'agent' | 'gemini' | 'anthropic';
+  model: string;
+  providers: Array<{ id: 'agent' | 'gemini' | 'anthropic'; available: boolean; models: Array<{ id: string; recommended: boolean }> }>;
+  recent: Array<{ at: number; goal: string; provider: string; model: string; steps: number; ms: number; thinkMs: number; actMs: number; outcome: string; summary: string }>;
+}
+export const getHands = () => call<HandsSettings>('GET', '/api/voice/hands');
+export const setHands = (provider: string, model: string) => call<{ provider: string; model: string }>('POST', '/api/voice/hands', { provider, model });
 export const getState = () => call<SystemState>('GET', '/api/state');
 export const logout = () => call<{ ok: true }>('POST', '/api/logout', {});
 export const listDevices = () => call<{ devices: Device[] }>('GET', '/api/devices').then((r) => r.devices);

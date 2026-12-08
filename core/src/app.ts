@@ -18,6 +18,7 @@ import { attachEngineBridge, clientIpFor } from './bridge.ts';
 import { attachBrowserBridge, browsableUrl, BrowserUnavailable, SharedBrowser } from './browser.ts';
 import { PhoneChannel, PhoneError, isPhoneCommand } from './phone.ts';
 import { DEFAULT_LIVE_VOICE, LIVE_VOICES, liveSample } from './gemini-live.ts';
+import { ANTHROPIC_MODELS, chooseHandsModels, PhoneHands, type HandsChoice, type HandsModel } from './phone-hands.ts';
 import { PhoneVoice } from './phone-voice.ts';
 import { proxyToEngine } from './proxy.ts';
 import { RootAccess, isValidArgv, startRootSocket } from './root.ts';
@@ -889,6 +890,38 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       }
       return sendJson(res, 200, { log: log.slice(-20_000) });
     }
+    // The phone's hands: who does tasks on the phone (the agent step by step, or a fast model).
+    if (route === 'GET /api/voice/hands') {
+      const choice = handsChoice();
+      const gemini = await handsModels().catch(() => [] as HandsModel[]);
+      return sendJson(res, 200, {
+        ...choice,
+        providers: [
+          { id: 'agent', available: true, models: [] },
+          { id: 'gemini', available: Boolean(vault.reveal('gemini')), models: gemini },
+          { id: 'anthropic', available: Boolean(vault.reveal('anthropic')), models: ANTHROPIC_MODELS.map((id, i) => ({ id, recommended: i === 0 })) },
+        ],
+        recent: hands.recent,
+      });
+    }
+    if (route === 'POST /api/voice/hands') {
+      const body = (await readJson(req).catch(() => ({}))) as { provider?: unknown; model?: unknown };
+      if (body.provider === 'agent') {
+        store.setMeta('phone_hands', JSON.stringify({ provider: 'agent', model: '' }));
+        return sendJson(res, 200, { provider: 'agent', model: '' });
+      }
+      if (body.provider !== 'gemini' && body.provider !== 'anthropic') return sendJson(res, 400, { error: 'provider is agent, gemini or anthropic' });
+      const model = typeof body.model === 'string' ? body.model.trim() : '';
+      const known = body.provider === 'gemini' ? (await handsModels().catch(() => [] as HandsModel[])).some((m) => m.id === model) : ANTHROPIC_MODELS.includes(model);
+      if (!known) return sendJson(res, 400, { error: 'pick one of the listed models' });
+      if (!vault.reveal(body.provider)) return sendJson(res, 409, { error: body.provider === 'gemini' ? 'no Gemini key in the vault' : 'add the Anthropic key to the vault, named "anthropic"' });
+      store.setMeta('phone_hands', JSON.stringify({ provider: body.provider, model }));
+      return sendJson(res, 200, { provider: body.provider, model });
+    }
+    if (route === 'POST /api/voice/hands/stop') {
+      hands.stop();
+      return sendJson(res, 200, { stopped: true });
+    }
     // The voice of calls (Gemini Live): the voices, the one chosen, and a sample of each.
     if (route === 'GET /api/voice/live') {
       return sendJson(res, 200, { available: Boolean(vault.reveal('gemini')), voice: store.getMeta('live_voice') ?? DEFAULT_LIVE_VOICE, voices: LIVE_VOICES });
@@ -1300,6 +1333,35 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   const phoneVoice = new PhoneVoice(config, phones, agentName);
   phoneVoice.liveKey = () => vault.reveal('gemini') ?? null;
   phoneVoice.liveVoice = () => store.getMeta('live_voice') ?? DEFAULT_LIVE_VOICE;
+  // The phone's hands: a fast model that does a whole task on the phone (chosen in Settings → Voice).
+  const hands = new PhoneHands(phones, (provider) => vault.reveal(provider) ?? null);
+  const handsChoice = (): HandsChoice => {
+    try {
+      const saved = JSON.parse(store.getMeta('phone_hands') ?? '{}') as Partial<HandsChoice>;
+      if ((saved.provider === 'gemini' || saved.provider === 'anthropic') && typeof saved.model === 'string' && saved.model) return { provider: saved.provider, model: saved.model };
+    } catch {
+      /* not set */
+    }
+    return { provider: 'agent', model: '' };
+  };
+  let geminiHandsModels: { at: number; list: HandsModel[] } | null = null;
+  const handsModels = async (): Promise<HandsModel[]> => {
+    const key = vault.reveal('gemini');
+    if (!key) return [];
+    if (geminiHandsModels && Date.now() - geminiHandsModels.at < 3_600_000) return geminiHandsModels.list;
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(10_000) });
+    const body = (await response.json().catch(() => ({}))) as { models?: Array<{ name?: string; supportedGenerationMethods?: string[] }> };
+    const list = chooseHandsModels(body.models ?? []);
+    geminiHandsModels = { at: Date.now(), list };
+    return list;
+  };
+  phones.onTask = async (goal, phoneId) => {
+    const result = await hands.run(goal, handsChoice(), phoneId);
+    return { ...result };
+  };
+  phoneVoice.phoneTask = (goal) => hands.run(goal, handsChoice());
+  phoneVoice.handsOn = () => handsChoice().provider !== 'agent';
+
   phones.onAsk = (text, heardMs) => phoneVoice.ask(text, heardMs);
   phones.voiceFor = (text) => phoneVoice.voiceFor(text);
   phones.sayInCall = (text) => phoneVoice.sayInCall(text);
