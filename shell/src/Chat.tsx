@@ -1,7 +1,7 @@
 import { useTranslated } from './translate.ts';
 import { withoutVoiceTags } from './voice-tags.ts';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent, KeyboardEvent } from 'react';
+import type { FormEvent, KeyboardEvent, ReactNode } from 'react';
 import type { SystemState } from './api.ts';
 import { emptyChat, fromHistory, reduce, sameSession, withSendFailure, withSent } from './chat-state.ts';
 import type { ChatMessage, ChatState, ToolStep } from './chat-state.ts';
@@ -178,10 +178,110 @@ function Tools({ tools }: { tools: ToolStep[] }) {
   );
 }
 
-function Bubble({ message }: { message: ChatMessage }) {
+/** A reply to an earlier message: a one-line quote first (who said it, and what), then the answer. */
+const QUOTE_LINE = /^> ↩ ([^:\n]{1,40}): (.+)\n\n/;
+
+function plainExcerpt(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`#>|~]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 220);
+}
+
+export function withReply(reply: { who: string; text: string } | null, body: string): string {
+  if (!reply) return body;
+  return `> ↩ ${reply.who}: ${reply.text}\n\n${body}`;
+}
+
+export function splitQuote(text: string): { quote: { who: string; text: string } | null; body: string } {
+  const match = QUOTE_LINE.exec(text);
+  if (!match) return { quote: null, body: text };
+  return { quote: { who: match[1]!, text: match[2]! }, body: text.slice(match[0].length) };
+}
+
+/**
+ * A message that can be answered by sliding it to the right, as in WhatsApp (a light tap when it
+ * is far enough), or with its reply button (shown on hover or focus, and always there for TalkBack).
+ */
+function Swipe({ onReply, children }: { onReply: () => void; children: ReactNode }) {
+  const [dx, setDx] = useState(0);
+  const start = useRef<{ x: number; y: number; id: number; horizontal: boolean | null } | null>(null);
+  const armed = useRef(false);
+  const reset = () => {
+    start.current = null;
+    armed.current = false;
+    setDx(0);
+  };
+  return (
+    <div
+      className={`chat-swipe${dx > 0 ? ' moving' : ''}${dx >= 56 ? ' armed' : ''}`}
+      onPointerDown={(e) => {
+        if (e.pointerType === 'mouse') return;
+        start.current = { x: e.clientX, y: e.clientY, id: e.pointerId, horizontal: null };
+      }}
+      onPointerMove={(e) => {
+        const from = start.current;
+        if (!from || from.id !== e.pointerId) return;
+        const x = e.clientX - from.x;
+        const y = e.clientY - from.y;
+        if (from.horizontal === null && Math.abs(x) + Math.abs(y) > 10) from.horizontal = Math.abs(x) > Math.abs(y) * 1.4 && x > 0;
+        if (!from.horizontal) return;
+        const next = Math.max(0, Math.min(84, x * 0.8));
+        if (next >= 56 && !armed.current) {
+          armed.current = true;
+          navigator.vibrate?.(12);
+        } else if (next < 56) armed.current = false;
+        setDx(next);
+      }}
+      onPointerUp={() => {
+        if (armed.current) onReply();
+        reset();
+      }}
+      onPointerCancel={reset}
+    >
+      <span className="chat-swipe-icon" aria-hidden="true" style={{ opacity: Math.min(1, dx / 56) }}>
+        <ReplyIcon />
+      </span>
+      <div className="chat-swipe-body" style={dx ? { transform: `translateX(${dx}px)` } : undefined}>
+        {children}
+      </div>
+      <button type="button" className="chat-reply-button" onClick={onReply} aria-label={t.chatReply} title={t.chatReply}>
+        <ReplyIcon />
+      </button>
+    </div>
+  );
+}
+
+function ReplyIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 14 4 9l5-5" />
+      <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+    </svg>
+  );
+}
+
+function Quote({ quote }: { quote: { who: string; text: string } }) {
+  return (
+    <span className="chat-quote">
+      <strong>{quote.who}</strong>
+      <span>{quote.text}</span>
+    </span>
+  );
+}
+
+export type ReplyTarget = { who: string; text: string };
+
+function Bubble({ message, agent, onReply }: { message: ChatMessage; agent: string; onReply: (target: ReplyTarget) => void }) {
   if (message.role === 'user') {
-    const { body, files } = splitAttachments(message.text);
+    const { quote, body: rest } = splitQuote(message.text);
+    const { body, files } = splitAttachments(rest);
+    const reply = () => onReply({ who: t.chatReplyYou, text: plainExcerpt(body || files.join(', ')) });
     return (
+      <Swipe onReply={reply}>
       <div className={`chat-row user${message.pending ? ' pending' : ''}`}>
         {files.length > 0 && (
           <div className="chat-files">
@@ -194,12 +294,28 @@ function Bubble({ message }: { message: ChatMessage }) {
           </div>
         )}
         {message.via && <span className="chat-via">→ {message.via}</span>}
-        {body && <div className="chat-bubble">{body}</div>}
+        {(body || quote) && (
+          <div className="chat-bubble">
+            {quote && <Quote quote={quote} />}
+            {body}
+          </div>
+        )}
         {message.failed && <p className="warning small">{t.chatSendFailed}</p>}
       </div>
+      </Swipe>
     );
   }
   const produced = splitMedia(message.text);
+  const reply = () => onReply({ who: agent, text: plainExcerpt(produced.text) });
+  if (!produced.text.trim()) return <AgentRow message={message} produced={produced} />;
+  return (
+    <Swipe onReply={reply}>
+      <AgentRow message={message} produced={produced} />
+    </Swipe>
+  );
+}
+
+function AgentRow({ message, produced }: { message: ChatMessage; produced: ReturnType<typeof splitMedia> }) {
   return (
     <div className="chat-row agent">
       <Tools tools={message.tools} />
@@ -217,6 +333,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const [status, setStatus] = useState<GatewayStatus>('connecting');
   const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = useState('');
+  // The message being answered (slid to the right, or its reply button): quoted before the answer.
+  const [replying, setReplying] = useState<ReplyTarget | null>(null);
   const [voice, setVoice] = useState<'off' | 'listening' | 'waiting' | 'speaking'>('off');
   const [dictating, setDictating] = useState(false);
   const voiceNow = useRef(voice);
@@ -721,18 +839,25 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       .finally(() => setAsking(false));
   };
 
+  const replyTo = useCallback((target: ReplyTarget) => {
+    setReplying(target);
+    window.setTimeout(() => box.current?.focus(), 0);
+  }, []);
+
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
     if ((!draft.trim() && files.length === 0) || uploading || asking) return;
+    const quote = replying;
+    setReplying(null);
     if (held && !target) return setNotice(t.askFirst);
     if (target) {
       if (files.length > 0) return setNotice(fill(t.asideNoFiles, { agent }));
-      sendAside(draft, target);
+      sendAside(withReply(quote, draft), target);
       setDraft('');
       return;
     }
     if (files.length === 0) {
-      send(draft);
+      send(withReply(quote, draft));
       setDraft('');
       return;
     }
@@ -747,7 +872,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       }),
     )
       .then((lines) => {
-        send(`${draft.trim() || t.chatSeeAttached}\n\n${ATTACHED_HEADER}\n${lines.join('\n')}`);
+        send(withReply(quote, `${draft.trim() || t.chatSeeAttached}\n\n${ATTACHED_HEADER}\n${lines.join('\n')}`));
         setDraft('');
         setFiles([]);
       })
@@ -1304,7 +1429,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           )}
           {!loaded && <p className="muted chat-loading">{t.loading}</p>}
           {shown.map((message) => (
-            <Bubble key={message.id} message={message} />
+            <Bubble key={message.id} message={message} agent={agent} onReply={replyTo} />
           ))}
           {asking && target && (
             <div className="chat-row agent live">
@@ -1360,6 +1485,15 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
                   </button>
                 </span>
               ))}
+            </div>
+          )}
+          {replying && (
+            <div className="chat-replying">
+              <ReplyIcon />
+              <Quote quote={replying} />
+              <button type="button" onClick={() => setReplying(null)} aria-label={t.chatReplyCancel} title={t.chatReplyCancel}>
+                ×
+              </button>
             </div>
           )}
           {voice === 'listening' && heard && <p className="chat-heard">{heard}</p>}

@@ -123,11 +123,12 @@ test('without a Gemini key a call goes the usual way, and a quick action is aske
   assert.ok(!sent.some((m) => m.type === 'rt'));
 });
 
-test('in a realtime call, the agent\'s answer to a request goes back to the voice model', async () => {
+test('in a realtime call a request goes to the agent at once, and its answer reaches the voice model later', async () => {
   const { PhoneVoice } = await import('../src/phone-voice.ts');
   const phones = { inCall: () => true, lastActionAt: 0, list: () => [], toCall: () => undefined, notify: () => undefined, toPhone: () => undefined, toAll: () => undefined };
   const voice = new PhoneVoice({} as never, phones as never);
   const calls: Array<[string, Record<string, unknown>]> = [];
+  const told: string[] = [];
   const fake = voice as unknown as {
     request: (m: string, p: Record<string, unknown>) => Promise<unknown>;
     rt: unknown;
@@ -138,12 +139,15 @@ test('in a realtime call, the agent\'s answer to a request goes back to the voic
     calls.push([method, params]);
     return method === 'chat.send' ? { runId: 'r1' } : {};
   };
-  fake.rt = { phoneId: 'p1', ready: true, streaming: true, sessionKey: 'main', transcript: [], heard: '', said: '' };
-  const answer = fake.runLiveTool('ask_agent', { request: 'recuérdame llamar a Ángeles a las 5' });
-  await new Promise((r) => setTimeout(r, 0));
+  fake.rt = { phoneId: 'p1', ready: true, streaming: true, sessionKey: 'main', transcript: [], heard: '', said: '', live: { sendText: (t: string) => told.push(t) } };
+  const answer = await fake.runLiveTool('ask_agent', { request: 'recuérdame llamar a Ángeles a las 5' });
+  assert.match(answer, /NOT done yet/);
   assert.match(String(calls.find(([m]) => m === 'chat.send')?.[1].message), /recuérdame llamar a Ángeles a las 5/);
-  fake.onChat({ sessionKey: 'main', state: 'final', message: { content: [{ type: 'text', text: 'Hecho: recordatorio a las **5 PM**.' }] } });
-  assert.equal(await answer, 'Hecho: recordatorio a las 5 PM.');
+  fake.onChat({ sessionKey: 'main', runId: 'other', state: 'final', message: { content: [{ type: 'text', text: 'Otra cosa.' }] } });
+  assert.deepEqual(told, []);
+  fake.onChat({ sessionKey: 'main', runId: 'r1', state: 'final', message: { content: [{ type: 'text', text: 'Hecho: recordatorio a las **5 PM**.' }] } });
+  assert.equal(told.length, 1);
+  assert.match(told[0]!, /^\[result\] \(recuérdame llamar a Ángeles a las 5\) Hecho: recordatorio a las 5 PM\.$/);
 });
 
 test("the engine's voice tags are neither shown nor read aloud", async () => {

@@ -329,10 +329,7 @@ export class PhoneVoice {
     // A realtime call speaks through the provider: the agent's written answer is not read out too.
     // What the agent answers goes back to the voice model, which says it in its own words.
     if (inCall && this.rt?.ready) {
-      if (finished && this.consulting) {
-        const text = payload.state === 'final' ? speakable(textOf((payload.message as Raw | undefined)?.content)) : `the agent stopped (${String(payload.state)})`;
-        this.consulting.resolve(isSilentReply(text) ? 'done' : text.slice(0, 4000));
-      }
+      if (finished) this.taskFinished(payload);
       return;
     }
     const back = usedPhone && !inCall ? this.phones.command(undefined, 'done', {}).catch(() => undefined) : Promise.resolve();
@@ -582,6 +579,8 @@ export class PhoneVoice {
     this.rt = null;
     clearTimeout(rt.timer);
     rt.live?.close();
+    // Requests still with the agent finish in the conversation, as written answers.
+    this.tasks = [];
     // What was said in the call goes into the conversation, so the agent knows it afterwards.
     if (rt.heard.trim()) rt.transcript.push(`- ${this.ownerWord()}: ${rt.heard.trim()}`);
     if (rt.said.trim()) rt.transcript.push(`- ${this.agentName()}: ${rt.said.trim()}`);
@@ -652,9 +651,11 @@ export class PhoneVoice {
       'Talk like on the phone: short, warm, natural sentences; one idea at a time; no lists, no markdown, no emoji, never read out links or code. Let them interrupt you.',
       'If something you hear is plainly not said to you (a TV, a video, other people talking), say nothing.',
       `A message starting with ${SAY_MARK} comes from the agent while it works on the phone: say it to the owner faithfully, in a few words, and do not answer it.`,
+      `A message starting with ${RESULT_MARK} is the agent's answer to something you passed it (the request in brackets): tell the owner the result in a few words, in your own voice; do not answer the message itself.`,
       '',
       'Tools. Answer by yourself what you can from what you know below. Use the tools when they help:',
-      `- ask_agent: for anything to DO or to look up: reminders, calendar, email, WhatsApp messages, notes, the web, files, the server, the phone's apps, or facts about the owner's life that are not below. Before calling it say a few words ("Dame un momento, lo miro"). It may take some seconds; then tell them the result in a few words.`,
+      `- ask_agent: for anything to DO or to look up that the other tools cannot: reminders, calendar, email, WhatsApp messages, notes, the web, files, the server, using an app on the phone, or facts about the owner's life that are not below. It returns at once: say in a few words that you passed it on ("Se lo paso a ${agent}, ahora te digo") and keep talking with them. It is not done until its ${RESULT_MARK} message arrives: then tell them the result briefly. If they ask before, say it is still on it.`,
+      '- open_app: opens an app on the phone at once (WhatsApp, Spotify, the camera…). Use it to open things; ask_agent only for doing things inside them.',
       '- play_music: music, in YouTube Music (their music app). Its answer has "sound": true only when music is really playing; with "sound": false say it opened but is not playing yet and offer to try again (media_control play, or ask_agent to tap it).',
       '- media_control: play, pause, next or previous song, and the volume (up, down, a level, mute). Use it for those, never ask_agent.',
       '- navigate: directions, in Google Maps (in the car, Android Auto shows them).',
@@ -692,6 +693,12 @@ export class PhoneVoice {
       const result = await this.phones.command(this.rt?.phoneId, 'navigate', { to, mode: text('mode') || 'd' }, 15_000);
       return JSON.stringify(result);
     }
+    if (name === 'open_app') {
+      const app = text('name');
+      if (!app) return 'say which app';
+      const result = await this.phones.command(this.rt?.phoneId, 'open', { name: app }, 10_000);
+      return JSON.stringify(result);
+    }
     if (name === 'media_control') {
       const action = text('action');
       const value = Number(text('value') || '0');
@@ -711,27 +718,46 @@ export class PhoneVoice {
     return `unknown tool ${name}`;
   }
 
-  /** A request to the agent from the voice call: sent in the conversation, its answer awaited. */
-  private consulting: { since: number; resolve: (text: string) => void } | null = null;
+  /**
+   * Requests passed from the voice call to the agent, by run. The call does not wait for them:
+   * the voice model says it passed them on and goes on talking; when the agent finishes, its
+   * answer reaches the model as a [result] message and the model tells the owner.
+   */
+  private tasks: Array<{ runId: string; request: string; at: number }> = [];
 
-  private consult(request: string): Promise<string> {
-    if (!request) return Promise.resolve('say what to ask');
-    return new Promise<string>((resolve) => {
-      const done = (answer: string) => {
-        clearTimeout(timer);
-        if (this.consulting?.resolve === finish) this.consulting = null;
-        resolve(answer);
-      };
-      const finish = (text: string) => done(text || 'done');
-      const timer = setTimeout(() => done('The agent is still working on it; the answer will be in the Faro chat.'), 120_000);
-      timer.unref();
-      this.consulting = { since: Date.now(), resolve: finish };
-      const message = `${CALL_ASK_MARK} ${request}`;
-      this.request('chat.send', { sessionKey: this.rt?.sessionKey ?? this.sessionKey, message, deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') }).catch((e: unknown) =>
-        done(`could not ask the agent: ${e instanceof Error ? e.message : 'error'}`),
-      );
-    });
+  private async consult(request: string): Promise<string> {
+    if (!request) return 'say what to ask';
+    const rt = this.rt;
+    const message = `${CALL_ASK_MARK} ${request}`;
+    const task = { runId: '', request, at: Date.now() };
+    this.tasks.push(task);
+    try {
+      const sent = (await this.request('chat.send', { sessionKey: rt?.sessionKey ?? this.sessionKey, message, deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') }, 10_000)) as { runId?: string } | undefined;
+      if (typeof sent?.runId === 'string') task.runId = sent.runId;
+    } catch (e) {
+      this.tasks = this.tasks.filter((t) => t !== task);
+      return `could not pass it to ${this.agentName()}: ${e instanceof Error ? e.message : 'error'}`;
+    }
+    return `Passed to ${this.agentName()}, who is doing it now (from seconds to a couple of minutes if it has to use the phone). Tell the owner in a few words that you passed it on, then carry on with them. It is NOT done yet: never say it is. Its answer will come later as a ${RESULT_MARK} message.`;
   }
+
+  /** The agent finished a request from the call: its answer goes to the voice model to tell the owner. */
+  private taskFinished(payload: Raw): boolean {
+    if (!this.tasks.length) return false;
+    const runId = typeof payload.runId === 'string' ? payload.runId : '';
+    const index = runId ? this.tasks.findIndex((t) => t.runId === runId) : -1;
+    // An answer without a run we know: the oldest request still waiting (the agent works one at a time).
+    const waiting = this.tasks.findIndex((t) => !t.runId);
+    const at = index >= 0 ? index : waiting;
+    const task = at >= 0 ? this.tasks.splice(at, 1)[0] : undefined;
+    if (!task) return false;
+    const text =
+      payload.state === 'final' ? speakable(textOf((payload.message as Raw | undefined)?.content)) : `it could not be done (${String(payload.state)}${typeof payload.errorMessage === 'string' ? `: ${payload.errorMessage}` : ''})`;
+    const answer = isSilentReply(text) || !text ? 'done' : text.slice(0, 3000);
+    this.rt?.live?.sendText(`${RESULT_MARK} (${task.request.slice(0, 120)}) ${answer}`);
+    return true;
+  }
+
 
   private request(method: string, params: unknown, timeoutMs = 20_000): Promise<unknown> {
     return new Promise((resolve, reject) => {
@@ -818,6 +844,12 @@ const LIVE_TOOLS: LiveTool[] = [
     required: ['destination'],
   },
   {
+    name: 'open_app',
+    description: 'Opens an app on the owner\'s phone straight away. Answers whether it opened.',
+    parameters: { name: 'The app\'s name as the owner says it: WhatsApp, Gmail, Camera, Spotify…' },
+    required: ['name'],
+  },
+  {
     name: 'media_control',
     description: 'Controls the music and the volume on the phone without touching the screen. Answers whether sound is playing and the volume (0-100) afterwards.',
     parameters: {
@@ -839,6 +871,8 @@ export const CALL_MARK = '📞';
 const CALL_NOTE = 'Voice call (transcript, for your memory; reply NO_REPLY unless something in it needs doing):';
 /** Words from the agent for the call's voice to say. */
 const SAY_MARK = '[say]';
+/** The agent's answer to a request passed from the call. */
+const RESULT_MARK = '[result]';
 /** A request from the voice call to the agent. */
 export const CALL_ASK_MARK = '📞';
 
