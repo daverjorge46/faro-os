@@ -46,6 +46,9 @@ class FaroVoiceService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // One call at a time: a call already on its own line goes on there, even if phone control
+        // came back meanwhile (two lines would be two calls answering at once).
+        if (link != null) return START_NOT_STICKY
         val service = FaroAccessibilityService.instance
         if (service != null) {
             service.beginConversation()

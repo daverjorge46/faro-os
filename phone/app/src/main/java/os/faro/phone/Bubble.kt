@@ -83,7 +83,10 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
             else -> Mood.IDLE to state
         }
         this.talking = talking
-        orb?.mood = if (talking && Conversation.muted && mood == Mood.LISTEN) Mood.MUTED else mood
+        // Muted shows whatever the agent is doing (only a problem shows over it): the owner must see it.
+        val muted = talking && Conversation.muted
+        orb?.mood = if (muted && mood != Mood.ALERT && mood != Mood.SPEAK && mood != Mood.WORK) Mood.MUTED else mood
+        orb?.mutedBadge = muted
         orb?.contentDescription = service.getString(R.string.orb_describe, agent, text.trim())
         stateView.text = text.trim()
         lineView.text = line.orEmpty()
@@ -353,6 +356,9 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
             set(v) { field = v; invalidate() }
         var mood = Mood.IDLE
             set(v) { if (field != v) { field = v; invalidate() } }
+        /** The muted badge, shown over any state while the microphone is off. */
+        var mutedBadge = false
+            set(v) { if (field != v) { field = v; invalidate() } }
 
         init {
             isClickable = true
@@ -454,7 +460,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
             canvas.drawCircle(r, r, r, facePaint)
             if (!hasPicture) canvas.drawText(name, r, r - (letter.descent() + letter.ascent()) / 2, letter)
             canvas.restore()
-            if (mood == Mood.MUTED && badge != null) {
+            if ((mood == Mood.MUTED || mutedBadge) && badge != null) {
                 val s = (dpx * 24).toInt()
                 val bx = (cx + r * 0.72f - s / 2).toInt()
                 val by = (cy + r * 0.72f - s / 2).toInt()

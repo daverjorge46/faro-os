@@ -456,6 +456,8 @@ export class PhoneVoice {
   // phrases turned into text, the agent's written answer read out.
 
   private rt: Realtime | null = null;
+  /** Phones in a call now (whatever voice it goes through). */
+  private readonly callOn = new Set<string>();
   /** The Gemini key in the vault, or null (set by the app). */
   liveKey: () => string | null = () => null;
   /** The Gemini voice chosen in Faro → Settings → Voice (set by the app). */
@@ -464,12 +466,18 @@ export class PhoneVoice {
   /** A phone's call started or ended. */
   callChanged(phoneId: string, on: boolean, lang: string, session?: string, ask?: string): void {
     if (!on) {
+      this.callOn.delete(phoneId);
       if (this.rt?.phoneId === phoneId) void this.closeRealtime();
       // The next call starts in the main conversation (Faro's call button points it again to
       // the conversation open there; the power button or the bubble do not).
       if (!this.phones.inCall()) this.setSession('main');
       return;
     }
+    // The phone says so again when its line comes back mid-call: the call already going on stays
+    // as it is (a second voice session would answer twice).
+    if (this.rt?.phoneId === phoneId && !session && !ask) return;
+    if (this.callOn.has(phoneId) && !this.rt && !session && !ask) return;
+    this.callOn.add(phoneId);
     const key = process.env.FARO_REALTIME_VOICE === 'off' ? null : this.liveKey();
     void (async () => {
       // A conversation chosen on the car screen (a mode or one of the latest): the call goes there.

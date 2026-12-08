@@ -513,8 +513,13 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   /** Mutes the microphone during the app's call: the agent keeps working and talking. */
   const toggleAppMute = () => {
     phoneApp?.setMuted?.(!appMuted);
-    setAppMuted(!appMuted);
+    // What the phone really has (the bubble shows the same), not what was asked.
+    setAppMuted(!!phoneApp?.muted?.());
   };
+  // The app's call and the chat's dictation never listen at once.
+  useEffect(() => {
+    if (appCall !== 'off') dictation.current?.stop();
+  }, [appCall]);
 
   // ---- the live channel -------------------------------------------------------
   const loadHistory = useCallback(() => {
@@ -1576,6 +1581,22 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" />
                   {(muted || voice !== 'listening') && <path d="M4 4l16 16" />}
+                </svg>
+              </button>
+            ) : nativeCall && appCall !== 'off' ? (
+              // In the app's call this is the call's own microphone switch, the same as the
+              // bubble's: never a second microphone (dictation) on top of the call.
+              <button
+                type="button"
+                className={`chat-icon mic-switch${appMuted ? ' muted' : ' open'}`}
+                onClick={toggleAppMute}
+                aria-label={appMuted ? t.unmuteMic : t.muteMic}
+                title={appMuted ? t.unmuteMic : t.muteMic}
+                aria-pressed={!appMuted}
+              >
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" />
+                  {appMuted && <path d="M4 4l16 16" />}
                 </svg>
               </button>
             ) : (
