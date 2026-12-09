@@ -199,7 +199,7 @@ class MainActivity : Activity() {
         linkedRow.visibility = if (url != null) View.VISIBLE else View.GONE
         linkForm.visibility = if (url != null) View.GONE else View.VISIBLE
         linkInfo.text = if (url != null) Uri.parse(url).host ?: "?" else getString(R.string.link_hint)
-        callValue.text = if (Prefs.talking(this)) getString(R.string.conv_end_with, agent) else getString(R.string.conv_start, agent)
+        callValue.text = if (Prefs.talking(this)) getString(R.string.conv_end_with) else getString(R.string.conv_start, agent)
         callValue.setTextColor(if (Prefs.talking(this)) Style.DANGER else Style.LAMP)
         speakSwitch.isChecked = Prefs.voice(this)
         toneSwitch.isChecked = Prefs.heardTone(this)

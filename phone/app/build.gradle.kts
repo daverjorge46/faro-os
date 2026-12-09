@@ -34,6 +34,13 @@ android {
         }
     }
 
+    lint {
+        abortOnError = true
+        // Home-screen widgets are RemoteViews, which only know android:tint (there is no AppCompat there);
+        // voice search in Android Auto goes through the media session (onPlayFromSearch), not an activity.
+        disable += setOf("UseAppTint", "MissingIntentFilterForMediaSearch")
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

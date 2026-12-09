@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="service_name">Faro Phone</string>
+    <string name="service_name" translatable="false">Faro Phone</string>
     <string name="service_description">Lets your Faro agent see this phone\'s screen and use its apps when you ask it to: read what is on screen, take screenshots, tap, swipe, type and open apps. It talks only to your own Faro server, never reads password fields and stays out of authenticator, password and money apps. Pause it any time from its notification.</string>
     <string name="agent_default">Your agent</string>
     <string name="link_hint">In Faro open Phones → Connect Faro Phone, then tap the link on this phone or copy it and paste it here.</string>
-    <string name="link_input_hint">farophone://pair?url=…</string>
+    <string name="link_input_hint" translatable="false">farophone://pair?url=…</string>
     <string name="link_paste">Paste link</string>
     <string name="link_save">Link</string>
     <string name="link_saved">Linked to %1$s</string>

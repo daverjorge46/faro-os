@@ -39,6 +39,8 @@ class NortonMediaService : MediaBrowserService() {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() = start()
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) = pick(mediaId)
+                // "Hey Google, play Norton" in the car: the call with the agent starts.
+                override fun onPlayFromSearch(query: String?, extras: Bundle?) = start()
                 override fun onPause() = end()
                 override fun onStop() = end()
                 override fun onCustomAction(action: String, extras: Bundle?) {

@@ -130,7 +130,7 @@ class Guide(private val context: Context) {
         val metrics = context.resources.displayMetrics
         val view = object : View(context) {
             val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Style.LAMP; strokeWidth = dp(5f).toFloat() }
-            val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Style.LAMP; alpha = 90; strokeWidth = dp(14f).toFloat() }
+            val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Style.LAMP; strokeWidth = dp(14f).toFloat() }.also { it.setAlpha(90) }
             val bubble = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Style.RAISED }
             val border = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Style.LAMP; strokeWidth = dp(2f).toFloat() }
             val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Style.TEXT; textSize = dp(20f).toFloat(); typeface = Typeface.DEFAULT_BOLD }

@@ -1509,7 +1509,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         if (!target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, bundle)) {
             done(null, "this field does not accept text from accessibility"); return
         }
-        if (args.optBoolean("submit", false)) {
+        // The keyboard's Enter (Android 11 and later; on 10 the agent taps the send button instead).
+        if (args.optBoolean("submit", false) && android.os.Build.VERSION.SDK_INT >= 30) {
             target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
         }
         done(JSONObject().put("typed", text.length), null)
