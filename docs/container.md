@@ -12,7 +12,7 @@ docker run -d --name faro-<person> \
   -e FARO_AGENT_NAME=Norton \
   -p 127.0.0.1:<port>:8080 \
   -v faro-<person>:/data \
-  --restart unless-stopped \
+  --restart unless-stopped --stop-timeout 60 \
   yoyoclaw-faro:<version>
 
 docker exec -it faro-<person> faro enroll   # first device (or recovery)
@@ -75,3 +75,9 @@ Backing up a person is backing up their volume (with the container stopped, or a
 - No Faro Phone build per container: one signed app for everyone (planned).
 - No SSH, firewall or unattended upgrades inside: the host owns those.
 - The CI job `container` builds the image and boots it twice on one volume (`docker/smoke-test.sh`).
+
+## Replacing a container (new version)
+
+Stop it gracefully first (`docker stop -t 60`, or `--stop-timeout 60` when it is created): the
+engine then releases its lock on the volume. A container that is killed leaves the lock held, and
+the next one waits up to 90 seconds before its engine starts.

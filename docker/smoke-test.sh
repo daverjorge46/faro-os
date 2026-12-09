@@ -9,6 +9,9 @@ ORIGIN=https://faro.example.test
 fail() { echo "FAIL: $*"; docker logs --tail 200 "$NAME" 2>&1; docker exec "$NAME" supervisorctl -c /etc/supervisor/faro.conf status 2>&1; exit 1; }
 
 start() {
+  # A graceful stop, as YoYoClaw must do before replacing a container: the engine releases its
+  # lock on the volume; a killed one leaves it held for up to 90 seconds.
+  docker stop -t 60 "$NAME" >/dev/null 2>&1
   docker rm -f "$NAME" >/dev/null 2>&1
   docker run -d --name "$NAME" --cap-add NET_ADMIN -e FARO_ORIGIN="$ORIGIN" -e FARO_AGENT_NAME=Norton \
     -p 127.0.0.1:18080:8080 -v "$VOLUME:/data" "$IMAGE" >/dev/null || fail "did not start"
@@ -21,12 +24,22 @@ start() {
 }
 
 check() {
-  local status
-  status="$(docker exec "$NAME" supervisorctl -c /etc/supervisor/faro.conf status)"
-  echo "$status"
-  for service in caddy faro-engine faro-core faro-root faro-trash faro-engine-restart faro-stt; do
-    grep -qE "^$service +RUNNING" <<<"$status" || fail "$service is not running"
+  local status service missing
+  for i in $(seq 1 30); do
+    status="$(docker exec "$NAME" supervisorctl -c /etc/supervisor/faro.conf status)"
+    missing=""
+    for service in caddy faro-engine faro-core faro-root faro-trash faro-engine-restart faro-stt; do
+      grep -qE "^$service +RUNNING" <<<"$status" || missing="$missing $service"
+    done
+    [[ -z "$missing" ]] && break
+    sleep 5
   done
+  echo "$status"
+  [[ -z "$missing" ]] || fail "not running:$missing"
+  # Running for a while, not restarting in a loop.
+  sleep 20
+  docker logs "$NAME" 2>&1 | grep -q "exited: faro-engine" && fail "the engine exited and was restarted"
+
   # The engine needs a moment after faro-core; it must come up and stay up.
   for i in $(seq 1 36); do
     docker exec "$NAME" bash -c 'exec 3<>/dev/tcp/127.0.0.1/18789' 2>/dev/null && break

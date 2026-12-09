@@ -96,8 +96,12 @@ plugin_present() {
 }
 for entry in groq:@openclaw/groq-provider meta:@openclaw/meta-provider; do
   plugin_present "${entry%%:*}" && continue
-  (cd /var/lib/faro-agent && timeout 300 as_agent /opt/faro/engine/node_modules/.bin/openclaw plugins install "${entry#*:}" >/dev/null 2>&1) \
-    && log "installed ${entry#*:}" || log "warning: could not install ${entry#*:}; retried on the next start"
+  if out="$(cd /var/lib/faro-agent && timeout 300 as_agent /opt/faro/engine/node_modules/.bin/openclaw plugins install "${entry#*:}" 2>&1)"; then
+    log "installed ${entry#*:}"
+  else
+    log "warning: could not install ${entry#*:}; retried on the next start:"
+    tail -n 5 <<<"$out" | sed 's/^/    /'
+  fi
 done
 
 # Goals, ideas and notes the owner and the agent keep together. Created once, never overwritten.
