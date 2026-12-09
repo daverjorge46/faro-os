@@ -195,6 +195,8 @@ export interface UpdateStatus {
   canUpdate: boolean;
   checkedAt: number | null;
   error: string | null;
+  /** The last update's check of the release signature (absent before the first signed update). */
+  signature?: { verdict: string; at: string; mode: string } | null;
 }
 
 export const getUpdate = () => call<UpdateStatus>('GET', '/api/update');

@@ -141,6 +141,11 @@ function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | n
         )}
       </dl>
       {update.error && <p className="muted small">{fill(t.updateCheckFailed, { error: update.error })}</p>}
+      {update.signature && (
+        <p className={update.signature.verdict === 'good' ? 'muted small' : 'warning small'}>
+          {update.signature.verdict === 'good' ? `✓ ${t.updateSigned}` : fill(t.updateSignatureBad, { why: update.signature.verdict })}
+        </p>
+      )}
       {update.installed && !update.available && update.latest && <p className="wizard-ok">{t.updateUpToDate}</p>}
       {!update.canUpdate && (
         <>
