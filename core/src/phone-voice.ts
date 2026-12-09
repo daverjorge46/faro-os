@@ -474,6 +474,9 @@ export class PhoneVoice {
   liveVoice: () => string = () => DEFAULT_LIVE_VOICE;
   /** How the call's voice sounds (kind, warm…), chosen in Settings → Voice: a line for its instructions. */
   liveTone: () => string = () => '';
+  /** Counts what the call uses (Settings → Usage), and whether realtime voice may still be used today. */
+  onUsage: (kind: 'liveSeconds' | 'agentAsks', amount?: number) => void = () => undefined;
+  liveAllowed: () => boolean = () => true;
 
   /** A phone's call started or ended. */
   callChanged(phoneId: string, on: boolean, lang: string, session?: string, ask?: string, dropped = false): void {
@@ -522,7 +525,8 @@ export class PhoneVoice {
     }
     if (this.callOn.has(phoneId) && !this.rt && !session && !ask) return;
     this.callOn.add(phoneId);
-    const key = process.env.FARO_REALTIME_VOICE === 'off' ? null : this.liveKey();
+    // Past the day's minutes of realtime voice (Settings → Usage), calls go on with the server's own voice.
+    const key = process.env.FARO_REALTIME_VOICE === 'off' || !this.liveAllowed() ? null : this.liveKey();
     void (async () => {
       // A conversation chosen on the car screen (a mode or one of the latest): the call goes there.
       if (session) await this.useSession(session);
@@ -545,6 +549,7 @@ export class PhoneVoice {
           ready: () => {
             if (this.rt !== rt) return;
             rt.ready = true;
+            rt.openedAt ??= Date.now();
             this.seen.realtime = `on ${new Date().toISOString()} (${model})`;
             this.phones.toPhone(phoneId, { type: 'rt', on: true, rate: PHONE_RATE, outRate: 24_000 });
             // A phone that cannot stream (an older Faro Phone) never sends sound: the usual way then.
@@ -633,6 +638,7 @@ export class PhoneVoice {
     clearTimeout(rt.timer);
     clearTimeout(rt.grace);
     rt.live?.close();
+    if (rt.openedAt) this.onUsage('liveSeconds', (Date.now() - rt.openedAt) / 1000);
     // Requests still at work finish in the conversation, as written answers.
     for (const task of this.tasks) clearInterval(task.timer);
     this.tasks = [];
@@ -911,6 +917,7 @@ export class PhoneVoice {
   private tasks: Array<{ runId: string; request: string; at: number; lastNote: number; notes: number; timer?: NodeJS.Timeout }> = [];
 
   private async consult(request: string): Promise<string> {
+    this.onUsage('agentAsks');
     if (!request) return 'say what to do';
     const rt = this.rt;
     // The answer is said aloud in the call, by the same assistant: it must be short and final.
@@ -1066,6 +1073,8 @@ interface Realtime {
   lang?: string;
   /** The phone is ringing and the owner was told. */
   ringing?: boolean;
+  /** When the voice session was ready (for the minutes of realtime voice used). */
+  openedAt?: number;
   /** How many times this call's voice session was renewed (Google ends idle or long ones). */
   reopened?: number;
   /** The phone's line dropped: the session waits for it until this fires. */

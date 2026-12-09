@@ -174,3 +174,7 @@ Nobody else can be given access either: Settings → People no longer adds anyon
 ## Nothing goes out without the owner seeing it
 
 Sending a WhatsApp or SMS message and calling always show, on the phone, who and what with big Yes/No buttons, whoever asked for it (a call with the agent, the agent, the phone's hands). It goes only on Yes; no answer in 30 seconds is a no. While the phone's hands do a task, the bubble shows Stop in place of Close. Faro Phone's web view loads only Faro's own pages over https (no http, no mixed content, no phone files by path), and only those pages may use the app's functions.
+
+## Usage and limits
+
+Settings → **Usage** shows, day by day, the minutes of realtime voice (Gemini Live, paid by the minute), the tasks of the phone's hands with their steps (each step is a call to a model) and the requests to the agent from the phone, kept 90 days. Optional limits a day: past the voice minutes, calls go on with the server's own voice; past the hands' tasks, the agent does them step by step. Both start again the next day.

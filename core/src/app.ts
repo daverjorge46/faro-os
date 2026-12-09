@@ -1,4 +1,5 @@
 import { LIVE_TONES, LIVE_TONE_LEVELS, readLiveTone, toneInstruction } from './voice-tone.ts';
+import { Usage } from './usage.ts';
 import http from 'node:http';
 import fs from 'node:fs';
 import { execFile } from 'node:child_process';
@@ -920,6 +921,12 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       store.setMeta('phone_hands', JSON.stringify({ provider: body.provider, model }));
       return sendJson(res, 200, { provider: body.provider, model });
     }
+    // What Faro used each day (voice minutes, the hands' tasks, requests to the agent) and the limits.
+    if (route === 'GET /api/usage') return sendJson(res, 200, usage.view());
+    if (route === 'PATCH /api/usage/limits') {
+      const body = (await readJson(req).catch(() => ({}))) as Record<string, unknown>;
+      return sendJson(res, 200, { limits: usage.setLimits(body as never) });
+    }
     if (route === 'POST /api/voice/hands/stop') {
       hands.stop();
       return sendJson(res, 200, { stopped: true });
@@ -1356,6 +1363,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   phoneVoice.liveVoice = () => store.getMeta('live_voice') ?? DEFAULT_LIVE_VOICE;
   phoneVoice.liveTone = () => toneInstruction(readLiveTone(store.getMeta('live_tone')));
   // The phone's hands: a fast model that does a whole task on the phone (chosen in Settings → Voice).
+  const usage = new Usage(store);
   const hands = new PhoneHands(phones, (provider) => vault.reveal(provider) ?? null);
   const handsChoice = (): HandsChoice => {
     try {
@@ -1378,10 +1386,14 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     return list;
   };
   // While the hands work, the phone shows a Stop button on the bubble (and Stop there ends the task).
-  const withHands = async <T,>(work: () => Promise<T>): Promise<T> => {
+  const withHands = async <T extends { steps?: number }>(work: () => Promise<T>): Promise<T> => {
+    if (!usage.handsAllowed()) throw new Error("today's tasks for the phone's hands are used up (Settings → Usage): do it step by step");
     phones.toAll({ type: 'hands', on: true });
+    usage.add('handsTasks');
     try {
-      return await work();
+      const result = await work();
+      usage.add('handsSteps', result.steps ?? 0);
+      return result;
     } finally {
       phones.toAll({ type: 'hands', on: false });
     }
@@ -1394,7 +1406,12 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   phoneVoice.phoneTask = (goal) => withHands(() => hands.run(goal, handsChoice()));
   phoneVoice.handsOn = () => handsChoice().provider !== 'agent';
 
-  phones.onAsk = (text, heardMs) => phoneVoice.ask(text, heardMs);
+  phones.onAsk = (text, heardMs) => {
+    usage.add('agentAsks');
+    return phoneVoice.ask(text, heardMs);
+  };
+  phoneVoice.onUsage = (kind, amount) => usage.add(kind, amount);
+  phoneVoice.liveAllowed = () => usage.liveAllowed();
   phones.voiceFor = (text) => phoneVoice.voiceFor(text);
   phones.sayInCall = (text) => phoneVoice.sayInCall(text);
   setTimeout(brandPhoneApp, 10_000).unref();
