@@ -6,7 +6,8 @@
 #   FARO_ORIGIN        https://<their-host>   (required: sign-in passkeys are bound to this host)
 #   FARO_SYSTEM_NAME   default "YoYoClaw"      (editable later in Settings)
 #   FARO_AGENT_NAME    default "Lumen"         (editable later in Settings)
-#   FARO_MANAGED_BY    default "YoYoClaw"      (who installs updates: shown in Settings)
+#   FARO_MANAGED_BY    default "YoYoClaw"      (who installs updates and issues sign-in links)
+#   FARO_MANAGED_URL   optional https address where the person gets a sign-in link (shown on sign-in)
 #   FARO_STT_MODEL     optional, faster-whisper model name (default "small")
 set -euo pipefail
 
@@ -26,6 +27,8 @@ MANAGED_BY="${FARO_MANAGED_BY:-YoYoClaw}"
 for value in "$SYSTEM_NAME" "$AGENT_NAME" "$MANAGED_BY"; do
   [[ "$value" =~ ^[^\"\'\\\$\`|]{1,40}$ ]] || die "names must be 1-40 characters without quotes, backslashes, |, \$ or backticks."
 done
+MANAGED_URL="${FARO_MANAGED_URL:-}"
+[[ -z "$MANAGED_URL" || "$MANAGED_URL" =~ ^https://[A-Za-z0-9.:/_?=\&%-]+$ ]] || die "FARO_MANAGED_URL must be an https address"
 [[ -d /data ]] || die "no /data volume."
 # Chrome and D-Bus expect a machine id; an image has none, so each container makes its own.
 [[ -s /etc/machine-id ]] || dbus-uuidgen > /etc/machine-id
@@ -68,6 +71,7 @@ FARO_ENGINE_USER=owner@faro.local
 FARO_SYSTEM_NAME="$SYSTEM_NAME"
 FARO_AGENT_NAME="$AGENT_NAME"
 FARO_MANAGED_BY="$MANAGED_BY"
+FARO_MANAGED_URL=$MANAGED_URL
 ENV
 chmod 0644 /etc/faro/faro.env
 

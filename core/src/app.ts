@@ -406,6 +406,9 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return sendJson(res, 200, {
         systemName: systemName(),
         agentName: agentName(),
+        // A hosted Faro: who issues its sign-in links (first device and recovery), and where.
+        managedBy: config.managedBy,
+        managedUrl: config.managedUrl,
         realtimeVoice: process.env.FARO_REALTIME_VOICE === 'on',
         claimed: isClaimed(),
         authenticated: !!auth,

@@ -42,6 +42,8 @@ export interface Config {
   updateFlag: string | null;
   /** Who installs updates when this runs as a hosted container (for example "YoYoClaw"); null on a server of your own. */
   managedBy: string | null;
+  /** Where the person gets a sign-in link from the host (https only), shown on the sign-in page. */
+  managedUrl: string | null;
   /** Local development: plain http on localhost, relaxed cookie prefix. */
   dev: boolean;
 }
@@ -84,6 +86,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     updateApi: env.FARO_UPDATE_API?.trim().replace(/\/+$/, '') || 'https://api.github.com',
     updateFlag: env.FARO_UPDATE_FLAG?.trim() || (dev ? null : '/run/faro/update-requested'),
     managedBy: env.FARO_MANAGED_BY?.trim().slice(0, 40) || null,
+    managedUrl: /^https:\/\/[^\s"'<>]+$/.test(env.FARO_MANAGED_URL?.trim() ?? '') ? env.FARO_MANAGED_URL!.trim() : null,
     dev,
   };
 }

@@ -69,7 +69,12 @@ export function AuthScreen({ state, onDone }: { state: SystemState; onDone: () =
       ) : (
         <form className="card auth-card" onSubmit={submitEnroll}>
           <h1>{state.claimed ? t.joinTitle : fill(t.welcomeTitle, { system: state.systemName })}</h1>
-          <p className="muted">{state.claimed ? t.joinBody : t.welcomeBody}</p>
+          <p className="muted">{state.managedBy ? fill(t.managedAccess, { name: state.managedBy }) : state.claimed ? t.joinBody : t.welcomeBody}</p>
+          {state.managedBy && state.managedUrl && (
+            <a className="button" href={state.managedUrl}>
+              {fill(t.managedOpen, { name: state.managedBy })}
+            </a>
+          )}
           <label>
             <span>{t.code}</span>
             <input

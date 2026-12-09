@@ -26,6 +26,7 @@ docker exec -it faro-<person> faro enroll   # first device (or recovery)
 | `FARO_SYSTEM_NAME` | Default `YoYoClaw`. The person can rename it in Settings. |
 | `FARO_AGENT_NAME` | Default `Lumen`. Used only when the volume is new. |
 | `FARO_MANAGED_BY` | Default `YoYoClaw`. Settings shows "YoYoClaw installs updates for you" instead of an update button. |
+| `FARO_MANAGED_URL` | Optional https address where the person gets a sign-in link (YoYoClaw: its /login). Shown on the sign-in page. |
 | `FARO_STT_MODEL` | Optional faster-whisper model (default `small`). |
 | TLS | The host's proxy (nginx) terminates HTTPS and forwards to the container's port 8080, setting `X-Forwarded-For`. Publish 8080 on the host's loopback only. |
 | `NET_ADMIN` | Lets the container guard the engine's port inside its own network (see below). Without it the container still runs, but speech to text stays off. |
