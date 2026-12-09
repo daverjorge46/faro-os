@@ -14,6 +14,7 @@ start() {
     -p 127.0.0.1:18080:8080 -v "$VOLUME:/data" "$IMAGE" >/dev/null || fail "did not start"
   for i in $(seq 1 60); do
     curl -fsS -o /dev/null -H "Host: faro.example.test" http://127.0.0.1:18080/faro/manifest.webmanifest 2>/dev/null && return 0
+    [[ "$(docker inspect -f '{{.State.Running}}' "$NAME")" == true ]] || fail "the container stopped"
     sleep 5
   done
   fail "Faro did not answer on :8080 within 5 minutes"
