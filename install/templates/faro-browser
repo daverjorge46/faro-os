@@ -11,7 +11,11 @@ fi
 major="$("$CHROME" --version | grep -oE '[0-9]+' | head -1)"
 # The usual desktop identity: sites (Google sign-in among them) refuse a browser that says it is headless.
 UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major:-130}.0.0.0 Safari/537.36"
-exec "$CHROME" --headless=new \
+# In a container (docker/supervisord.conf) Chrome cannot create the namespaces its sandbox needs;
+# there the container is the boundary and the browser runs without its own sandbox.
+extra=()
+[[ "${FARO_BROWSER_SANDBOX:-on}" == "off" ]] && extra+=(--no-sandbox)
+exec "$CHROME" --headless=new "${extra[@]}" \
   --remote-debugging-address=127.0.0.1 --remote-debugging-port=9333 \
   --user-data-dir=/var/lib/faro-agent/faro-browser \
   --no-first-run --no-default-browser-check --password-store=basic \

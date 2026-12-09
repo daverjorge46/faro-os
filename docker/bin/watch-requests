@@ -5,7 +5,9 @@ set -uo pipefail
 pattern="$1"; shift
 shopt -s nullglob
 while true; do
-  files=($pattern)
-  if (( ${#files[@]} )); then "$@" || true; fi
+  # A literal path stays in the list even when nullglob finds nothing: keep only what exists.
+  found=0
+  for f in $pattern; do [[ -e "$f" ]] && { found=1; break; }; done
+  (( found )) && { "$@" || true; }
   sleep 1
 done

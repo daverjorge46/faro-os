@@ -27,6 +27,8 @@ for value in "$SYSTEM_NAME" "$AGENT_NAME" "$MANAGED_BY"; do
   [[ "$value" =~ ^[^\"\'\\\$\`|]{1,40}$ ]] || die "names must be 1-40 characters without quotes, backslashes, |, \$ or backticks."
 done
 [[ -d /data ]] || die "no /data volume."
+# Chrome and D-Bus expect a machine id; an image has none, so each container makes its own.
+[[ -s /etc/machine-id ]] || dbus-uuidgen --ensure=/etc/machine-id
 
 # --- The volume: one directory per account, as /var/lib/* on a server ---------------------
 # Ownership is set on each directory itself (not recursively): what is inside is the services' own.

@@ -45,7 +45,7 @@ the same ids in every image (`faro` 990, `faro-agent` 991, `faro-stt` 992):
 | `faro-engine` | faro-agent | OpenClaw on loopback :18789. Started by `run-engine`, which reads the password as root and drops privileges, so no other service inherits it. |
 | `faro-core` | faro | Sign-in, devices, the bridge. Loopback :8787. |
 | `faro-root` | root | Runs owner-approved commands, as root **of this container** only. Packages it installs last until the next image. |
-| `faro-browser` | faro-agent | Shared Chrome (amd64 images only). |
+| `faro-browser` | faro-agent | Shared Chrome (amd64 images only). Runs with `--no-sandbox`: a container cannot create the namespaces Chrome's own sandbox needs, so the container and the faro-agent account are its boundary. |
 | `faro-stt` | faro-stt | Speech to text; models downloaded into the volume on first use. |
 | `faro-trash`, `faro-engine-restart` | faro-agent, root | Stand in for the systemd path units. |
 
