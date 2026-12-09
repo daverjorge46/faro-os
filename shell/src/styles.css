@@ -5821,7 +5821,7 @@ button.chat-title {
 }
 .simple-answer {
   margin: 0;
-  max-height: 8.4em;
+  max-height: 6.9em;
   overflow-wrap: anywhere;
   overflow-y: auto;
   white-space: pre-line;
@@ -5833,8 +5833,9 @@ button.chat-title {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 18px;
+  gap: 22px;
   width: min(100%, 640px);
+  padding: 12px 12px 4px;
 }
 .simple-face {
   position: relative;

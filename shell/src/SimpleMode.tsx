@@ -165,7 +165,7 @@ export function SimpleMode({
       </button>
 
       <section className="simple-talk" aria-label={t.simpleLastTalk}>
-        {question && <p className="simple-question">{readable(question).slice(0, 160)}</p>}
+        {question && <p className="simple-question">{readable(question).replace(/^📞\s*/, '').slice(0, 160)}</p>}
         <p className="simple-answer" aria-live="polite">
           {readable(answer).slice(0, 600) || fill(t.carHello, { agent })}
         </p>

@@ -1718,7 +1718,12 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             avatar={avatar}
             call={simpleCall}
             muted={nativeCall ? appMuted : muted}
-            question={[...chat.messages].reverse().find((m) => m.role === 'user')?.text ?? ''}
+            question={(() => {
+              // Only the question that answer is for (a reminder the agent sent on its own has none).
+              const at = chat.messages.lastIndexOf(lastAnswer!);
+              const before = at > 0 ? chat.messages[at - 1] : undefined;
+              return chat.run ? ([...chat.messages].reverse().find((m) => m.role === 'user')?.text ?? '') : before?.role === 'user' ? before.text : '';
+            })()}
             answer={withoutVoiceTags(chat.run?.text || lastAnswer?.text || '')}
             working={!!chat.run}
             request={simpleRequest}
