@@ -213,7 +213,7 @@ export const LIVE_VOICES: Array<{ id: string; style: string }> = [
 export const DEFAULT_LIVE_VOICE = 'Charon';
 
 /** A short sample of a voice, as calls will sound: a brief Gemini Live session that says `text`. WAV. */
-export async function liveSample(key: string, voice: string, text: string): Promise<Buffer> {
+export async function liveSample(key: string, voice: string, text: string, tone = ''): Promise<Buffer> {
   const model = await pickLiveModel(key);
   return new Promise<Buffer>((resolve, reject) => {
     const parts: Buffer[] = [];
@@ -226,7 +226,7 @@ export async function liveSample(key: string, voice: string, text: string): Prom
       resolve(wav(Buffer.concat(parts), 24_000));
     };
     live = new GeminiLive(
-      { key, model, voice, instructions: 'Read aloud exactly the text you are given, warmly and naturally, and nothing else.', tools: [], inputRate: 24_000 },
+      { key, model, voice, instructions: `Read aloud exactly the text you are given, naturally, and nothing else.${tone ? ` ${tone}` : ' Warmly.'}`, tools: [], inputRate: 24_000 },
       {
         ready: () => live?.sendText(text),
         audio: (pcm) => parts.push(Buffer.from(pcm, 'base64')),

@@ -61,12 +61,16 @@ export interface LiveVoices {
   available: boolean;
   voice: string;
   voices: Array<{ id: string; style: string }>;
+  tone: string;
+  level: string;
+  tones: string[];
+  levels: string[];
 }
 export const getLiveVoices = () => call<LiveVoices>('GET', '/api/voice/live');
-export const setLiveVoice = (voice: string) => call<{ voice: string }>('POST', '/api/voice/live', { voice });
+export const setLiveVoice = (voice: string, tone?: string, level?: string) => call<{ voice: string; tone: string; level: string }>('POST', '/api/voice/live', { voice, tone, level });
 /** A sample of a call voice (WAV), said by Gemini Live itself. */
-export async function liveVoiceSample(voice: string, text: string): Promise<Blob> {
-  const response = await fetch('/faro/api/voice/live/sample', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ voice, text }) });
+export async function liveVoiceSample(voice: string, text: string, tone?: string, level?: string): Promise<Blob> {
+  const response = await fetch('/faro/api/voice/live/sample', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ voice, text, tone, level }) });
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as { error?: string };
     throw new ApiError(response.status, body.error ?? `HTTP ${response.status}`);

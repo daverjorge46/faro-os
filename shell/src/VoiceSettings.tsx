@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Gateway } from './gateway.ts';
 import { getHands, getLiveVoices, liveVoiceSample, setHands, setLiveVoice, type HandsSettings, type LiveVoices } from './api.ts';
 import { fill, t, lang } from './i18n.ts';
+import { ToneChooser, toneShape, type Level, type Tone } from './VoiceTone.tsx';
 import { PAUSES, chooseServerSpeech, pauseMs, serverSpeechChosen, setPauseMs } from './stream-mic.ts';
 
 interface VoiceConfig {
@@ -45,6 +46,9 @@ export function VoiceSection({ agentName, onError }: { agentName: string; onErro
   const player = useRef<HTMLAudioElement | null>(null);
   const [pause, setPause] = useState(pauseMs());
   const [onServer, setOnServer] = useState(serverSpeechChosen());
+  // The tone picked for this voice (it only sets pitch and speed, so it is not saved apart).
+  const [engineTone, setEngineTone] = useState<Tone>('natural');
+  const [engineLevel, setEngineLevel] = useState<Level>('medium');
 
   useEffect(() => {
     const gw = new Gateway({
@@ -165,6 +169,17 @@ export function VoiceSection({ agentName, onError }: { agentName: string; onErro
           ))}
         </select>
       </label>
+      <ToneChooser
+        tone={engineTone}
+        level={engineLevel}
+        onChange={(nextTone, nextLevel) => {
+          setEngineTone(nextTone);
+          setEngineLevel(nextLevel);
+          const shape = toneShape(nextTone, nextLevel);
+          setVoice({ ...voice, pitch: signed(shape.pitch), rate: signed(shape.rate) });
+        }}
+      />
+      <p className="muted small">{t.voiceToneEngine}</p>
       <label>
         <span>
           {t.voicePitch} · {voice.pitch}
@@ -196,6 +211,8 @@ export function VoiceSection({ agentName, onError }: { agentName: string; onErro
 export function CallVoiceSection({ agentName, onError }: { agentName: string; onError: (error: unknown) => void }) {
   const [info, setInfo] = useState<LiveVoices | null>(null);
   const [voice, setVoice] = useState('');
+  const [tone, setTone] = useState<Tone>('warm');
+  const [level, setLevel] = useState<Level>('medium');
   const [saved, setSaved] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -206,7 +223,9 @@ export function CallVoiceSection({ agentName, onError }: { agentName: string; on
       .then((result) => {
         setInfo(result);
         setVoice(result.voice);
-        setSaved(result.voice);
+        setTone(result.tone as Tone);
+        setLevel(result.level as Level);
+        setSaved(`${result.voice}|${result.tone}|${result.level}`);
       })
       .catch(onError);
   }, [onError]);
@@ -217,9 +236,9 @@ export function CallVoiceSection({ agentName, onError }: { agentName: string; on
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
-    setLiveVoice(voice)
+    setLiveVoice(voice, tone, level)
       .then(() => {
-        setSaved(voice);
+        setSaved(`${voice}|${tone}|${level}`);
         setDone(true);
         window.setTimeout(() => setDone(false), 1500);
       })
@@ -230,7 +249,7 @@ export function CallVoiceSection({ agentName, onError }: { agentName: string; on
     const audio = player.current ?? new Audio();
     player.current = audio;
     setBusy(true);
-    liveVoiceSample(voice, fill(t.voiceSample, { agent: agentName }))
+    liveVoiceSample(voice, fill(t.voiceSample, { agent: agentName }), tone, level)
       .then((blob) => {
         if (audio.src.startsWith('blob:')) URL.revokeObjectURL(audio.src);
         audio.src = URL.createObjectURL(blob);
@@ -254,11 +273,19 @@ export function CallVoiceSection({ agentName, onError }: { agentName: string; on
           ))}
         </select>
       </label>
+      <ToneChooser
+        tone={tone}
+        level={level}
+        onChange={(nextTone, nextLevel) => {
+          setTone(nextTone);
+          setLevel(nextLevel);
+        }}
+      />
       <div className="voice-buttons">
         <button type="button" className="button quiet" onClick={listen} disabled={busy || !voice}>
           {busy ? t.callVoiceWait : t.voiceListen}
         </button>
-        <button type="submit" className="button" disabled={busy || voice === saved}>
+        <button type="submit" className="button" disabled={busy || `${voice}|${tone}|${level}` === saved}>
           {done ? t.saved : t.save}
         </button>
       </div>

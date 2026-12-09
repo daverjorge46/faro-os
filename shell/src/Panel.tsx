@@ -9,7 +9,7 @@ import { AskSection, VaultSection } from './Hub.tsx';
 import { CallVoiceSection, HandsSection, VoiceSection } from './VoiceSettings.tsx';
 import { FamilySection } from './FamilySettings.tsx';
 import { prefs as currentPrefs, setPrefs } from './prefs.ts';
-import type { EnterSends, TextSize, Theme } from './prefs.ts';
+import type { EnterSends, StartView, TextSize, Theme } from './prefs.ts';
 import { fill, formatDate, languageChoice, setLanguageChoice, t } from './i18n.ts';
 import type { LanguageChoice } from './i18n.ts';
 
@@ -238,6 +238,13 @@ function Appearance() {
           <option value="auto">{t.prefEnterAuto}</option>
           <option value="always">{t.prefEnterAlways}</option>
           <option value="never">{t.prefEnterNever}</option>
+        </select>
+      </label>
+      <label>
+        <span>{t.prefStartView}</span>
+        <select value={p.startView} onChange={(e) => set({ startView: e.target.value as StartView })}>
+          <option value="normal">{t.prefStartNormal}</option>
+          <option value="simple">{t.prefStartSimple}</option>
         </select>
       </label>
       <p className="muted small">{t.prefNote}</p>

@@ -6263,3 +6263,44 @@ button.chat-title {
 .lib-select-bar .button.danger:disabled {
   opacity: 0.45;
 }
+
+/* Tone of a voice: big, plain choices */
+.tone-chooser {
+  display: grid;
+  gap: 8px;
+}
+.tone-label {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.tone-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+.tone-chip,
+.tone-level {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.tone-chip.on,
+.tone-level.on {
+  border-color: var(--lamp);
+  background: color-mix(in srgb, var(--lamp) 16%, var(--bg-raised));
+  font-weight: 700;
+}
+.tone-levels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}

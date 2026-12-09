@@ -22,7 +22,7 @@ import { Conversations, conversationTitle } from './Conversations.tsx';
 import { Desktop } from './Desktop.tsx';
 import { Library } from './Library.tsx';
 import { Plans } from './Plans.tsx';
-import { enterSends } from './prefs.ts';
+import { enterSends, prefs as currentPrefs, setPrefs } from './prefs.ts';
 import { FileCards, FileSourceContext } from './ChatFiles.tsx';
 import type { FileSource } from './ChatFiles.tsx';
 import { Gateway } from './gateway.ts';
@@ -437,27 +437,31 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     }
   });
   // The simple view (big buttons, for people who see or move with difficulty): remembered on this device, or ?simple=1.
-  const [simple, setSimpleState] = useState(() => {
+  // The simple view (big buttons, for people who see or move with difficulty): Faro opens in it when
+  // Settings → Appearance says so on this device, or with ?simple=1; leaving it lasts for this visit.
+  const [simple, setSimple] = useState(() => {
     try {
-      return new URLSearchParams(location.search).get('simple') === '1' || localStorage.getItem('faro.simple') === '1';
+      return new URLSearchParams(location.search).get('simple') === '1' || currentPrefs().startView === 'simple' || localStorage.getItem('faro.simple') === '1';
     } catch {
       return false;
     }
   });
+  useEffect(() => {
+    // The old way of remembering it (before the setting): moved into the setting once.
+    try {
+      if (localStorage.getItem('faro.simple') === '1') {
+        setPrefs({ startView: 'simple' });
+        localStorage.removeItem('faro.simple');
+      }
+    } catch {
+      /* private mode */
+    }
+  }, []);
   // What the simple view asks the engine (today's reminders), through the chat's own connection.
   const simpleRequest = useCallback(
     <T,>(method: string, params: Record<string, unknown>): Promise<T> => (gateway.current ? gateway.current.request<T>(method, params) : Promise.reject(new Error('offline'))),
     [],
   );
-  const setSimple = (on: boolean) => {
-    setSimpleState(on);
-    try {
-      if (on) localStorage.setItem('faro.simple', '1');
-      else localStorage.removeItem('faro.simple');
-    } catch {
-      /* private mode */
-    }
-  };
   // A fun mode: its own conversation, opened with the mode's instructions and memory, kept to go on later.
   const [modeId, setModeId] = useState<string | null>(() => modeOfSession(sessionKey.current)?.id ?? null);
   const [modesOpen, setModesOpen] = useState(false);

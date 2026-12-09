@@ -1,3 +1,4 @@
+import { LIVE_TONES, LIVE_TONE_LEVELS, readLiveTone, toneInstruction } from './voice-tone.ts';
 import http from 'node:http';
 import fs from 'node:fs';
 import { execFile } from 'node:child_process';
@@ -924,24 +925,43 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     }
     // The voice of calls (Gemini Live): the voices, the one chosen, and a sample of each.
     if (route === 'GET /api/voice/live') {
-      return sendJson(res, 200, { available: Boolean(vault.reveal('gemini')), voice: store.getMeta('live_voice') ?? DEFAULT_LIVE_VOICE, voices: LIVE_VOICES });
+      return sendJson(res, 200, {
+        available: Boolean(vault.reveal('gemini')),
+        voice: store.getMeta('live_voice') ?? DEFAULT_LIVE_VOICE,
+        voices: LIVE_VOICES,
+        ...readLiveTone(store.getMeta('live_tone')),
+        tones: LIVE_TONES.map((t) => t.id),
+        levels: LIVE_TONE_LEVELS,
+      });
     }
     if (route === 'POST /api/voice/live') {
-      const body = (await readJson(req).catch(() => ({}))) as { voice?: unknown };
-      const voice = LIVE_VOICES.find((v) => v.id === body.voice)?.id;
-      if (!voice) return sendJson(res, 400, { error: 'voice is one of the Gemini voices' });
-      store.setMeta('live_voice', voice);
-      return sendJson(res, 200, { voice });
+      const body = (await readJson(req).catch(() => ({}))) as { voice?: unknown; tone?: unknown; level?: unknown };
+      if (body.voice !== undefined) {
+        const voice = LIVE_VOICES.find((v) => v.id === body.voice)?.id;
+        if (!voice) return sendJson(res, 400, { error: 'voice is one of the Gemini voices' });
+        store.setMeta('live_voice', voice);
+      }
+      if (body.tone !== undefined || body.level !== undefined) {
+        const now = readLiveTone(store.getMeta('live_tone'));
+        const tone = LIVE_TONES.find((t) => t.id === (body.tone ?? now.tone))?.id;
+        const level = LIVE_TONE_LEVELS.find((l) => l === (body.level ?? now.level));
+        if (!tone || !level) return sendJson(res, 400, { error: 'tone or level not known' });
+        store.setMeta('live_tone', JSON.stringify({ tone, level }));
+      }
+      return sendJson(res, 200, { voice: store.getMeta('live_voice') ?? DEFAULT_LIVE_VOICE, ...readLiveTone(store.getMeta('live_tone')) });
     }
     if (route === 'POST /api/voice/live/sample') {
-      const body = (await readJson(req).catch(() => ({}))) as { voice?: unknown; text?: unknown };
+      const body = (await readJson(req).catch(() => ({}))) as { voice?: unknown; text?: unknown; tone?: unknown; level?: unknown };
       const voice = LIVE_VOICES.find((v) => v.id === body.voice)?.id;
       const key = vault.reveal('gemini');
       if (!voice) return sendJson(res, 400, { error: 'voice is one of the Gemini voices' });
       if (!key) return sendJson(res, 409, { error: 'no Gemini key in the vault' });
       const text = typeof body.text === 'string' && body.text.trim() ? body.text.trim().slice(0, 300) : `Hola, soy ${agentName()}. Así sonaré en tus llamadas.`;
       try {
-        const audio = await liveSample(key, voice, text);
+        // The tone being tried (before saving it), or the saved one.
+        const saved = readLiveTone(store.getMeta('live_tone'));
+        const tone = readLiveTone(JSON.stringify({ tone: body.tone ?? saved.tone, level: body.level ?? saved.level }));
+        const audio = await liveSample(key, voice, text, toneInstruction(tone));
         res.writeHead(200, { 'content-type': 'audio/wav', 'content-length': audio.length, 'cache-control': 'no-store' });
         res.end(audio);
       } catch (error) {
@@ -1333,6 +1353,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   const phoneVoice = new PhoneVoice(config, phones, agentName);
   phoneVoice.liveKey = () => vault.reveal('gemini') ?? null;
   phoneVoice.liveVoice = () => store.getMeta('live_voice') ?? DEFAULT_LIVE_VOICE;
+  phoneVoice.liveTone = () => toneInstruction(readLiveTone(store.getMeta('live_tone')));
   // The phone's hands: a fast model that does a whole task on the phone (chosen in Settings → Voice).
   const hands = new PhoneHands(phones, (provider) => vault.reveal(provider) ?? null);
   const handsChoice = (): HandsChoice => {

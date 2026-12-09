@@ -6,15 +6,18 @@
 export type Theme = 'auto' | 'light' | 'dark';
 export type TextSize = 'small' | 'normal' | 'large' | 'larger';
 export type EnterSends = 'auto' | 'always' | 'never';
+export type StartView = 'normal' | 'simple';
 
 export interface Prefs {
   theme: Theme;
   textSize: TextSize;
   enterSends: EnterSends;
+  /** What Faro opens in on this device: the usual chat, or the simple view with big buttons. */
+  startView: StartView;
 }
 
 const KEY = 'faro.prefs';
-const DEFAULTS: Prefs = { theme: 'auto', textSize: 'normal', enterSends: 'auto' };
+const DEFAULTS: Prefs = { theme: 'auto', textSize: 'normal', enterSends: 'auto', startView: 'normal' };
 const SIZES: Record<TextSize, string> = { small: '15px', normal: '16px', large: '18px', larger: '20px' };
 
 export function prefs(): Prefs {

@@ -472,6 +472,8 @@ export class PhoneVoice {
   handsOn: () => boolean = () => false;
   /** The Gemini voice chosen in Faro → Settings → Voice (set by the app). */
   liveVoice: () => string = () => DEFAULT_LIVE_VOICE;
+  /** How the call's voice sounds (kind, warm…), chosen in Settings → Voice: a line for its instructions. */
+  liveTone: () => string = () => '';
 
   /** A phone's call started or ended. */
   callChanged(phoneId: string, on: boolean, lang: string, session?: string, ask?: string, dropped = false): void {
@@ -755,6 +757,7 @@ export class PhoneVoice {
     return [
       `You are ${agent}, the personal assistant of the owner, in a live voice call from their phone (often while they drive). It is ${now}.`,
       english ? 'Speak English unless they speak another language.' : 'Habla siempre en español (el de la persona: natural, cercano), salvo que te hablen en otro idioma.',
+      this.liveTone(),
       'Talk like on the phone: short, warm, natural sentences; one idea at a time; no lists, no markdown, no emoji, never read out links or code. Let them interrupt you.',
       'If something you hear is plainly not said to you (a TV, a video, other people talking), say nothing.',
       '',
