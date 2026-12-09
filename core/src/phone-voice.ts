@@ -530,9 +530,13 @@ export class PhoneVoice {
     void (async () => {
       // A conversation chosen on the car screen (a mode or one of the latest): the call goes there.
       if (session) await this.useSession(session);
-      if (key) await this.openRealtime(phoneId, lang, key, ask);
+      if (key) {
+        await this.openRealtime(phoneId, lang, key, ask);
+        return;
+      }
+      this.logCall(`call with the server's own voice: ${process.env.FARO_REALTIME_VOICE === 'off' ? 'realtime voice turned off' : !this.liveAllowed() ? "today's realtime minutes are used up (Settings → Usage)" : 'no Gemini key in the vault'}`);
       // Without the realtime voice, a quick action's question is asked the usual way.
-      else if (ask) await this.ask(ask).catch(() => undefined);
+      if (ask) await this.ask(ask).catch(() => undefined);
     })();
   }
 
@@ -543,14 +547,18 @@ export class PhoneVoice {
     try {
       const [model, instructions] = await Promise.all([pickLiveModel(key), this.liveInstructions(lang)]);
       if (this.rt !== rt) return;
+      // The voice and tone are read as each voice session opens: a change in Settings is heard from the next call.
+      const voice = process.env.FARO_LIVE_VOICE || this.liveVoice();
+      rt.voice = voice;
       const live = new GeminiLive(
-        { key, model, voice: process.env.FARO_LIVE_VOICE || this.liveVoice(), instructions, tools: LIVE_TOOLS, inputRate: PHONE_RATE },
+        { key, model, voice, instructions, tools: LIVE_TOOLS, inputRate: PHONE_RATE },
         {
           ready: () => {
             if (this.rt !== rt) return;
             rt.ready = true;
             rt.openedAt ??= Date.now();
-            this.seen.realtime = `on ${new Date().toISOString()} (${model})`;
+            this.seen.realtime = `on ${new Date().toISOString()} (${model}, voice ${voice})`;
+            this.logCall(`realtime voice ${voice}${process.env.FARO_LIVE_VOICE ? ' (fixed by FARO_LIVE_VOICE on the server)' : ''}; tone: ${this.liveTone() || 'natural'}`.slice(0, 200));
             this.phones.toPhone(phoneId, { type: 'rt', on: true, rate: PHONE_RATE, outRate: 24_000 });
             // A phone that cannot stream (an older Faro Phone) never sends sound: the usual way then.
             rt.timer = setTimeout(() => {
@@ -627,6 +635,7 @@ export class PhoneVoice {
     } catch (error) {
       if (this.rt === rt) this.rt = null;
       this.seen.realtime = `not available: ${error instanceof Error ? error.message : 'error'}`.slice(0, 200);
+      this.logCall(`realtime voice not available, the server's own voice: ${this.seen.realtime}`.slice(0, 200));
       if (ask) await this.ask(ask).catch(() => undefined);
     }
   }
@@ -656,6 +665,8 @@ export class PhoneVoice {
     const rt = this.rt;
     if (!rt) return;
     this.seen.realtime = `fell back: ${reason}`.slice(0, 200);
+    // From here the call speaks with the server's own voice (Settings → Voice), not Gemini's.
+    this.logCall(`realtime voice off, the server's own voice from now on: ${reason}`.slice(0, 200));
     this.phones.toPhone(rt.phoneId, { type: 'rt', on: false });
     void this.closeRealtime();
   }
@@ -1075,6 +1086,8 @@ interface Realtime {
   ringing?: boolean;
   /** When the voice session was ready (for the minutes of realtime voice used). */
   openedAt?: number;
+  /** The Gemini voice this session speaks with. */
+  voice?: string;
   /** How many times this call's voice session was renewed (Google ends idle or long ones). */
   reopened?: number;
   /** The phone's line dropped: the session waits for it until this fires. */

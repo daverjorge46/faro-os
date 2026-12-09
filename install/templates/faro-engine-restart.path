@@ -1,0 +1,9 @@
+[Unit]
+Description=Faro OS: restart the agent's engine (asked from the interface by the signed-in owner)
+
+[Path]
+# faro-core creates this file; only its own account and root can write there.
+PathExists=/run/faro/engine-restart-requested
+
+[Install]
+WantedBy=multi-user.target

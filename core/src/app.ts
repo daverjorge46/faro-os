@@ -766,6 +766,13 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       }
     };
     if (route === 'GET /api/update') return sendJson(res, 200, { ...(await updater.status()), signature: signature() });
+    // Restart the agent's engine (OpenClaw) after a change that needs it: a root unit watching
+    // this request does it once. The conversations and the agent's state are kept.
+    if (route === 'POST /api/engine/restart') {
+      if (!config.updateFlag) throw new HttpError(409, 'This installation cannot restart the engine from here: sudo systemctl restart faro-engine');
+      fs.writeFileSync(path.join(path.dirname(config.updateFlag), 'engine-restart-requested'), `${new Date().toISOString()}\n`, { mode: 0o600 });
+      return sendJson(res, 202, { restarting: true });
+    }
     if (route === 'POST /api/update/check') return sendJson(res, 200, await updater.status(true));
     if (route === 'POST /api/update/apply') {
       if (!updater.request()) throw new HttpError(409, 'This installation cannot update itself. Update it from the server console.');
@@ -948,6 +955,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         ...readLiveTone(store.getMeta('live_tone')),
         tones: LIVE_TONES.map((t) => t.id),
         levels: LIVE_TONE_LEVELS,
+        // How the last call actually sounded: Gemini's voice (which one), or the server's own and why.
+        lastCall: [...phoneVoice.seen.callLog].reverse().find((line) => /realtime voice|server's own voice/.test(line)) ?? null,
       });
     }
     if (route === 'POST /api/voice/live') {

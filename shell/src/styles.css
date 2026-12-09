@@ -6401,3 +6401,14 @@ button.chat-title {
   color: var(--muted);
   font-weight: 600;
 }
+
+.engine-restart {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 14px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}

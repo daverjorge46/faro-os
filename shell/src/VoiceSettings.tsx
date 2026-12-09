@@ -274,6 +274,8 @@ export function CallVoiceSection({ agentName, onError }: { agentName: string; on
           ))}
         </select>
       </label>
+      {info.lastCall && <p className="muted small">{fill(t.callVoiceLast, { line: info.lastCall.replace(/^\S+ /, '') })}</p>}
+      <p className="muted small">{t.callVoiceWhen}</p>
       <ToneChooser
         tone={tone}
         level={level}

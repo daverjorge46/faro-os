@@ -1,0 +1,8 @@
+[Unit]
+Description=Faro OS: restart the agent's engine (OpenClaw)
+
+[Service]
+Type=oneshot
+# The request is removed first, so one press restarts the engine once.
+ExecStart=/bin/rm -f /run/faro/engine-restart-requested
+ExecStart=/bin/systemctl restart faro-engine

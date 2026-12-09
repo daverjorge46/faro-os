@@ -65,6 +65,8 @@ export interface LiveVoices {
   level: string;
   tones: string[];
   levels: string[];
+  /** How the last call sounded (a line of the call log), or null before any call. */
+  lastCall?: string | null;
 }
 export const getLiveVoices = () => call<LiveVoices>('GET', '/api/voice/live');
 export const setLiveVoice = (voice: string, tone?: string, level?: string) => call<{ voice: string; tone: string; level: string }>('POST', '/api/voice/live', { voice, tone, level });
@@ -200,6 +202,7 @@ export interface UpdateStatus {
 }
 
 export const getUpdate = () => call<UpdateStatus>('GET', '/api/update');
+export const restartEngine = () => call<{ restarting: boolean }>('POST', '/api/engine/restart', {});
 export const checkUpdate = () => call<UpdateStatus>('POST', '/api/update/check', {});
 export const applyUpdate = () => call<UpdateStatus>('POST', '/api/update/apply', {});
 

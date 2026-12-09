@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import qrcode from 'qrcode-generator';
 import { PhonesSection } from './Phones.tsx';
-import { applyUpdate, checkUpdate, createInvite, formatCommand, getBrain, getHub, getPeople, listDevices, removePerson, removeDevice, removeRootRule, saveNames, setRootTrust } from './api.ts';
+import { applyUpdate, checkUpdate, restartEngine, createInvite, formatCommand, getBrain, getHub, getPeople, listDevices, removePerson, removeDevice, removeRootRule, saveNames, setRootTrust } from './api.ts';
 import type { BrainStatus, Device, HubState, Invite, PeopleState, RootState, SystemState, UpdateStatus } from './api.ts';
 import { BrainSection } from './Brain.tsx';
 import { AskSection, VaultSection } from './Hub.tsx';
@@ -141,6 +141,29 @@ function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | n
         )}
       </dl>
       {update.error && <p className="muted small">{fill(t.updateCheckFailed, { error: update.error })}</p>}
+      <div className="engine-restart">
+        <div>
+          <strong>{t.engineRestart}</strong>
+          <p className="muted small">{t.engineRestartHint}</p>
+        </div>
+        <button
+          type="button"
+          className="button quiet"
+          disabled={busy}
+          onClick={() => {
+            if (!confirm(t.engineRestartConfirm)) return;
+            setBusy(true);
+            restartEngine()
+              .then(() => window.setTimeout(() => setBusy(false), 15_000))
+              .catch((e: unknown) => {
+                setBusy(false);
+                onError(e);
+              });
+          }}
+        >
+          {busy ? t.engineRestarting : t.engineRestartButton}
+        </button>
+      </div>
       {update.signature && (
         <p className={update.signature.verdict === 'good' ? 'muted small' : 'warning small'}>
           {update.signature.verdict === 'good' ? `✓ ${t.updateSigned}` : fill(t.updateSignatureBad, { why: update.signature.verdict })}
