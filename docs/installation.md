@@ -61,7 +61,7 @@ Afterwards the agent runs as `faro-agent` and cannot see `/home`, so files it ke
 5. The menu holds devices, people, the key vault, voice, appearance and updates. The engine's own interface is under **Advanced**.
 6. To let the agent use the shared browser with its browser tool, ask it once: *"connect your browser tool to Faro's shared browser"*. Its notes tell it how.
 
-To add another device: **Menu → Devices → Add a device** on a signed-in device and scan the QR code, or run `sudo faro enroll` on the server.
+Faro is used on one device: to change it, **Menu → Devices → Change device** on the signed-in device and scan the QR code with the new one (the old one is signed out when the new one is linked), or run `sudo faro enroll` on the server.
 
 ## What the installer changes
 
