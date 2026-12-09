@@ -53,7 +53,12 @@ export function FamilySection({ agentName, onError }: { agentName: string; onErr
     const agentId = agents.defaultId ?? agents.agents?.[0]?.id ?? 'main';
     // The engine only takes a change made against the configuration as it is now.
     const current = await gw.request<{ hash?: string; config?: Raw }>('config.get', {});
-    await gw.request('config.patch', { raw: JSON.stringify(familyPatch(current.config ?? {}, clean, agentId, agentName)), ...(current.hash ? { baseHash: current.hash } : {}) });
+    await gw.request('config.patch', {
+      raw: JSON.stringify(familyPatch(current.config ?? {}, clean, agentId, agentName)),
+      // The list of who may write, and the routes, are replaced on purpose (someone removed is removed).
+      replacePaths: ['channels.whatsapp.allowFrom', 'bindings'],
+      ...(current.hash ? { baseHash: current.hash } : {}),
+    });
     // What the agent keeps in mind in every conversation: who they are, and not to write to them unasked.
     const user = await gw.request<{ file?: { content?: string } }>('agents.files.get', { agentId, name: 'USER.md' }).catch(() => ({ file: { content: '' } }));
     await gw.request('agents.files.set', { agentId, name: 'USER.md', content: withBlock(user.file?.content ?? '', familyNotes(clean), 'family') });
