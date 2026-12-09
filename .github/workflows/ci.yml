@@ -50,3 +50,29 @@ jobs:
       - uses: actions/checkout@v4
       - run: for f in install/install.sh install/update.sh install/templates/faro install/templates/faro-sudo; do bash -n "$f"; done
       - run: node --check root/faro-root.mjs && node --check root/faro-sudo.mjs && node --check shell/public/overlay.js && node --check install/templates/migrate-engine-config.mjs && node --check install/templates/notes.mjs
+
+  phone:
+    name: Faro Phone (Android build and lint)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: phone
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          # The same Gradle the servers build Faro Phone with (install/templates/faro-phone-build).
+          gradle-version: 8.10.2
+      # A debug build: the release one is signed on each server with that server's own key.
+      - run: gradle --no-daemon --console=plain assembleDebug lintDebug
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: phone-lint
+          path: phone/app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
