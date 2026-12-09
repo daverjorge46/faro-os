@@ -100,7 +100,7 @@ If you lose every device, SSH into the server and run `sudo faro enroll`.
 
 ## Updating
 
-When a newer version exists, **Menu → Updates** offers **Update now**. Pressing it asks a root-owned systemd unit to pull the repository into `/opt/faro/src` and re-run the installer; your settings, devices and the agent's state are kept. It takes about a minute. The agent engine and the shared browser keep running when nothing of theirs changed, so conversations and open pages are not interrupted; the package lists are refreshed at most once a week.
+When a newer version exists (a release CI signed after every check passed), **Menu → Updates** offers **Update now**. Pressing it asks a root-owned systemd unit to check the release's signature, fetch exactly that commit into `/opt/faro/src` and re-run the installer; your settings, devices and the agent's state are kept. It takes about a minute. The agent engine and the shared browser keep running when nothing of theirs changed, so conversations and open pages are not interrupted; the package lists are refreshed at most once a week.
 
 Nothing updates on its own: it always takes your press, from a signed-in device.
 
