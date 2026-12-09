@@ -91,11 +91,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         NortonWidgets.refresh(this)
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         val filter = IntentFilter(ACTION_PAUSE)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(pauseReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(pauseReceiver, filter)
-        }
+        // Only this app may pause it (on older Android too: the compat call protects it with a permission).
+        androidx.core.content.ContextCompat.registerReceiver(this, pauseReceiver, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         val nm = getSystemService(NotificationManager::class.java)
         setUpVoice()
         nm.createNotificationChannel(

@@ -53,7 +53,8 @@ class FaroWebActivity : Activity() {
         }
         host = url.host!!
         val filter = android.content.IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(downloadDone, filter, RECEIVER_EXPORTED) else registerReceiver(downloadDone, filter)
+        // The system's download manager sends it, so it must be exported.
+        androidx.core.content.ContextCompat.registerReceiver(this, downloadDone, filter, androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
         receiving = true
         // The bars take Faro's own background, light or dark, as in the installed web app.
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES

@@ -55,6 +55,8 @@ kotlin {
 
 dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Registering broadcast receivers with explicit export flags on every Android version.
+    implementation("androidx.core:core-ktx:1.13.1")
     // Passkeys inside the app's Faro screen (WebView WebAuthn).
     implementation("androidx.webkit:webkit:1.14.0")
     // Phrases of a call turned into text on the phone (Google's on-device speech recognition).
