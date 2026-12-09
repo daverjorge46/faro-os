@@ -257,7 +257,7 @@ export function SimpleMode({
         ) : (
           <button type="button" className={`simple-big b-mute${muted ? ' on' : ''}`} onClick={() => { feel(); onMute(); }} aria-pressed={muted}>
             <span aria-hidden="true">{muted ? '🔇' : '🎙️'}</span>
-            {muted ? t.unmuteMic : t.carMute}
+            {muted ? t.simpleUnmute : t.carMute}
           </button>
         )}
         <button type="button" className={`simple-big b-music${playing ? ' on' : ''}`} onClick={music} aria-pressed={app?.media ? playing : undefined}>

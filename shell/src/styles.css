@@ -5825,16 +5825,17 @@ button.chat-title {
   z-index: 61;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-auto-rows: auto;
-  align-content: start;
+  /* Always exactly the screen: the conversation takes what is left and scrolls inside itself. */
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
   justify-items: center;
-  gap: clamp(10px, 1.6vh, 16px);
+  gap: clamp(6px, 1.2vh, 14px);
+  height: 100%;
+  height: 100dvh;
   padding: max(14px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
   background: radial-gradient(120% 70% at 50% 38%, #1a2236 0%, var(--s-bg) 70%);
   color: var(--s-text);
   font-family: var(--font);
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden;
   overscroll-behavior: contain;
 }
 .simple-exit {
@@ -5854,6 +5855,10 @@ button.chat-title {
 }
 .simple-talk {
   width: min(100%, 640px);
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  align-content: start;
   display: grid;
   gap: 8px;
   padding: 14px 16px;
@@ -5873,9 +5878,7 @@ button.chat-title {
 }
 .simple-answer {
   margin: 0;
-  max-height: 6.9em;
   overflow-wrap: anywhere;
-  overflow-y: auto;
   white-space: pre-line;
   font-size: clamp(1.2rem, 4.4vw, 1.75rem);
   line-height: 1.35;
@@ -5892,8 +5895,8 @@ button.chat-title {
 .simple-face {
   position: relative;
   align-self: center;
-  width: min(30vw, 17vh);
-  min-width: 96px;
+  width: min(28vw, 13vh);
+  min-width: 80px;
   aspect-ratio: 1;
   padding: 0;
   border: 0;
@@ -5964,19 +5967,21 @@ button.chat-title {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-height: clamp(84px, 12vh, 130px);
+  min-height: clamp(68px, 10vh, 120px);
   border: 0;
   border-radius: 26px;
   color: #11131a;
-  font-size: clamp(1.2rem, 4.8vw, 1.8rem);
+  font-size: clamp(1.05rem, 4.4vw, 1.6rem);
   font-weight: 800;
   letter-spacing: 0.01em;
+  line-height: 1.15;
+  padding: 6px 8px;
   box-shadow: 0 7px 0 rgba(0, 0, 0, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.35);
   transition: transform 0.08s ease, box-shadow 0.08s ease;
   cursor: pointer;
 }
 .simple-big span {
-  font-size: 1.6em;
+  font-size: 1.4em;
   line-height: 1;
 }
 .simple-big:active {
@@ -6017,6 +6022,7 @@ button.chat-title {
 @media (orientation: landscape) and (max-height: 620px) {
   .simple {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
     align-items: start;
   }
   .simple-exit {
@@ -6149,6 +6155,9 @@ button.chat-title {
 /* Today's care reminders: pills, treatment, water, exercise */
 .simple-care {
   width: min(100%, 640px);
+  max-height: 30vh;
+  max-height: 30dvh;
+  overflow-y: auto;
   display: grid;
   gap: 10px;
   padding: 14px;
@@ -6173,8 +6182,9 @@ button.chat-title {
 }
 .simple-care-add {
   margin-left: auto;
-  width: 56px;
-  height: 56px;
+  flex: none;
+  width: 52px;
+  height: 52px;
   border: 0;
   border-radius: 50%;
   background: #ffffff;
