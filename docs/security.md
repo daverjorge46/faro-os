@@ -178,3 +178,7 @@ Sending a WhatsApp or SMS message and calling always show, on the phone, who and
 ## Usage and limits
 
 Settings → **Usage** shows, day by day, the minutes of realtime voice (Gemini Live, paid by the minute), the tasks of the phone's hands with their steps (each step is a call to a model) and the requests to the agent from the phone, kept 90 days. Optional limits a day: past the voice minutes, calls go on with the server's own voice; past the hands' tasks, the agent does them step by step. Both start again the next day.
+
+## Signed updates
+
+Every change on main that passes all the checks (core tests, shell build, installer syntax, the Android build with lint) is published by CI as the release `latest-release`: a small `release.json` naming the commit, signed with the CI workflow's own identity through Sigstore (no private key exists to be stolen). Faro offers only that release in **Updates**, and the update step verifies the signature with `cosign` (installed with a pinned checksum) against this repository's `ci.yml` on `main` before fetching exactly that commit. During the rollout the result is recorded (`/run/faro/update-signature.json`, shown by the update API) without stopping the update; once a server has verified a release, it is enforced. A development server can follow `main` unsigned on purpose with `FARO_UPDATE_UNSIGNED=yes` in `/etc/faro/faro.env`.

@@ -4,9 +4,9 @@ import fs from 'node:fs';
  * Updates, started by the owner from the interface.
  *
  * faro-core cannot update the system itself: that needs root. It only compares
- * the installed commit with the newest one on GitHub and, when the owner asks,
- * drops a flag file that a root-owned systemd path unit is watching. The unit
- * then pulls the repository and re-runs the installer.
+ * the installed commit with the newest signed release on GitHub and, when the
+ * owner asks, drops a flag file that a root-owned systemd path unit is watching.
+ * The unit checks the release's signature, pulls that commit and re-runs the installer.
  */
 
 export interface InstalledVersion {
@@ -27,12 +27,20 @@ export type FetchLatest = (repo: string) => Promise<LatestVersion>;
 const CHECK_INTERVAL_MS = 30 * 60 * 1000;
 const REPO_PATTERN = /^[\w.-]+\/[\w.-]+$/;
 
-/** `apiBase` exists for GitHub mirrors and for tests; the default is github.com's API. */
+/**
+ * The newest version a server may install: the signed release CI publishes after every check
+ * passed (`latest-release`), not the newest commit, so nothing that failed or was not signed is
+ * offered. The installer checks the signature itself before installing.
+ * `apiBase` exists for GitHub mirrors and for tests; the default is github.com's API.
+ */
 export const fetchLatestFromGitHub = (apiBase = 'https://api.github.com'): FetchLatest => async (repo) => {
-  const response = await fetch(`${apiBase}/repos/${repo}/commits/main`, {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'faro-os-update-check' },
-    signal: AbortSignal.timeout(10_000),
-  });
+  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'faro-os-update-check' };
+  const release = await fetch(`${apiBase}/repos/${repo}/releases/tags/latest-release`, { headers, signal: AbortSignal.timeout(10_000) });
+  if (release.status === 404) throw new Error('No signed release yet: the newest changes are still being checked');
+  if (!release.ok) throw new Error(`GitHub answered ${release.status}`);
+  const target = ((await release.json()) as { target_commitish?: string }).target_commitish ?? '';
+  if (!/^[0-9a-f]{40}$/.test(target)) throw new Error('Unexpected answer from GitHub');
+  const response = await fetch(`${apiBase}/repos/${repo}/commits/${target}`, { headers, signal: AbortSignal.timeout(10_000) });
   if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
   const body = (await response.json()) as { sha?: string; commit?: { message?: string; committer?: { date?: string } } };
   if (!body.sha) throw new Error('Unexpected answer from GitHub');

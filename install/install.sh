@@ -409,6 +409,24 @@ if [[ ! -x /opt/faro/stt-venv/bin/python3 ]] || ! /opt/faro/stt-venv/bin/python3
   { python3 -m venv /opt/faro/stt-venv && /opt/faro/stt-venv/bin/pip install --quiet --disable-pip-version-check "faster-whisper>=1.1,<2"; } \
     || echo "WARNING: speech to text could not be installed; spoken conversations fall back to the browser's recognition"
 fi
+# cosign (Sigstore, Apache-2.0): updates are installed only when the release CI signed is genuine.
+COSIGN_VERSION=2.4.1
+case "$(dpkg --print-architecture)" in
+  amd64) cosign_arch=amd64; cosign_sha=8b24b946dd5809c6bd93de08033bcf6bc0ed7d336b7785787c080f574b89249b ;;
+  arm64) cosign_arch=arm64; cosign_sha=3b2e2e3854d0356c45fe6607047526ccd04742d20bd44afb5be91fa2a6e7cb4a ;;
+  *) cosign_arch="" ;;
+esac
+if [[ -n "$cosign_arch" ]] && ! { [[ -x /usr/local/bin/cosign ]] && echo "$cosign_sha  /usr/local/bin/cosign" | sha256sum -c --quiet - 2>/dev/null; }; then
+  log "Installing cosign (checks the signature of updates)"
+  tmp_cosign="$(mktemp)"
+  if curl -fsSL -o "$tmp_cosign" "https://github.com/sigstore/cosign/releases/download/v$COSIGN_VERSION/cosign-linux-$cosign_arch" \
+    && echo "$cosign_sha  $tmp_cosign" | sha256sum -c --quiet -; then
+    install -m 0755 "$tmp_cosign" /usr/local/bin/cosign
+  else
+    echo "WARNING: cosign could not be installed; updates from the interface will fail until it is"
+  fi
+  rm -f "$tmp_cosign"
+fi
 install -m 0755 "$TEMPLATES/faro-stt" /usr/local/bin/faro-stt
 install -m 0644 "$TEMPLATES/faro-stt.service" /etc/systemd/system/
 # The engine listens on loopback and trusts faro-core to say who is asking: no other account on

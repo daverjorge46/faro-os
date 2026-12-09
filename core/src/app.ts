@@ -757,7 +757,15 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     }
 
     // ---- updates -------------------------------------------------------------
-    if (route === 'GET /api/update') return sendJson(res, 200, await updater.status());
+    // The last update's signature check (written by the installer's update step), if any.
+    const signature = (): unknown => {
+      try {
+        return JSON.parse(fs.readFileSync('/run/faro/update-signature.json', 'utf8')) as unknown;
+      } catch {
+        return null;
+      }
+    };
+    if (route === 'GET /api/update') return sendJson(res, 200, { ...(await updater.status()), signature: signature() });
     if (route === 'POST /api/update/check') return sendJson(res, 200, await updater.status(true));
     if (route === 'POST /api/update/apply') {
       if (!updater.request()) throw new HttpError(409, 'This installation cannot update itself. Update it from the server console.');
