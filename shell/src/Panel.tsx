@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import qrcode from 'qrcode-generator';
 import { PhonesSection } from './Phones.tsx';
-import { addPerson, applyUpdate, checkUpdate, createInvite, formatCommand, getBrain, getHub, getPeople, listDevices, removePerson, removeDevice, removeRootRule, saveNames, setRootTrust } from './api.ts';
+import { applyUpdate, checkUpdate, createInvite, formatCommand, getBrain, getHub, getPeople, listDevices, removePerson, removeDevice, removeRootRule, saveNames, setRootTrust } from './api.ts';
 import type { BrainStatus, Device, HubState, Invite, PeopleState, RootState, SystemState, UpdateStatus } from './api.ts';
 import { BrainSection } from './Brain.tsx';
 import { AskSection, VaultSection } from './Hub.tsx';
@@ -175,17 +175,6 @@ const ICONS: Record<string, string> = {
 };
 
 function PeopleSection({ people, agentName, onChange, onError }: { people: PeopleState; agentName: string; onChange: (next: PeopleState) => void; onError: (cause: unknown) => void }) {
-  const [email, setEmail] = useState('');
-  const add = (event: FormEvent) => {
-    event.preventDefault();
-    onError('');
-    addPerson(email)
-      .then((next) => {
-        setEmail('');
-        onChange(next);
-      })
-      .catch(onError);
-  };
   if (!people.google) {
     return (
       <section>
@@ -215,12 +204,7 @@ function PeopleSection({ people, agentName, onChange, onError }: { people: Peopl
           </li>
         ))}
       </ul>
-      <form className="settings" onSubmit={add}>
-        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t.peopleEmail} aria-label={t.peopleEmail} autoCapitalize="none" autoComplete="off" spellCheck={false} required />
-        <button className="button" type="submit">
-          {t.peopleAdd}
-        </button>
-      </form>
+      <p className="muted small">{t.peopleOnlyYou}</p>
     </section>
   );
 }
@@ -389,7 +373,8 @@ export function Panel({
                 <>
                   <NavItem icon="brain" title={t.brain} hint={brain ? (brain.ready ? fill(t.brainHint, { count: brain.files.length }) : t.brainOff) : undefined} badge={brain?.error ? '!' : undefined} onClick={() => open('brain')} />
                   <NavItem icon="vault" title={t.vault} hint={hub ? fill(t.vaultHint, { count: storedKeys }) : undefined} onClick={() => open('vault')} />
-                  <NavItem icon="people" title={t.people} hint={people ? (people.google ? fill(t.peopleHint, { count: people.users.length }) : t.peopleOff) : undefined} onClick={() => open('people')} />
+                  {/* Faro is one person's: this shows only while someone added before is still there, to remove them. */}
+                  {people && people.users.some((u) => u.role !== 'admin') && <NavItem icon="people" title={t.people} hint={people ? (people.google ? fill(t.peopleHint, { count: people.users.length }) : t.peopleOff) : undefined} onClick={() => open('people')} />}
                   <NavItem icon="family" title={t.family} hint={fill(t.familyHint, { agent: state.agentName })} onClick={() => open('family')} />
                   <NavItem icon="devices" title={t.devices} hint={fill(t.menuDevicesHint, { count: devices.length })} onClick={() => open('devices')} />
                   <NavItem icon="phones" title={t.phones} hint={state.engineDevices ? t.phonesHintOn : fill(t.phonesHintOff, { agent: state.agentName })} onClick={() => open('phones')} />

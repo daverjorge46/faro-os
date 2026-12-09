@@ -258,7 +258,6 @@ export interface PeopleState {
 }
 
 export const getPeople = () => call<PeopleState>('GET', '/api/users');
-export const addPerson = (email: string) => call<PeopleState>('POST', '/api/users', { email });
 export const removePerson = (email: string) => call<PeopleState>('DELETE', `/api/users/${encodeURIComponent(email)}`);
 
 export interface BrainStatus {

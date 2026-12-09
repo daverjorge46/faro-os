@@ -716,11 +716,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     if (route === 'GET /api/users') return sendJson(res, 200, usersView());
 
     if (route === 'POST /api/users') {
-      if (!users.googleReady()) throw new HttpError(409, 'Set up Google sign-in on the server first: sudo faro google');
-      const email = normalizeEmail((await readJson(req)).email);
-      if (!email) throw new HttpError(400, 'That is not a valid email address');
-      users.add(email);
-      return sendJson(res, 200, usersView());
+      // Faro is one person's: nobody else is added (anyone added before can still be removed).
+      throw new HttpError(409, 'Faro is for one person: other people cannot be added');
     }
 
     if (method === 'DELETE' && pathname.startsWith('/api/users/')) {

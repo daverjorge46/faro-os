@@ -169,3 +169,4 @@ Faro → Settings → **Family (WhatsApp)** keeps who may talk with the agent on
 ## One device, one phone
 
 Faro is one person's: it signs in on **one device** (a passkey) and works with **one phone** (Faro Phone). Linking a new device (Settings → Devices → Change device) signs the old one out as soon as the new passkey is saved: its passkey and sessions are deleted. Likewise, when a newly linked Faro Phone connects, every other phone's key stops working and any other phone is disconnected.
+Nobody else can be given access either: Settings → People no longer adds anyone (the server refuses it), and shows only while someone added before is still on the list, so they can be removed.

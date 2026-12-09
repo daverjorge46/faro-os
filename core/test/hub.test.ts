@@ -355,8 +355,10 @@ test('google: the administrator manages the list; a member gets the agent and th
 
   const admin = (await signInAs(ADMIN))!;
   assert.equal(await signInAs('ana@example.com'), undefined, 'not on the list yet');
-  assert.equal((await call('POST', '/users', admin, { email: 'nope' })).status, 400);
-  const added = await (await call('POST', '/users', admin, { email: 'Ana@Example.com' })).json();
+  // Faro is one person's: nobody else can be added from the web (someone added before still can be removed).
+  assert.equal((await call('POST', '/users', admin, { email: 'Ana@Example.com' })).status, 409);
+  app.users.add('ana@example.com');
+  const added = await (await call('GET', '/users', admin)).json();
   assert.deepEqual(added.users.map((u: { email: string; role: string }) => [u.email, u.role]), [[ADMIN, 'admin'], ['ana@example.com', 'member']]);
   assert.equal((await call('DELETE', `/users/${encodeURIComponent(ADMIN)}`, admin)).status, 409, 'the administrator cannot be removed from the web');
 
