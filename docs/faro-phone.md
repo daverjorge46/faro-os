@@ -52,6 +52,12 @@ When you ask ("open WhatsApp and call Ana", "turn on Bluetooth"), the agent read
 
 It never looks at or uses banking, wallet, authenticator or password apps, never reads or types into password fields, and does nothing while paused (from its notification or the app's settings).
 
+## Simple view
+
+For people who see, read or move with difficulty (or anyone who wants it plain): the four-squares button at the top of the chat (or `?simple=1`) opens a view with the agent's face in the middle, as big as the screen allows (tap it to talk, tap again to hang up), what it last said in large letters, and four big, colored buttons that each do one thing: Talk (Mute during a call), Music (play or pause), My day, and Messages (Hang up during a call). Every press vibrates, the focus ring is thick and white, animations stop when the phone asks for reduced motion, and leaving takes a second tap so nobody leaves by accident. The device remembers it, so it opens straight into it.
+
+In a realtime call you can also say "cuelga" or "adiós" to hang up (it says goodbye first) and "silencia el micrófono" to mute; the agent can do both too (`hangup`, `mute`).
+
 ## Car mode
 
 The car icon at the top of the chat opens a dark, large screen for a dashboard tablet or a phone in a holder: one big button to talk with the agent (with mute and hang up), what it last said in large letters, the time, one-tap **Maps, Waze, music and phone**, and ready-made phrases. It keeps the screen on and is remembered on that device, so a car tablet opens straight into it. For a tablet without its own data, share the phone's hotspot.

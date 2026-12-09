@@ -106,3 +106,22 @@ test("the engine's summary of older talk is not shown as the owner's message", (
   ]);
   assert.deepEqual(messages.map((m) => m.text), ['Hola']);
 });
+
+test("others' WhatsApp messages and the agent's answers to them, and call transcripts, are not shown as the owner's chat", () => {
+  const other = { senderIsOwner: false, transport: { channel: 'whatsapp' } };
+  const messages = fromHistory([
+    { role: 'user', content: 'Hola Norton', __openclaw: { senderIsOwner: true } },
+    { role: 'assistant', content: 'Hola George' },
+    { role: 'user', content: 'Me quedé dormida', __openclaw: other },
+    { role: 'assistant', content: 'NO_REPLY' },
+    { role: 'user', content: 'Norton, ¿me ayudas?', __openclaw: other },
+    { role: 'assistant', content: 'Claro, dime.' },
+    { role: 'user', content: '📞 Voice call (transcript, for your memory; reply NO_REPLY unless something in it needs doing):\n\n- George: hola', __openclaw: { senderIsOwner: true } },
+    { role: 'user', content: '📞 (Request from the owner in a live voice call. Do it fully now, then answer. Do not use the phone\'s say command for it.)\n\nRevisa mi correo', __openclaw: { senderIsOwner: true } },
+    { role: 'assistant', content: 'Nada urgente.' },
+  ]);
+  assert.deepEqual(
+    messages.map((m) => `${m.role}: ${m.text}`),
+    ['user: Hola Norton', 'assistant: Hola George', 'user: 📞 Revisa mi correo', 'assistant: Nada urgente.'],
+  );
+});

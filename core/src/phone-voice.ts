@@ -531,7 +531,7 @@ export class PhoneVoice {
 
   private async openRealtime(phoneId: string, lang: string, key: string, ask?: string, reopened = 0): Promise<void> {
     if (this.rt) await this.closeRealtime();
-    const rt: Realtime = { phoneId, live: null, ready: false, streaming: false, timer: undefined, turn: null, heard: '', said: '', transcript: [], ask, sessionKey: this.sessionKey, reopened };
+    const rt: Realtime = { phoneId, live: null, ready: false, streaming: false, timer: undefined, turn: null, heard: '', said: '', transcript: [], ask, sessionKey: this.sessionKey, reopened, lang };
     this.rt = rt;
     try {
       const [model, instructions] = await Promise.all([pickLiveModel(key), this.liveInstructions(lang)]);
@@ -577,7 +577,7 @@ export class PhoneVoice {
             if (rt.turn && rt.turn.done === 0) rt.turn.done = Date.now() - rt.turn.at;
             const heard = rt.heard.trim();
             const said = rt.said.trim();
-            if (heard) rt.transcript.push(`- ${this.ownerWord()}: ${heard}`);
+            if (heard && /[a-zA-Záéíóúñü0-9]/.test(heard)) rt.transcript.push(`- ${this.ownerWord()}: ${heard}`);
             if (said) rt.transcript.push(`- ${this.agentName()}: ${said}`);
             if (said) {
               this.phones.toPhone(phoneId, { type: 'said', text: said.slice(-240) });
@@ -586,6 +586,7 @@ export class PhoneVoice {
             }
             rt.heard = '';
             rt.said = '';
+            if (rt.endAfterTurn && said) this.hangUp(rt);
             // "Modo picante", "sal del modo": the call moves to that conversation.
             const asked = heard ? modeAskedFor(heard) : undefined;
             if (asked !== undefined) void this.realtimeMode(asked, heard);
@@ -679,7 +680,14 @@ export class PhoneVoice {
     this.phones.toPhone(rt.phoneId, { type: 'pcm-clear' });
     await this.closeRealtime();
     await this.switchMode(mode, said).catch(() => undefined);
-    if (key && this.phones.inCall()) await this.openRealtime(rt.phoneId, 'es', key);
+    if (key && this.phones.inCall()) await this.openRealtime(rt.phoneId, rt.lang || 'es', key);
+  }
+
+  /** Ends the call the owner asked to end by voice, once (after the goodbye has been said). */
+  private hangUp(rt: Realtime): void {
+    if (this.rt !== rt || rt.hungUp) return;
+    rt.hungUp = true;
+    void this.phones.command(rt.phoneId, 'hangup', {}, 8_000).catch(() => undefined);
   }
 
   /** The owner's own profile (USER.md), read when the call starts: where their own number is. */
@@ -729,8 +737,9 @@ export class PhoneVoice {
       '- phone_task: a whole task inside the phone\'s apps (book an Uber, look something up in an app, change a setting). If it says it is off, use do_task. For music always play_music (it plays a song, artist or playlist by name directly), never phone_task. Never phone_task for messages, voice notes or calls.',
       '- open_app: opens an app at once.',
       '- Voice notes (a WhatsApp audio in your voice), photos, files and anything send_message cannot do: do_task. You CAN send voice notes this way; never say you cannot.',
-      '- "Me", "to me", "a mí", "mi número" is the owner themselves: send_message with to "me". Never look for a contact with their name for that.',
+      '- Anything to send to the owner themselves ("mándamelo", "a mí", "a mi número"): do_task, never send_message, and never a contact with their name.',
       `- A message starting with ${NOTE_MARK} tells you what you did meanwhile from the chat (the owner may also write to you there). Keep it in mind as your own doing; do not repeat it aloud unless it answers something they are waiting for or they ask.`,
+      '- end_call: when they say goodbye or ask you to hang up ("cuelga", "termina la llamada", "adiós Norton"). mute_mic: when they ask you to mute or turn off the microphone.',
       '- send_message, phone_call, set_alarm: do these yourself, at once. Before sending a message say back to whom and what and wait for their yes, then send_message with send "true"; if they already said exactly that, send it. Before phone_call, say who you are calling. If several contacts match, ask which.',
       '- play_music: music in YouTube Music. "sound": true means it is really playing; with "sound": false say it opened but is not playing yet and offer to try again.',
       '- media_control: play, pause, next or previous song, the volume.',
@@ -786,13 +795,30 @@ export class PhoneVoice {
       const message = text('text');
       if (!to || !message) return 'say to whom and what';
       const app = text('app') === 'sms' ? 'sms' : 'whatsapp';
-      let number = to;
-      if (/^(me|myself|owner|the owner|m[ií]|yo|a m[ií]|mi n[uú]mero|my number|my own number)$/i.test(to)) {
-        number = this.ownerNumber();
-        if (!number) return 'I do not have the owner\'s own number in their profile: ask them for it, then use do_task to save it in their profile and send the message.';
+      // The owner's own WhatsApp is the one the agent reads: a message to themselves written from
+      // the phone would reach the agent as if the owner had said it (a loop). The agent sends it.
+      const own = this.ownerNumber();
+      const digits = to.replace(/[^\d]/g, '');
+      if (/^(me|myself|owner|the owner|m[ií]|yo|a m[ií]|mi n[uú]mero|my number|my own number)$/i.test(to) || (own && digits.length >= 7 && own.replace(/[^\d]/g, '').endsWith(digits))) {
+        return 'This is for the owner themselves: do not use send_message for it. Use do_task (e.g. "send me on WhatsApp: ..." or "send me a voice note saying ..."), which sends it into their own WhatsApp.';
       }
-      const result = await this.phones.command(this.rt?.phoneId, app, { to: number, text: message, send: text('send') === 'true' }, 20_000);
+      const result = await this.phones.command(this.rt?.phoneId, app, { to, text: message, send: text('send') === 'true' }, 20_000);
       return JSON.stringify(result);
+    }
+    if (name === 'end_call') {
+      const rt = this.rt;
+      if (!rt) return 'no call';
+      rt.endAfterTurn = true;
+      // If no goodbye comes, the call ends anyway.
+      setTimeout(() => this.hangUp(rt), 10_000).unref();
+      this.logCall('end_call asked');
+      return 'Say a very short goodbye now (a few words). The call ends when you finish.';
+    }
+    if (name === 'mute_mic') {
+      const on = text('on') !== 'false';
+      const result = (await this.phones.command(this.rt?.phoneId, 'mute', { on }, 8_000).catch((e: unknown) => ({ error: e instanceof Error ? e.message : 'failed' }))) as Raw;
+      if (result.error) return `could not: ${String(result.error)}`;
+      return on ? 'Muted. Say only "Silenciado" or a word like it; you will hear nothing until they unmute with the button.' : 'Unmuted.';
     }
     if (name === 'phone_call') {
       const to = text('to');
@@ -892,8 +918,22 @@ export class PhoneVoice {
     if (payload.state !== 'final') return;
     const said = speakable(textOf((payload.message as Raw | undefined)?.content));
     if (!said || isSilentReply(said)) return;
-    this.logCall(`chat answer shared with the call: ${said.slice(0, 80)}`);
-    this.rt?.live?.sendText(`${NOTE_MARK} ${said.slice(0, 1500)}`);
+    const rt = this.rt;
+    // Only what the owner asked: an answer to someone else (a family member on the shared
+    // WhatsApp) is theirs, not something the call should hear about.
+    void this.askedByOwner(typeof payload.sessionKey === 'string' ? payload.sessionKey : this.sessionKey).then((owner) => {
+      if (!owner || this.rt !== rt) return;
+      this.logCall(`chat answer shared with the call: ${said.slice(0, 80)}`);
+      rt?.live?.sendText(`${NOTE_MARK} ${said.slice(0, 1500)}`);
+    });
+  }
+
+  /** Whether the last message the agent answered in that conversation was the owner's. */
+  private async askedByOwner(sessionKey: string): Promise<boolean> {
+    const history = (await this.request('chat.history', { sessionKey, limit: 8 }, 6000).catch(() => ({}))) as { messages?: Raw[] };
+    const last = [...(history.messages ?? [])].reverse().find((m) => m.role === 'user');
+    if (!last) return false;
+    return ((last.__openclaw ?? {}) as Raw).senderIsOwner !== false;
   }
 
   /** The agent finished a request from the call: its answer goes to the voice model to tell the owner. */
@@ -973,6 +1013,11 @@ interface Realtime {
   ask: string | undefined;
   /** The conversation the call is in. */
   sessionKey: string;
+  /** The owner asked to hang up: the call ends after the goodbye. */
+  endAfterTurn?: boolean;
+  hungUp?: boolean;
+  /** The call's language (es or en). */
+  lang?: string;
   /** How many times this call's voice session was renewed (Google ends idle or long ones). */
   reopened?: number;
   /** The phone's line dropped: the session waits for it until this fires. */
@@ -1012,12 +1057,24 @@ const LIVE_TOOLS: LiveTool[] = [
     name: 'send_message',
     description: 'Writes a TEXT WhatsApp (or SMS) message to a contact or number on the phone at once and, with send true, sends it. Answers sent true only when it really went. Text only: for a voice note, audio, a photo or a file use do_task.',
     parameters: {
-      to: 'The contact\'s name as the owner says it, or a number. "me" for the owner themselves ("send it to me", "a mi número"), never a contact with their name.',
+      to: 'The contact\'s name as the owner says it, or a number. Never the owner themselves: for "send it to me" use do_task.',
       text: 'The message, as the owner wants it.',
       app: 'whatsapp (default) or sms.',
       send: '"true" to send it now (only after the owner said yes to exactly this), "false" to leave it written for them.',
     },
     required: ['to', 'text'],
+  },
+  {
+    name: 'end_call',
+    description: 'Hangs up this call, after a very short goodbye. Use it when the owner asks to hang up or says goodbye to end the call.',
+    parameters: {},
+    required: [],
+  },
+  {
+    name: 'mute_mic',
+    description: 'Mutes the phone\'s microphone in this call (the call goes on). They unmute it with the button.',
+    parameters: { on: '"true" to mute (default), "false" to unmute.' },
+    required: [],
   },
   {
     name: 'phone_call',

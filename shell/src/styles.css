@@ -5762,3 +5762,209 @@ button.chat-title {
   color: var(--muted);
   font-size: 1.2rem;
 }
+
+/* ---- Simple view: big, few, unmistakable buttons ---------------------------------------- */
+.simple {
+  --s-bg: #05070c;
+  --s-text: #ffffff;
+  --s-muted: #c3cadb;
+  position: fixed;
+  inset: 0;
+  z-index: 61;
+  display: grid;
+  grid-template-rows: auto auto 1fr auto auto;
+  justify-items: center;
+  gap: clamp(8px, 1.6vh, 16px);
+  padding: max(14px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: radial-gradient(120% 70% at 50% 38%, #1a2236 0%, var(--s-bg) 70%);
+  color: var(--s-text);
+  font-family: var(--font);
+  overflow: hidden;
+}
+.simple-exit {
+  justify-self: end;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 2px solid #3a4560;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--s-muted);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.simple-exit.sure {
+  border-color: var(--lamp);
+  color: var(--lamp);
+}
+.simple-answer {
+  margin: 0;
+  max-width: 34ch;
+  max-height: 5.2em;
+  overflow-y: auto;
+  text-align: center;
+  font-size: clamp(1.25rem, 4.6vw, 2rem);
+  line-height: 1.3;
+  font-weight: 600;
+}
+.simple-face {
+  position: relative;
+  align-self: center;
+  width: min(62vw, 34vh);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 0.12s ease;
+}
+.simple-face:active {
+  transform: scale(0.95);
+}
+.simple-face .chat-orb {
+  width: 100%;
+  height: 100%;
+}
+.simple-ring {
+  position: absolute;
+  inset: -10px;
+  border: 6px solid var(--lamp);
+  border-radius: 50%;
+  opacity: 0.85;
+}
+.simple-listening .simple-ring {
+  border-color: var(--ok);
+  animation: simple-pulse 1.4s ease-in-out infinite;
+}
+.simple-speaking .simple-ring {
+  border-color: var(--lamp);
+  animation: simple-pulse 0.9s ease-in-out infinite;
+}
+.simple-thinking .simple-ring,
+.simple-working .simple-ring {
+  border-style: dashed;
+  animation: simple-spin 4s linear infinite;
+}
+.simple-muted .simple-ring {
+  border-color: var(--danger);
+}
+@keyframes simple-pulse {
+  50% {
+    transform: scale(1.06);
+    opacity: 0.45;
+  }
+}
+@keyframes simple-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.simple-line {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(1.1rem, 4vw, 1.6rem);
+  font-weight: 700;
+  color: var(--s-muted);
+}
+.simple-grid {
+  width: min(100%, 640px);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(10px, 2.4vw, 18px);
+}
+.simple-big {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: clamp(92px, 15vh, 150px);
+  border: 0;
+  border-radius: 26px;
+  color: #11131a;
+  font-size: clamp(1.2rem, 4.8vw, 1.8rem);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  box-shadow: 0 7px 0 rgba(0, 0, 0, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+  cursor: pointer;
+}
+.simple-big span {
+  font-size: 1.6em;
+  line-height: 1;
+}
+.simple-big:active {
+  transform: translateY(6px);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+.simple-big:focus-visible,
+.simple-face:focus-visible,
+.simple-exit:focus-visible {
+  outline: 5px solid #ffffff;
+  outline-offset: 4px;
+}
+.b-talk {
+  background: #56d39b;
+}
+.b-mute {
+  background: #8fb4ff;
+}
+.b-mute.on {
+  background: #ff8a8a;
+}
+.b-music {
+  background: #ffb547;
+}
+.b-music.on {
+  background: #ffd38a;
+}
+.b-day {
+  background: #c9a8ff;
+}
+.b-messages {
+  background: #7fd8ff;
+}
+.b-hangup {
+  background: #ff6b6b;
+  color: #ffffff;
+}
+@media (orientation: landscape) and (max-height: 620px) {
+  .simple {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr auto;
+    align-items: center;
+  }
+  .simple-exit {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .simple-answer {
+    grid-column: 1;
+    grid-row: 1;
+    font-size: 1.2rem;
+  }
+  .simple-face {
+    grid-column: 1;
+    grid-row: 2;
+    width: min(38vw, 52vh);
+  }
+  .simple-line {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .simple-grid {
+    grid-column: 2;
+    grid-row: 2 / 4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .simple-ring {
+    animation: none !important;
+  }
+  .simple-big,
+  .simple-face {
+    transition: none;
+  }
+}

@@ -594,6 +594,19 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     private fun listeningLine(): String =
         if (Conversation.muted) "🔇 " + getString(R.string.conv_muted, agentName) else "🎤 " + getString(R.string.conv_listening, agentName)
 
+    /** Ends the call when asked by voice, after the agent's goodbye has been heard (at most 8 s). */
+    private fun hangUp(done: (JSONObject?, String?) -> Unit) {
+        if (!conversation.active) { done(null, "no call"); return }
+        done(JSONObject().put("ending", true), null)
+        val until = System.currentTimeMillis() + 8_000
+        fun check() {
+            if (!conversation.active) return
+            if (conversation.isSpeaking && System.currentTimeMillis() < until) { main.postDelayed({ check() }, 300); return }
+            FaroVoiceService.end(this)
+        }
+        main.postDelayed({ check() }, 600)
+    }
+
     /** Mutes or unmutes the microphone during a call; the call goes on. */
     fun setMuted(on: Boolean) {
         main.post {
@@ -728,7 +741,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     private fun execute(cmd: String, args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         // Navigation away from a private app is always allowed; everything else is not.
         val free = cmd == "info" || cmd == "apps" || cmd == "key" || cmd == "open" || cmd == "done" || cmd == "confirm" || cmd == "notifications" ||
-            cmd == "contacts" || cmd == "whatsapp" || cmd == "sms" || cmd == "call" || cmd == "alarm" || cmd == "timer" || cmd == "run"
+            cmd == "contacts" || cmd == "whatsapp" || cmd == "sms" || cmd == "call" || cmd == "alarm" || cmd == "timer" || cmd == "run" || cmd == "hangup" || cmd == "mute"
         // Anything the agent does next takes the "tap here" ring away.
         if (cmd != "point" && cmd != "confirm") guide.clearPoint()
         if (!free) {
@@ -748,6 +761,11 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             "type" -> type(args, done)
             "key" -> key(args, done)
             "done" -> { guide.clear(); backToFaro(done) }
+            "hangup" -> hangUp(done)
+            "mute" -> {
+                val on = args.optBoolean("on", true)
+                if (!conversation.active) done(null, "no call") else { setMuted(on); done(JSONObject().put("muted", on), null) }
+            }
             "confirm" -> confirm(args, done)
             "wait" -> waitFor(args, done)
             "notifications" -> done(notifications(args.optInt("limit", 15)), null)

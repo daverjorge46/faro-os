@@ -41,6 +41,8 @@ class Conversation(private val host: CallHost) {
     }
 
     @Volatile private var speaking = false
+    /** The agent's voice is still playing (a goodbye before hanging up waits for it). */
+    val isSpeaking: Boolean get() = speaking || player != null
     private var thread: Thread? = null
     private var player: MediaPlayer? = null
     private var playerDone: (() -> Unit)? = null

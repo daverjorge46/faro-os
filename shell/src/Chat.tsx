@@ -12,6 +12,7 @@ import { AgentSheet } from './AgentSheet.tsx';
 import { LiveBrowser } from './LiveBrowser.tsx';
 import { Orb } from './Orb.tsx';
 import { CarMode } from './CarMode.tsx';
+import { SimpleMode } from './SimpleMode.tsx';
 import { ModePicker } from './ModePicker.tsx';
 import { modeById, modeMemoryPath, modeOfSession, modeOpening, modeSession } from './modes.ts';
 import { AgentProfile } from './AgentProfile.tsx';
@@ -435,6 +436,23 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       return false;
     }
   });
+  // The simple view (big buttons, for people who see or move with difficulty): remembered on this device, or ?simple=1.
+  const [simple, setSimpleState] = useState(() => {
+    try {
+      return new URLSearchParams(location.search).get('simple') === '1' || localStorage.getItem('faro.simple') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const setSimple = (on: boolean) => {
+    setSimpleState(on);
+    try {
+      if (on) localStorage.setItem('faro.simple', '1');
+      else localStorage.removeItem('faro.simple');
+    } catch {
+      /* private mode */
+    }
+  };
   // A fun mode: its own conversation, opened with the mode's instructions and memory, kept to go on later.
   const [modeId, setModeId] = useState<string | null>(() => modeOfSession(sessionKey.current)?.id ?? null);
   const [modesOpen, setModesOpen] = useState(false);
@@ -1370,6 +1388,14 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         <button type="button" className={`chat-head-button head-mode${mode ? ' active' : ''}`} onClick={() => setModesOpen(true)} aria-label={t.modesTitle} title={mode ? `${t.modesTitle}: ${mode.name[lang]}` : t.modesTitle}>
           <span aria-hidden="true">{mode ? mode.icon : '🎭'}</span>
         </button>
+        <button type="button" className="chat-head-button head-simple" onClick={() => setSimple(true)} aria-label={t.simpleTitle} title={t.simpleTitle}>
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="8" height="8" rx="2" />
+            <rect x="13" y="3" width="8" height="8" rx="2" />
+            <rect x="3" y="13" width="8" height="8" rx="2" />
+            <rect x="13" y="13" width="8" height="8" rx="2" />
+          </svg>
+        </button>
         <button type="button" className="chat-head-button head-car" onClick={() => setCar(true)} aria-label={t.carTitle} title={t.carTitle}>
           <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M5 17h14M5 17a2 2 0 1 0 4 0M15 17a2 2 0 1 0 4 0M3 17v-4l2-5a2 2 0 0 1 1.9-1.4h10.2A2 2 0 0 1 19 8l2 5v4" />
@@ -1676,6 +1702,26 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       {tab === 'agent' && <AgentSheet key={sheetStart} start={sheetStart} agent={agent} avatar={avatar} online={status === 'online'} onAsk={askFromPane} onProfile={() => setProfile(true)} />}
       {viewing && <Viewer file={viewing} onClose={() => setViewing(null)} />}
       {drawer && <Conversations request={fileSource.request} activeKey={sessionKey.current} onPick={openConversation} onGone={() => openConversation('')} onRenamed={loadSession} onClose={() => setDrawer(false)} />}
+      {simple && !car && (() => {
+        const lastAnswer = [...chat.messages].reverse().find((m) => m.role === 'assistant');
+        const simpleCall = nativeCall
+          ? ((['listening', 'thinking', 'speaking'].includes(appCall) ? appCall : appCall === 'off' ? 'off' : 'thinking') as 'off' | 'listening' | 'thinking' | 'speaking')
+          : voice === 'off' ? 'off' : voice === 'waiting' ? 'thinking' : voice;
+        return (
+          <SimpleMode
+            agent={agent}
+            avatar={avatar}
+            call={simpleCall}
+            muted={nativeCall ? appMuted : muted}
+            answer={withoutVoiceTags(chat.run?.text || lastAnswer?.text || '').replace(/^MEDIA:.*$/gm, '').replace(/\*\*|__|`+|^#+\s*|^>\s*|^[-*]\s+/gm, '').trim().slice(0, 400)}
+            working={!!chat.run}
+            onCall={() => (nativeCall ? toggleAppCall() : voice === 'off' ? startCall() : endVoice())}
+            onMute={() => (nativeCall ? toggleAppMute() : toggleMute())}
+            onSay={(text) => send(text)}
+            onExit={() => setSimple(false)}
+          />
+        );
+      })()}
       {car && (() => {
         const lastAnswer = [...chat.messages].reverse().find((m) => m.role === 'assistant');
         const lastAsk = [...chat.messages].reverse().find((m) => m.role === 'user');

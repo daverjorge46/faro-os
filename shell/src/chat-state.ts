@@ -81,6 +81,10 @@ export function mediaOf(content: unknown): Media[] {
 }
 
 /** Channels stamp what the person wrote with a time; that is the engine's bookkeeping, not their words. */
+/** Faro's own words around what was said in a call (see core/src/phone-voice.ts). */
+const CALL_TRANSCRIPT = '📞 Voice call (transcript';
+const CALL_ASK_NOTE = /\(Request from the owner in a live voice call\.[^)]*\)/;
+
 function withoutEnvelope(text: string): string {
   return text.replace(/^\[[A-Za-z]{3} \d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})? [A-Z]{2,5}\]\s*/, '');
 }
@@ -88,11 +92,18 @@ function withoutEnvelope(text: string): string {
 export function fromHistory(raw: unknown): ChatMessage[] {
   if (!Array.isArray(raw)) return [];
   const messages: ChatMessage[] = [];
+  // Someone else wrote in (a family member on the WhatsApp the agent shares with the owner): not
+  // the owner's words, and the agent's answers to it went to that person, not here.
+  let someoneElse = false;
   raw.forEach((entry, index) => {
     const item = entry as Raw;
     if (item.role !== 'user' && item.role !== 'assistant') return;
+    if (item.role === 'user') someoneElse = ((item.__openclaw ?? {}) as Raw).senderIsOwner === false;
+    if (someoneElse) return;
     const body = textOf(item.content).trim();
-    const text = item.role === 'user' ? withoutEnvelope(body) : body;
+    const text = item.role === 'user' ? withoutEnvelope(body).replace(CALL_ASK_NOTE, '').replace(/^📞\s*\n+/, '📞 ') : body;
+    // A call's transcript, kept so the agent remembers it: what was said is already in the call.
+    if (item.role === 'user' && text.startsWith(CALL_TRANSCRIPT)) return;
     // A mode's opening instructions: Faro's, not the owner's words.
     if (item.role === 'user' && text.startsWith(MODE_MARK)) return;
     // The engine's summary of the older part of the conversation (kept in the history so the

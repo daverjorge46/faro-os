@@ -182,11 +182,16 @@ export function setupMessage(options: LiveOptions): Record<string, unknown> {
         functionDeclarations: options.tools.map((tool) => ({
           name: tool.name,
           description: tool.description,
-          parameters: {
-            type: 'OBJECT',
-            properties: Object.fromEntries(Object.entries(tool.parameters).map(([name, description]) => [name, { type: 'STRING', description }])),
-            required: tool.required ?? [],
-          },
+          // A tool without parameters declares none (an empty object is refused).
+          ...(Object.keys(tool.parameters).length
+            ? {
+                parameters: {
+                  type: 'OBJECT',
+                  properties: Object.fromEntries(Object.entries(tool.parameters).map(([name, description]) => [name, { type: 'STRING', description }])),
+                  required: tool.required ?? [],
+                },
+              }
+            : {}),
         })),
       },
     ],

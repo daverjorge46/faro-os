@@ -135,8 +135,10 @@ test('in a realtime call a request goes to the agent at once, and its answer rea
     runLiveTool: (name: string, args: Record<string, unknown>) => Promise<string>;
     onChat: (p: Record<string, unknown>) => void;
   };
+  let history: unknown[] = [{ role: 'user', content: 'Otra cosa', __openclaw: { senderIsOwner: true } }];
   fake.request = async (method, params) => {
     calls.push([method, params]);
+    if (method === 'chat.history') return { messages: history };
     return method === 'chat.send' ? { runId: 'r1' } : {};
   };
   fake.rt = { phoneId: 'p1', ready: true, streaming: true, sessionKey: 'main', transcript: [], heard: '', said: '', live: { sendText: (t: string) => told.push(t) } };
@@ -145,7 +147,14 @@ test('in a realtime call a request goes to the agent at once, and its answer rea
   assert.match(String(calls.find(([m]) => m === 'chat.send')?.[1].message), /recuérdame llamar a Ángeles a las 5/);
   // Something the owner asked in the chat meanwhile: the voice is told what was done, not asked to answer it.
   fake.onChat({ sessionKey: 'main', runId: 'other', state: 'final', message: { content: [{ type: 'text', text: 'Otra cosa.' }] } });
+  await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(told, ['[done meanwhile] Otra cosa.']);
+  // An answer to someone else on the shared WhatsApp is not the call's business.
+  told.length = 0;
+  history = [{ role: 'user', content: 'Norton, ¿me ayudas?', __openclaw: { senderIsOwner: false } }];
+  fake.onChat({ sessionKey: 'main', runId: 'other2', state: 'final', message: { content: [{ type: 'text', text: 'Claro, dime.' }] } });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(told, []);
   told.length = 0;
   fake.onChat({ sessionKey: 'main', runId: 'r1', state: 'final', message: { content: [{ type: 'text', text: 'Hecho: recordatorio a las **5 PM**.' }] } });
   assert.equal(told.length, 1);
@@ -171,18 +180,33 @@ test('an answer of NO_REPLY is a silence', async () => {
   assert.equal(isSilentReply('NO_REPLY, pero…'), false);
 });
 
-test('a message "to me" in a call goes to the owner\'s own number, never to a contact with their name', async () => {
+test('a message "to me" in a call goes through the agent, never to a contact with their name or from the phone', async () => {
   const { PhoneVoice } = await import('../src/phone-voice.ts');
   const sent: Array<Record<string, unknown>> = [];
   const phones = { inCall: () => true, lastActionAt: 0, command: async (_id: unknown, _cmd: string, params: Record<string, unknown>) => (sent.push(params), { ok: true }) };
   const voice = new PhoneVoice({} as never, phones as never);
   const fake = voice as unknown as { rt: unknown; ownerNotes: string; runLiveTool: (name: string, args: Record<string, unknown>) => Promise<string> };
   fake.rt = { phoneId: 'p1' };
-  fake.ownerNotes = '';
-  assert.match(await fake.runLiveTool('send_message', { to: 'a mí', text: 'Hola' }), /ask them for it/);
   fake.ownerNotes = '- Name: Daver (George at home)\n- WhatsApp / teléfono: +1 (555) 010-2030\n';
-  await fake.runLiveTool('send_message', { to: 'me', text: 'Hola', send: 'true' });
-  assert.equal(sent[0]!.to, '+15550102030');
+  assert.match(await fake.runLiveTool('send_message', { to: 'a mí', text: 'Hola' }), /do_task/);
+  assert.match(await fake.runLiveTool('send_message', { to: '+1 555 010 2030', text: 'Hola' }), /do_task/);
+  assert.equal(sent.length, 0);
   await fake.runLiveTool('send_message', { to: 'Ángeles', text: 'Hola' });
-  assert.equal(sent[1]!.to, 'Ángeles');
+  assert.equal(sent[0]!.to, 'Ángeles');
+});
+
+test('asked to hang up, the call ends after the goodbye', async () => {
+  const { PhoneVoice } = await import('../src/phone-voice.ts');
+  const cmds: string[] = [];
+  const phones = { inCall: () => true, lastActionAt: 0, command: async (_id: unknown, cmd: string) => (cmds.push(cmd), { ok: true }) };
+  const voice = new PhoneVoice({} as never, phones as never);
+  const fake = voice as unknown as { rt: Record<string, unknown>; runLiveTool: (name: string, args: Record<string, unknown>) => Promise<string>; hangUp: (rt: unknown) => void };
+  fake.rt = { phoneId: 'p1' };
+  assert.match(await fake.runLiveTool('end_call', {}), /goodbye/);
+  assert.equal(fake.rt.endAfterTurn, true);
+  fake.hangUp(fake.rt);
+  fake.hangUp(fake.rt);
+  assert.deepEqual(cmds, ['hangup']);
+  assert.match(await fake.runLiveTool('mute_mic', {}), /Muted/);
+  assert.deepEqual(cmds, ['hangup', 'mute']);
 });
