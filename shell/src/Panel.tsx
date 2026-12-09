@@ -453,11 +453,18 @@ export function Panel({
                 </li>
               ))}
             </ul>
+            <p className="muted small">{t.oneDevice}</p>
             {invite ? (
-              <InviteCard invite={invite} />
+              <>
+                {devices.length > 0 && <p className="warning small">{t.replaceDeviceWarning}</p>}
+                <InviteCard invite={invite} />
+              </>
             ) : (
-              <button className="button" onClick={() => createInvite().then(setInvite).catch(report)}>
-                {t.addDevice}
+              <button
+                className="button"
+                onClick={() => (devices.length === 0 || confirm(t.replaceDeviceConfirm)) && createInvite().then(setInvite).catch(report)}
+              >
+                {devices.length ? t.replaceDevice : t.addDevice}
               </button>
             )}
           </section>

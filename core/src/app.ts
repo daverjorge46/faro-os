@@ -463,6 +463,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       if (!store.consumeEnrollment(flow.code ?? '')) throw new HttpError(403, 'That code was already used');
       const firstDevice = !isClaimed();
       const { credential } = verification.registrationInfo;
+      // One device per Faro: the new one replaces the others (and their sessions end with them).
+      const previous = store.listCredentials().map((c) => c.id);
       store.addCredential({
         id: credential.id,
         publicKey: credential.publicKey,
@@ -470,6 +472,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         transports: credential.transports ?? [],
         deviceName: flow.deviceName ?? 'Device',
       });
+      for (const id of previous) if (id !== credential.id) store.deleteCredential(id);
       if (firstDevice) {
         store.setMeta('system_name', cleanName(body.systemName, config.defaultSystemName));
         store.setMeta('agent_name', cleanName(body.agentName, config.defaultAgentName));
@@ -1379,6 +1382,10 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   phones.onMenu = () => phoneVoice.carMenu();
   phones.onAudio = (id, pcm) => phoneVoice.audioFromPhone(id, pcm);
   phones.onRinging = (id, state, number, name) => phoneVoice.ringing(id, state, number, name);
+  // One phone per Faro: once a phone connects with its key, every other phone's key stops working.
+  phones.onAdopted = (keyHash) => {
+    if (phoneAppKeys().length !== 1 || phoneAppKeys()[0] !== keyHash) store.setMeta('phone_app_keys', JSON.stringify([keyHash]));
+  };
   phones.onInterrupt = (id) => phoneVoice.interrupted(id);
   if (options.phoneVoice ?? !config.dev) phoneVoice.start();
   const browserBridge = attachBrowserBridge({

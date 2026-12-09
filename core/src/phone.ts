@@ -124,6 +124,8 @@ export class PhoneChannel {
   /** Turns a phrase recorded on the phone into text (faro-stt). */
   onTranscribe: ((audio: Buffer, lang: string) => Promise<string>) | undefined;
   /** A phone's call with the agent started or ended (its voice language with it, and the conversation chosen on the car screen). */
+  /** A phone connected with this key: it is the one phone of this Faro. */
+  onAdopted: ((keyHash: string) => void) | undefined;
   onRinging: ((phoneId: string, state: 'ringing' | 'offhook' | 'idle', number: string, name: string) => void) | undefined;
   onCall: ((phoneId: string, on: boolean, lang: string, session?: string, ask?: string, dropped?: boolean) => void) | undefined;
   /** What the car screen lists: the modes and the latest conversations. */
@@ -162,6 +164,9 @@ export class PhoneChannel {
     const id = keyHash.slice(0, 10);
     // The same phone reconnecting replaces its old connection.
     this.phones.get(id)?.ws.close(4000, 'replaced');
+    // One phone per Faro: a newly linked phone replaces any other.
+    for (const other of this.phones.values()) if (other.keyHash !== keyHash) other.ws.close(4001, 'replaced by another phone');
+    this.onAdopted?.(keyHash);
     const phone: Connected = {
       ws,
       keyHash,
