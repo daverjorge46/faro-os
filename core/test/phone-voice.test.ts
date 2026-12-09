@@ -143,8 +143,10 @@ test('in a realtime call a request goes to the agent at once, and its answer rea
   const answer = await fake.runLiveTool('do_task', { request: 'recuérdame llamar a Ángeles a las 5' });
   assert.match(answer, /then WAIT/);
   assert.match(String(calls.find(([m]) => m === 'chat.send')?.[1].message), /recuérdame llamar a Ángeles a las 5/);
+  // Something the owner asked in the chat meanwhile: the voice is told what was done, not asked to answer it.
   fake.onChat({ sessionKey: 'main', runId: 'other', state: 'final', message: { content: [{ type: 'text', text: 'Otra cosa.' }] } });
-  assert.deepEqual(told, []);
+  assert.deepEqual(told, ['[done meanwhile] Otra cosa.']);
+  told.length = 0;
   fake.onChat({ sessionKey: 'main', runId: 'r1', state: 'final', message: { content: [{ type: 'text', text: 'Hecho: recordatorio a las **5 PM**.' }] } });
   assert.equal(told.length, 1);
   assert.match(told[0]!, /^\[result\] \(recuérdame llamar a Ángeles a las 5\) Hecho: recordatorio a las 5 PM\.$/);
@@ -167,4 +169,20 @@ test('an answer of NO_REPLY is a silence', async () => {
   assert.equal(isSilentReply(' NO_REPLY\n'), true);
   assert.equal(isSilentReply('No'), false);
   assert.equal(isSilentReply('NO_REPLY, pero…'), false);
+});
+
+test('a message "to me" in a call goes to the owner\'s own number, never to a contact with their name', async () => {
+  const { PhoneVoice } = await import('../src/phone-voice.ts');
+  const sent: Array<Record<string, unknown>> = [];
+  const phones = { inCall: () => true, lastActionAt: 0, command: async (_id: unknown, _cmd: string, params: Record<string, unknown>) => (sent.push(params), { ok: true }) };
+  const voice = new PhoneVoice({} as never, phones as never);
+  const fake = voice as unknown as { rt: unknown; ownerNotes: string; runLiveTool: (name: string, args: Record<string, unknown>) => Promise<string> };
+  fake.rt = { phoneId: 'p1' };
+  fake.ownerNotes = '';
+  assert.match(await fake.runLiveTool('send_message', { to: 'a mí', text: 'Hola' }), /ask them for it/);
+  fake.ownerNotes = '- Name: Daver (George at home)\n- WhatsApp / teléfono: +1 (555) 010-2030\n';
+  await fake.runLiveTool('send_message', { to: 'me', text: 'Hola', send: 'true' });
+  assert.equal(sent[0]!.to, '+15550102030');
+  await fake.runLiveTool('send_message', { to: 'Ángeles', text: 'Hola' });
+  assert.equal(sent[1]!.to, 'Ángeles');
 });

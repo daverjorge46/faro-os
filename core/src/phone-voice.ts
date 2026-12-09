@@ -336,7 +336,7 @@ export class PhoneVoice {
     // A realtime call speaks through the provider: the agent's written answer is not read out too.
     // What the agent answers goes back to the voice model, which says it in its own words.
     if (inCall && this.rt?.ready) {
-      if (finished) this.taskFinished(payload);
+      if (finished && !this.taskFinished(payload)) this.chatDone(payload);
       return;
     }
     const back = usedPhone && !inCall ? this.phones.command(undefined, 'done', {}).catch(() => undefined) : Promise.resolve();
@@ -682,6 +682,19 @@ export class PhoneVoice {
     if (key && this.phones.inCall()) await this.openRealtime(rt.phoneId, 'es', key);
   }
 
+  /** The owner's own profile (USER.md), read when the call starts: where their own number is. */
+  private ownerNotes = '';
+
+  /** The owner's own phone number, from their profile: a line about their phone/WhatsApp with a number. */
+  private ownerNumber(): string {
+    for (const line of this.ownerNotes.split('\n')) {
+      if (!/(phone|tel[eé]fono|tel\b|whats|m[oó]vil|celular|n[uú]mero|number)/i.test(line)) continue;
+      const m = /\+?\d[\d\s().-]{8,}\d/.exec(line);
+      if (m) return m[0].replace(/[^\d+]/g, '');
+    }
+    return '';
+  }
+
   private ownerWord(): string {
     return 'George';
   }
@@ -693,6 +706,7 @@ export class PhoneVoice {
     const file = async (name: string) =>
       ((await this.request('agents.files.get', { agentId, name }, 6000).catch(() => ({}))) as { file?: { content?: string } }).file?.content ?? '';
     const [soul, user, memory] = await Promise.all([file('SOUL.md'), file('USER.md'), file('MEMORY.md')]);
+    this.ownerNotes = user;
     const mode = modeOfSession(this.sessionKey);
     const english = lang.startsWith('en');
     const now = new Date().toLocaleString(english ? 'en-US' : 'es-ES', { timeZone: process.env.TZ || 'America/New_York', dateStyle: 'full', timeStyle: 'short' });
@@ -712,8 +726,11 @@ export class PhoneVoice {
       '',
       'Your tools:',
       '- do_task: anything to do or look up beyond the quick tools below (email, calendar, reminders, messages, notes, web, files, server, their accounts, things about their life you do not know).',
-      '- phone_task: a whole task inside the phone\'s apps (book an Uber, look something up in an app, change a setting). If it says it is off, use do_task. For music always play_music (it plays a song, artist or playlist by name directly), never phone_task.',
+      '- phone_task: a whole task inside the phone\'s apps (book an Uber, look something up in an app, change a setting). If it says it is off, use do_task. For music always play_music (it plays a song, artist or playlist by name directly), never phone_task. Never phone_task for messages, voice notes or calls.',
       '- open_app: opens an app at once.',
+      '- Voice notes (a WhatsApp audio in your voice), photos, files and anything send_message cannot do: do_task. You CAN send voice notes this way; never say you cannot.',
+      '- "Me", "to me", "a mí", "mi número" is the owner themselves: send_message with to "me". Never look for a contact with their name for that.',
+      `- A message starting with ${NOTE_MARK} tells you what you did meanwhile from the chat (the owner may also write to you there). Keep it in mind as your own doing; do not repeat it aloud unless it answers something they are waiting for or they ask.`,
       '- send_message, phone_call, set_alarm: do these yourself, at once. Before sending a message say back to whom and what and wait for their yes, then send_message with send "true"; if they already said exactly that, send it. Before phone_call, say who you are calling. If several contacts match, ask which.',
       '- play_music: music in YouTube Music. "sound": true means it is really playing; with "sound": false say it opened but is not playing yet and offer to try again.',
       '- media_control: play, pause, next or previous song, the volume.',
@@ -769,7 +786,12 @@ export class PhoneVoice {
       const message = text('text');
       if (!to || !message) return 'say to whom and what';
       const app = text('app') === 'sms' ? 'sms' : 'whatsapp';
-      const result = await this.phones.command(this.rt?.phoneId, app, { to, text: message, send: text('send') === 'true' }, 20_000);
+      let number = to;
+      if (/^(me|myself|owner|the owner|m[ií]|yo|a m[ií]|mi n[uú]mero|my number|my own number)$/i.test(to)) {
+        number = this.ownerNumber();
+        if (!number) return 'I do not have the owner\'s own number in their profile: ask them for it, then use do_task to save it in their profile and send the message.';
+      }
+      const result = await this.phones.command(this.rt?.phoneId, app, { to: number, text: message, send: text('send') === 'true' }, 20_000);
       return JSON.stringify(result);
     }
     if (name === 'phone_call') {
@@ -859,6 +881,19 @@ export class PhoneVoice {
     const task = this.tasks.find((t) => t.runId && t.runId === runId) ?? (runId ? undefined : this.tasks[0]);
     if (!task || Date.now() - task.lastNote < 12_000 || task.notes >= 6) return;
     this.progress(task, describeTool(data.name, data.args));
+  }
+
+  /**
+   * The agent answered something not asked in the call (the owner wrote in the chat during it, or
+   * a task finished on its own): the voice is told, so it knows what was done and never says it
+   * cannot do what it just did.
+   */
+  private chatDone(payload: Raw): void {
+    if (payload.state !== 'final') return;
+    const said = speakable(textOf((payload.message as Raw | undefined)?.content));
+    if (!said || isSilentReply(said)) return;
+    this.logCall(`chat answer shared with the call: ${said.slice(0, 80)}`);
+    this.rt?.live?.sendText(`${NOTE_MARK} ${said.slice(0, 1500)}`);
   }
 
   /** The agent finished a request from the call: its answer goes to the voice model to tell the owner. */
@@ -975,9 +1010,9 @@ const LIVE_TOOLS: LiveTool[] = [
   },
   {
     name: 'send_message',
-    description: 'Writes a WhatsApp (or SMS) message to a contact or number on the phone at once and, with send true, sends it. Answers sent true only when it really went.',
+    description: 'Writes a TEXT WhatsApp (or SMS) message to a contact or number on the phone at once and, with send true, sends it. Answers sent true only when it really went. Text only: for a voice note, audio, a photo or a file use do_task.',
     parameters: {
-      to: 'The contact\'s name as the owner says it, or a number.',
+      to: 'The contact\'s name as the owner says it, or a number. "me" for the owner themselves ("send it to me", "a mi número"), never a contact with their name.',
       text: 'The message, as the owner wants it.',
       app: 'whatsapp (default) or sms.',
       send: '"true" to send it now (only after the owner said yes to exactly this), "false" to leave it written for them.',
@@ -1028,6 +1063,8 @@ const LINE_GRACE_MS = 45_000;
 const SAY_MARK = '[say]';
 /** The answer to something the voice started (do_task, phone_task). */
 const RESULT_MARK = '[result]';
+/** What the agent did from the chat during a call, for the voice to know. */
+const NOTE_MARK = '[done meanwhile]';
 /** What that work is doing now. */
 const PROGRESS_MARK = '[progress]';
 
