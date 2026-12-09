@@ -1,0 +1,15 @@
+[Unit]
+Description=Faro OS: only Faro and the agent's own account reach the engine's port
+# Loaded before the engine starts, so no other account on the server ever gets a first chance.
+Before=faro-engine.service
+DefaultDependencies=no
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/faro/engine-guard.nft
+ExecStop=-/usr/sbin/nft delete table inet faro_guard
+
+[Install]
+WantedBy=multi-user.target

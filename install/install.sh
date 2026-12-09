@@ -102,7 +102,7 @@ elif apt-get update -qq; then
 else
   echo "WARNING: could not refresh the package lists; carrying on with the ones already here."
 fi
-apt-get install -y -qq ca-certificates curl git openssh-client gnupg xz-utils ufw fail2ban unattended-upgrades \
+apt-get install -y -qq ca-certificates curl git openssh-client gnupg xz-utils ufw fail2ban unattended-upgrades nftables \
   debian-keyring debian-archive-keyring apt-transport-https >/dev/null
 
 log "Installing the desktop the agent works on (XFCE over VNC, loopback only)"
@@ -411,6 +411,22 @@ if [[ ! -x /opt/faro/stt-venv/bin/python3 ]] || ! /opt/faro/stt-venv/bin/python3
 fi
 install -m 0755 "$TEMPLATES/faro-stt" /usr/local/bin/faro-stt
 install -m 0644 "$TEMPLATES/faro-stt.service" /etc/systemd/system/
+# The engine listens on loopback and trusts faro-core to say who is asking: no other account on
+# this server (speech to text, the app builder, a login of yours) may connect to its port. Only
+# faro-core, the agent's own account (the engine's internal clients) and root.
+install -d -m 0755 /etc/faro
+cat > /etc/faro/engine-guard.nft <<GUARD
+table inet faro_guard
+delete table inet faro_guard
+table inet faro_guard {
+  chain output {
+    type filter hook output priority 0; policy accept;
+    oifname "lo" tcp dport 18789 meta skuid != { 0, $(id -u faro), $(id -u faro-agent) } counter reject with tcp reset
+  }
+}
+GUARD
+chmod 0644 /etc/faro/engine-guard.nft
+install -m 0644 "$TEMPLATES/faro-engine-guard.service" /etc/systemd/system/
 # The skills every Faro OS ships with; faro-core hands them to the agent (the brain's own win by name).
 rm -rf "$PREFIX/skills.new"
 cp -a "$REPO_DIR/skills" "$PREFIX/skills.new"
@@ -463,6 +479,8 @@ log "Starting services"
 rm -f /etc/systemd/system/faro-engine.service.d/exec-isolation.conf
 systemctl daemon-reload
 systemctl enable faro-engine faro-core faro-root faro-browser caddy >/dev/null
+systemctl enable faro-engine-guard >/dev/null && systemctl restart faro-engine-guard \
+  || echo "WARNING: the engine's port is not limited to Faro (nftables); see: systemctl status faro-engine-guard"
 systemctl enable --now faro-trash.path >/dev/null || echo "WARNING: Library deletions will not work; see: systemctl status faro-trash.path"
 systemctl enable --now faro-phone-build.path >/dev/null || echo "WARNING: Faro Phone cannot be built; see: systemctl status faro-phone-build.path"
 if [[ -x /opt/faro/stt-venv/bin/python3 ]]; then
