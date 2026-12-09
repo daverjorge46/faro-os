@@ -1378,6 +1378,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   phones.onCall = (id, on, lang, session, ask, dropped) => phoneVoice.callChanged(id, on, lang, session, ask, dropped);
   phones.onMenu = () => phoneVoice.carMenu();
   phones.onAudio = (id, pcm) => phoneVoice.audioFromPhone(id, pcm);
+  phones.onRinging = (id, state, number, name) => phoneVoice.ringing(id, state, number, name);
   phones.onInterrupt = (id) => phoneVoice.interrupted(id);
   if (options.phoneVoice ?? !config.dev) phoneVoice.start();
   const browserBridge = attachBrowserBridge({

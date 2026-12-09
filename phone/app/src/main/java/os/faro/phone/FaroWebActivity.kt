@@ -43,6 +43,7 @@ class FaroWebActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        shown = this
         val url = Prefs.url(this)?.let { Uri.parse(it) }
         if (url?.host == null) {
             // Not linked yet: the setup screen first.
@@ -203,6 +204,7 @@ class FaroWebActivity : Activity() {
     private var receiving = false
 
     override fun onDestroy() {
+        if (shown === this) shown = null
         if (receiving) try { unregisterReceiver(downloadDone) } catch (_: Exception) {}
         if (::web.isInitialized) web.destroy()
         super.onDestroy()
@@ -399,6 +401,16 @@ class FaroWebActivity : Activity() {
             FaroVoiceService.end(this@FaroWebActivity)
         }
 
+        /** Who is calling the phone now ({"name","number"}), or "" when nothing rings. */
+        @JavascriptInterface
+        fun ringing(): String = if (fromFaro()) IncomingCalls.current?.toString().orEmpty() else ""
+
+        @JavascriptInterface
+        fun answerCall(): String = if (fromFaro()) IncomingCalls.answer(this@FaroWebActivity, true).orEmpty() else "not allowed"
+
+        @JavascriptInterface
+        fun declineCall(): String = if (fromFaro()) IncomingCalls.decline(this@FaroWebActivity).orEmpty() else "not allowed"
+
         /** off, listening, thinking, working or speaking. */
         @JavascriptInterface
         fun callState(): String = Prefs.callState(this@FaroWebActivity)
@@ -560,5 +572,16 @@ class FaroWebActivity : Activity() {
         /** Faro is the app in front (the call's pill stays off it). */
         @Volatile
         var onScreen = false
+
+        @Volatile
+        private var shown: FaroWebActivity? = null
+
+        /** The phone started or stopped ringing: Faro's page (the simple view) looks again. */
+        fun ringingChanged() {
+            val activity = shown ?: return
+            activity.runOnUiThread {
+                if (activity::web.isInitialized) activity.web.evaluateJavascript("window.dispatchEvent(new Event('faro:ringing'))", null)
+            }
+        }
     }
 }

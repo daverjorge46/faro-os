@@ -161,3 +161,7 @@ Tests: `core/test/hub.test.ts`.
 ## Reporting a vulnerability
 
 See [SECURITY.md](../SECURITY.md).
+
+## WhatsApp family
+
+Faro → Settings → **Family (WhatsApp)** keeps who may talk with the agent on the owner's own WhatsApp: the owner's number and a list of people (name, number, a note). It writes the engine's configuration: the allow list (`channels.whatsapp.allowFrom`: everyone else is never answered, contacts included), a conversation of their own for each family member (a route binding with `session.dmScope: per-channel-peer`; the owner's stays the main one), and the WhatsApp prompt (answer a family member only when they call the agent by name or ask it directly; never share the owner's private things with them; anyone else gets no answer). A block in `USER.md` tells the agent never to write to them unless the owner explicitly asks. Their messages no longer show in the owner's chat or reach a call with the owner.

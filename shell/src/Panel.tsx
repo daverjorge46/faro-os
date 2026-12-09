@@ -7,6 +7,7 @@ import type { BrainStatus, Device, HubState, Invite, PeopleState, RootState, Sys
 import { BrainSection } from './Brain.tsx';
 import { AskSection, VaultSection } from './Hub.tsx';
 import { CallVoiceSection, HandsSection, VoiceSection } from './VoiceSettings.tsx';
+import { FamilySection } from './FamilySettings.tsx';
 import { prefs as currentPrefs, setPrefs } from './prefs.ts';
 import type { EnterSends, TextSize, Theme } from './prefs.ts';
 import { fill, formatDate, languageChoice, setLanguageChoice, t } from './i18n.ts';
@@ -103,7 +104,7 @@ function RootSection({ root, agentName, onChange, onError }: { root: RootState; 
   );
 }
 
-export type PanelSection = 'menu' | 'ask' | 'brain' | 'vault' | 'people' | 'devices' | 'phones' | 'root' | 'voice' | 'settings' | 'update';
+export type PanelSection = 'menu' | 'ask' | 'brain' | 'vault' | 'people' | 'family' | 'devices' | 'phones' | 'root' | 'voice' | 'settings' | 'update';
 
 function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | null; onChange: (next: UpdateStatus) => void; onError: (cause: unknown) => void }) {
   const [busy, setBusy] = useState(false);
@@ -160,6 +161,7 @@ function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | n
 
 const ICONS: Record<string, string> = {
   voice: 'M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3',
+  family: 'M3 11l9-7 9 7M5 9.500V20h14V9.500M12 17.500s-3-1.800-3-3.800a1.600 1.600 0 0 1 3-.800a1.600 1.600 0 0 1 3 .800c0 2-3 3.800-3 3.800z',
   phones: 'M8 2h8a2 2 0 012 2v16a2 2 0 01-2 2H8a2 2 0 01-2-2V4a2 2 0 012-2zM11 18h2',
   ask: 'M4 5h16v11H9l-5 4V5zM8 9h8M8 12h5',
   brain: 'M12 4a4 4 0 0 0-4 4a4 4 0 0 0-2 7a4 4 0 0 0 6 4V4zM12 4a4 4 0 0 1 4 4a4 4 0 0 1 2 7a4 4 0 0 1-6 4',
@@ -354,6 +356,7 @@ export function Panel({
     brain: t.brain,
     vault: t.vault,
     people: t.people,
+    family: t.family,
     devices: t.devices,
     phones: t.phones,
     root: t.rootSection,
@@ -387,6 +390,7 @@ export function Panel({
                   <NavItem icon="brain" title={t.brain} hint={brain ? (brain.ready ? fill(t.brainHint, { count: brain.files.length }) : t.brainOff) : undefined} badge={brain?.error ? '!' : undefined} onClick={() => open('brain')} />
                   <NavItem icon="vault" title={t.vault} hint={hub ? fill(t.vaultHint, { count: storedKeys }) : undefined} onClick={() => open('vault')} />
                   <NavItem icon="people" title={t.people} hint={people ? (people.google ? fill(t.peopleHint, { count: people.users.length }) : t.peopleOff) : undefined} onClick={() => open('people')} />
+                  <NavItem icon="family" title={t.family} hint={fill(t.familyHint, { agent: state.agentName })} onClick={() => open('family')} />
                   <NavItem icon="devices" title={t.devices} hint={fill(t.menuDevicesHint, { count: devices.length })} onClick={() => open('devices')} />
                   <NavItem icon="phones" title={t.phones} hint={state.engineDevices ? t.phonesHintOn : fill(t.phonesHintOff, { agent: state.agentName })} onClick={() => open('phones')} />
                   <NavItem
@@ -419,6 +423,7 @@ export function Panel({
         {section === 'ask' && hub && <AskSection hub={hub} agentName={state.agentName} onChange={setHub} onError={report} />}
         {section === 'brain' && brain && <BrainSection brain={brain} agentName={state.agentName} onChange={setBrain} onError={report} />}
         {section === 'people' && people && <PeopleSection people={people} agentName={state.agentName} onChange={setPeople} onError={report} />}
+        {section === 'family' && admin && <FamilySection agentName={state.agentName} onError={report} />}
         {section === 'vault' && hub && <VaultSection hub={hub} agentName={state.agentName} onChange={setHub} onError={report} />}
 
         {section === 'devices' && (

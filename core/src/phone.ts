@@ -19,7 +19,7 @@ const REVALIDATE_MS = 30_000;
 const UPGRADES_PER_MINUTE = 20;
 const KEEP_SHOTS = 40;
 
-export const PHONE_COMMANDS = ['info', 'apps', 'open', 'screenshot', 'tree', 'tap', 'longpress', 'swipe', 'scroll', 'type', 'key', 'say', 'done', 'confirm', 'wait', 'notifications', 'point', 'play', 'navigate', 'media', 'contacts', 'whatsapp', 'sms', 'call', 'alarm', 'timer', 'run', 'hangup', 'mute'] as const;
+export const PHONE_COMMANDS = ['info', 'apps', 'open', 'screenshot', 'tree', 'tap', 'longpress', 'swipe', 'scroll', 'type', 'key', 'say', 'done', 'confirm', 'wait', 'notifications', 'point', 'play', 'navigate', 'media', 'contacts', 'whatsapp', 'sms', 'call', 'alarm', 'timer', 'run', 'hangup', 'mute', 'answer', 'decline'] as const;
 export type PhoneCommand = (typeof PHONE_COMMANDS)[number];
 
 export interface PhoneView {
@@ -124,6 +124,7 @@ export class PhoneChannel {
   /** Turns a phrase recorded on the phone into text (faro-stt). */
   onTranscribe: ((audio: Buffer, lang: string) => Promise<string>) | undefined;
   /** A phone's call with the agent started or ended (its voice language with it, and the conversation chosen on the car screen). */
+  onRinging: ((phoneId: string, state: 'ringing' | 'offhook' | 'idle', number: string, name: string) => void) | undefined;
   onCall: ((phoneId: string, on: boolean, lang: string, session?: string, ask?: string, dropped?: boolean) => void) | undefined;
   /** What the car screen lists: the modes and the latest conversations. */
   onMenu: (() => Promise<Record<string, unknown>>) | undefined;
@@ -200,6 +201,13 @@ export class PhoneChannel {
         if (was !== phone.view.inCall) this.onCall?.(id, phone.view.inCall, str(msg.lang, 10), session, ask);
         // After a call the car screen's list of conversations is brought up to date.
         if (!phone.view.inCall) this.sendMenu(ws);
+        return;
+      }
+      if (msg.type === 'ringing') {
+        // The phone rings (who: a contact's name, or a number), or stopped ringing.
+        const state = msg.state === 'ringing' ? 'ringing' : msg.state === 'offhook' ? 'offhook' : 'idle';
+        this.note(`phone ${state}`);
+        this.onRinging?.(id, state, str(msg.number, 30), str(msg.name, 80));
         return;
       }
       if (msg.type === 'pcm' && typeof msg.data === 'string') {

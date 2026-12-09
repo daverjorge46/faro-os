@@ -5971,3 +5971,96 @@ button.chat-title {
     transition: none;
   }
 }
+
+/* ---- Family (WhatsApp) -------------------------------------------------------------------- */
+.family-rules {
+  margin: 0 0 14px;
+  padding-left: 1.2em;
+  color: var(--muted);
+  display: grid;
+  gap: 4px;
+}
+.family-title {
+  margin: 10px 0 0;
+  font-size: 1rem;
+}
+.family-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.family-person {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+}
+.family-person .link {
+  justify-self: start;
+}
+.family-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.family-row input {
+  flex: 1;
+  min-width: 0;
+}
+.family-number {
+  white-space: nowrap;
+}
+.family-add {
+  display: grid;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+}
+.family-add legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.simple-ringing {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 28px;
+  padding: 24px 16px;
+  background: rgba(5, 7, 12, 0.96);
+}
+.simple-ringing-who {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+  font-size: clamp(1.8rem, 7vw, 3rem);
+  font-weight: 800;
+}
+.simple-ringing-who span {
+  font-size: 1.6em;
+  animation: simple-pulse 0.9s ease-in-out infinite;
+}
+.simple-ringing-error {
+  margin: 0;
+  color: var(--danger);
+  font-weight: 700;
+  text-align: center;
+}
+.simple-ringing .simple-big {
+  min-height: clamp(120px, 20vh, 200px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .simple-ringing-who span {
+    animation: none;
+  }
+}

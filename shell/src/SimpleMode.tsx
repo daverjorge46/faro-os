@@ -7,6 +7,14 @@ interface PhoneApp {
   keepAwake?(on: boolean): void;
   media?(action: 'toggle' | 'next' | 'previous'): void;
   musicPlaying?(): boolean;
+  ringing?(): string;
+  answerCall?(): string;
+  declineCall?(): string;
+}
+
+interface Ringing {
+  name?: string;
+  number?: string;
 }
 
 /**
@@ -49,6 +57,33 @@ export function SimpleMode({
     const tick = window.setInterval(() => setPlaying(!!app.musicPlaying?.()), 2000);
     return () => window.clearInterval(tick);
   }, [app]);
+  // The phone ringing: who it is, and two huge buttons to answer or decline.
+  const [ringing, setRinging] = useState<Ringing | null>(null);
+  const [ringError, setRingError] = useState('');
+  useEffect(() => {
+    if (!app?.ringing) return;
+    const look = () => {
+      try {
+        const now = app.ringing?.() ?? '';
+        setRinging(now ? (JSON.parse(now) as Ringing) : null);
+      } catch {
+        setRinging(null);
+      }
+    };
+    look();
+    window.addEventListener('faro:ringing', look);
+    const tick = window.setInterval(look, 2000);
+    return () => {
+      window.removeEventListener('faro:ringing', look);
+      window.clearInterval(tick);
+    };
+  }, [app]);
+  const pick = (answer: boolean) => {
+    navigator.vibrate?.(60);
+    const error = (answer ? app?.answerCall?.() : app?.declineCall?.()) ?? '';
+    setRingError(error);
+    if (!error) setRinging(null);
+  };
   // Every press is felt, not only seen.
   const feel = () => navigator.vibrate?.(30);
   const music = () => {
@@ -109,6 +144,26 @@ export function SimpleMode({
       <p className="simple-line" aria-live="polite">
         {line}
       </p>
+
+      {ringing && (
+        <div className="simple-ringing" role="alertdialog" aria-modal="true" aria-label={fill(t.simpleRinging, { who: ringing.name || ringing.number || t.simpleHidden })}>
+          <p className="simple-ringing-who">
+            <span aria-hidden="true">📞</span>
+            {fill(t.simpleRinging, { who: ringing.name || ringing.number || t.simpleHidden })}
+          </p>
+          {ringError && <p className="simple-ringing-error">{ringError}</p>}
+          <div className="simple-grid">
+            <button type="button" className="simple-big b-talk" onClick={() => pick(true)}>
+              <span aria-hidden="true">✆</span>
+              {t.simpleAnswer}
+            </button>
+            <button type="button" className="simple-big b-hangup" onClick={() => pick(false)}>
+              <span aria-hidden="true">✕</span>
+              {t.simpleDecline}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="simple-grid">
         {call === 'off' ? (

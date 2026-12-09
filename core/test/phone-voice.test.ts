@@ -210,3 +210,23 @@ test('asked to hang up, the call ends after the goodbye', async () => {
   assert.match(await fake.runLiveTool('mute_mic', {}), /Muted/);
   assert.deepEqual(cmds, ['hangup', 'mute']);
 });
+
+test('the phone ringing: in a call the voice asks; otherwise the agent says who out loud', async () => {
+  const { PhoneVoice } = await import('../src/phone-voice.ts');
+  const cmds: Array<[string, Record<string, unknown>]> = [];
+  const phones = { inCall: () => true, lastActionAt: 0, command: async (_id: unknown, cmd: string, params: Record<string, unknown>) => (cmds.push([cmd, params]), { ok: true }) };
+  const voice = new PhoneVoice({} as never, phones as never);
+  const told: string[] = [];
+  const fake = voice as unknown as { rt: Record<string, unknown> | null; request: () => Promise<unknown>; ringing: (id: string, s: string, n: string, name: string) => void; runLiveTool: (name: string, args: Record<string, unknown>) => Promise<string> };
+  fake.request = async () => ({});
+  fake.rt = { phoneId: 'p1', ready: true, live: { sendText: (t: string) => told.push(t) } };
+  fake.ringing('p1', 'ringing', '+17864233750', 'Ángeles');
+  assert.match(told[0]!, /^\[phone\] Ángeles is calling/);
+  assert.match(await fake.runLiveTool('answer_call', {}), /Answered/);
+  assert.deepEqual(cmds.map(([c]) => c), ['answer']);
+  fake.rt = null;
+  fake.ringing('p1', 'ringing', '+13055550000', '');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(cmds[1]![0], 'say');
+  assert.equal(cmds[1]![1].text, 'Te está llamando un número que no tienes guardado.');
+});

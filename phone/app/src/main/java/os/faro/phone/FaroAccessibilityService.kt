@@ -594,6 +594,12 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     private fun listeningLine(): String =
         if (Conversation.muted) "🔇 " + getString(R.string.conv_muted, agentName) else "🎤 " + getString(R.string.conv_listening, agentName)
 
+    /** The phone rings or stopped ringing: Faro hears who it is (the call's voice, or the agent out loud). */
+    fun ringing(info: JSONObject) {
+        socket?.send(JSONObject(info.toString()).put("type", "ringing").toString())
+        FaroWebActivity.ringingChanged()
+    }
+
     /** Ends the call when asked by voice, after the agent's goodbye has been heard (at most 8 s). */
     private fun hangUp(done: (JSONObject?, String?) -> Unit) {
         if (!conversation.active) { done(null, "no call"); return }
@@ -741,7 +747,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     private fun execute(cmd: String, args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         // Navigation away from a private app is always allowed; everything else is not.
         val free = cmd == "info" || cmd == "apps" || cmd == "key" || cmd == "open" || cmd == "done" || cmd == "confirm" || cmd == "notifications" ||
-            cmd == "contacts" || cmd == "whatsapp" || cmd == "sms" || cmd == "call" || cmd == "alarm" || cmd == "timer" || cmd == "run" || cmd == "hangup" || cmd == "mute"
+            cmd == "contacts" || cmd == "whatsapp" || cmd == "sms" || cmd == "call" || cmd == "alarm" || cmd == "timer" || cmd == "run" || cmd == "hangup" || cmd == "mute" || cmd == "answer" || cmd == "decline"
         // Anything the agent does next takes the "tap here" ring away.
         if (cmd != "point" && cmd != "confirm") guide.clearPoint()
         if (!free) {
@@ -762,6 +768,16 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             "key" -> key(args, done)
             "done" -> { guide.clear(); backToFaro(done) }
             "hangup" -> hangUp(done)
+            "answer" -> {
+                val error = IncomingCalls.answer(this, args.optBoolean("speaker", true))
+                if (error != null) done(null, error)
+                else {
+                    done(JSONObject().put("answered", true), null)
+                    // The phone call takes the microphone and the speaker: the call with the agent ends.
+                    if (conversation.active) main.postDelayed({ FaroVoiceService.end(this) }, 400)
+                }
+            }
+            "decline" -> IncomingCalls.decline(this).let { error -> if (error != null) done(null, error) else done(JSONObject().put("declined", true), null) }
             "mute" -> {
                 val on = args.optBoolean("on", true)
                 if (!conversation.active) done(null, "no call") else { setMuted(on); done(JSONObject().put("muted", on), null) }

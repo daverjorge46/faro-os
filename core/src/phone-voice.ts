@@ -475,6 +475,7 @@ export class PhoneVoice {
 
   /** A phone's call started or ended. */
   callChanged(phoneId: string, on: boolean, lang: string, session?: string, ask?: string, dropped = false): void {
+    if (lang) this.lastLang = lang.startsWith('en') ? 'en' : 'es';
     if (!on) {
       this.callOn.delete(phoneId);
       // The phone's line dropped (coverage, a tunnel, the network changing): the voice session
@@ -683,6 +684,39 @@ export class PhoneVoice {
     if (key && this.phones.inCall()) await this.openRealtime(rt.phoneId, rt.lang || 'es', key);
   }
 
+  /**
+   * The phone rings: in a call with the agent, the call's voice tells the owner who it is and asks
+   * whether to answer; otherwise the agent says it out loud in its own voice (the ringer may be off).
+   */
+  ringing(phoneId: string, state: 'ringing' | 'offhook' | 'idle', number: string, name: string): void {
+    const rt = this.rt;
+    const inThisCall = !!rt?.ready && !!rt.live && rt.phoneId === phoneId;
+    if (state !== 'ringing') {
+      if (inThisCall && rt.ringing) rt.live?.sendText(`${RING_MARK} The phone stopped ringing (${state === 'offhook' ? 'it was answered' : 'missed or declined'}). Say nothing about it unless they ask.`);
+      if (rt) rt.ringing = false;
+      return;
+    }
+    this.logCall(`ringing: ${name ? 'a contact' : number ? 'a number not in contacts' : 'a hidden number'}`);
+    if (inThisCall) {
+      rt.ringing = true;
+      const who = name || (number ? `the number ${number}, not in their contacts` : 'a hidden number');
+      rt.live?.sendText(`${RING_MARK} ${who} is calling the phone now. Tell the owner in a few words who it is and ask whether to answer. Yes: answer_call (it goes on the loudspeaker and this call with you ends). No: decline_call. If they do not say, let it ring.`);
+      return;
+    }
+    const english = (this.liveLang() || 'es').startsWith('en');
+    const who = name || (english ? (number ? 'a number you do not have saved' : 'a hidden number') : number ? 'un número que no tienes guardado' : 'un número oculto');
+    const text = english ? `${who} is calling you.` : `Te está llamando ${who}.`;
+    void this.voiceFor(text).then((voice) =>
+      this.phones.command(phoneId, 'say', { text, lang: english ? 'en' : 'es', ...(voice ? { audio: voice.data, mime: voice.mime } : {}) }, 10_000).catch(() => undefined),
+    );
+  }
+
+  /** The language of the owner's calls, as their phone last said (es by default). */
+  private lastLang = 'es';
+  private liveLang(): string {
+    return this.rt?.lang || this.lastLang;
+  }
+
   /** Ends the call the owner asked to end by voice, once (after the goodbye has been said). */
   private hangUp(rt: Realtime): void {
     if (this.rt !== rt || rt.hungUp) return;
@@ -739,6 +773,7 @@ export class PhoneVoice {
       '- Voice notes (a WhatsApp audio in your voice), photos, files and anything send_message cannot do: do_task. You CAN send voice notes this way; never say you cannot.',
       '- Anything to send to the owner themselves ("mándamelo", "a mí", "a mi número"): do_task, never send_message, and never a contact with their name.',
       `- A message starting with ${NOTE_MARK} tells you what you did meanwhile from the chat (the owner may also write to you there). Keep it in mind as your own doing; do not repeat it aloud unless it answers something they are waiting for or they ask.`,
+      `- A message starting with ${RING_MARK} is the phone ringing: say who in a few words and ask whether to answer; then answer_call or decline_call as they say.`,
       '- end_call: when they say goodbye or ask you to hang up ("cuelga", "termina la llamada", "adiós Norton"). mute_mic: when they ask you to mute or turn off the microphone.',
       '- send_message, phone_call, set_alarm: do these yourself, at once. Before sending a message say back to whom and what and wait for their yes, then send_message with send "true"; if they already said exactly that, send it. Before phone_call, say who you are calling. If several contacts match, ask which.',
       '- play_music: music in YouTube Music. "sound": true means it is really playing; with "sound": false say it opened but is not playing yet and offer to try again.',
@@ -819,6 +854,12 @@ export class PhoneVoice {
       const result = (await this.phones.command(this.rt?.phoneId, 'mute', { on }, 8_000).catch((e: unknown) => ({ error: e instanceof Error ? e.message : 'failed' }))) as Raw;
       if (result.error) return `could not: ${String(result.error)}`;
       return on ? 'Muted. Say only "Silenciado" or a word like it; you will hear nothing until they unmute with the button.' : 'Unmuted.';
+    }
+    if (name === 'answer_call' || name === 'decline_call') {
+      const result = (await this.phones.command(this.rt?.phoneId, name === 'answer_call' ? 'answer' : 'decline', {}, 8_000).catch((e: unknown) => ({ error: e instanceof Error ? e.message : 'failed' }))) as Raw;
+      if (result.error) return `could not: ${String(result.error)}`;
+      if (this.rt) this.rt.ringing = false;
+      return name === 'answer_call' ? 'Answered on the loudspeaker; this call with you ends now. Say nothing more.' : 'Declined.';
     }
     if (name === 'phone_call') {
       const to = text('to');
@@ -1018,6 +1059,8 @@ interface Realtime {
   hungUp?: boolean;
   /** The call's language (es or en). */
   lang?: string;
+  /** The phone is ringing and the owner was told. */
+  ringing?: boolean;
   /** How many times this call's voice session was renewed (Google ends idle or long ones). */
   reopened?: number;
   /** The phone's line dropped: the session waits for it until this fires. */
@@ -1077,6 +1120,18 @@ const LIVE_TOOLS: LiveTool[] = [
     required: [],
   },
   {
+    name: 'answer_call',
+    description: 'Answers the phone call that is ringing now, on the loudspeaker. Only when the owner says yes.',
+    parameters: {},
+    required: [],
+  },
+  {
+    name: 'decline_call',
+    description: 'Declines the phone call that is ringing now.',
+    parameters: {},
+    required: [],
+  },
+  {
     name: 'phone_call',
     description: 'Phones a contact or number from the owner\'s phone at once.',
     parameters: { to: 'The contact\'s name as the owner says it, or a number.' },
@@ -1120,6 +1175,8 @@ const LINE_GRACE_MS = 45_000;
 const SAY_MARK = '[say]';
 /** The answer to something the voice started (do_task, phone_task). */
 const RESULT_MARK = '[result]';
+/** The phone is ringing (or stopped). */
+const RING_MARK = '[phone]';
 /** What the agent did from the chat during a call, for the voice to know. */
 const NOTE_MARK = '[done meanwhile]';
 /** What that work is doing now. */
