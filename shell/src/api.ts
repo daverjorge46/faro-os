@@ -167,18 +167,19 @@ export interface RootAudit {
 }
 
 export interface RootState {
-  /** 0 = ask every time, -1 = always trusted, otherwise the epoch-ms the trust window closes. */
+  /** 0 = ask every time, otherwise the epoch-ms the trust window closes (at most a day). */
   trustUntil: number;
   pending: RootRequest[];
-  rules: string[][];
+  /** Always-allow rules: that command, in that folder, with those very files. */
+  rules: Array<{ argv: string[]; cwd: string; files: Record<string, string> }>;
   audit: RootAudit[];
 }
 
 export const getRoot = () => call<RootState>('GET', '/api/root');
 export const answerRoot = (id: string, approve: boolean, remember = false) =>
   call<{ ok: true }>('POST', `/api/root/requests/${encodeURIComponent(id)}`, { approve, remember });
-export const setRootTrust = (minutes: number | 'always' | null) => call<RootState>('PATCH', '/api/root/trust', { minutes });
-export const removeRootRule = (argv: string[]) => call<RootState>('POST', '/api/root/rules/remove', { argv });
+export const setRootTrust = (minutes: number | null) => call<RootState>('PATCH', '/api/root/trust', { minutes });
+export const removeRootRule = (argv: string[], cwd: string) => call<RootState>('POST', '/api/root/rules/remove', { argv, cwd });
 
 /** Shell-style rendering of an argv, for display only. */
 export function formatCommand(argv: string[]): string {

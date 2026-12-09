@@ -789,16 +789,17 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
 
     if (route === 'PATCH /api/root/trust') {
       const { minutes } = await readJson(req);
-      if (minutes === 'always' || minutes === null) root.setTrust(minutes);
+      // There is no "trust forever": at most a day, then it asks again.
+      if (minutes === null) root.setTrust(null);
       else if (typeof minutes === 'number' && Number.isInteger(minutes) && minutes > 0 && minutes <= 24 * 60) root.setTrust(minutes);
-      else throw new HttpError(400, 'minutes must be a whole number up to 1440, "always" or null');
+      else throw new HttpError(400, 'minutes must be a whole number from 1 to 1440, or null');
       return sendJson(res, 200, root.snapshot());
     }
 
     if (route === 'POST /api/root/rules/remove') {
-      const { argv } = await readJson(req);
-      if (!isValidArgv(argv)) throw new HttpError(400, 'argv must be an array of strings');
-      root.removeRule(argv);
+      const { argv, cwd } = await readJson(req);
+      if (!isValidArgv(argv) || typeof cwd !== 'string') throw new HttpError(400, 'argv must be an array of strings, and cwd its folder');
+      root.removeRule(argv, cwd);
       return sendJson(res, 200, root.snapshot());
     }
 

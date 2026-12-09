@@ -139,8 +139,8 @@ Tests: `core/test/hub.test.ts`.
 ## Limits you should know
 
 - **Approved commands are fully trusted.** If you approve `faro-sudo bash -c '...'`, that script runs as root. Read what you approve. The approval dialog arms its buttons after a short pause so that a second tap cannot approve a command you have not seen.
-- **"Always trust" is unattended root.** With it, anything that manages to steer the agent gets root without you seeing a request. Prefer the one-hour window.
-- **An always-allowed command is matched exactly**, argument for argument. That is safe against variations, but a rule such as `bash /home/.../script.sh` is only as safe as the file it names, which the agent can edit.
+- **There is no "always trust".** A trust window lasts at most a day (an hour from the web); a "trust forever" saved by an older version counts as ask.
+- **An always-allowed command is matched exactly**, argument for argument, **in the same folder**, and **with the same files**: faro-root takes the SHA-256 of every file the command names that the agent could write (not owned by root, or writable by others) and the rule holds only while they are unchanged. faro-root checks them again just before running, so a script changed while you decided is refused. Rules saved by older versions (command only) were dropped and are asked again once.
 - **The agent's desktop and browser act on the internet as it.** Pages it opens can try to steer it (prompt injection). Its desktop and the shared browser are not signed in to your accounts unless you sign them in; once you do, the agent can act there as you.
 - **The engine's interface is an administrator surface.** Behind Faro's door only your devices reach it, and it can change the engine's configuration, run commands and approve the engine's own tool requests.
 - **Non-root commands run without asking.** The agent can read and send anything its own account can reach, including the model credentials the engine stores for it. An agent that has been steered can leak those or misuse your connected accounts without ever needing root.

@@ -307,12 +307,28 @@ test('root access: owner approval, always-allow rules, trust windows and audit',
   root.cancel(['systemctl', 'stop', 'caddy'], '/');
   assert.equal(root.listPending().length, 0);
 
-  root.removeRule(['systemctl', 'restart', 'caddy']);
+  // A rule is for that folder and those very files: a changed script, or another folder, asks again.
+  const script = root.request(['bash', '/home/agent/fix.sh'], '/home/agent', { '/home/agent/fix.sh': 'a'.repeat(64) });
+  root.decide(root.listPending()[0]!.id, true, true, 'Phone');
+  assert.equal((await script).allowed, true);
+  assert.equal((await root.request(['bash', '/home/agent/fix.sh'], '/home/agent', { '/home/agent/fix.sh': 'a'.repeat(64) })).reason, 'always-allow rule');
+  void root.request(['bash', '/home/agent/fix.sh'], '/home/agent', { '/home/agent/fix.sh': 'b'.repeat(64) });
+  void root.request(['bash', '/home/agent/fix.sh'], '/tmp', { '/home/agent/fix.sh': 'a'.repeat(64) });
+  assert.equal(root.listPending().length, 2, 'changed file or other folder: asked again');
+  root.cancel(['bash', '/home/agent/fix.sh'], '/home/agent');
+  root.cancel(['bash', '/home/agent/fix.sh'], '/tmp');
+  root.removeRule(['bash', '/home/agent/fix.sh'], '/home/agent');
+
+  root.removeRule(['systemctl', 'restart', 'caddy'], '/');
+  assert.deepEqual(root.rules(), []);
   root.setTrust(60, 1000);
   assert.equal(root.trustUntil(1000), 1000 + 3_600_000);
   assert.equal(root.trustUntil(1000 + 3_600_001), 0, 'the trust window closes by itself');
-  root.setTrust('always');
-  assert.equal(root.trustUntil(), TRUST_FOREVER);
+  // There is no "trust forever": one saved before means ask.
+  assert.throws(() => root.setTrust(0));
+  store.setMeta('root_trust_until', String(TRUST_FOREVER));
+  assert.equal(root.trustUntil(), 0);
+  root.setTrust(30);
   const trusted = await root.request(['rm', '-rf', '/var/cache/x'], '/');
   assert.equal(trusted.allowed, true);
   root.recordExit(trusted.auditId, 0);
@@ -320,7 +336,7 @@ test('root access: owner approval, always-allow rules, trust windows and audit',
   assert.equal(root.trustUntil(), 0);
 
   const audit = root.audit();
-  assert.deepEqual(audit.map((entry) => entry.decision), ['trusted', 'rule', 'approved', 'denied']);
+  assert.deepEqual(audit.map((entry) => entry.decision), ['trusted', 'rule', 'approved', 'rule', 'approved', 'denied']);
   assert.equal(audit[0]?.exitCode, 0);
   assert.equal(audit[2]?.decidedBy, 'Phone');
   assert.ok(changes > 5);

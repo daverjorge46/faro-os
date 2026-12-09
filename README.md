@@ -36,7 +36,7 @@ Faro opens on its own chat with the agent, built for a phone first, with five se
 Around the agent:
 
 - **One door, opened by a passkey.** HTTPS on your own domain, no passwords. Sign-in with Google can be turned on for an administrator and the people they add. Devices are enrolled with a single-use code or a QR code.
-- **Root, with your say.** The agent runs as its own unprivileged account. When it needs root it asks, and the request appears on top of whatever you are looking at: allow it once, always allow that exact command, or deny it. Every request is logged.
+- **Root, with your say.** The agent runs as its own unprivileged account. When it needs root it asks, and the request appears on top of whatever you are looking at: allow it once, always allow that exact command (in that folder, with those very files), or deny it. Every request is logged.
 - **Secrets without the chat.** When the agent needs a password (a mail app password, say), you type it in a card or in the key vault; it never appears in the conversation.
 - **Your accounts.** A ChatGPT or Claude subscription, free tiers or API keys; the engine moves to the next model when one fails. A vault keeps API keys encrypted on the server.
 - **Your cloud storage.** Google Drive, Dropbox or OneDrive, connected by you through the shared browser (with [rclone](https://rclone.org)); the agent asks before deleting or overwriting anything.

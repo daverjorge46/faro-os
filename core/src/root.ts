@@ -10,21 +10,50 @@ import type { Store } from './store.ts';
  * `faro-sudo <command>`, which reaches the faro-root daemon; that daemon asks
  * this module for a decision over a private Unix socket and executes only on
  * "allowed". A decision comes from one of three places, checked in order:
- * an active trust window, an "always allow" rule for that exact command, or
- * the owner answering the request from a signed-in device.
+ * a trust window (at most a day; there is no "trust forever"), an "always
+ * allow" rule for that exact command in that folder with those very files
+ * (faro-root reports the fingerprint of every file in the command that the
+ * agent could have changed: a changed script asks again), or the owner
+ * answering the request from a signed-in device.
  */
 
 const APPROVAL_TIMEOUT_MS = 5 * 60 * 1000;
 const MAX_PENDING = 20;
 const MAX_ARGV_BYTES = 32 * 1024;
 const AUDIT_KEEP = 500;
-/** Sentinel for "trust until I turn it off". */
+/** What "trust until I turn it off" was saved as before it was removed: now it means ask. */
 export const TRUST_FOREVER = -1;
+const MAX_TRUST_MINUTES = 24 * 60;
+
+/** Files the command uses that the agent could change, by path: their SHA-256 (from faro-root). */
+export type RootFiles = Record<string, string>;
+
+export interface RootRule {
+  argv: string[];
+  cwd: string;
+  files: RootFiles;
+}
+
+function ruleKey(argv: string[], cwd: string, files: RootFiles): string {
+  const sorted = Object.fromEntries(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)));
+  return JSON.stringify({ argv, cwd, files: sorted });
+}
+
+export function isValidFiles(value: unknown): value is RootFiles {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Object.keys(value).length <= 64 &&
+    Object.entries(value).every(([path, hash]) => path.startsWith('/') && path.length < 4096 && typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash))
+  );
+}
 
 export interface RootRequest {
   id: string;
   argv: string[];
   cwd: string;
+  files: RootFiles;
   createdAt: number;
   expiresAt: number;
 }
@@ -62,7 +91,8 @@ export class RootAccess {
   constructor(store: Store) {
     this.store = store;
     store.db.exec(`
-      CREATE TABLE IF NOT EXISTS root_rules (argv TEXT PRIMARY KEY, created_at INTEGER NOT NULL);
+      DROP TABLE IF EXISTS root_rules;
+      CREATE TABLE IF NOT EXISTS root_rules_v2 (key TEXT PRIMARY KEY, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS root_audit (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         argv TEXT NOT NULL,
@@ -86,31 +116,36 @@ export class RootAccess {
 
   // ---- policy -----------------------------------------------------------
 
-  /** 0 = ask every time, TRUST_FOREVER = always trusted, otherwise an epoch-ms deadline. */
+  /** 0 = ask every time, otherwise the epoch-ms deadline of the trust window (a saved "forever" asks). */
   trustUntil(now = Date.now()): number {
     const value = Number(this.store.getMeta('root_trust_until') ?? 0);
-    if (value === TRUST_FOREVER) return TRUST_FOREVER;
     return value > now ? value : 0;
   }
 
-  setTrust(minutes: number | 'always' | null, now = Date.now()): void {
-    const value = minutes === 'always' ? TRUST_FOREVER : minutes ? now + minutes * 60_000 : 0;
+  setTrust(minutes: number | null, now = Date.now()): void {
+    if (minutes !== null && !(Number.isInteger(minutes) && minutes > 0 && minutes <= MAX_TRUST_MINUTES)) throw new Error('a trust window is 1 to 1440 minutes');
+    const value = minutes ? now + minutes * 60_000 : 0;
     this.store.setMeta('root_trust_until', String(value));
     this.changed();
   }
 
-  rules(): string[][] {
-    const rows = this.store.db.prepare('SELECT argv FROM root_rules ORDER BY created_at').all() as { argv: string }[];
-    return rows.map((row) => JSON.parse(row.argv) as string[]);
+  rules(): RootRule[] {
+    const rows = this.store.db.prepare('SELECT key FROM root_rules_v2 ORDER BY created_at').all() as { key: string }[];
+    return rows.map((row) => JSON.parse(row.key) as RootRule);
   }
 
-  removeRule(argv: string[]): void {
-    this.store.db.prepare('DELETE FROM root_rules WHERE argv = ?').run(JSON.stringify(argv));
+  /** Removes every rule for that command in that folder (whatever its files were). */
+  removeRule(argv: string[], cwd: string): void {
+    for (const rule of this.rules()) {
+      if (rule.cwd === cwd && JSON.stringify(rule.argv) === JSON.stringify(argv)) {
+        this.store.db.prepare('DELETE FROM root_rules_v2 WHERE key = ?').run(ruleKey(rule.argv, rule.cwd, rule.files));
+      }
+    }
     this.changed();
   }
 
-  private hasRule(argv: string[]): boolean {
-    return !!this.store.db.prepare('SELECT 1 FROM root_rules WHERE argv = ?').get(JSON.stringify(argv));
+  private hasRule(argv: string[], cwd: string, files: RootFiles): boolean {
+    return !!this.store.db.prepare('SELECT 1 FROM root_rules_v2 WHERE key = ?').get(ruleKey(argv, cwd, files));
   }
 
   // ---- audit ------------------------------------------------------------
@@ -148,17 +183,17 @@ export class RootAccess {
   // ---- requests ---------------------------------------------------------
 
   listPending(): RootRequest[] {
-    return [...this.pending.values()].map(({ id, argv, cwd, createdAt, expiresAt }) => ({ id, argv, cwd, createdAt, expiresAt }));
+    return [...this.pending.values()].map(({ id, argv, cwd, files, createdAt, expiresAt }) => ({ id, argv, cwd, files, createdAt, expiresAt }));
   }
 
   /** Resolves once the command is allowed or refused. Never rejects. */
-  request(argv: string[], cwd: string): Promise<{ allowed: boolean; reason: string; auditId: number }> {
+  request(argv: string[], cwd: string, files: RootFiles = {}): Promise<{ allowed: boolean; reason: string; auditId: number }> {
     if (this.trustUntil() !== 0) {
       const auditId = this.record(argv, cwd, 'trusted', null);
       this.changed();
       return Promise.resolve({ allowed: true, reason: 'trust window active', auditId });
     }
-    if (this.hasRule(argv)) {
+    if (this.hasRule(argv, cwd, files)) {
       const auditId = this.record(argv, cwd, 'rule', null);
       this.changed();
       return Promise.resolve({ allowed: true, reason: 'always-allow rule', auditId });
@@ -175,7 +210,7 @@ export class RootAccess {
         resolve({ allowed: false, reason: 'the owner did not answer in time', auditId });
         this.changed();
       }, APPROVAL_TIMEOUT_MS);
-      this.pending.set(id, { id, argv, cwd, createdAt: now, expiresAt: now + APPROVAL_TIMEOUT_MS, settle: resolve, timer });
+      this.pending.set(id, { id, argv, cwd, files, createdAt: now, expiresAt: now + APPROVAL_TIMEOUT_MS, settle: resolve, timer });
       this.changed();
     });
   }
@@ -199,8 +234,8 @@ export class RootAccess {
     this.pending.delete(id);
     if (approve && remember) {
       this.store.db
-        .prepare('INSERT OR IGNORE INTO root_rules (argv, created_at) VALUES (?, ?)')
-        .run(JSON.stringify(entry.argv), Date.now());
+        .prepare('INSERT OR IGNORE INTO root_rules_v2 (key, created_at) VALUES (?, ?)')
+        .run(ruleKey(entry.argv, entry.cwd, entry.files), Date.now());
     }
     const auditId = this.record(entry.argv, entry.cwd, approve ? 'approved' : 'denied', deviceName);
     entry.settle({ allowed: approve, reason: approve ? 'approved by the owner' : 'denied by the owner', auditId });
@@ -237,7 +272,7 @@ export function startRootSocket(root: RootAccess, socketPath: string): http.Serv
         res.writeHead(status, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(body));
       };
-      let body: { argv?: unknown; cwd?: unknown; auditId?: unknown; exitCode?: unknown };
+      let body: { argv?: unknown; cwd?: unknown; files?: unknown; auditId?: unknown; exitCode?: unknown };
       try {
         body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as typeof body;
       } catch {
@@ -247,11 +282,13 @@ export function startRootSocket(root: RootAccess, socketPath: string): http.Serv
         if (!isValidArgv(body.argv)) return reply(400, { error: 'argv must be a non-empty array of strings' });
         const argv = body.argv;
         const cwd = typeof body.cwd === 'string' && body.cwd.startsWith('/') ? body.cwd : '/';
+        if (body.files !== undefined && !isValidFiles(body.files)) return reply(400, { error: 'files must map paths to SHA-256 fingerprints' });
+        const files = (body.files ?? {}) as RootFiles;
         let answered = false;
         res.on('close', () => {
           if (!answered) root.cancel(argv, cwd);
         });
-        void root.request(argv, cwd).then((outcome) => {
+        void root.request(argv, cwd, files).then((outcome) => {
           answered = true;
           reply(200, outcome);
         });

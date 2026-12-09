@@ -43,9 +43,9 @@ function InviteCard({ invite }: { invite: Invite }) {
 }
 
 function RootSection({ root, agentName, onChange, onError }: { root: RootState; agentName: string; onChange: (next: RootState) => void; onError: (cause: unknown) => void }) {
-  const mode = root.trustUntil === -1 ? 'always' : root.trustUntil > 0 ? 'hour' : 'ask';
-  const choose = (minutes: number | 'always' | null) => {
-    if (minutes === 'always' && !confirm(fill(t.trustAlwaysWarning, { agent: agentName }))) return;
+  // There is no "trust forever": at most an hour here (a day through the API), then it asks again.
+  const mode = root.trustUntil > 0 ? 'hour' : 'ask';
+  const choose = (minutes: number | null) => {
     setRootTrust(minutes).then(onChange).catch(onError);
   };
   return (
@@ -58,21 +58,21 @@ function RootSection({ root, agentName, onChange, onError }: { root: RootState; 
         <button role="radio" aria-checked={mode === 'hour'} onClick={() => choose(60)}>
           {t.trustHour}
         </button>
-        <button role="radio" aria-checked={mode === 'always'} onClick={() => choose('always')}>
-          {t.trustAlways}
-        </button>
       </div>
       {mode === 'hour' && <p className="muted small">{fill(t.trustActiveUntil, { date: formatDate(root.trustUntil) })}</p>}
-      {mode === 'always' && <p className="warning small">{fill(t.trustAlwaysWarning, { agent: agentName })}</p>}
+      <p className="muted small">{t.rulesNote}</p>
 
       {root.rules.length > 0 && (
         <>
           <h4>{t.rules}</h4>
           <ul className="commands">
-            {root.rules.map((argv) => (
-              <li key={JSON.stringify(argv)}>
-                <code>{formatCommand(argv)}</code>
-                <button className="link danger" onClick={() => removeRootRule(argv).then(onChange).catch(onError)}>
+            {root.rules.map((rule) => (
+              <li key={JSON.stringify(rule)}>
+                <div>
+                  <code>{formatCommand(rule.argv)}</code>
+                  <p className="muted small">{fill(t.ruleWhere, { cwd: rule.cwd, files: String(Object.keys(rule.files).length) })}</p>
+                </div>
+                <button className="link danger" onClick={() => removeRootRule(rule.argv, rule.cwd).then(onChange).catch(onError)}>
                   {t.remove}
                 </button>
               </li>

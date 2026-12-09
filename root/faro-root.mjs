@@ -11,6 +11,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import path from 'node:path';
 
 const LISTEN = process.env.FARO_ROOT_LISTEN ?? '/run/faro-root/exec.sock';
 const CORE_SOCKET = process.env.FARO_CORE_SOCKET ?? '/run/faro/core.sock';
@@ -21,6 +23,44 @@ const CHILD_ENV = {
   LANG: 'C.UTF-8',
   DEBIAN_FRONTEND: 'noninteractive',
 };
+
+const MAX_FILE_BYTES = 16 * 1024 * 1024;
+
+/**
+ * The files a command uses that the agent could have written (not owned by root, or writable by
+ * others): each one's SHA-256, so an "always allow" rule holds only while they stay as approved.
+ * A file that cannot be read is fingerprinted as such, so it never matches a rule.
+ */
+function filesOf(argv, cwd) {
+  const out = {};
+  for (const part of argv) {
+    if (!part || part.startsWith('-') || part.length > 4096) continue;
+    // "--file=/x" style arguments count too.
+    const value = part.includes('=') && !part.startsWith('/') ? part.slice(part.indexOf('=') + 1) : part;
+    if (!value || (!value.startsWith('/') && !value.startsWith('.') && !value.includes('/'))) continue;
+    const full = path.resolve(cwd, value);
+    let stat;
+    try {
+      stat = fs.statSync(full);
+    } catch {
+      continue;
+    }
+    if (!stat.isFile()) continue;
+    const agentCouldWrite = stat.uid !== 0 || (stat.mode & 0o022) !== 0;
+    if (!agentCouldWrite) continue;
+    if (stat.size > MAX_FILE_BYTES) {
+      out[full] = '0'.repeat(64);
+      continue;
+    }
+    try {
+      out[full] = createHash('sha256').update(fs.readFileSync(full)).digest('hex');
+    } catch {
+      out[full] = '0'.repeat(64);
+    }
+    if (Object.keys(out).length >= 64) break;
+  }
+  return out;
+}
 
 function askCore(path, body, signal) {
   return new Promise((resolve, reject) => {
@@ -83,17 +123,28 @@ function handle(socket) {
       return socket.end();
     }
     const { argv } = request;
+    if (!Array.isArray(argv) || argv.length === 0 || !argv.every((part) => typeof part === 'string')) {
+      send({ t: 'denied', reason: 'malformed request' });
+      return socket.end();
+    }
     const cwd = typeof request.cwd === 'string' && request.cwd.startsWith('/') && fs.existsSync(request.cwd) ? request.cwd : '/';
 
     let decision;
+    let files = {};
     try {
-      decision = await askCore('/request', { argv, cwd }, abort.signal);
+      files = filesOf(argv, cwd);
+      decision = await askCore('/request', { argv, cwd, files }, abort.signal);
     } catch {
       send({ t: 'denied', reason: 'Faro OS core is not reachable, so nobody can approve this' });
       return socket.end();
     }
     if (decision.allowed !== true) {
       send({ t: 'denied', reason: decision.reason ?? decision.error ?? 'denied' });
+      return socket.end();
+    }
+    // What runs is what was approved: a file changed while the owner was deciding is refused.
+    if (JSON.stringify(filesOf(argv, cwd)) !== JSON.stringify(files)) {
+      send({ t: 'denied', reason: 'a file of the command changed after it was approved; ask again' });
       return socket.end();
     }
 
