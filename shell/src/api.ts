@@ -195,6 +195,8 @@ export interface UpdateStatus {
   updating: boolean;
   /** False when this install has no update unit: it must be updated from the server console. */
   canUpdate: boolean;
+  /** Set in a hosted container: who installs its updates (a new image). */
+  managedBy?: string | null;
   checkedAt: number | null;
   error: string | null;
   /** The last update's check of the release signature (absent before the first signed update). */

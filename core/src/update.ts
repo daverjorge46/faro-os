@@ -58,10 +58,13 @@ export class Updater {
   private latest: LatestVersion | null = null;
   private checkedAt = 0;
   private lastError = '';
+  /** Set in a hosted container: its updates arrive as a new image, installed by the host, never from here. */
+  private readonly managedBy: string | null;
 
-  constructor(options: { versionFile: string | null; flagFile: string | null; fetchLatest?: FetchLatest }) {
+  constructor(options: { versionFile: string | null; flagFile: string | null; fetchLatest?: FetchLatest; managedBy?: string | null }) {
     this.versionFile = options.versionFile;
     this.flagFile = options.flagFile;
+    this.managedBy = options.managedBy ?? null;
     this.fetchLatest = options.fetchLatest ?? fetchLatestFromGitHub();
   }
 
@@ -83,6 +86,9 @@ export class Updater {
 
   async status(force = false, now = Date.now()) {
     const installed = this.installed();
+    if (this.managedBy) {
+      return { installed, latest: null, available: false, updating: false, canUpdate: false, managedBy: this.managedBy, checkedAt: null, error: null };
+    }
     if (installed && (force || now - this.checkedAt > CHECK_INTERVAL_MS)) {
       this.checkedAt = now;
       try {
@@ -99,6 +105,7 @@ export class Updater {
       updating: this.updating(),
       /** False on installs without the update unit (development, or installed before it existed). */
       canUpdate: !!installed && !!this.flagFile,
+      managedBy: null,
       checkedAt: this.checkedAt || null,
       error: this.lastError || null,
     };
@@ -106,7 +113,7 @@ export class Updater {
 
   /** Asks the root-owned update unit to run. Returns false when this install cannot update itself. */
   request(): boolean {
-    if (!this.flagFile || !this.installed()) return false;
+    if (this.managedBy || !this.flagFile || !this.installed()) return false;
     fs.writeFileSync(this.flagFile, `${new Date().toISOString()}\n`, { mode: 0o600 });
     return true;
   }

@@ -51,6 +51,18 @@ jobs:
       - run: for f in install/install.sh install/update.sh install/templates/faro install/templates/faro-sudo; do bash -n "$f"; done
       - run: node --check root/faro-root.mjs && node --check root/faro-sudo.mjs && node --check shell/public/overlay.js && node --check install/templates/migrate-engine-config.mjs && node --check install/templates/notes.mjs
 
+  container:
+    name: container image (YoYoClaw)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: for f in docker/entrypoint.sh docker/faro docker/bin/* docker/smoke-test.sh; do bash -n "$f"; done
+      - name: Build
+        run: docker build -f docker/Dockerfile -t yoyoclaw-faro:ci --build-arg FARO_COMMIT=${{ github.sha }} --build-arg FARO_REPO=${{ github.repository }} .
+      - name: Boot and check
+        run: docker/smoke-test.sh yoyoclaw-faro:ci
+      - run: docker image ls yoyoclaw-faro:ci
+
   phone:
     name: Faro Phone (Android build and lint)
     runs-on: ubuntu-latest

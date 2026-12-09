@@ -1,0 +1,11 @@
+#!/bin/bash
+# Stands in for the systemd path units of a server install: runs a command whenever a
+# request file shows up. Usage: watch-requests <glob> <command...>
+set -uo pipefail
+pattern="$1"; shift
+shopt -s nullglob
+while true; do
+  files=($pattern)
+  if (( ${#files[@]} )); then "$@" || true; fi
+  sleep 1
+done

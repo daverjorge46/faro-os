@@ -1,0 +1,4 @@
+#!/bin/bash
+# Settings → Restart the engine: faro-core leaves a request, this restarts the engine once.
+rm -f /run/faro/engine-restart-requested
+exec supervisorctl -c /etc/supervisor/faro.conf restart faro-engine

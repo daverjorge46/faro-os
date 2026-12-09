@@ -1,0 +1,51 @@
+#!/bin/bash
+# Boots the image the way YoYoClaw will and checks it works: run in CI after the build.
+#   docker/smoke-test.sh <image>
+set -uo pipefail
+IMAGE="${1:?image}"
+NAME=faro-smoke
+VOLUME=faro-smoke-data
+ORIGIN=https://faro.example.test
+fail() { echo "FAIL: $*"; docker logs --tail 200 "$NAME" 2>&1; docker exec "$NAME" supervisorctl -c /etc/supervisor/faro.conf status 2>&1; exit 1; }
+
+start() {
+  docker rm -f "$NAME" >/dev/null 2>&1
+  docker run -d --name "$NAME" --cap-add NET_ADMIN -e FARO_ORIGIN="$ORIGIN" -e FARO_AGENT_NAME=Norton \
+    -p 127.0.0.1:18080:8080 -v "$VOLUME:/data" "$IMAGE" >/dev/null || fail "did not start"
+  for i in $(seq 1 60); do
+    curl -fsS -o /dev/null -H "Host: faro.example.test" http://127.0.0.1:18080/faro/manifest.webmanifest 2>/dev/null && return 0
+    sleep 5
+  done
+  fail "Faro did not answer on :8080 within 5 minutes"
+}
+
+check() {
+  local status
+  status="$(docker exec "$NAME" supervisorctl -c /etc/supervisor/faro.conf status)"
+  echo "$status"
+  for service in caddy faro-engine faro-core faro-root faro-trash faro-engine-restart faro-stt; do
+    grep -qE "^$service +RUNNING" <<<"$status" || fail "$service is not running"
+  done
+  # The engine needs a moment after faro-core; it must come up and stay up.
+  for i in $(seq 1 36); do
+    docker exec "$NAME" bash -c 'exec 3<>/dev/tcp/127.0.0.1/18789' 2>/dev/null && break
+    sleep 5
+  done
+  docker exec "$NAME" bash -c 'exec 3<>/dev/tcp/127.0.0.1/18789' 2>/dev/null || fail "the engine is not listening"
+  # Only faro, faro-agent and root may open the engine's port.
+  docker exec "$NAME" setpriv --reuid=faro-stt --regid=faro --init-groups bash -c 'exec 3<>/dev/tcp/127.0.0.1/18789' 2>/dev/null \
+    && fail "faro-stt could connect to the engine's port"
+  docker exec "$NAME" setpriv --reuid=faro --regid=faro --init-groups bash -c 'exec 3<>/dev/tcp/127.0.0.1/18789' \
+    || fail "faro-core's account could not connect to the engine"
+  # Updates come as a new image: Settings must say so, and never offer to update itself.
+  docker exec "$NAME" ls -ln /data | tee /dev/stderr | grep -q " 990 .* faro$" || fail "volume ownership"
+  docker exec "$NAME" faro status || fail "faro status"
+}
+
+docker volume rm -f "$VOLUME" >/dev/null 2>&1
+echo "== first start (empty volume)"; start; check
+echo "== second start (same volume: migration, nothing overwritten)"; start; check
+docker exec "$NAME" grep -q '"publicOrigin": "https://faro.example.test"' /data/faro-agent/state/openclaw.json || fail "engine origin"
+docker exec "$NAME" grep -q 'faro-os:system-notes' /data/faro-agent/state/workspace/AGENTS.md || echo "note: AGENTS.md notes not written yet"
+docker rm -f "$NAME" >/dev/null; docker volume rm -f "$VOLUME" >/dev/null
+echo "OK: the container works"

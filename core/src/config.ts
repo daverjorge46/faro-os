@@ -40,6 +40,8 @@ export interface Config {
   updateApi: string;
   /** Flag file the root-owned update unit watches. Null when this install cannot update itself. */
   updateFlag: string | null;
+  /** Who installs updates when this runs as a hosted container (for example "YoYoClaw"); null on a server of your own. */
+  managedBy: string | null;
   /** Local development: plain http on localhost, relaxed cookie prefix. */
   dev: boolean;
 }
@@ -81,6 +83,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     versionFile: env.FARO_VERSION_FILE?.trim() || (dev ? null : '/opt/faro/VERSION'),
     updateApi: env.FARO_UPDATE_API?.trim().replace(/\/+$/, '') || 'https://api.github.com',
     updateFlag: env.FARO_UPDATE_FLAG?.trim() || (dev ? null : '/run/faro/update-requested'),
+    managedBy: env.FARO_MANAGED_BY?.trim().slice(0, 40) || null,
     dev,
   };
 }

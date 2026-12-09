@@ -1,0 +1,11 @@
+#!/bin/bash
+# Starts the engine as faro-agent with its local password, read here (as root) from the volume.
+set -euo pipefail
+set -a
+. /data/etc/engine.env
+set +a
+export HOME=/var/lib/faro-agent OPENCLAW_STATE_DIR=/var/lib/faro-agent/state \
+  PATH=/opt/faro/node/bin:/var/lib/faro-agent/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+cd /var/lib/faro-agent
+exec setpriv --reuid=faro-agent --regid=faro-agent --init-groups --no-new-privs \
+  /opt/faro/engine/node_modules/.bin/openclaw gateway run

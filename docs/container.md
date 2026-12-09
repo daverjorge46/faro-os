@@ -1,0 +1,77 @@
+# Faro OS as a container (YoYoClaw)
+
+One container per person. The image holds only code; everything the person owns lives in one
+volume mounted at `/data`. A new version is a new image started on the same volume.
+
+```bash
+docker build -f docker/Dockerfile -t yoyoclaw-faro:<version> .
+
+docker run -d --name faro-<person> \
+  --cap-add NET_ADMIN \
+  -e FARO_ORIGIN=https://<person>.yoyo-claw.com \
+  -e FARO_AGENT_NAME=Norton \
+  -p 127.0.0.1:<port>:8080 \
+  -v faro-<person>:/data \
+  --restart unless-stopped \
+  yoyoclaw-faro:<version>
+
+docker exec -it faro-<person> faro enroll   # first device (or recovery)
+```
+
+## What the host provides
+
+| | |
+|---|---|
+| `FARO_ORIGIN` | Required. The https address the person opens. Sign-in passkeys are bound to this host name, so **each person needs a host name of their own** (a subdomain), not a path under a shared one. |
+| `FARO_SYSTEM_NAME` | Default `YoYoClaw`. The person can rename it in Settings. |
+| `FARO_AGENT_NAME` | Default `Lumen`. Used only when the volume is new. |
+| `FARO_MANAGED_BY` | Default `YoYoClaw`. Settings shows "YoYoClaw installs updates for you" instead of an update button. |
+| `FARO_STT_MODEL` | Optional faster-whisper model (default `small`). |
+| TLS | The host's proxy (nginx) terminates HTTPS and forwards to the container's port 8080, setting `X-Forwarded-For`. Publish 8080 on the host's loopback only. |
+| `NET_ADMIN` | Lets the container guard the engine's port inside its own network (see below). Without it the container still runs, but speech to text stays off. |
+
+Pass only these settings as environment variables: every service in the container inherits them.
+Secrets are never passed in the environment; the engine's local password is created in the volume
+on first start.
+
+## Inside
+
+supervisord runs the same services a server runs under systemd, each as its own account with
+the same ids in every image (`faro` 990, `faro-agent` 991, `faro-stt` 992):
+
+| Service | Account | Notes |
+|---|---|---|
+| `caddy` | caddy | Plain-HTTP door on :8080 (see below). |
+| `faro-engine` | faro-agent | OpenClaw on loopback :18789. Started by `run-engine`, which reads the password as root and drops privileges, so no other service inherits it. |
+| `faro-core` | faro | Sign-in, devices, the bridge. Loopback :8787. |
+| `faro-root` | root | Runs owner-approved commands, as root **of this container** only. Packages it installs last until the next image. |
+| `faro-browser` | faro-agent | Shared Chrome (amd64 images only). |
+| `faro-stt` | faro-stt | Speech to text; models downloaded into the volume on first use. |
+| `faro-trash`, `faro-engine-restart` | faro-agent, root | Stand in for the systemd path units. |
+
+The public door is Caddy on :8080 in plain HTTP (`docker/Caddyfile`): it takes the client's
+address from the host proxy (private ranges only) and forwards to faro-core.
+
+The engine trusts the identity faro-core states, so only faro-core, the agent and root may open
+its port: the entrypoint applies the same nftables rule as a server (`meta skuid`), in the
+container's own network namespace. If it cannot (no `NET_ADMIN`), speech to text is not started,
+because it would be the one other account able to reach the port.
+
+## The volume
+
+| Path | Owner | What |
+|---|---|---|
+| `/data/etc` | root 0700 | the engine's local password |
+| `/data/faro` | faro 0700 | Faro's database: devices, settings, vault, usage |
+| `/data/faro-agent` | faro-agent 0700 | the agent's home; `state/` is the engine's state (memory, sessions, workspace) |
+| `/data/faro-skills`, `/data/faro-inbox` | faro:faro-agent | skills handed to the agent; files attached in chat |
+| `/data/faro-stt` | faro-stt | speech models |
+
+Backing up a person is backing up their volume (with the container stopped, or a snapshot).
+
+## Differences from a server install
+
+- No self-update: the image is the update. Settings says who installs updates.
+- No Faro Phone build per container: one signed app for everyone (planned).
+- No SSH, firewall or unattended upgrades inside: the host owns those.
+- The CI job `container` builds the image and boots it twice on one volume (`docker/smoke-test.sh`).

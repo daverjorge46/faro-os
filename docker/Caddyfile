@@ -1,0 +1,18 @@
+# Faro OS in a container: TLS is the host's (YoYoClaw's nginx), so Caddy is a plain HTTP door
+# on :8080 in front of faro-core, which listens on the container's loopback only.
+{
+	admin off
+	auto_https off
+	servers {
+		# The client's address as the host proxy saw it; a header from anyone else is ignored.
+		trusted_proxies static private_ranges
+		client_ip_headers X-Forwarded-For X-Real-IP
+	}
+}
+
+:8080 {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8787 {
+		flush_interval -1
+	}
+}

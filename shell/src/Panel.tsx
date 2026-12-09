@@ -170,20 +170,21 @@ function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | n
         </p>
       )}
       {update.installed && !update.available && update.latest && <p className="wizard-ok">{t.updateUpToDate}</p>}
-      {!update.canUpdate && (
+      {update.managedBy && <p className="muted small">{fill(t.updateManaged, { name: update.managedBy })}</p>}
+      {!update.canUpdate && !update.managedBy && (
         <>
           <p className="muted small">{t.updateManual}</p>
           <pre className="command">{`cd faro-os && git pull\nsudo ./install/install.sh --domain ${location.hostname}`}</pre>
         </>
       )}
-      <div className="approval-actions">
+      {!update.managedBy && <div className="approval-actions">
         <button className="button" disabled={busy || !update.installed} onClick={() => run(checkUpdate)}>
           {t.updateCheck}
         </button>
         <button className="button primary" disabled={busy || !update.available || !update.canUpdate} onClick={() => confirm(t.updateConfirm) && run(applyUpdate)}>
           {t.updateNow}
         </button>
-      </div>
+      </div>}
     </section>
   );
 }

@@ -102,7 +102,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   const flows = new Map<string, Flow>();
   const root = new RootAccess(store);
   const rootSocket = config.rootSocket ? startRootSocket(root, config.rootSocket) : null;
-  const updater = new Updater({ versionFile: config.versionFile, flagFile: config.updateFlag, fetchLatest: options.fetchLatest ?? fetchLatestFromGitHub(config.updateApi) });
+  const updater = new Updater({ versionFile: config.versionFile, flagFile: config.updateFlag, fetchLatest: options.fetchLatest ?? fetchLatestFromGitHub(config.updateApi), managedBy: config.managedBy });
   const vault = new Vault(store, config.dataDir);
   const brain = new Brain({ store, dataDir: config.dataDir, agentSkillsDir: config.agentSkillsDir, defaultSkillsDir: config.defaultSkillsDir, author: { name: 'Faro OS', email: `faro@${config.rpId}` }, ...options.brain });
   brain.exportSkills();

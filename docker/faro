@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Local administration inside the container, as the faro account:
+#   docker exec -it <container> faro enroll
+set -euo pipefail
+[[ $EUID -eq 0 ]] || { echo "Run it as root: docker exec -it <container> faro $*" >&2; exit 1; }
+set -a
+. /etc/faro/faro.env
+set +a
+cd /opt/faro/core
+exec setpriv --reuid=faro --regid=faro --init-groups --no-new-privs \
+  /opt/faro/node/bin/node --disable-warning=ExperimentalWarning src/cli.ts "$@"

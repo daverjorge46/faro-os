@@ -1,0 +1,143 @@
+#!/bin/bash
+# Faro OS container start: prepares the /data volume and the configuration from the environment,
+# then hands over to supervisord. Safe on every start: it never overwrites what the person made.
+#
+# Environment (set by the host, YoYoClaw's provisioner):
+#   FARO_ORIGIN        https://<their-host>   (required: sign-in passkeys are bound to this host)
+#   FARO_SYSTEM_NAME   default "YoYoClaw"      (editable later in Settings)
+#   FARO_AGENT_NAME    default "Lumen"         (editable later in Settings)
+#   FARO_MANAGED_BY    default "YoYoClaw"      (who installs updates: shown in Settings)
+#   FARO_STT_MODEL     optional, faster-whisper model name (default "small")
+set -euo pipefail
+
+log() { printf '[faro-entrypoint] %s\n' "$*"; }
+die() { printf '[faro-entrypoint] error: %s\n' "$*" >&2; exit 1; }
+
+[[ $EUID -eq 0 ]] || die "the container must start as root; each service drops to its own account."
+
+FARO_ORIGIN="${FARO_ORIGIN:-}"
+FARO_ORIGIN="${FARO_ORIGIN%/}"
+[[ "$FARO_ORIGIN" =~ ^https://([a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+)(:[0-9]{1,5})?$ ]] \
+  || die "FARO_ORIGIN must be https://<hostname> (lowercase), the address people open. Got: '${FARO_ORIGIN}'"
+DOMAIN="${BASH_REMATCH[1]}"
+SYSTEM_NAME="${FARO_SYSTEM_NAME:-YoYoClaw}"
+AGENT_NAME="${FARO_AGENT_NAME:-Lumen}"
+MANAGED_BY="${FARO_MANAGED_BY:-YoYoClaw}"
+for value in "$SYSTEM_NAME" "$AGENT_NAME" "$MANAGED_BY"; do
+  [[ "$value" =~ ^[^\"\'\\\$\`|]{1,40}$ ]] || die "names must be 1-40 characters without quotes, backslashes, |, \$ or backticks."
+done
+[[ -d /data ]] || die "no /data volume."
+
+# --- The volume: one directory per account, as /var/lib/* on a server ---------------------
+# Ownership is set on each directory itself (not recursively): what is inside is the services' own.
+mkvol() { # path owner group mode
+  [[ -d "$1" ]] || mkdir -p "$1"
+  chown "$2:$3" "$1"
+  chmod "$4" "$1"
+}
+mkvol /data/etc root root 0700
+mkvol /data/faro faro faro 0700
+mkvol /data/faro-agent faro-agent faro-agent 0700
+mkvol /data/faro-agent/state faro-agent faro-agent 0700
+mkvol /data/faro-skills faro faro-agent 2750
+mkvol /data/faro-inbox faro faro-agent 2750
+mkvol /data/faro-inbox/trash-requests faro faro-agent 2770
+mkvol /data/faro-stt faro-stt faro 0750
+mkvol /run/faro faro faro 0750
+mkvol /run/faro-root root faro-agent 0750
+mkvol /run/faro-stt faro-stt faro 0750
+
+# The engine's internal clients authenticate with this local secret; it never leaves the volume's root-only directory.
+if [[ ! -s /data/etc/engine.env ]]; then
+  ( umask 077; printf 'OPENCLAW_GATEWAY_PASSWORD=%s\n' "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" > /data/etc/engine.env )
+  log "created the engine's local password"
+fi
+chmod 0600 /data/etc/engine.env
+
+# --- Faro's own settings: from the environment, on every start -----------------------------
+cat > /etc/faro/faro.env <<ENV
+FARO_ORIGIN=$FARO_ORIGIN
+FARO_HOST=127.0.0.1
+FARO_PORT=8787
+FARO_DATA_DIR=/var/lib/faro
+FARO_SHELL_DIR=/opt/faro/shell
+FARO_ENGINE_URL=ws://127.0.0.1:18789
+FARO_ENGINE_USER=owner@faro.local
+FARO_SYSTEM_NAME="$SYSTEM_NAME"
+FARO_AGENT_NAME="$AGENT_NAME"
+FARO_MANAGED_BY="$MANAGED_BY"
+ENV
+chmod 0644 /etc/faro/faro.env
+
+# --- The engine's configuration ---------------------------------------------------------------
+ENGINE_CONFIG=/data/faro-agent/state/openclaw.json
+NODE=/opt/faro/node/bin/node
+as_agent() { setpriv --reuid=faro-agent --regid=faro-agent --init-groups --no-new-privs env -i \
+  HOME=/var/lib/faro-agent OPENCLAW_STATE_DIR=/var/lib/faro-agent/state PATH="/opt/faro/node/bin:/usr/local/bin:/usr/bin:/bin" "$@"; }
+if [[ ! -f "$ENGINE_CONFIG" ]]; then
+  sed "s|__DOMAIN__|$DOMAIN|g; s|__AGENT__|$AGENT_NAME|g" /opt/faro/templates/openclaw.json > "$ENGINE_CONFIG"
+  log "created the engine configuration for $DOMAIN"
+else
+  # The engine is not running yet: this is the moment it may be rewritten (as on a server update).
+  "$NODE" /opt/faro/templates/migrate-engine-config.mjs "$ENGINE_CONFIG"
+  # The host may have moved this person to another address.
+  "$NODE" -e 'const fs=require("fs");const [file,origin]=process.argv.slice(1);const c=JSON.parse(fs.readFileSync(file,"utf8"));
+    if((c.gateway??={}).publicOrigin!==origin){c.gateway.publicOrigin=origin;fs.writeFileSync(file,JSON.stringify(c,null,2)+"\n");console.log("[faro-entrypoint] engine address is now "+origin)}' \
+    "$ENGINE_CONFIG" "$FARO_ORIGIN"
+fi
+chown faro-agent:faro-agent "$ENGINE_CONFIG" && chmod 0600 "$ENGINE_CONFIG"
+
+# Official provider plugins the engine does not bundle; they live in the person's state. Needs the
+# network once; a failure costs that provider until the next start, not the start itself.
+plugin_present() {
+  "$NODE" -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.exit(c.plugins?.entries?.[process.argv[2]]?0:1)' "$ENGINE_CONFIG" "$1" 2>/dev/null
+}
+for entry in groq:@openclaw/groq-provider meta:@openclaw/meta-provider; do
+  plugin_present "${entry%%:*}" && continue
+  (cd /var/lib/faro-agent && timeout 300 as_agent /opt/faro/engine/node_modules/.bin/openclaw plugins install "${entry#*:}" >/dev/null 2>&1) \
+    && log "installed ${entry#*:}" || log "warning: could not install ${entry#*:}; retried on the next start"
+done
+
+# Goals, ideas and notes the owner and the agent keep together. Created once, never overwritten.
+as_agent /bin/sh -c 'd=/var/lib/faro-agent/state/workspace/faro; mkdir -p "$d"; for f in goals ideas notes expenses hundred-days; do [ -s "$d/$f.json" ] || printf "[]\n" > "$d/$f.json"; done' \
+  || log "warning: could not prepare the agent's goals, ideas and notes"
+
+# --- Only faro-core, the agent and root may talk to the engine's port -----------------------
+# The engine trusts the identity faro-core states, so no other account (speech to text) may reach
+# it. Needs the NET_ADMIN capability, which acts on this container's own network only.
+mkdir -p /etc/supervisor/faro.d
+rm -f /etc/supervisor/faro.d/stt.conf
+if nft -f - 2>/dev/null <<GUARD
+table inet faro_guard
+delete table inet faro_guard
+table inet faro_guard {
+  chain output {
+    type filter hook output priority 0; policy accept;
+    oifname "lo" tcp dport 18789 meta skuid != { 0, $(id -u faro), $(id -u faro-agent) } counter reject with tcp reset
+  }
+}
+GUARD
+then
+  cat > /etc/supervisor/faro.d/stt.conf <<'STT'
+[program:faro-stt]
+command=/usr/local/bin/faro-stt
+user=faro-stt
+environment=HOME="/var/lib/faro-stt",HF_HOME="/var/lib/faro-stt/hf",FARO_STT_MODELS="/var/lib/faro-stt/models",PATH="/opt/faro/stt-venv/bin:/usr/bin:/bin"
+priority=140
+autorestart=unexpected
+startretries=5
+stdout_logfile=/dev/stdout
+stdout_logfile_maxbytes=0
+redirect_stderr=true
+STT
+  [[ -n "${FARO_STT_MODEL:-}" ]] && sed -i "s|^environment=HOME|environment=FARO_STT_MODEL=\"${FARO_STT_MODEL//[^a-z0-9.-]/}\",HOME|" /etc/supervisor/faro.d/stt.conf
+else
+  log "warning: the engine's port could not be guarded (start the container with --cap-add NET_ADMIN)."
+  log "         Speech to text stays off; spoken conversations use the browser's recognition."
+fi
+
+log "starting Faro for $FARO_ORIGIN"
+set -a
+. /etc/faro/faro.env
+set +a
+exec /usr/bin/supervisord -n -c /etc/supervisor/faro.conf
