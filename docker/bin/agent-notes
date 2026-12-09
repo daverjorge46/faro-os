@@ -1,9 +1,6 @@
 #!/bin/bash
-# Tells the agent how this machine works, once the engine has created its workspace.
+# Tells the agent how this machine works, as soon as the engine has created its workspace
+# (on a new volume that can be later than the first start, so this waits as long as it takes).
 notes=/var/lib/faro-agent/state/workspace/AGENTS.md
-for _ in $(seq 1 180); do [[ -f "$notes" ]] && break; sleep 1; done
-if [[ ! -f "$notes" ]]; then
-  echo "[faro-notes] the agent workspace did not appear; the Faro notes are added on the next start."
-  exit 0
-fi
+until [[ -f "$notes" ]]; do sleep 10; done
 exec /opt/faro/node/bin/node /opt/faro/templates/notes.mjs "$notes" /opt/faro/templates/agent-notes.md

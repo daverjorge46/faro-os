@@ -96,7 +96,7 @@ plugin_present() {
 }
 for entry in groq:@openclaw/groq-provider meta:@openclaw/meta-provider; do
   plugin_present "${entry%%:*}" && continue
-  if out="$(cd /var/lib/faro-agent && timeout 300 as_agent /opt/faro/engine/node_modules/.bin/openclaw plugins install "${entry#*:}" 2>&1)"; then
+  if out="$(cd /var/lib/faro-agent && as_agent timeout 300 /opt/faro/engine/node_modules/.bin/openclaw plugins install "${entry#*:}" 2>&1)"; then
     log "installed ${entry#*:}"
   else
     log "warning: could not install ${entry#*:}; retried on the next start:"
