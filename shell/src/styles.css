@@ -2908,6 +2908,58 @@ button.chat-title {
   font-size: 1.8rem;
 }
 
+/* Choosing several media to delete at once */
+.lib-select-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 8px;
+  padding: 8px 0;
+  background: var(--bg);
+}
+.lib-select-bar.on strong {
+  margin-right: auto;
+}
+.lib-tile {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.lib-tile.choosing img {
+  transition: transform 0.12s ease;
+}
+.lib-tile.chosen img {
+  transform: scale(0.88);
+  border-radius: 6px;
+}
+.lib-tile.chosen {
+  outline: 3px solid var(--lamp);
+  outline-offset: -3px;
+}
+.lib-check {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  color: #11131a;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+.lib-tile.chosen .lib-check {
+  background: var(--lamp);
+  border-color: var(--lamp);
+}
+
 .agent-list li {
   display: flex;
   align-items: center;
@@ -6202,4 +6254,12 @@ button.chat-title {
 .simple-care-done:focus-visible {
   outline: 5px solid #ffffff;
   outline-offset: 3px;
+}
+.lib-select-bar .button.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
+}
+.lib-select-bar .button.danger:disabled {
+  opacity: 0.45;
 }

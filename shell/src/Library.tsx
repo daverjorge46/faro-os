@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { isText, kindOf, mediaKind, nameOf } from './chat-files.ts';
 import { FileSourceContext } from './ChatFiles.tsx';
 import { fill, t, lang } from './i18n.ts';
@@ -31,7 +31,7 @@ function dayOf(at?: number): string {
 const hidden = (entry: Entry) => entry.name.startsWith('.');
 
 /** One picture in the grid. Its link is asked for when the tile is drawn, and lasts long enough to load it. */
-function Thumb({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
+function Thumb({ entry, onOpen, selecting, selected, onHold }: { entry: Entry; onOpen: () => void; selecting: boolean; selected: boolean; onHold: () => void }) {
   const source = useContext(FileSourceContext);
   const [url, setUrl] = useState('');
   const kind = mediaKind(entry.path);
@@ -46,8 +46,33 @@ function Thumb({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
       live = false;
     };
   }, [source, entry.path, kind]);
+  // Holding a tile starts choosing several, as in a phone's gallery.
+  const hold = useRef<number | undefined>(undefined);
+  const held = useRef(false);
+  const press = () => {
+    held.current = false;
+    hold.current = window.setTimeout(() => {
+      held.current = true;
+      navigator.vibrate?.(30);
+      onHold();
+    }, 500);
+  };
+  const release = () => window.clearTimeout(hold.current);
   return (
-    <button type="button" className={`lib-tile ${kind ?? ''}`} onClick={onOpen} aria-label={entry.name} title={entry.name}>
+    <button
+      type="button"
+      className={`lib-tile ${kind ?? ''}${selecting ? ' choosing' : ''}${selected ? ' chosen' : ''}`}
+      onClick={() => (held.current ? (held.current = false) : onOpen())}
+      onPointerDown={press}
+      onPointerUp={release}
+      onPointerLeave={release}
+      onPointerCancel={release}
+      onContextMenu={(e) => e.preventDefault()}
+      aria-label={entry.name}
+      aria-pressed={selecting ? selected : undefined}
+      title={entry.name}
+    >
+      {selecting && <span className="lib-check" aria-hidden="true">{selected ? '✓' : ''}</span>}
       {kind === 'image' && url && <img src={url} alt="" loading="lazy" />}
       {kind === 'video' && <span className="lib-play" aria-hidden="true" />}
       {kind === 'audio' && <span className="lib-note" aria-hidden="true">♪</span>}
@@ -140,6 +165,34 @@ export function Library({ agent }: { agent: string }) {
   };
   const crumbs = path ? path.split('/') : [];
 
+  // Choosing several pictures, songs or films, to move them to the trash at once.
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [deleting, setDeleting] = useState(false);
+  const toggle = (entry: Entry) =>
+    setSelected((now) => {
+      const next = new Set(now);
+      if (next.has(entry.path)) next.delete(entry.path);
+      else next.add(entry.path);
+      return next;
+    });
+  const stopSelecting = () => {
+    setSelecting(false);
+    setSelected(new Set());
+  };
+  const allChosen = !!media?.length && media.every((e) => selected.has(e.path));
+  const removeChosen = async () => {
+    const chosen = (media ?? []).filter((e) => selected.has(e.path));
+    if (!chosen.length || !confirm(fill(t.libDeleteMany, { count: String(chosen.length) }))) return;
+    setDeleting(true);
+    setError('');
+    let failed = 0;
+    for (const entry of chosen) await remove(entry).catch(() => (failed += 1));
+    setDeleting(false);
+    if (failed) setError(fill(t.libDeleteFailed, { count: String(failed) }));
+    stopSelecting();
+  };
+
   return (
     <section className="pane">
       <header className="pane-head">
@@ -194,9 +247,41 @@ export function Library({ agent }: { agent: string }) {
           <>
             {media === null && <p className="muted">{t.loading}</p>}
             {media?.length === 0 && <p className="muted">{t.libNoMedia}</p>}
+            {!!media?.length && (
+              <div className={`lib-select-bar${selecting ? ' on' : ''}`}>
+                {selecting ? (
+                  <>
+                    <strong>{fill(t.libChosen, { count: String(selected.size) })}</strong>
+                    <button type="button" className="link" onClick={() => setSelected(allChosen ? new Set() : new Set(media.map((e) => e.path)))}>
+                      {allChosen ? t.libChooseNone : t.libChooseAll}
+                    </button>
+                    <button type="button" className="button danger" disabled={!selected.size || deleting} onClick={() => void removeChosen()}>
+                      {deleting ? t.libDeleting : `🗑 ${t.libDelete}`}
+                    </button>
+                    <button type="button" className="link" onClick={stopSelecting} disabled={deleting}>
+                      {t.libChooseCancel}
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="button quiet" onClick={() => setSelecting(true)}>
+                    {t.libChoose}
+                  </button>
+                )}
+              </div>
+            )}
             <div className="lib-grid">
               {media?.map((entry) => (
-                <Thumb key={entry.path} entry={entry} onOpen={() => open(entry)} />
+                <Thumb
+                  key={entry.path}
+                  entry={entry}
+                  selecting={selecting}
+                  selected={selected.has(entry.path)}
+                  onOpen={() => (selecting ? toggle(entry) : open(entry))}
+                  onHold={() => {
+                    setSelecting(true);
+                    toggle(entry);
+                  }}
+                />
               ))}
             </div>
           </>
