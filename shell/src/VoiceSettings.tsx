@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { Gateway } from './gateway.ts';
 import { getHands, getLiveVoices, liveVoiceSample, setHands, setLiveVoice, type HandsSettings, type LiveVoices } from './api.ts';
 import { fill, t, lang } from './i18n.ts';
-import { ToneChooser, toneShape, type Level, type Tone } from './VoiceTone.tsx';
+import { ToneChooser, toneOf, toneShape, type Level, type Tone } from './VoiceTone.tsx';
 import { PAUSES, chooseServerSpeech, pauseMs, serverSpeechChosen, setPauseMs } from './stream-mic.ts';
 
 interface VoiceConfig {
@@ -46,9 +46,11 @@ export function VoiceSection({ agentName, onError }: { agentName: string; onErro
   const player = useRef<HTMLAudioElement | null>(null);
   const [pause, setPause] = useState(pauseMs());
   const [onServer, setOnServer] = useState(serverSpeechChosen());
-  // The tone picked for this voice (it only sets pitch and speed, so it is not saved apart).
-  const [engineTone, setEngineTone] = useState<Tone>('natural');
-  const [engineLevel, setEngineLevel] = useState<Level>('medium');
+  // The tone of this voice is its pitch and speed: read back from them (null: set by hand).
+  const engineShape = voice ? toneOf(percent(voice.pitch), percent(voice.rate)) : null;
+  const [engineLevelPicked, setEngineLevel] = useState<Level>('medium');
+  const engineTone: Tone | null = engineShape?.tone ?? null;
+  const engineLevel: Level = engineShape && engineShape.tone !== 'natural' ? engineShape.level : engineLevelPicked;
 
   useEffect(() => {
     const gw = new Gateway({
@@ -173,7 +175,6 @@ export function VoiceSection({ agentName, onError }: { agentName: string; onErro
         tone={engineTone}
         level={engineLevel}
         onChange={(nextTone, nextLevel) => {
-          setEngineTone(nextTone);
           setEngineLevel(nextLevel);
           const shape = toneShape(nextTone, nextLevel);
           setVoice({ ...voice, pitch: signed(shape.pitch), rate: signed(shape.rate) });
