@@ -70,9 +70,6 @@ jobs:
           gradle-version: 8.10.2
       # A debug build: the release one is signed on each server with that server's own key.
       - run: gradle --no-daemon --console=plain assembleDebug lintDebug
-      - uses: actions/upload-artifact@v4
+      - name: What lint found (on failure)
         if: failure()
-        with:
-          name: phone-lint
-          path: phone/app/build/reports/lint-results-debug.html
-          if-no-files-found: ignore
+        run: grep -h -E "(Error|Warning):" app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt | grep "Error:" || true
