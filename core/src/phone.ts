@@ -124,6 +124,8 @@ export class PhoneChannel {
   /** Turns a phrase recorded on the phone into text (faro-stt). */
   onTranscribe: ((audio: Buffer, lang: string) => Promise<string>) | undefined;
   /** A phone's call with the agent started or ended (its voice language with it, and the conversation chosen on the car screen). */
+  /** Stop pressed on the phone while the hands work. */
+  onStopHands: (() => void) | undefined;
   /** A phone connected with this key: it is the one phone of this Faro. */
   onAdopted: ((keyHash: string) => void) | undefined;
   onRinging: ((phoneId: string, state: 'ringing' | 'offhook' | 'idle', number: string, name: string) => void) | undefined;
@@ -206,6 +208,12 @@ export class PhoneChannel {
         if (was !== phone.view.inCall) this.onCall?.(id, phone.view.inCall, str(msg.lang, 10), session, ask);
         // After a call the car screen's list of conversations is brought up to date.
         if (!phone.view.inCall) this.sendMenu(ws);
+        return;
+      }
+      if (msg.type === 'stop-hands') {
+        // Stop pressed on the phone's bubble while the hands were doing a task.
+        this.note('hands: stopped from the phone');
+        this.onStopHands?.();
         return;
       }
       if (msg.type === 'ringing') {
@@ -456,7 +464,10 @@ export class PhoneChannel {
           ? (Math.min(25, Math.max(1, seconds ?? 10)) + 5) * 1000
           : body.cmd === 'run'
             ? 130_000
-            : undefined;
+            : // Sending and calling wait for the owner's Yes on the phone (up to 30 s).
+              body.cmd === 'call' || ((body.cmd === 'whatsapp' || body.cmd === 'sms') && args.send === true)
+              ? 45_000
+              : undefined;
     // What the agent says aloud on the phone goes in its own voice (Faro's), not the phone's.
     const spoken = body.cmd === 'say' ? args.text : body.cmd === 'confirm' ? args.text : body.cmd === 'point' ? args.caption : undefined;
     // In a realtime call one voice speaks: the call's. The phone only shows the words.

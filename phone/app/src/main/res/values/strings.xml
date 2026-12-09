@@ -171,4 +171,8 @@
     <string name="widget_open_chat">Open the chat</string>
     <string name="conv_muted_short">Microphone off</string>
     <string name="widget_ready_short">%1$s is ready</string>
+    <string name="hands_stop">Stop what it is doing on the phone</string>
+    <string name="hands_stopped">Stopped</string>
+    <string name="confirm_send">Send by %1$s to %2$s?\n\n“%3$s”</string>
+    <string name="confirm_call">Call %1$s?</string>
 </resources>

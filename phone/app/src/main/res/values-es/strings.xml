@@ -169,4 +169,8 @@
     <string name="widget_open_chat">Abrir el chat</string>
     <string name="conv_muted_short">Micrófono apagado</string>
     <string name="widget_ready_short">%1$s está listo</string>
+    <string name="hands_stop">Parar lo que está haciendo en el teléfono</string>
+    <string name="hands_stopped">Parado</string>
+    <string name="confirm_send">¿Envío por %1$s a %2$s?\n\n«%3$s»</string>
+    <string name="confirm_call">¿Llamo a %1$s?</string>
 </resources>

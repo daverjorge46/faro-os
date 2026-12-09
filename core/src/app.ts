@@ -1376,11 +1376,21 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     geminiHandsModels = { at: Date.now(), list };
     return list;
   };
+  // While the hands work, the phone shows a Stop button on the bubble (and Stop there ends the task).
+  const withHands = async <T,>(work: () => Promise<T>): Promise<T> => {
+    phones.toAll({ type: 'hands', on: true });
+    try {
+      return await work();
+    } finally {
+      phones.toAll({ type: 'hands', on: false });
+    }
+  };
   phones.onTask = async (goal, phoneId) => {
-    const result = await hands.run(goal, handsChoice(), phoneId);
+    const result = await withHands(() => hands.run(goal, handsChoice(), phoneId));
     return { ...result };
   };
-  phoneVoice.phoneTask = (goal) => hands.run(goal, handsChoice());
+  phones.onStopHands = () => hands.stop();
+  phoneVoice.phoneTask = (goal) => withHands(() => hands.run(goal, handsChoice()));
   phoneVoice.handsOn = () => handsChoice().provider !== 'agent';
 
   phones.onAsk = (text, heardMs) => phoneVoice.ask(text, heardMs);

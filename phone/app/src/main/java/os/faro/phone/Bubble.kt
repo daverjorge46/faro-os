@@ -35,7 +35,7 @@ import kotlin.math.sin
  * Everything is big enough to hit easily (48 dp and up), named for TalkBack, and still when the
  * phone's animations are off.
  */
-class Bubble(private val service: FaroAccessibilityService, private val onTalk: () -> Unit, private val onMute: () -> Unit, private val onFaro: () -> Unit, private val onClose: () -> Unit) {
+class Bubble(private val service: FaroAccessibilityService, private val onTalk: () -> Unit, private val onMute: () -> Unit, private val onFaro: () -> Unit, private val onClose: () -> Unit, private val onStopHands: () -> Unit) {
 
     private val wm = service.getSystemService(WindowManager::class.java)
     /** The round bubble: a bordered disc with the agent in the middle and its buttons round it. */
@@ -49,6 +49,9 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
     private lateinit var talkButton: ImageView
     private lateinit var muteButton: ImageView
     private lateinit var closeButton: ImageView
+    /** Stop, in the close button's place, while the phone's hands are doing a task. */
+    private lateinit var stopButton: ImageView
+    private var handsBusy = false
     private var talking = false
     private var hasCaption = false
     private var touchable = true
@@ -100,6 +103,15 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
     }
 
     /** While the agent taps or swipes, its touches go through the bubble to the app underneath. */
+    /** The phone's hands started or finished a task: Stop shows (or goes) in the close button's place. */
+    fun setHandsBusy(on: Boolean) {
+        if (handsBusy == on) return
+        handsBusy = on
+        try {
+            if (disc != null) layout()
+        } catch (_: Exception) {}
+    }
+
     fun passThrough(on: Boolean) {
         if (touchable == !on) return
         touchable = !on
@@ -182,7 +194,10 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         closeButton = Style.iconButton(service, R.drawable.ic_close, BUTTON_DP, false) { onClose() }.apply {
             contentDescription = service.getString(R.string.orb_close)
         }
-        for (b in listOf(talkButton, muteButton, closeButton)) {
+        stopButton = Style.iconButton(service, R.drawable.ic_stop, BUTTON_DP, true) { onStopHands() }.apply {
+            contentDescription = service.getString(R.string.hands_stop)
+        }
+        for (b in listOf(talkButton, muteButton, closeButton, stopButton)) {
             val s = dp(if (b === talkButton) TALK_DP else BUTTON_DP)
             d.addView(b, android.widget.FrameLayout.LayoutParams(s, s, Gravity.TOP or Gravity.START))
         }
@@ -288,8 +303,11 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         val c = size / 2f
         val radius = dp(RING_DP).toFloat()
         muteButton.visibility = if (talking) View.VISIBLE else View.GONE
+        closeButton.visibility = if (handsBusy) View.GONE else View.VISIBLE
+        stopButton.visibility = if (handsBusy) View.VISIBLE else View.GONE
+        val corner = if (handsBusy) stopButton else closeButton
         // The state is at the top: the buttons take the lower half, talk in the middle.
-        val places = if (talking) listOf(talkButton to 90.0, muteButton to 150.0, closeButton to 30.0) else listOf(talkButton to 90.0, closeButton to 30.0)
+        val places = if (talking) listOf(talkButton to 90.0, muteButton to 150.0, corner to 30.0) else listOf(talkButton to 90.0, corner to 30.0)
         for ((b, degrees) in places) {
             val lp = b.layoutParams as android.widget.FrameLayout.LayoutParams
             val a = degrees * PI / 180

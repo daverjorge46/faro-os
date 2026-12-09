@@ -70,6 +70,9 @@ class FaroWebActivity : Activity() {
         val settings = web.settings
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
+        // Never an http picture or script inside Faro's https pages, nor a file of the phone by its path.
+        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        settings.allowFileAccess = false
         settings.mediaPlaybackRequiresUserGesture = false
         settings.setSupportMultipleWindows(false)
         settings.userAgentString = settings.userAgentString + " FaroPhone/" + appVersion()
@@ -88,8 +91,8 @@ class FaroWebActivity : Activity() {
                     signInWithGoogle()
                     return true
                 }
-                // Faro's own pages stay here; everything else opens where it belongs.
-                if ((target.scheme == "https" || target.scheme == "http") && target.host == host) return false
+                // Faro's own pages stay here, and only over https; everything else opens where it belongs.
+                if (target.scheme == "https" && target.host == host) return false
                 if (target.scheme == "farophone") {
                     startActivity(Intent(this@FaroWebActivity, MainActivity::class.java).setData(target))
                     return true
@@ -135,7 +138,7 @@ class FaroWebActivity : Activity() {
         when {
             signInBack(intent?.data) -> Unit
             savedInstanceState != null -> web.restoreState(savedInstanceState)
-            else -> web.loadUrl(intent?.data?.takeIf { it.host == host }?.toString() ?: "https://$host/faro/")
+            else -> web.loadUrl(intent?.data?.takeIf { it.host == host && it.scheme == "https" }?.toString() ?: "https://$host/faro/")
         }
     }
 
@@ -148,7 +151,7 @@ class FaroWebActivity : Activity() {
             web.evaluateJavascript("window.dispatchEvent(new Event('faro:car'))", null)
             return
         }
-        intent.data?.takeIf { it.host == host }?.let { web.loadUrl(it.toString()) }
+        intent.data?.takeIf { it.host == host && it.scheme == "https" }?.let { web.loadUrl(it.toString()) }
     }
 
     /** Opens Google sign-in in the phone's browser, with a secret only this app keeps. */
@@ -375,7 +378,8 @@ class FaroWebActivity : Activity() {
 
     /** What Faro's pages may ask of the app. Only Faro's own pages ever load here. */
     inner class Bridge {
-        private fun fromFaro(): Boolean = Uri.parse(webUrl()).host == host
+        /** Only Faro's own pages, over https, may use the app (an http page could have been tampered with on the way). */
+        private fun fromFaro(): Boolean = Uri.parse(webUrl()).let { it.scheme == "https" && it.host == host }
 
         private fun webUrl(): String {
             var current = ""

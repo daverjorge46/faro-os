@@ -282,6 +282,12 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
                 Prefs.setLastReply(this, msg.optString("text"), msg.optLong("at"))
                 return
             }
+            "hands" -> {
+                // The phone's hands are doing a task: the bubble offers Stop meanwhile.
+                val on = msg.optBoolean("on")
+                main.post { if (::bubble.isInitialized) bubble.setHandsBusy(on) }
+                return
+            }
             "car-menu" -> {
                 msg.optJSONObject("reply")?.let { Prefs.setLastReply(this, it.optString("text"), it.optLong("at")) }
                 Prefs.setCarMenu(this, msg.toString().take(20_000))
@@ -361,6 +367,11 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             onMute = { setMuted(!Conversation.muted) },
             onFaro = { openFaro() },
             onClose = { endConversation(); bubble.remove() },
+            onStopHands = {
+                socket?.send(JSONObject().put("type", "stop-hands").toString())
+                bubble.setHandsBusy(false)
+                strip("✋ " + getString(R.string.hands_stopped), null)
+            },
         )
         tts = TextToSpeech(this) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
@@ -1144,7 +1155,9 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         }
         val base = JSONObject().put("to", name).put("number", number).put("app", "WhatsApp")
         if (!args.optBoolean("send") || text.isBlank()) { done(base.put("written", text.isNotBlank()).put("sent", false), null); return }
-        pressSend(10) { sent -> done(base.put("sent", sent).apply { if (!sent) put("note", "the chat is open with the text written, but the send button was not found: look at the screen") }, null) }
+        askOwner(getString(R.string.confirm_send, "WhatsApp", name, text.take(160)), base, done) {
+            pressSend(10) { sent -> done(base.put("sent", sent).apply { if (!sent) put("note", "the chat is open with the text written, but the send button was not found: look at the screen") }, null) }
+        }
     }
 
     /** A text message (SMS) in one step, like WhatsApp: written, and sent only with send: true. */
@@ -1158,19 +1171,43 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         }
         val base = JSONObject().put("to", name).put("number", number).put("app", "Messages")
         if (!args.optBoolean("send") || text.isBlank()) { done(base.put("written", text.isNotBlank()).put("sent", false), null); return }
-        pressSend(10) { sent -> done(base.put("sent", sent).apply { if (!sent) put("note", "written but the send button was not found: look at the screen") }, null) }
+        askOwner(getString(R.string.confirm_send, "SMS", name, text.take(160)), base, done) {
+            pressSend(10) { sent -> done(base.put("sent", sent).apply { if (!sent) put("note", "written but the send button was not found: look at the screen") }, null) }
+        }
     }
 
     /** A phone call to a contact or number (dialled straight away when the app may; else the dialer opens). */
     private fun call(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         val (name, number) = try { resolveNumber(args.optString("to").trim()) } catch (e: Exception) { done(null, e.message); return }
         val direct = granted(android.Manifest.permission.CALL_PHONE)
+        val base = JSONObject().put("to", name).put("number", number)
+        askOwner(getString(R.string.confirm_call, name), base, done) { dial(name, number, direct, done) }
+    }
+
+    private fun dial(name: String, number: String, direct: Boolean, done: (JSONObject?, String?) -> Unit) {
         try {
             startActivity(Intent(if (direct) Intent.ACTION_CALL else Intent.ACTION_DIAL, android.net.Uri.parse("tel:${android.net.Uri.encode(number)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             done(JSONObject().put("to", name).put("number", number).put("calling", direct).apply { if (!direct) put("note", "the dialer is open with the number: tap call (Faro Phone may not call by itself)") }, null)
         } catch (e: Exception) {
             done(null, "could not call: ${e.message}")
         }
+    }
+
+    /**
+     * Sending a message or calling always asks the owner on the phone first, with who and what, in
+     * big Yes/No buttons, whoever asked for it (a call with the agent, the agent, the phone's hands):
+     * nothing goes out in the owner's name that they did not see. No answer in 30 s is a no.
+     */
+    private fun askOwner(question: String, base: JSONObject, done: (JSONObject?, String?) -> Unit, go: () -> Unit) {
+        main.post {
+            guide.ask(question, getString(R.string.guide_yes), getString(R.string.guide_no), 30_000L) { answer ->
+                if (conversation.active) conversationListening()
+                if (answer == "yes") go()
+                else done(base.put("sent", false).put("declined", true).put("note", if (answer == "no") "the owner said no on the phone" else "the owner did not answer on the phone in 30 s"), null)
+            }
+        }
+        // Out of a call the question is also said aloud (in a call, the call's voice says it).
+        if (!conversation.active) say(JSONObject().put("text", question)) { _, _ -> }
     }
 
     /** An alarm in the clock app, without opening it. */

@@ -170,3 +170,7 @@ Faro → Settings → **Family (WhatsApp)** keeps who may talk with the agent on
 
 Faro is one person's: it signs in on **one device** (a passkey) and works with **one phone** (Faro Phone). Linking a new device (Settings → Devices → Change device) signs the old one out as soon as the new passkey is saved: its passkey and sessions are deleted. Likewise, when a newly linked Faro Phone connects, every other phone's key stops working and any other phone is disconnected.
 Nobody else can be given access either: Settings → People no longer adds anyone (the server refuses it), and shows only while someone added before is still on the list, so they can be removed.
+
+## Nothing goes out without the owner seeing it
+
+Sending a WhatsApp or SMS message and calling always show, on the phone, who and what with big Yes/No buttons, whoever asked for it (a call with the agent, the agent, the phone's hands). It goes only on Yes; no answer in 30 seconds is a no. While the phone's hands do a task, the bubble shows Stop in place of Close. Faro Phone's web view loads only Faro's own pages over https (no http, no mixed content, no phone files by path), and only those pages may use the app's functions.

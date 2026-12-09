@@ -777,6 +777,7 @@ export class PhoneVoice {
       '- Anything to send to the owner themselves ("mándamelo", "a mí", "a mi número"): do_task, never send_message, and never a contact with their name.',
       `- A message starting with ${NOTE_MARK} tells you what you did meanwhile from the chat (the owner may also write to you there). Keep it in mind as your own doing; do not repeat it aloud unless it answers something they are waiting for or they ask.`,
       `- A message starting with ${RING_MARK} is the phone ringing: say who in a few words and ask whether to answer; then answer_call or decline_call as they say.`,
+      '- Sending a message (send true) or calling shows big Yes/No buttons on the phone, which the owner must tap: right before such a tool, say in a few words what you will send or whom you will call and that they confirm it on the phone. If the result says declined, it did not go: say so.',
       '- end_call: when they say goodbye or ask you to hang up ("cuelga", "termina la llamada", "adiós Norton"). mute_mic: when they ask you to mute or turn off the microphone.',
       '- send_message, phone_call, set_alarm: do these yourself, at once. Before sending a message say back to whom and what and wait for their yes, then send_message with send "true"; if they already said exactly that, send it. Before phone_call, say who you are calling. If several contacts match, ask which.',
       '- play_music: music in YouTube Music. "sound": true means it is really playing; with "sound": false say it opened but is not playing yet and offer to try again.',
@@ -840,7 +841,8 @@ export class PhoneVoice {
       if (/^(me|myself|owner|the owner|m[ií]|yo|a m[ií]|mi n[uú]mero|my number|my own number)$/i.test(to) || (own && digits.length >= 7 && own.replace(/[^\d]/g, '').endsWith(digits))) {
         return 'This is for the owner themselves: do not use send_message for it. Use do_task (e.g. "send me on WhatsApp: ..." or "send me a voice note saying ..."), which sends it into their own WhatsApp.';
       }
-      const result = await this.phones.command(this.rt?.phoneId, app, { to, text: message, send: text('send') === 'true' }, 20_000);
+      // Sending waits for the owner's Yes on the phone (up to 30 s).
+      const result = await this.phones.command(this.rt?.phoneId, app, { to, text: message, send: text('send') === 'true' }, 45_000);
       return JSON.stringify(result);
     }
     if (name === 'end_call') {
@@ -867,7 +869,7 @@ export class PhoneVoice {
     if (name === 'phone_call') {
       const to = text('to');
       if (!to) return 'say whom to call';
-      return JSON.stringify(await this.phones.command(this.rt?.phoneId, 'call', { to }, 10_000));
+      return JSON.stringify(await this.phones.command(this.rt?.phoneId, 'call', { to }, 45_000));
     }
     if (name === 'set_alarm') {
       const time = /^(\d{1,2}):(\d{2})$/.exec(text('time'));
