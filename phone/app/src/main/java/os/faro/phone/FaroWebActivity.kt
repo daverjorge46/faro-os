@@ -388,6 +388,26 @@ class FaroWebActivity : Activity() {
         @JavascriptInterface
         fun version(): String = appVersion()
 
+        /**
+         * The language Faro's page is in (auto, es or en): the app's own screens (this one, the
+         * bubble, the widgets) follow it. Android 13 and later; earlier ones keep the phone's.
+         */
+        @JavascriptInterface
+        fun setLanguage(choice: String) {
+            if (!fromFaro() || android.os.Build.VERSION.SDK_INT < 33) return
+            val wanted = when (choice) {
+                "es", "en" -> android.os.LocaleList.forLanguageTags(choice)
+                else -> android.os.LocaleList.getEmptyLocaleList()
+            }
+            runOnUiThread {
+                try {
+                    val locales = getSystemService(android.app.LocaleManager::class.java)
+                    // Only a change: setting it makes Android recreate the screen.
+                    if (locales.applicationLocales.toLanguageTags() != wanted.toLanguageTags()) locales.applicationLocales = wanted
+                } catch (_: Exception) {}
+            }
+        }
+
         /** The call with the agent, run by the app: it goes on in the background. */
         @JavascriptInterface
         fun startCall() {

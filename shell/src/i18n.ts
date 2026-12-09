@@ -1419,8 +1419,18 @@ export function languageChoice(): LanguageChoice {
   }
 }
 
+/** Faro Phone's own screens (bubble, widgets) follow the same choice. */
+export function syncAppLanguage(choice: LanguageChoice = languageChoice()): void {
+  try {
+    (window as unknown as { FaroPhone?: { setLanguage?: (choice: string) => void } }).FaroPhone?.setLanguage?.(choice);
+  } catch {
+    /* an older Faro Phone */
+  }
+}
+
 /** Saves the choice and reloads, so every screen is rendered in one language. */
 export function setLanguageChoice(choice: LanguageChoice): void {
+  syncAppLanguage(choice);
   try {
     if (choice === 'auto') localStorage.removeItem(STORAGE_KEY);
     else localStorage.setItem(STORAGE_KEY, choice);
