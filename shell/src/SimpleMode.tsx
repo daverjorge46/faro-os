@@ -123,6 +123,16 @@ export function SimpleMode({
     // The agent knows too (it keeps track, and can tell family or a doctor when asked).
     onSay(fill(t.simpleDoneSay, { what: item.title, time: clock(item.at) }));
   };
+  // Tapping the conversation opens it large, over everything else (dimmed behind it).
+  const [reading, setReading] = useState(false);
+  useEffect(() => {
+    if (!reading) return;
+    const close = (e: KeyboardEvent) => e.key === 'Escape' && setReading(false);
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [reading]);
+  const shownQuestion = readable(question).replace(/^📞\s*/, '');
+  const shownAnswer = readable(answer) || fill(t.carHello, { agent });
   // Every press is felt, not only seen.
   const feel = () => navigator.vibrate?.(30);
   const music = () => {
@@ -164,12 +174,35 @@ export function SimpleMode({
         {leaving ? t.simpleExitSure : t.simpleExit}
       </button>
 
-      <section className="simple-talk" aria-label={t.simpleLastTalk}>
-        {question && <p className="simple-question">{readable(question).replace(/^📞\s*/, '').slice(0, 160)}</p>}
+      <section
+        className="simple-talk"
+        aria-label={t.simpleLastTalk}
+        role="button"
+        tabIndex={0}
+        onClick={() => {
+          feel();
+          setReading(true);
+        }}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setReading(true)}
+      >
+        {shownQuestion && <p className="simple-question">{shownQuestion.slice(0, 160)}</p>}
         <p className="simple-answer" aria-live="polite">
-          {readable(answer).slice(0, 600) || fill(t.carHello, { agent })}
+          {shownAnswer.slice(0, 600)}
         </p>
+        <span className="simple-talk-more" aria-hidden="true">⤢</span>
       </section>
+
+      {reading && (
+        <div className="simple-read" role="dialog" aria-modal="true" aria-label={t.simpleLastTalk} onClick={() => setReading(false)}>
+          <div className="simple-read-card" onClick={(e) => e.stopPropagation()}>
+            {shownQuestion && <p className="simple-question">{shownQuestion}</p>}
+            <p className="simple-read-answer">{shownAnswer}</p>
+          </div>
+          <button type="button" className="simple-big simple-read-close" onClick={() => setReading(false)} autoFocus>
+            {t.simpleClose}
+          </button>
+        </div>
+      )}
 
       <div className="simple-middle">
       <button
