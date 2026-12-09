@@ -5820,6 +5820,15 @@ button.chat-title {
   --s-bg: #05070c;
   --s-text: #ffffff;
   --s-muted: #c3cadb;
+  --s-glow: #1a2236;
+  --s-card: #0e1422;
+  --s-item: #182136;
+  --s-line: #2c3650;
+  --s-line-strong: #3a4560;
+  --s-veil: rgba(5, 7, 12, 0.96);
+  --s-veil-soft: rgba(3, 5, 10, 0.82);
+  --s-focus: #ffffff;
+  --s-chip: #ffffff;
   position: fixed;
   inset: 0;
   z-index: 61;
@@ -5832,7 +5841,7 @@ button.chat-title {
   height: 100%;
   height: var(--app-height, 100dvh);
   padding: max(14px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
-  background: radial-gradient(120% 70% at 50% 38%, #1a2236 0%, var(--s-bg) 70%);
+  background: radial-gradient(120% 70% at 50% 38%, var(--s-glow) 0%, var(--s-bg) 70%);
   color: var(--s-text);
   font-family: var(--font);
   overflow: hidden;
@@ -5842,7 +5851,7 @@ button.chat-title {
   justify-self: end;
   min-height: 44px;
   padding: 8px 16px;
-  border: 2px solid #3a4560;
+  border: 2px solid var(--s-line-strong);
   border-radius: 999px;
   background: transparent;
   color: var(--s-muted);
@@ -5862,9 +5871,9 @@ button.chat-title {
   display: grid;
   gap: 8px;
   padding: 14px 16px;
-  border: 2px solid #2c3650;
+  border: 2px solid var(--s-line);
   border-radius: 22px;
-  background: #0e1422;
+  background: var(--s-card);
 }
 .simple-question {
   margin: 0;
@@ -5991,7 +6000,7 @@ button.chat-title {
 .simple-big:focus-visible,
 .simple-face:focus-visible,
 .simple-exit:focus-visible {
-  outline: 5px solid #ffffff;
+  outline: 5px solid var(--s-focus);
   outline-offset: 4px;
 }
 .b-talk {
@@ -6122,7 +6131,7 @@ button.chat-title {
   justify-items: center;
   gap: 28px;
   padding: 24px 16px;
-  background: rgba(5, 7, 12, 0.96);
+  background: var(--s-veil);
 }
 .simple-ringing-who {
   margin: 0;
@@ -6161,9 +6170,9 @@ button.chat-title {
   display: grid;
   gap: 10px;
   padding: 14px;
-  border: 2px solid #2c3650;
+  border: 2px solid var(--s-line);
   border-radius: 22px;
-  background: #0e1422;
+  background: var(--s-card);
 }
 .simple-care-head {
   display: flex;
@@ -6187,7 +6196,7 @@ button.chat-title {
   height: 52px;
   border: 0;
   border-radius: 50%;
-  background: #ffffff;
+  background: var(--s-chip);
   color: #11131a;
   font-size: 2rem;
   font-weight: 800;
@@ -6212,7 +6221,7 @@ button.chat-title {
   gap: 12px;
   padding: 10px 12px;
   border-radius: 16px;
-  background: #182136;
+  background: var(--s-item);
 }
 .simple-care-item.late {
   outline: 3px solid #ffb547;
@@ -6262,7 +6271,7 @@ button.chat-title {
 }
 .simple-care-add:focus-visible,
 .simple-care-done:focus-visible {
-  outline: 5px solid #ffffff;
+  outline: 5px solid var(--s-focus);
   outline-offset: 3px;
 }
 .lib-select-bar .button.danger {
@@ -6327,12 +6336,12 @@ button.chat-title {
   margin: -6px -4px -6px 0;
   padding: 2px 8px;
   border-radius: 10px;
-  background: #0e1422;
+  background: var(--s-card);
   color: var(--s-muted);
   font-size: 1.2rem;
 }
 .simple-talk:focus-visible {
-  outline: 5px solid #ffffff;
+  outline: 5px solid var(--s-focus);
   outline-offset: 3px;
 }
 .simple-read {
@@ -6343,7 +6352,7 @@ button.chat-title {
   grid-template-rows: minmax(0, 1fr) auto;
   gap: 14px;
   padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
-  background: rgba(3, 5, 10, 0.82);
+  background: var(--s-veil-soft);
   backdrop-filter: blur(3px);
   animation: simple-read-in 0.18s ease-out;
 }
@@ -6357,7 +6366,7 @@ button.chat-title {
   padding: 20px 18px;
   border: 2px solid var(--lamp);
   border-radius: 24px;
-  background: #0e1422;
+  background: var(--s-card);
   box-shadow: 0 18px 60px rgba(0, 0, 0, 0.6);
 }
 .simple-read-answer {
@@ -6371,7 +6380,7 @@ button.chat-title {
 .simple-read-close {
   width: min(100%, 640px);
   justify-self: center;
-  background: #ffffff;
+  background: var(--s-chip);
 }
 @keyframes simple-read-in {
   from {
@@ -6411,4 +6420,46 @@ button.chat-title {
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
+}
+
+/* The simple view follows day or night like the rest of Faro, with the same strong contrast. */
+:root[data-theme='light'] .simple {
+  --s-bg: #f4f1ea;
+  --s-text: #11131a;
+  --s-muted: #3d4456;
+  --s-glow: #ffffff;
+  --s-card: #ffffff;
+  --s-item: #efeae0;
+  --s-line: #cfc7b8;
+  --s-line-strong: #9f9787;
+  --s-veil: rgba(244, 241, 234, 0.97);
+  --s-veil-soft: rgba(244, 241, 234, 0.86);
+  --s-focus: #11131a;
+  --s-chip: #11131a;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) .simple {
+    --s-bg: #f4f1ea;
+    --s-text: #11131a;
+    --s-muted: #3d4456;
+    --s-glow: #ffffff;
+    --s-card: #ffffff;
+    --s-item: #efeae0;
+    --s-line: #cfc7b8;
+    --s-line-strong: #9f9787;
+    --s-veil: rgba(244, 241, 234, 0.97);
+    --s-veil-soft: rgba(244, 241, 234, 0.86);
+    --s-focus: #11131a;
+    --s-chip: #11131a;
+  }
+}
+:root[data-theme='light'] .simple-care-add,
+:root[data-theme='light'] .simple-read-close {
+  color: #ffffff;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) .simple-care-add,
+  :root:not([data-theme='dark']) .simple-read-close {
+    color: #ffffff;
+  }
 }
