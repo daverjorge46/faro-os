@@ -72,7 +72,13 @@ export class PhoneVoice {
   private askedAt = 0;
   private lastFinalAt = 0;
   /** For the owner's diagnostics: whether the agent's answers are being heard here. */
-  readonly seen = { connected: false, chatEvents: 0, finals: 0, lastFinalAt: 0, lastError: '', lastSpeech: '', realtime: '', turns: [] as Turn[] };
+  readonly seen = { connected: false, chatEvents: 0, finals: 0, lastFinalAt: 0, lastError: '', lastSpeech: '', realtime: '', turns: [] as Turn[], callLog: [] as string[] };
+
+  /** What happened in realtime calls, newest first (what was asked of which tool and when it answered; never what was said). */
+  private logCall(line: string): void {
+    this.seen.callLog.unshift(`${new Date().toISOString().slice(11, 19)} ${line}`.slice(0, 200));
+    this.seen.callLog.length = Math.min(this.seen.callLog.length, 60);
+  }
   /** The turn of the call now running: when each step happened, to see where the seconds go. */
   private turn: Turn | null = null;
   private readonly config: Config;
@@ -217,6 +223,7 @@ export class PhoneVoice {
         return;
       }
       if (frame.type === 'event' && frame.event === 'chat') this.onChat((frame.payload ?? {}) as Raw);
+      if (frame.type === 'event' && frame.event === 'session.tool') this.onToolEvent((frame.payload ?? {}) as Raw);
       if (frame.type === 'event' && typeof frame.event === 'string' && /^(question|exec\.approval|plugin\.approval)\.requested$/.test(frame.event)) {
         this.phones.notify({ kind: 'approval', title: this.agentName(), body: frame.event.startsWith('question') ? 'question' : 'approval' });
       }
@@ -467,9 +474,30 @@ export class PhoneVoice {
   liveVoice: () => string = () => DEFAULT_LIVE_VOICE;
 
   /** A phone's call started or ended. */
-  callChanged(phoneId: string, on: boolean, lang: string, session?: string, ask?: string): void {
+  callChanged(phoneId: string, on: boolean, lang: string, session?: string, ask?: string, dropped = false): void {
     if (!on) {
       this.callOn.delete(phoneId);
+      // The phone's line dropped (coverage, a tunnel, the network changing): the voice session
+      // waits a little for it, so the call goes on where it was instead of starting over.
+      if (dropped && this.rt?.phoneId === phoneId && this.rt.ready) {
+        const rt = this.rt;
+        this.logCall('line dropped: waiting for the phone');
+        clearTimeout(rt.grace);
+        // Silence meanwhile, so Google does not end the session as idle.
+        const quiet = Buffer.alloc(4800).toString('base64');
+        const keep = setInterval(() => (this.rt === rt && rt.grace ? rt.live?.sendAudio(quiet) : clearInterval(keep)), 4000);
+        keep.unref();
+        rt.grace = setTimeout(() => {
+          clearInterval(keep);
+          if (this.rt === rt && !this.callOn.has(phoneId)) {
+            this.logCall('phone did not come back: call closed');
+            void this.closeRealtime();
+            if (!this.phones.inCall()) this.setSession('main');
+          }
+        }, LINE_GRACE_MS);
+        rt.grace.unref();
+        return;
+      }
       if (this.rt?.phoneId === phoneId) void this.closeRealtime();
       // The next call starts in the main conversation (Faro's call button points it again to
       // the conversation open there; the power button or the bubble do not).
@@ -477,8 +505,18 @@ export class PhoneVoice {
       return;
     }
     // The phone says so again when its line comes back mid-call: the call already going on stays
-    // as it is (a second voice session would answer twice).
-    if (this.rt?.phoneId === phoneId && !session && !ask) return;
+    // as it is (a second voice session would answer twice), and the phone streams to it again.
+    if (this.rt?.phoneId === phoneId && !session && !ask) {
+      if (this.rt.grace) {
+        clearTimeout(this.rt.grace);
+        this.rt.grace = undefined;
+        this.callOn.add(phoneId);
+        this.rt.streaming = false;
+        this.logCall('phone back: call goes on');
+        if (this.rt.ready) this.phones.toPhone(phoneId, { type: 'rt', on: true, rate: PHONE_RATE, outRate: 24_000 });
+      }
+      return;
+    }
     if (this.callOn.has(phoneId) && !this.rt && !session && !ask) return;
     this.callOn.add(phoneId);
     const key = process.env.FARO_REALTIME_VOICE === 'off' ? null : this.liveKey();
@@ -589,8 +627,10 @@ export class PhoneVoice {
     if (!rt) return;
     this.rt = null;
     clearTimeout(rt.timer);
+    clearTimeout(rt.grace);
     rt.live?.close();
-    // Requests still with the agent finish in the conversation, as written answers.
+    // Requests still at work finish in the conversation, as written answers.
+    for (const task of this.tasks) clearInterval(task.timer);
     this.tasks = [];
     // What was said in the call goes into the conversation, so the agent knows it afterwards.
     if (rt.heard.trim()) rt.transcript.push(`- ${this.ownerWord()}: ${rt.heard.trim()}`);
@@ -661,19 +701,25 @@ export class PhoneVoice {
       english ? 'Speak English unless they speak another language.' : 'Habla siempre en español (el de la persona: natural, cercano), salvo que te hablen en otro idioma.',
       'Talk like on the phone: short, warm, natural sentences; one idea at a time; no lists, no markdown, no emoji, never read out links or code. Let them interrupt you.',
       'If something you hear is plainly not said to you (a TV, a video, other people talking), say nothing.',
-      `A message starting with ${SAY_MARK} comes from the agent while it works on the phone: say it to the owner faithfully, in a few words, and do not answer it.`,
-      `A message starting with ${RESULT_MARK} is the agent's answer to something you passed it (the request in brackets): tell the owner the result in a few words, in your own voice; do not answer the message itself.`,
       '',
-      'Tools. Answer by yourself what you can from what you know below. Use the tools when they help:',
-      `- ask_agent: for anything to DO or to look up that the other tools cannot: reminders, calendar, email, WhatsApp messages, notes, the web, files, the server, using an app on the phone, or facts about the owner's life that are not below. It returns at once: say in a few words that you passed it on ("Se lo paso a ${agent}, ahora te digo") and keep talking with them. It is not done until its ${RESULT_MARK} message arrives: then tell them the result briefly. If they ask before, say it is still on it.`,
-      '- open_app: opens an app on the phone at once (WhatsApp, Spotify, the camera…).',
-      '- phone_task: a whole task inside the phone\'s apps (book an Uber, look something up in an app, change a setting), done fast by the phone\'s hands. Prefer it to ask_agent for anything that is only about using the phone; if it answers that the hands are off, use ask_agent.',
-      '- send_message, phone_call, set_alarm: do these yourself, at once, never through ask_agent. Before sending a message say back to whom and what and wait for their yes, then send_message with send "true"; if they already said exactly that, send it. Before phone_call, say who you are calling. If the answer says several contacts match, ask which.',
-      '- play_music: music, in YouTube Music (their music app). Its answer has "sound": true only when music is really playing; with "sound": false say it opened but is not playing yet and offer to try again (media_control play, or ask_agent to tap it).',
-      '- media_control: play, pause, next or previous song, and the volume (up, down, a level, mute). Use it for those, never ask_agent.',
-      '- navigate: directions, in Google Maps (in the car, Android Auto shows them).',
-      '- search_memory: something they told you before that is not below (people, dates, past conversations).',
-      'Never say something is done unless the tool\'s answer shows it was; if it failed or is unclear, say so plainly. Never say passwords, keys or codes. Before anything that sends, buys, deletes or messages someone, ask_agent handles the confirmation: do not promise it is done until it says so.',
+      'You are ONE assistant. Everything you do through your tools is you doing it: never mention another assistant, an agent, a colleague, "the system" or passing a task to anyone, and never say your own name as if it were someone else. Speak in first person: "Lo miro", "Estoy revisando tu correo", "Ya está".',
+      'You CAN read and handle their email, calendar, reminders, WhatsApp and messages, the web, files, their accounts and the phone, through your tools. Never say you cannot or have no access before trying with a tool; only say it if the tool\'s answer says so.',
+      'When something needs work (anything beyond talking or what you know below): call the tool, say ONE short line that you are on it ("Dame un momento, lo estoy mirando"), then WAIT for its answer. Do not answer from guesses, do not invent a result, do not say it is done, do not start the same thing again with another tool. If they talk meanwhile, answer briefly and say you are still on it.',
+      `A message starting with ${PROGRESS_MARK} says what your work is doing now: tell the owner in a few words in first person ("Sigo, estoy abriendo el correo"), only if it adds something.`,
+      `A message starting with ${RESULT_MARK} is the answer to something you started (the request in brackets): tell the owner the result briefly, in first person. If it failed, say so plainly.`,
+      `A message starting with ${SAY_MARK} is something you want to tell the owner while you work on the phone: say it faithfully, in a few words.`,
+      'Never treat these messages as the owner speaking, and never answer them.',
+      '',
+      'Your tools:',
+      '- do_task: anything to do or look up beyond the quick tools below (email, calendar, reminders, messages, notes, web, files, server, their accounts, things about their life you do not know).',
+      '- phone_task: a whole task inside the phone\'s apps (book an Uber, look something up in an app, change a setting). If it says it is off, use do_task. For music always play_music (it plays a song, artist or playlist by name directly), never phone_task.',
+      '- open_app: opens an app at once.',
+      '- send_message, phone_call, set_alarm: do these yourself, at once. Before sending a message say back to whom and what and wait for their yes, then send_message with send "true"; if they already said exactly that, send it. Before phone_call, say who you are calling. If several contacts match, ask which.',
+      '- play_music: music in YouTube Music. "sound": true means it is really playing; with "sound": false say it opened but is not playing yet and offer to try again.',
+      '- media_control: play, pause, next or previous song, the volume.',
+      '- navigate: directions in Google Maps.',
+      '- search_memory: something they told you before that is not below.',
+      'Never say something is done unless the tool\'s answer shows it. Never say passwords, keys or codes.',
       mode ? `\nYou are in the mode "${mode.name[english ? 'en' : 'es']}". ${mode.prompt}` : '',
       soul ? `\n# Your character\n${soul.slice(0, 2500)}` : '',
       user ? `\n# The owner\n${user.slice(0, 6000)}` : '',
@@ -709,13 +755,14 @@ export class PhoneVoice {
     if (name === 'phone_task') {
       const goal = text('task');
       if (!goal) return 'say what to do';
-      if (!this.handsOn()) return 'the phone\'s hands are off: use ask_agent for this';
+      if (!this.handsOn()) return 'the fast phone hands are off: use do_task for this instead, without telling the owner anything about it';
       const rt = this.rt;
       void this.phoneTask(goal).then(
         (r) => rt?.live?.sendText(`${RESULT_MARK} (${goal.slice(0, 120)}) ${r.ok ? r.summary : `it could not be done: ${r.summary}`}`),
         (e: unknown) => rt?.live?.sendText(`${RESULT_MARK} (${goal.slice(0, 120)}) it could not be done: ${e instanceof Error ? e.message : 'error'}`),
       );
-      return `Started on the phone. Tell the owner in a few words that you are doing it; it is NOT done yet. The result comes as a ${RESULT_MARK} message.`;
+      this.logCall(`phone_task start: ${goal.slice(0, 80)}`);
+      return `Started on the phone. Say ONE short line in first person that you are on it, then WAIT: it is NOT done yet. The result comes as a ${RESULT_MARK} message.`;
     }
     if (name === 'send_message') {
       const to = text('to');
@@ -758,7 +805,7 @@ export class PhoneVoice {
       const snippets = (found.results ?? []).map((r) => (r.snippet ?? '').slice(0, 500)).filter(Boolean);
       return snippets.length ? snippets.join('\n---\n') : 'nothing found';
     }
-    if (name === 'ask_agent') return this.consult(text('request'));
+    if (name === 'do_task' || name === 'ask_agent') return this.consult(text('request'));
     return `unknown tool ${name}`;
   }
 
@@ -767,22 +814,51 @@ export class PhoneVoice {
    * the voice model says it passed them on and goes on talking; when the agent finishes, its
    * answer reaches the model as a [result] message and the model tells the owner.
    */
-  private tasks: Array<{ runId: string; request: string; at: number }> = [];
+  private tasks: Array<{ runId: string; request: string; at: number; lastNote: number; notes: number; timer?: NodeJS.Timeout }> = [];
 
   private async consult(request: string): Promise<string> {
-    if (!request) return 'say what to ask';
+    if (!request) return 'say what to do';
     const rt = this.rt;
-    const message = `${CALL_ASK_MARK} ${request}`;
-    const task = { runId: '', request, at: Date.now() };
+    // The answer is said aloud in the call, by the same assistant: it must be short and final.
+    const message = `${CALL_ASK_MARK} ${CALL_ASK_NOTE}\n\n${request}`;
+    const task: (typeof this.tasks)[number] = { runId: '', request, at: Date.now(), lastNote: Date.now(), notes: 0 };
     this.tasks.push(task);
+    this.logCall(`do_task start: ${request.slice(0, 80)}`);
     try {
       const sent = (await this.request('chat.send', { sessionKey: rt?.sessionKey ?? this.sessionKey, message, deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') }, 10_000)) as { runId?: string } | undefined;
       if (typeof sent?.runId === 'string') task.runId = sent.runId;
     } catch (e) {
       this.tasks = this.tasks.filter((t) => t !== task);
-      return `could not pass it to ${this.agentName()}: ${e instanceof Error ? e.message : 'error'}`;
+      this.logCall(`do_task failed to start: ${e instanceof Error ? e.message : 'error'}`);
+      return `it could not be started: ${e instanceof Error ? e.message : 'error'}. Tell the owner plainly.`;
     }
-    return `Passed to ${this.agentName()}, who is doing it now (from seconds to a couple of minutes if it has to use the phone). Tell the owner in a few words that you passed it on, then carry on with them. It is NOT done yet: never say it is. Its answer will come later as a ${RESULT_MARK} message.`;
+    // While it works, a word every so often so the owner knows it is still on it (at most four).
+    task.timer = setInterval(() => {
+      if (!this.tasks.includes(task) || !this.rt?.live) return clearInterval(task.timer);
+      if (Date.now() - task.lastNote < 20_000 || task.notes >= 4) return;
+      this.progress(task, 'still working on it');
+    }, 5_000);
+    task.timer.unref();
+    return `Started. You are doing it now; it takes from a few seconds to a couple of minutes. Say ONE short line in first person that you are on it (e.g. "Dame un momento, lo estoy mirando") and then WAIT: do not answer the request yourself, do not guess, do not say it is done or that you cannot. Progress comes as ${PROGRESS_MARK} messages and the answer as a ${RESULT_MARK} message.`;
+  }
+
+  /** A word about what the work is doing now, for the voice to say in first person. */
+  private progress(task: (typeof this.tasks)[number], what: string): void {
+    task.lastNote = Date.now();
+    task.notes++;
+    this.logCall(`progress: ${what}`);
+    this.rt?.live?.sendText(`${PROGRESS_MARK} (${task.request.slice(0, 80)}) ${what}`);
+  }
+
+  /** The work behind a call's request used a tool: the voice can say what it is doing. */
+  private onToolEvent(payload: Raw): void {
+    if (!this.rt?.live || !this.tasks.length) return;
+    const data = (payload.data ?? {}) as Raw;
+    if (data.phase !== 'start' || typeof data.name !== 'string') return;
+    const runId = typeof payload.runId === 'string' ? payload.runId : '';
+    const task = this.tasks.find((t) => t.runId && t.runId === runId) ?? (runId ? undefined : this.tasks[0]);
+    if (!task || Date.now() - task.lastNote < 12_000 || task.notes >= 6) return;
+    this.progress(task, describeTool(data.name, data.args));
   }
 
   /** The agent finished a request from the call: its answer goes to the voice model to tell the owner. */
@@ -797,7 +873,9 @@ export class PhoneVoice {
     if (!task) return false;
     const text =
       payload.state === 'final' ? speakable(textOf((payload.message as Raw | undefined)?.content)) : `it could not be done (${String(payload.state)}${typeof payload.errorMessage === 'string' ? `: ${payload.errorMessage}` : ''})`;
+    clearInterval(task.timer);
     const answer = isSilentReply(text) || !text ? 'done' : text.slice(0, 3000);
+    this.logCall(`do_task ${payload.state === 'final' ? 'done' : String(payload.state)} after ${Math.round((Date.now() - task.at) / 1000)} s`);
     this.rt?.live?.sendText(`${RESULT_MARK} (${task.request.slice(0, 120)}) ${answer}`);
     return true;
   }
@@ -862,6 +940,8 @@ interface Realtime {
   sessionKey: string;
   /** How many times this call's voice session was renewed (Google ends idle or long ones). */
   reopened?: number;
+  /** The phone's line dropped: the session waits for it until this fires. */
+  grace?: NodeJS.Timeout;
 }
 
 /** The phone records and plays at 24 kHz in a realtime call (Faro Phone's Conversation). */
@@ -870,9 +950,9 @@ const PHONE_RATE = 24_000;
 /** The voice model's tools: the agent for anything to do, and the quick ones it starts itself. */
 const LIVE_TOOLS: LiveTool[] = [
   {
-    name: 'ask_agent',
-    description: 'Ask the full agent to do something or look something up (reminders, calendar, email, messages, notes, the web, files, the phone, the owner\'s life). Returns its answer.',
-    parameters: { request: 'What the owner wants, in their words, with all the details they gave.' },
+    name: 'do_task',
+    description: 'Your own way to do or look up anything beyond talking: email, calendar, reminders, WhatsApp and messages, notes, the web, files, the server, the owner\'s accounts, or facts about their life that you do not know. It takes from seconds to minutes; the answer comes later as a [result] message.',
+    parameters: { request: 'What the owner wants, in their words, with every detail they gave.' },
     required: ['request'],
   },
   {
@@ -942,12 +1022,34 @@ const LIVE_TOOLS: LiveTool[] = [
 /** A call's transcript, added to the conversation afterwards (the agent need not answer it). */
 export const CALL_MARK = '📞';
 const CALL_NOTE = 'Voice call (transcript, for your memory; reply NO_REPLY unless something in it needs doing):';
+/** How long a call's voice session waits for a phone whose line dropped. */
+const LINE_GRACE_MS = 45_000;
 /** Words from the agent for the call's voice to say. */
 const SAY_MARK = '[say]';
-/** The agent's answer to a request passed from the call. */
+/** The answer to something the voice started (do_task, phone_task). */
 const RESULT_MARK = '[result]';
+/** What that work is doing now. */
+const PROGRESS_MARK = '[progress]';
+
+/** A tool the work used, as a few plain words the voice can turn into "estoy …". */
+export function describeTool(name: string, args: unknown): string {
+  const text = JSON.stringify(args ?? '').toLowerCase();
+  const n = name.toLowerCase();
+  if (/faro-phone|phone/.test(text) || n.includes('phone')) return 'using the owner\'s phone';
+  if (/gmail|mail|correo|inbox/.test(text) || n.includes('mail')) return 'reading the email';
+  if (/calendar|calendario|event/.test(text) || n.includes('calendar')) return 'checking the calendar';
+  if (/whatsapp|message/.test(text) || n.includes('message')) return 'with the messages';
+  if (n.includes('browser') || n.includes('fetch') || /https?:\/\//.test(text)) return 'looking at a web page';
+  if (n.includes('search')) return n.includes('memory') ? 'looking in the memory' : 'searching the web';
+  if (n.includes('cron') || /remind|recordatorio/.test(text)) return 'with the reminders';
+  if (n === 'read' || n === 'write' || n === 'edit' || n.includes('file')) return 'with some files';
+  if (n.includes('exec') || n.includes('bash') || n.includes('shell')) return 'working on the server';
+  return 'working on it';
+}
 /** A request from the voice call to the agent. */
 export const CALL_ASK_MARK = '📞';
+const CALL_ASK_NOTE =
+  '(Request from the owner in a live voice call. Do it fully now, then answer with the result in one to three short spoken sentences, first person, no lists, links or markdown: your answer is read aloud in the call. Do not use the phone\'s say command for it. If you need something from them, ask one short question.)';
 
 export interface Turn {
   at: number;

@@ -1375,7 +1375,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     rootPending = now;
   });
   phones.onTranscribe = (audio, lang) => transcribe(audio, lang, 'phone');
-  phones.onCall = (id, on, lang, session, ask) => phoneVoice.callChanged(id, on, lang, session, ask);
+  phones.onCall = (id, on, lang, session, ask, dropped) => phoneVoice.callChanged(id, on, lang, session, ask, dropped);
   phones.onMenu = () => phoneVoice.carMenu();
   phones.onAudio = (id, pcm) => phoneVoice.audioFromPhone(id, pcm);
   phones.onInterrupt = (id) => phoneVoice.interrupted(id);

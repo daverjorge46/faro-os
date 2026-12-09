@@ -124,7 +124,7 @@ export class PhoneChannel {
   /** Turns a phrase recorded on the phone into text (faro-stt). */
   onTranscribe: ((audio: Buffer, lang: string) => Promise<string>) | undefined;
   /** A phone's call with the agent started or ended (its voice language with it, and the conversation chosen on the car screen). */
-  onCall: ((phoneId: string, on: boolean, lang: string, session?: string, ask?: string) => void) | undefined;
+  onCall: ((phoneId: string, on: boolean, lang: string, session?: string, ask?: string, dropped?: boolean) => void) | undefined;
   /** What the car screen lists: the modes and the latest conversations. */
   onMenu: (() => Promise<Record<string, unknown>>) | undefined;
   /** Live sound from a phone in a realtime call: PCM16 mono, base64. */
@@ -265,7 +265,8 @@ export class PhoneChannel {
       if (this.keys.has(ws)) this.note('disconnected');
       if (phone.view.inCall && this.phones.get(id)?.ws === ws) {
         phone.view.inCall = false;
-        this.onCall?.(id, false, '');
+        // The line dropped mid-call: the call may come back in a moment (see the voice's grace).
+        this.onCall?.(id, false, '', undefined, undefined, true);
       }
       this.keys.delete(ws);
       if (this.phones.get(id)?.ws === ws) this.phones.delete(id);

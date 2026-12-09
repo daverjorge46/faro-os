@@ -140,8 +140,8 @@ test('in a realtime call a request goes to the agent at once, and its answer rea
     return method === 'chat.send' ? { runId: 'r1' } : {};
   };
   fake.rt = { phoneId: 'p1', ready: true, streaming: true, sessionKey: 'main', transcript: [], heard: '', said: '', live: { sendText: (t: string) => told.push(t) } };
-  const answer = await fake.runLiveTool('ask_agent', { request: 'recuérdame llamar a Ángeles a las 5' });
-  assert.match(answer, /NOT done yet/);
+  const answer = await fake.runLiveTool('do_task', { request: 'recuérdame llamar a Ángeles a las 5' });
+  assert.match(answer, /then WAIT/);
   assert.match(String(calls.find(([m]) => m === 'chat.send')?.[1].message), /recuérdame llamar a Ángeles a las 5/);
   fake.onChat({ sessionKey: 'main', runId: 'other', state: 'final', message: { content: [{ type: 'text', text: 'Otra cosa.' }] } });
   assert.deepEqual(told, []);

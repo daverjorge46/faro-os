@@ -867,7 +867,30 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
                 val app = list.getJSONObject(i)
                 if (app.getString("name").lowercase().contains(name)) { pkg = app.getString("package"); break }
             }
-            if (pkg.isBlank()) { done(null, "no app called \"$name\""); return }
+            // Spoken names often differ from the icon's ("YouTube Music" is "YT Music"): known
+            // packages first, then every word of the name in the label, then no spaces.
+            if (pkg.isBlank()) {
+                val known = mapOf(
+                    "youtube music" to "com.google.android.apps.youtube.music", "yt music" to "com.google.android.apps.youtube.music",
+                    "youtube studio" to "com.google.android.apps.youtube.creator", "yt studio" to "com.google.android.apps.youtube.creator",
+                    "youtube create" to "com.google.android.apps.youtube.editor", "google maps" to "com.google.android.apps.maps",
+                    "maps" to "com.google.android.apps.maps", "mapas" to "com.google.android.apps.maps",
+                    "gmail" to "com.google.android.gm", "correo" to "com.google.android.gm", "calendario" to "com.google.android.calendar",
+                    "calendar" to "com.google.android.calendar", "cámara" to "com.google.android.GoogleCamera", "camara" to "com.google.android.GoogleCamera",
+                    "whatsapp business" to "com.whatsapp.w4b", "ajustes" to "com.android.settings", "configuración" to "com.android.settings",
+                )
+                known[name]?.takeIf { packageManager.getLaunchIntentForPackage(it) != null }?.let { pkg = it }
+            }
+            if (pkg.isBlank()) {
+                val words = name.replace("youtube", "yt").split(Regex("\\s+")).filter { it.isNotBlank() }
+                val squash = { t: String -> t.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "") }
+                for (i in 0 until list.length()) {
+                    val app = list.getJSONObject(i)
+                    val label = app.getString("name").lowercase().replace("youtube", "yt")
+                    if (words.isNotEmpty() && words.all { label.contains(it) } || squash(label) == squash(name)) { pkg = app.getString("package"); break }
+                }
+            }
+            if (pkg.isBlank()) { done(null, "no app called \"$name\" (ask for the list of apps to see their names)"); return }
         }
         if (isPrivate(pkg)) { done(null, "$pkg is on the private list"); return }
         val intent = packageManager.getLaunchIntentForPackage(pkg)
