@@ -760,7 +760,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     // The last update's signature check (written by the installer's update step), if any.
     const signature = (): unknown => {
       try {
-        return JSON.parse(fs.readFileSync('/run/faro/update-signature.json', 'utf8')) as unknown;
+        return JSON.parse(fs.readFileSync('/var/lib/faro/update-signature.json', 'utf8')) as unknown;
       } catch {
         return null;
       }

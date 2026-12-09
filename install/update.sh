@@ -38,8 +38,8 @@ main() {
       --certificate-identity "https://github.com/$repo/.github/workflows/ci.yml@refs/heads/main" \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com \
       "$tmp/release.json" >"$tmp/cosign.log" 2>&1 || verdict="bad: $(tail -n 2 "$tmp/cosign.log" | tr -d '\000-\037"' | cut -c1-300)"
-    printf '{"verdict":"%s","at":"%s","mode":"%s"}\n' "$verdict" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${FARO_UPDATE_SIGNATURE:-report}" > /run/faro/update-signature.json
-    chmod 0644 /run/faro/update-signature.json
+    printf '{"verdict":"%s","at":"%s","mode":"%s"}\n' "$verdict" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${FARO_UPDATE_SIGNATURE:-report}" > /var/lib/faro/update-signature.json
+    chmod 0644 /var/lib/faro/update-signature.json
     if [[ "$verdict" != good && "${FARO_UPDATE_SIGNATURE:-report}" != report ]]; then
       echo "Faro OS update: the release's signature is not valid ($verdict); nothing installed" >&2
       exit 1
