@@ -64,7 +64,7 @@ In a realtime call you can also say "cuelga" or "adiós" to hang up (it says goo
 
 ## Car mode
 
-The car icon at the top of the chat opens a dark, large screen for a dashboard tablet or a phone in a holder: one big button to talk with the agent (with mute and hang up), what it last said in large letters, the time, one-tap **Maps, Waze, music and phone**, and ready-made phrases. It keeps the screen on and is remembered on that device, so a car tablet opens straight into it. For a tablet without its own data, share the phone's hotspot.
+In Android Auto (Faro Phone shows in its app list), on a car tablet whose home screen is Faro, or with Settings → Appearance → **Faro opens in: Car view**, Faro opens a dark, large screen for a dashboard tablet or a phone in a holder: one big button to talk with the agent (with mute and hang up), what it last said in large letters, the time, one-tap **Maps, Waze, music and phone**, and ready-made phrases. It keeps the screen on and is remembered on that device, so a car tablet opens straight into it. For a tablet without its own data, share the phone's hotspot.
 
 On a car tablet with Faro Phone, three things make it work like a car's own screen (Android does not let an ordinary app show Maps or Spotify inside its window; only Android Auto can):
 

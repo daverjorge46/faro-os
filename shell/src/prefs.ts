@@ -6,7 +6,7 @@
 export type Theme = 'auto' | 'light' | 'dark';
 export type TextSize = 'small' | 'normal' | 'large' | 'larger';
 export type EnterSends = 'auto' | 'always' | 'never';
-export type StartView = 'normal' | 'simple';
+export type StartView = 'normal' | 'simple' | 'car';
 
 export interface Prefs {
   theme: Theme;

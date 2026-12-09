@@ -431,12 +431,12 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // The car view: remembered on this device (a dashboard tablet opens straight into it), or ?car=1.
   const [car, setCarState] = useState(() => {
     try {
-      return new URLSearchParams(location.search).get('car') === '1' || localStorage.getItem('faro.car') === '1';
+      // A car tablet opens straight in it (Settings → Appearance, or remembered); Android Auto and the tablet's home button open it too.
+      return new URLSearchParams(location.search).get('car') === '1' || currentPrefs().startView === 'car' || localStorage.getItem('faro.car') === '1';
     } catch {
       return false;
     }
   });
-  // The simple view (big buttons, for people who see or move with difficulty): remembered on this device, or ?simple=1.
   // The simple view (big buttons, for people who see or move with difficulty): Faro opens in it when
   // Settings → Appearance says so on this device, or with ?simple=1; leaving it lasts for this visit.
   const [simple, setSimple] = useState(() => {
@@ -457,6 +457,11 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       /* private mode */
     }
   }, []);
+  // Whether the screen is dark now (the setting, or the phone's when automatic), for the day/night button.
+  const [darkNow, setDarkNow] = useState(() => {
+    const theme = currentPrefs().theme;
+    return theme === 'dark' || (theme === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches);
+  });
   // What the simple view asks the engine (today's reminders), through the chat's own connection.
   const simpleRequest = useCallback(
     <T,>(method: string, params: Record<string, unknown>): Promise<T> => (gateway.current ? gateway.current.request<T>(method, params) : Promise.reject(new Error('offline'))),
@@ -1405,10 +1410,26 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             <rect x="13" y="13" width="8" height="8" rx="2" />
           </svg>
         </button>
-        <button type="button" className="chat-head-button head-car" onClick={() => setCar(true)} aria-label={t.carTitle} title={t.carTitle}>
+        {/* Day or night at a touch (the car view opens by itself in Android Auto and on a car tablet). */}
+        <button
+          type="button"
+          className="chat-head-button head-theme"
+          onClick={() => {
+            setPrefs({ theme: darkNow ? 'light' : 'dark' });
+            setDarkNow(!darkNow);
+          }}
+          aria-label={darkNow ? t.themeToDay : t.themeToNight}
+          title={darkNow ? t.themeToDay : t.themeToNight}
+        >
           <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M5 17h14M5 17a2 2 0 1 0 4 0M15 17a2 2 0 1 0 4 0M3 17v-4l2-5a2 2 0 0 1 1.9-1.4h10.2A2 2 0 0 1 19 8l2 5v4" />
-            <path d="M5 12h14" />
+            {darkNow ? (
+              <>
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+              </>
+            ) : (
+              <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+            )}
           </svg>
         </button>
         {canMuteApp && appCall !== 'off' && (

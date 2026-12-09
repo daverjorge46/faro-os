@@ -245,6 +245,7 @@ function Appearance() {
         <select value={p.startView} onChange={(e) => set({ startView: e.target.value as StartView })}>
           <option value="normal">{t.prefStartNormal}</option>
           <option value="simple">{t.prefStartSimple}</option>
+          <option value="car">{t.prefStartCar}</option>
         </select>
       </label>
       <p className="muted small">{t.prefNote}</p>
