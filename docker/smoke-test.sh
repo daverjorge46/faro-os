@@ -61,5 +61,7 @@ echo "== first start (empty volume)"; start; check
 echo "== second start (same volume: migration, nothing overwritten)"; start; check
 docker exec "$NAME" grep -q '"publicOrigin": "https://faro.example.test"' /data/faro-agent/state/openclaw.json || fail "engine origin"
 docker exec "$NAME" grep -q 'faro-os:system-notes' /data/faro-agent/state/workspace/AGENTS.md || echo "note: AGENTS.md notes not written yet"
-docker rm -f "$NAME" >/dev/null; docker volume rm -f "$VOLUME" >/dev/null
+echo "== what the entrypoint said"; docker logs "$NAME" 2>&1 | grep -A5 -E "^\[faro-entrypoint\]" | grep -E "^\[faro-entrypoint\]|^    " || true
+docker exec "$NAME" sh -c 'du -sh /data; ls /data/faro-agent/state/npm/projects 2>/dev/null' || true
+docker stop -t 60 "$NAME" >/dev/null; docker rm -f "$NAME" >/dev/null; docker volume rm -f "$VOLUME" >/dev/null
 echo "OK: the container works"
