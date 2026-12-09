@@ -444,6 +444,11 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       return false;
     }
   });
+  // What the simple view asks the engine (today's reminders), through the chat's own connection.
+  const simpleRequest = useCallback(
+    <T,>(method: string, params: Record<string, unknown>): Promise<T> => (gateway.current ? gateway.current.request<T>(method, params) : Promise.reject(new Error('offline'))),
+    [],
+  );
   const setSimple = (on: boolean) => {
     setSimpleState(on);
     try {
@@ -1713,8 +1718,10 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             avatar={avatar}
             call={simpleCall}
             muted={nativeCall ? appMuted : muted}
-            answer={withoutVoiceTags(chat.run?.text || lastAnswer?.text || '').replace(/^MEDIA:.*$/gm, '').replace(/\*\*|__|`+|^#+\s*|^>\s*|^[-*]\s+/gm, '').trim().slice(0, 400)}
+            question={[...chat.messages].reverse().find((m) => m.role === 'user')?.text ?? ''}
+            answer={withoutVoiceTags(chat.run?.text || lastAnswer?.text || '')}
             working={!!chat.run}
+            request={simpleRequest}
             onCall={() => (nativeCall ? toggleAppCall() : voice === 'off' ? startCall() : endVoice())}
             onMute={() => (nativeCall ? toggleAppMute() : toggleMute())}
             onSay={(text) => send(text)}
