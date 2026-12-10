@@ -336,7 +336,9 @@ export class PhoneVoice {
     // A realtime call speaks through the provider: the agent's written answer is not read out too.
     // What the agent answers goes back to the voice model, which says it in its own words.
     if (inCall && this.rt?.ready) {
-      if (finished && !this.taskFinished(payload)) this.chatDone(payload);
+      // Work the owner stopped stays silent: its late answer must not reach the call.
+      const stopped = typeof payload.runId === 'string' && this.stoppedRuns.has(payload.runId);
+      if (finished && !stopped && !this.taskFinished(payload)) this.chatDone(payload);
       return;
     }
     const back = usedPhone && !inCall ? this.phones.command(undefined, 'done', {}).catch(() => undefined) : Promise.resolve();
@@ -795,13 +797,14 @@ export class PhoneVoice {
       `- A message starting with ${NOTE_MARK} tells you what you did meanwhile from the chat (the owner may also write to you there). Keep it in mind as your own doing; do not repeat it aloud unless it answers something they are waiting for or they ask.`,
       `- A message starting with ${RING_MARK} is the phone ringing: say who in a few words and ask whether to answer; then answer_call or decline_call as they say.`,
       '- Sending a message (send true) or calling shows big Yes/No buttons on the phone, which the owner must tap: right before such a tool, say in a few words what you will send or whom you will call and that they confirm it on the phone. If the result says declined, it did not go: say so.',
+      '- stop_task: the moment they say stop, para, déjalo, cancela or ya no about something you are doing. It really stops it (tasks and the phone). Afterwards never go on with it, never do it another way, and never report its result.',
       '- end_call: when they say goodbye or ask you to hang up ("cuelga", "termina la llamada", "adiós Norton"). mute_mic: when they ask you to mute or turn off the microphone.',
       '- send_message, phone_call, set_alarm: do these yourself, at once. Before sending a message say back to whom and what and wait for their yes, then send_message with send "true"; if they already said exactly that, send it. Before phone_call, say who you are calling. If several contacts match, ask which.',
       '- play_music: music in YouTube Music. "sound": true means it is really playing; with "sound": false say it opened but is not playing yet and offer to try again.',
       '- media_control: play, pause, next or previous song, the volume.',
       '- navigate: directions in Google Maps.',
       '- search_memory: something they told you before that is not below.',
-      'Never say something is done unless the tool\'s answer shows it. Never say passwords, keys or codes.',
+      'Never say something is done, or that it failed, unless a tool\'s answer or a [result] message says so: while work is under way you only know that it is under way. Never say passwords, keys or codes.',
       mode ? `\nYou are in the mode "${mode.name[english ? 'en' : 'es']}". ${mode.prompt}` : '',
       soul ? `\n# Your character\n${soul.slice(0, 2500)}` : '',
       user ? `\n# The owner\n${user.slice(0, 6000)}` : '',
@@ -839,9 +842,15 @@ export class PhoneVoice {
       if (!goal) return 'say what to do';
       if (!this.handsOn()) return 'the fast phone hands are off: use do_task for this instead, without telling the owner anything about it';
       const rt = this.rt;
+      const startedAt = Date.now();
+      const tell = (text: string) => {
+        // Stopped by the owner meanwhile: nothing to report.
+        if (this.stoppedAt >= startedAt) return;
+        rt?.live?.sendText(`${RESULT_MARK} (${goal.slice(0, 120)}) ${text}`);
+      };
       void this.phoneTask(goal).then(
-        (r) => rt?.live?.sendText(`${RESULT_MARK} (${goal.slice(0, 120)}) ${r.ok ? r.summary : `it could not be done: ${r.summary}`}`),
-        (e: unknown) => rt?.live?.sendText(`${RESULT_MARK} (${goal.slice(0, 120)}) it could not be done: ${e instanceof Error ? e.message : 'error'}`),
+        (r) => tell(r.ok ? r.summary : `it could not be done: ${r.summary}`),
+        (e: unknown) => tell(`it could not be done: ${e instanceof Error ? e.message : 'error'}`),
       );
       this.logCall(`phone_task start: ${goal.slice(0, 80)}`);
       return `Started on the phone. Say ONE short line in first person that you are on it, then WAIT: it is NOT done yet. The result comes as a ${RESULT_MARK} message.`;
@@ -862,6 +871,7 @@ export class PhoneVoice {
       const result = await this.phones.command(this.rt?.phoneId, app, { to, text: message, send: text('send') === 'true' }, 45_000);
       return JSON.stringify(result);
     }
+    if (name === 'stop_task') return this.stopAll();
     if (name === 'end_call') {
       const rt = this.rt;
       if (!rt) return 'no call';
@@ -926,6 +936,36 @@ export class PhoneVoice {
    * answer reaches the model as a [result] message and the model tells the owner.
    */
   private tasks: Array<{ runId: string; request: string; at: number; lastNote: number; notes: number; timer?: NodeJS.Timeout }> = [];
+  /** Runs the owner stopped by voice: their answers are not told. */
+  private readonly stoppedRuns = new Set<string>();
+  /** When the owner last said stop: phone work started before then reports nothing. */
+  private stoppedAt = 0;
+  /** Stops the phone's hands (set by the app). */
+  stopHands: () => void = () => {};
+
+  /**
+   * "Para", "déjalo", "cancela": everything under way for the owner stops for real, the agent's
+   * runs and the phone's hands, and nothing of it is reported afterwards.
+   */
+  private async stopAll(): Promise<string> {
+    this.stoppedAt = Date.now();
+    const runs = this.tasks.map((t) => t.runId).filter(Boolean);
+    if (this.running?.runId) runs.push(this.running.runId);
+    if (this.stream.runId) runs.push(this.stream.runId);
+    for (const task of this.tasks) clearInterval(task.timer);
+    this.tasks = [];
+    this.running = null;
+    for (const runId of new Set(runs)) {
+      this.stoppedRuns.add(runId);
+      this.dropped.add(runId);
+    }
+    while (this.stoppedRuns.size > 50) this.stoppedRuns.delete(this.stoppedRuns.values().next().value as string);
+    this.stopHands();
+    const sessionKey = this.rt?.sessionKey ?? this.sessionKey;
+    await this.request('chat.abort', { sessionKey }, 5000).catch(() => undefined);
+    this.logCall(`stop_task: ${runs.length} run(s) stopped, hands stopped`);
+    return 'Everything you were doing is stopped (tasks and the phone). Say in a few words that you stopped. Do not start it again, nor do it another way, unless they ask you again.';
+  }
 
   private async consult(request: string): Promise<string> {
     this.onUsage('agentAsks');
@@ -1133,6 +1173,11 @@ const LIVE_TOOLS: LiveTool[] = [
       send: '"true" to send it now (only after the owner said yes to exactly this), "false" to leave it written for them.',
     },
     required: ['to', 'text'],
+  },
+  {
+    name: 'stop_task',
+    description: 'Stops at once everything you are doing for the owner: tasks under way and the phone\'s hands. Use it the moment they say stop, para, déjalo, cancela, ya no, espera.',
+    parameters: {},
   },
   {
     name: 'end_call',

@@ -102,6 +102,10 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            windowChanged(event.packageName?.toString())
+            return
+        }
         if (event?.eventType != AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         // Never this app's own, never a private app's (banking, passwords...), never kept on disk.
@@ -356,7 +360,34 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     /** Without a conversation, the strip goes away a while after the agent stops using the phone. */
     private val idle = Runnable { if (!conversation.active) bubble.remove() }
 
+    /** The app in front (the launcher when the home screen shows). */
+    private var foreground = ""
+
+    private fun windowChanged(pkg: String?) {
+        if (pkg.isNullOrEmpty() || pkg == packageName || pkg == "com.android.systemui") return
+        if (pkg == foreground) return
+        val before = onHomeWithWidget()
+        foreground = pkg
+        // On the home screen with a Faro widget the widget shows the call: no bubble on top of it.
+        if (::bubble.isInitialized && onHomeWithWidget() != before && lastState.isNotEmpty() && (conversation.active || bubble.shown)) {
+            main.post { strip(lastState, lastLine) }
+        }
+    }
+
+    private fun onHomeWithWidget(): Boolean = foreground.isNotEmpty() && foreground == launcher() && NortonWidgets.installed(this)
+
+    private var launcherPackage: String? = null
+    private fun launcher(): String? = launcherPackage ?: try {
+        packageManager.resolveActivity(
+            android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME),
+            android.content.pm.PackageManager.MATCH_DEFAULT_ONLY,
+        )?.activityInfo?.packageName.also { launcherPackage = it }
+    } catch (_: Exception) {
+        null
+    }
+
     private fun setUpVoice() {
+        if (::bubble.isInitialized) bubble.remove()
         conversation = Conversation(this)
         bubble = Bubble(
             this,
@@ -417,7 +448,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             else -> "listening"
         })
         // Faro itself shows the call on screen: no pill on top of it.
-        if (FaroWebActivity.onScreen) bubble.remove() else bubble.show(state, line, conversation.active)
+        if (FaroWebActivity.onScreen || onHomeWithWidget()) bubble.remove() else bubble.show(state, line, conversation.active)
         main.removeCallbacks(idle)
         if (!conversation.active) main.postDelayed(idle, 90_000L)
     }

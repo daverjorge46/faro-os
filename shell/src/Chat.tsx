@@ -276,7 +276,14 @@ function Quote({ quote }: { quote: { who: string; text: string } }) {
 
 export type ReplyTarget = { who: string; text: string };
 
-function Bubble({ message, agent, onReply }: { message: ChatMessage; agent: string; onReply: (target: ReplyTarget) => void }) {
+/** What can be done with an answer: copy, share, hear it, ask again (the last one only). */
+interface AnswerActions {
+  listen: (id: string, text: string) => void;
+  listening: string | null;
+  retry?: () => void;
+}
+
+function Bubble({ message, agent, onReply, actions }: { message: ChatMessage; agent: string; onReply: (target: ReplyTarget) => void; actions?: AnswerActions }) {
   if (message.role === 'user') {
     const { quote, body: rest } = splitQuote(message.text);
     const { body, files } = splitAttachments(rest);
@@ -311,12 +318,44 @@ function Bubble({ message, agent, onReply }: { message: ChatMessage; agent: stri
   if (!produced.text.trim()) return <AgentRow message={message} produced={produced} />;
   return (
     <Swipe onReply={reply}>
-      <AgentRow message={message} produced={produced} />
+      <AgentRow message={message} produced={produced} actions={actions} />
     </Swipe>
   );
 }
 
-function AgentRow({ message, produced }: { message: ChatMessage; produced: ReturnType<typeof splitMedia> }) {
+function AnswerBar({ id, text, actions }: { id: string; text: string; actions: AnswerActions }) {
+  const [copied, setCopied] = useState(false);
+  const plain = forSpeech(text) || text;
+  const copy = () =>
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    }, () => undefined);
+  const share = () => void navigator.share?.({ text }).catch(() => undefined);
+  const hearing = actions.listening === id;
+  return (
+    <div className="answer-bar">
+      <button type="button" onClick={copy} aria-label={t.answerCopy} title={copied ? t.answerCopied : t.answerCopy}>
+        {copied ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg> : <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>}
+      </button>
+      {'share' in navigator && (
+        <button type="button" onClick={share} aria-label={t.answerShare} title={t.answerShare}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" /></svg>
+        </button>
+      )}
+      <button type="button" onClick={() => actions.listen(id, plain)} aria-label={hearing ? t.answerStopListening : t.answerListen} title={hearing ? t.answerStopListening : t.answerListen} aria-pressed={hearing}>
+        {hearing ? <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" /></svg> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>}
+      </button>
+      {actions.retry && (
+        <button type="button" onClick={actions.retry} aria-label={t.answerRetry} title={t.answerRetry}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" /></svg>
+        </button>
+      )}
+    </div>
+  );
+}
+
+function AgentRow({ message, produced, actions }: { message: ChatMessage; produced: ReturnType<typeof splitMedia>; actions?: AnswerActions }) {
   return (
     <div className="chat-row agent">
       <Tools tools={message.tools} />
@@ -325,6 +364,7 @@ function AgentRow({ message, produced }: { message: ChatMessage; produced: Retur
       {produced.text && <Markdown text={produced.text} />}
       <FileCards paths={produced.files} media={message.media} />
       {message.failed && <p className="warning small">{message.failed === 'aborted' ? t.chatStopped : fill(t.chatFailed, { reason: message.failed })}</p>}
+      {actions && produced.text.trim() && !message.pending && <AnswerBar id={message.id} text={produced.text} actions={actions} />}
     </div>
   );
 }
@@ -852,6 +892,47 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       .catch((error: unknown) => setChat((current) => withSendFailure(current, id, error instanceof Error ? error.message : 'error')));
   }, [loadHistory]);
 
+  // ---- an answer read aloud on demand (its play button), in the agent's voice -------
+  const [listening, setListening] = useState<string | null>(null);
+  const listenAudio = useRef<HTMLAudioElement | null>(null);
+  const listenTo = useCallback((id: string, text: string) => {
+    const audio = (listenAudio.current ??= new Audio());
+    audio.pause();
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (listening === id) return setListening(null);
+    const words = text.slice(0, 2500);
+    if (!words.trim()) return;
+    setListening(id);
+    const done = () => setListening((now) => (now === id ? null : now));
+    const browserVoice = () => {
+      if (!('speechSynthesis' in window)) return done();
+      const utterance = new SpeechSynthesisUtterance(words);
+      utterance.lang = voiceLangNow.current;
+      utterance.onend = utterance.onerror = done;
+      window.speechSynthesis.speak(utterance);
+    };
+    const gw = gateway.current;
+    if (!gw) return browserVoice();
+    gw.request<{ audioBase64?: string; mimeType?: string }>('tts.speak', { text: words }, 45_000)
+      .then((speech) => {
+        if (!speech.audioBase64) return browserVoice();
+        if (audio.src.startsWith('blob:')) URL.revokeObjectURL(audio.src);
+        audio.src = soundUrl(speech.audioBase64, speech.mimeType ?? 'audio/mpeg');
+        audio.onended = done;
+        audio.onerror = browserVoice;
+        return audio.play();
+      })
+      .catch(browserVoice);
+  }, [listening]);
+
+  /** Asks the last question again, for a new answer. */
+  const retryLast = useCallback(() => {
+    const messages = chat.messages;
+    const lastAnswer = messages.map((m) => m.role).lastIndexOf('assistant');
+    const question = [...messages.slice(0, lastAnswer)].reverse().find((m) => m.role === 'user');
+    if (question?.text.trim()) send(question.text);
+  }, [chat.messages, send]);
+
   /** A question for another AI, through Faro's own router. It is shown here but is not part of the agent's conversation. */
   const sendAside = (text: string, to: ApiTarget) => {
     const prompt = text.trim();
@@ -1344,6 +1425,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const run = chat.run;
   // What other AIs answered is kept beside the conversation and shown in its place in time.
   const shown = aside.length ? [...chat.messages, ...aside].sort((a, b) => a.at - b.at) : chat.messages;
+  const lastAnswerId = [...chat.messages].reverse().find((m) => m.role === 'assistant')?.id;
   const slash = /^\/([\w-]*)$/.exec(draft);
   const offered = slash ? skills.filter((skill) => skill.name.includes(slash[1]!.toLowerCase())).slice(0, 30) : [];
   const offeredText = useTranslated(offered.map((skill) => skill.description));
@@ -1490,7 +1572,13 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           )}
           {!loaded && <p className="muted chat-loading">{t.loading}</p>}
           {shown.map((message) => (
-            <Bubble key={message.id} message={message} agent={agent} onReply={replyTo} />
+            <Bubble
+              key={message.id}
+              message={message}
+              agent={agent}
+              onReply={replyTo}
+              actions={message.role === 'assistant' ? { listen: listenTo, listening, retry: message.id === lastAnswerId && !run ? retryLast : undefined } : undefined}
+            />
           ))}
           {asking && target && (
             <div className="chat-row agent live">

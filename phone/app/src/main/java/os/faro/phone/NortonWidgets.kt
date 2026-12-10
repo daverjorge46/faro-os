@@ -24,6 +24,15 @@ import android.widget.RemoteViews
  */
 object NortonWidgets {
 
+    /** Whether the owner put any Faro widget on a home screen. */
+    fun installed(c: Context): Boolean = try {
+        val manager = AppWidgetManager.getInstance(c)
+        listOf(NortonButtonWidget::class.java, NortonCardWidget::class.java, NortonOrbWidget::class.java)
+            .any { manager.getAppWidgetIds(ComponentName(c, it)).isNotEmpty() }
+    } catch (_: Exception) {
+        false
+    }
+
     fun refresh(c: Context) {
         try {
             val manager = AppWidgetManager.getInstance(c) ?: return

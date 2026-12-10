@@ -1438,6 +1438,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   phones.onStopHands = () => hands.stop();
   phoneVoice.phoneTask = (goal) => withHands(() => hands.run(goal, handsChoice()));
   phoneVoice.handsOn = () => handsChoice().provider !== 'agent';
+  phoneVoice.stopHands = () => hands.stop();
 
   phones.onAsk = (text, heardMs) => {
     usage.add('agentAsks');

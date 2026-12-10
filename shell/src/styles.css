@@ -6463,3 +6463,12 @@ button.chat-title {
     color: #ffffff;
   }
 }
+
+/* Under each answer: copy, share, read aloud, ask again. */
+.answer-bar { display: flex; gap: 2px; margin-top: 4px; }
+.answer-bar button {
+  width: 34px; height: 34px; display: inline-grid; place-items: center;
+  border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer;
+}
+.answer-bar button:hover, .answer-bar button:focus-visible, .answer-bar button[aria-pressed='true'] { background: var(--soft, rgba(127,127,127,.12)); color: var(--text); }
+.answer-bar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

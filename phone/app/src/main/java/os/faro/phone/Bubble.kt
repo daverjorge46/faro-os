@@ -155,6 +155,10 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
     private val discSize get() = dp(DISC_DP)
 
     private fun createNow(): Boolean {
+        // Only one bubble on screen, ever: one left over by an earlier start of the service goes.
+        live?.takeIf { it !== this }?.remove()
+        live = this
+        if (disc != null) remove()
         val metrics = service.resources.displayMetrics
         val size = discSize
         val d = android.widget.FrameLayout(service).apply {
@@ -343,6 +347,8 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
     enum class Mood { IDLE, LISTEN, THINK, SPEAK, WORK, MUTED, ALERT }
 
     private companion object {
+        /** The bubble now on screen (an earlier service start may have left one behind). */
+        var live: Bubble? = null
         /** The circle, the ring the buttons sit on, and the buttons (all at least 48 dp to hit). */
         const val DISC_DP = 216f
         const val RING_DP = 76f
