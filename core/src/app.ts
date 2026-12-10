@@ -322,6 +322,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         // Nothing built here: the published app is the one to install.
         return { state: 'ready', apk: true, published: true, version: config.phoneApp.version ?? undefined, fingerprint: config.phoneApp.fingerprint };
       }
+      // A hosted Faro builds nothing itself: until the published app exists, there is none to offer.
+      if (config.managedBy) return { state: 'unavailable', apk: false };
     }
     // Asked for and not finished yet counts as building, so the screen does not fall back to "Build".
     const running = service.ActiveState === 'activating' || service.ActiveState === 'active';

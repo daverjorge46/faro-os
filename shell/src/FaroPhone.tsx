@@ -5,7 +5,7 @@ import type { SystemState } from './api.ts';
 import { fill, t } from './i18n.ts';
 
 interface Build {
-  state: 'none' | 'needs-licence' | 'building' | 'ready' | 'failed' | 'stuck';
+  state: 'none' | 'needs-licence' | 'building' | 'ready' | 'failed' | 'stuck' | 'unavailable';
   diagnostics?: { requested: boolean; service: Record<string, string>; trigger: Record<string, string> };
   apk: boolean;
   version?: string;
@@ -160,7 +160,12 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
       )}
 
       {/* 1. The app: built here, signed with this server's own key */}
-      {showSetup && !ready && state_ !== 'building' && (
+      {state_ === 'unavailable' && (
+        <div className="fp-step">
+          <p className="muted small">{fill(t.fpUnavailable, { system: state.systemName })}</p>
+        </div>
+      )}
+      {showSetup && !ready && state_ !== 'building' && state_ !== 'unavailable' && (
         <div className="fp-step">
           <strong>{t.fpBuildTitle}</strong>
           <p className="muted small">{t.fpBuildWhy}</p>
