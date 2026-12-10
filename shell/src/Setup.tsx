@@ -283,7 +283,7 @@ export function Setup({
                 <li>{t.setupModelsStep3}</li>
               </ol>
             )}
-            <a className="desk-toggle setup-link" href="/settings/model-providers" target="_blank" rel="noopener">
+            <a className="desk-toggle setup-link" href="/settings/model-providers?connect=1" target="_blank" rel="noopener">
               {t.setupModelsOpen}
             </a>
           </>
