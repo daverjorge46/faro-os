@@ -5,3 +5,4 @@ phone
 docs
 **/.gradle
 **/build
+!phone/published.json
