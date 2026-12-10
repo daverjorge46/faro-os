@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { saveNames } from './api.ts';
+import { ConnectAI } from './ConnectAI.tsx';
 import type { SystemState } from './api.ts';
 import { fill, lang, languageChoice, setLanguageChoice, t } from './i18n.ts';
 import type { LanguageChoice } from './i18n.ts';
@@ -8,7 +9,7 @@ import { prefs, setPrefs } from './prefs.ts';
 import { withBlock } from './setup-block.ts';
 import type { Theme } from './prefs.ts';
 
-type Request = <T>(method: string, params: Record<string, unknown>) => Promise<T>;
+type Request = <T>(method: string, params: Record<string, unknown>, timeoutMs?: number) => Promise<T>;
 
 const STEPS = ['welcome', 'agent', 'personality', 'models', 'phone', 'done'] as const;
 type Step = (typeof STEPS)[number];
@@ -64,6 +65,7 @@ export function Setup({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [modelsReady, setModelsReady] = useState<string[] | null>(null);
+  const [connectMore, setConnectMore] = useState(false);
   const [install, setInstall] = useState<InstallPrompt | null>(null);
   const [installed, setInstalled] = useState(() => matchMedia('(display-mode: standalone)').matches);
   const [theme, setTheme] = useState<Theme>(prefs().theme);
@@ -276,16 +278,22 @@ export function Setup({
                 <span className="muted small">{modelsReady.slice(0, 4).join(' · ')}</span>
               </div>
             )}
-            {modelsReady && modelsReady.length === 0 && (
-              <ol className="setup-steps">
-                <li>{t.setupModelsStep1}</li>
-                <li>{t.setupModelsStep2}</li>
-                <li>{t.setupModelsStep3}</li>
-              </ol>
+            {modelsReady && modelsReady.length > 0 && !connectMore && (
+              <button type="button" className="desk-toggle setup-link" onClick={() => setConnectMore(true)}>
+                {t.connectAnother}
+              </button>
             )}
-            <a className="desk-toggle setup-link" href="/settings/model-providers?connect=1" target="_blank" rel="noopener">
-              {t.setupModelsOpen}
-            </a>
+            {modelsReady && (modelsReady.length === 0 || connectMore) && (
+              <ConnectAI
+                request={request}
+                agentId={agentId}
+                agent={agent}
+                onConnected={(models) => {
+                  setModelsReady(models);
+                  setConnectMore(false);
+                }}
+              />
+            )}
           </>
         )}
 

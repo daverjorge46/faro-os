@@ -1440,7 +1440,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           state={state}
           agentId={/^agent:([^:]+):/.exec(sessionKey.current)?.[1] ?? 'main'}
           avatar={avatar}
-          request={(method, params) => gateway.current!.request(method, params)}
+          request={(method, params, timeoutMs) => gateway.current!.request(method, params, timeoutMs)}
           onAvatar={(next) => setAvatar(next)}
           onDone={(next, firstMessage) => {
             onStateChange(next);

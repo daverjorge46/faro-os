@@ -1,0 +1,422 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { fill, t } from './i18n.ts';
+
+export type ConnectRequest = <T>(method: string, params: Record<string, unknown>, timeoutMs?: number) => Promise<T>;
+
+/** One step of an engine sign-in wizard (models.authLogin → wizard.next). */
+interface WizardStep {
+  id: string;
+  type: 'note' | 'select' | 'text' | 'confirm' | 'multiselect' | 'progress' | 'action';
+  title?: string;
+  message?: string;
+  options?: Array<{ value: unknown; label: string; hint?: string }>;
+  initialValue?: unknown;
+  placeholder?: string;
+  sensitive?: boolean;
+  executor?: 'gateway' | 'client';
+  externalUrl?: string;
+  deviceCode?: { code: string; expiresInMinutes?: number; message?: string };
+}
+
+interface WizardResult {
+  done: boolean;
+  step?: WizardStep;
+  status?: string;
+  error?: string;
+}
+
+interface ModelChoice {
+  value: string;
+  label: string;
+  preferred: boolean;
+}
+
+type KeyProvider = 'openai' | 'anthropic' | 'google';
+type View = { kind: 'pick' } | { kind: 'login' } | { kind: 'key'; provider: KeyProvider } | { kind: 'model' };
+
+/** The ChatGPT login that works when Faro runs on a server: a short code typed on any device. */
+const CHATGPT_DEVICE_LOGIN = 'openai/openai-device-code';
+
+const KEY_PAGES: Record<KeyProvider, string> = {
+  openai: 'https://platform.openai.com/api-keys',
+  anthropic: 'https://console.anthropic.com/settings/keys',
+  google: 'https://aistudio.google.com/apikey',
+};
+
+const newSessionId = () =>
+  typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `faro-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+async function configuredModels(request: ConnectRequest): Promise<ModelChoice[]> {
+  const list = await request<{ models?: Array<Record<string, unknown>> }>('models.list', {});
+  const out: ModelChoice[] = [];
+  for (const m of list.models ?? []) {
+    const tags = Array.isArray(m.tags) ? m.tags.map(String) : [];
+    if (m.available === false || !tags.includes('configured')) continue;
+    out.push({
+      value: `${String(m.provider ?? '')}/${String(m.id)}`,
+      label: String(m.name ?? m.id),
+      preferred: m.recommended === true || tags.includes('default'),
+    });
+  }
+  return out.sort((a, b) => Number(b.preferred) - Number(a.preferred));
+}
+
+/**
+ * Connects the agent to an AI account inside Faro, without sending the owner
+ * to the engine's own settings pages: a ChatGPT account by device code, or an
+ * API key for OpenAI, Anthropic (Claude) or Google (Gemini). Then the owner
+ * picks which model the agent thinks with.
+ */
+export function ConnectAI({
+  request,
+  agentId,
+  agent,
+  onConnected,
+}: {
+  request: ConnectRequest;
+  agentId: string;
+  agent: string;
+  onConnected: (models: string[]) => void;
+}) {
+  const [view, setView] = useState<View>({ kind: 'pick' });
+  const [step, setStep] = useState<WizardStep | null>(null);
+  const [answer, setAnswer] = useState<unknown>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [key, setKey] = useState('');
+  const [models, setModels] = useState<ModelChoice[]>([]);
+  const [model, setModel] = useState('');
+  const session = useRef<string | null>(null);
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      if (session.current) void request('wizard.cancel', { sessionId: session.current }).catch(() => undefined);
+    };
+  }, [request]);
+
+  const chooseModel = useCallback(async () => {
+    const list = await configuredModels(request);
+    if (!alive.current) return;
+    if (list.length === 0) {
+      setError(t.connectNoModels);
+      setView({ kind: 'pick' });
+      return;
+    }
+    setModels(list);
+    setModel(list[0]!.value);
+    setView({ kind: 'model' });
+  }, [request]);
+
+  /** Walks the engine's sign-in wizard until it finishes or waits for the owner. */
+  const advance = useCallback(
+    async (reply?: { stepId: string; value: unknown }) => {
+      const sessionId = session.current;
+      if (!sessionId) return;
+      setBusy(true);
+      setError('');
+      let pending = reply;
+      try {
+        for (;;) {
+          let result: WizardResult;
+          try {
+            result = await request<WizardResult>('wizard.next', { sessionId, ...(pending ? { answer: pending } : {}) }, 120_000);
+          } catch (e) {
+            // A sign-in can wait minutes for the owner on another device: just ask again.
+            if (e instanceof Error && e.message === 'timeout' && alive.current && session.current === sessionId) {
+              pending = undefined;
+              continue;
+            }
+            throw e;
+          }
+          pending = undefined;
+          if (!alive.current || session.current !== sessionId) return;
+          if (result.error && !result.done) setError(result.error);
+          if (result.done) {
+            session.current = null;
+            setStep(null);
+            if (result.status === 'done') {
+              await chooseModel();
+            } else {
+              setError(result.error || t.connectFailed);
+              setView({ kind: 'pick' });
+            }
+            return;
+          }
+          const next = result.step;
+          if (!next) continue;
+          setStep(next);
+          setAnswer(next.type === 'multiselect' ? (Array.isArray(next.initialValue) ? next.initialValue : []) : next.initialValue ?? (next.type === 'text' ? '' : undefined));
+          // Progress (including the device code) needs no answer: keep listening for the next step.
+          if (next.type === 'progress') continue;
+          return;
+        }
+      } catch (e) {
+        if (!alive.current) return;
+        session.current = null;
+        setStep(null);
+        setError(e instanceof Error ? e.message : t.connectFailed);
+        setView({ kind: 'pick' });
+      } finally {
+        if (alive.current) setBusy(false);
+      }
+    },
+    [request, chooseModel],
+  );
+
+  const startChatGPT = async () => {
+    setError('');
+    setBusy(true);
+    const sessionId = newSessionId();
+    session.current = sessionId;
+    setView({ kind: 'login' });
+    setStep(null);
+    try {
+      await request('models.authLogin', { sessionId, authChoice: CHATGPT_DEVICE_LOGIN, agentId });
+    } catch (e) {
+      session.current = null;
+      setBusy(false);
+      setError(e instanceof Error ? e.message : t.connectFailed);
+      setView({ kind: 'pick' });
+      return;
+    }
+    await advance();
+  };
+
+  const cancelLogin = () => {
+    const sessionId = session.current;
+    session.current = null;
+    if (sessionId) void request('wizard.cancel', { sessionId }).catch(() => undefined);
+    setStep(null);
+    setBusy(false);
+    setView({ kind: 'pick' });
+  };
+
+  const saveKey = async (provider: KeyProvider) => {
+    const apiKey = key.trim();
+    if (!apiKey) return;
+    setBusy(true);
+    setError('');
+    try {
+      await request('models.authSetApiKey', { provider, apiKey, agentId });
+      setKey('');
+      await chooseModel();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t.connectFailed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveModel = async () => {
+    if (!model) return;
+    setBusy(true);
+    setError('');
+    try {
+      await request('agents.update', { agentId, model });
+      onConnected(models.map((m) => m.label));
+      setView({ kind: 'pick' });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t.connectFailed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reply = (value: unknown) => step && void advance({ stepId: step.id, value });
+
+  return (
+    <div className="connect-ai">
+      {view.kind === 'pick' && (
+        <>
+          <div className="setup-tones">
+            <button type="button" onClick={() => void startChatGPT()} disabled={busy}>
+              <strong>{t.connectChatGPT}</strong>
+              <span>{t.connectChatGPTHint}</span>
+            </button>
+            <button type="button" onClick={() => setView({ kind: 'key', provider: 'anthropic' })} disabled={busy}>
+              <strong>{t.connectClaudeKey}</strong>
+              <span>{t.connectClaudeKeyHint}</span>
+            </button>
+            <button type="button" onClick={() => setView({ kind: 'key', provider: 'openai' })} disabled={busy}>
+              <strong>{t.connectOpenAIKey}</strong>
+              <span>{t.connectOpenAIKeyHint}</span>
+            </button>
+            <button type="button" onClick={() => setView({ kind: 'key', provider: 'google' })} disabled={busy}>
+              <strong>{t.connectGeminiKey}</strong>
+              <span>{t.connectGeminiKeyHint}</span>
+            </button>
+          </div>
+          <p className="muted small">{t.connectPrivacy}</p>
+        </>
+      )}
+
+      {view.kind === 'login' && (
+        <div className="connect-step">
+          {!step && <p className="muted">{t.connectStarting}</p>}
+          {step && (
+            <>
+              {step.title && <strong>{step.title}</strong>}
+              {step.deviceCode ? (
+                <>
+                  <p>{t.connectCodeLead}</p>
+                  {step.externalUrl && (
+                    <a className="desk-write setup-link" href={step.externalUrl} target="_blank" rel="noopener noreferrer">
+                      {t.connectOpenSignIn}
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    className="connect-code"
+                    onClick={() => void navigator.clipboard?.writeText(step.deviceCode!.code).catch(() => undefined)}
+                    title={t.connectCopyCode}
+                  >
+                    {step.deviceCode.code}
+                  </button>
+                  {step.deviceCode.expiresInMinutes && (
+                    <p className="muted small">{fill(t.connectCodeExpires, { minutes: String(step.deviceCode.expiresInMinutes) })}</p>
+                  )}
+                  <p className="muted small">{t.connectWaiting}</p>
+                </>
+              ) : (
+                <>
+                  {step.message && <p className="connect-message">{step.message}</p>}
+                  {step.externalUrl && (
+                    <a className="desk-toggle setup-link" href={step.externalUrl} target="_blank" rel="noopener noreferrer">
+                      {t.connectOpenPage}
+                    </a>
+                  )}
+                </>
+              )}
+
+              {step.type === 'select' && (
+                <div className="setup-choice">
+                  {(step.options ?? []).map((option) => (
+                    <button key={option.label} type="button" onClick={() => reply(option.value)} disabled={busy} title={option.hint}>
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {step.type === 'multiselect' && (
+                <>
+                  <div className="setup-choice">
+                    {(step.options ?? []).map((option) => {
+                      const chosen = Array.isArray(answer) && answer.includes(option.value);
+                      return (
+                        <button
+                          key={option.label}
+                          type="button"
+                          className={chosen ? 'on' : ''}
+                          onClick={() =>
+                            setAnswer(
+                              chosen
+                                ? (answer as unknown[]).filter((v) => v !== option.value)
+                                : [...(Array.isArray(answer) ? answer : []), option.value],
+                            )
+                          }
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button type="button" className="desk-write" onClick={() => reply(answer)} disabled={busy}>
+                    {t.setupNext}
+                  </button>
+                </>
+              )}
+              {step.type === 'text' && (
+                <form
+                  className="setup-field"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    reply(answer);
+                  }}
+                >
+                  <input
+                    type={step.sensitive ? 'password' : 'text'}
+                    value={typeof answer === 'string' ? answer : ''}
+                    placeholder={step.placeholder}
+                    autoComplete="off"
+                    onChange={(event) => setAnswer(event.target.value)}
+                  />
+                  <button type="submit" className="desk-write" disabled={busy}>
+                    {t.setupNext}
+                  </button>
+                </form>
+              )}
+              {step.type === 'confirm' && (
+                <div className="setup-choice">
+                  <button type="button" onClick={() => reply(true)} disabled={busy}>
+                    {t.connectYes}
+                  </button>
+                  <button type="button" onClick={() => reply(false)} disabled={busy}>
+                    {t.connectNo}
+                  </button>
+                </div>
+              )}
+              {(step.type === 'note' || step.type === 'action') && (
+                <button type="button" className="desk-write" onClick={() => reply(true)} disabled={busy}>
+                  {t.connectContinue}
+                </button>
+              )}
+            </>
+          )}
+          <button type="button" className="desk-toggle" onClick={cancelLogin}>
+            {t.connectCancel}
+          </button>
+        </div>
+      )}
+
+      {view.kind === 'key' && (
+        <form
+          className="connect-step"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveKey(view.provider);
+          }}
+        >
+          <label className="setup-field">
+            <span>{fill(t.connectKeyLabel, { provider: { openai: 'OpenAI', anthropic: 'Anthropic (Claude)', google: 'Google (Gemini)' }[view.provider] })}</span>
+            <input type="password" value={key} autoComplete="off" onChange={(event) => setKey(event.target.value)} disabled={busy} />
+          </label>
+          <a className="muted small" href={KEY_PAGES[view.provider]} target="_blank" rel="noopener noreferrer">
+            {t.connectKeyWhere}
+          </a>
+          <div className="setup-choice">
+            <button type="button" onClick={() => setView({ kind: 'pick' })} disabled={busy}>
+              {t.setupBack}
+            </button>
+            <button type="submit" className="on" disabled={busy || !key.trim()}>
+              {busy ? t.profileSaving : t.connectSaveKey}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {view.kind === 'model' && (
+        <div className="connect-step">
+          <strong>✓ {t.connectConnected}</strong>
+          <label className="setup-field">
+            <span>{fill(t.connectPickModel, { agent })}</span>
+            <select value={model} onChange={(event) => setModel(event.target.value)} disabled={busy}>
+              {models.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="desk-write" onClick={() => void saveModel()} disabled={busy || !model}>
+            {busy ? t.profileSaving : t.connectUseModel}
+          </button>
+        </div>
+      )}
+
+      {error && <p className="conv-error">{error}</p>}
+    </div>
+  );
+}
