@@ -7,6 +7,7 @@ import type { LanguageChoice } from './i18n.ts';
 import { Orb } from './Orb.tsx';
 import { prefs, setPrefs } from './prefs.ts';
 import { withBlock } from './setup-block.ts';
+import { FARO_SOUL, identityFile, lacksBody } from './agent-files.ts';
 import type { Theme } from './prefs.ts';
 
 type Request = <T>(method: string, params: Record<string, unknown>, timeoutMs?: number) => Promise<T>;
@@ -129,10 +130,23 @@ export function Setup({
   const savePersonality = () =>
     attempt(async () => {
       const soul = await request<{ file?: { content?: string } }>('agents.files.get', { agentId, name: 'SOUL.md' }).catch(() => ({ file: { content: '' } }));
+      const soulNow = soul.file?.content ?? '';
       await request('agents.files.set', {
         agentId,
         name: 'SOUL.md',
-        content: withBlock(soul.file?.content ?? '', `## How the owner asked me to be (Faro setup)\n\n${t.setupToneText[tone]}`),
+        content: withBlock(lacksBody(soulNow) ? `${FARO_SOUL}\n${soulNow.trim()}` : soulNow, `## How the owner asked me to be (Faro setup)\n\n${t.setupToneText[tone]}`),
+      });
+      const identity = await request<{ file?: { content?: string } }>('agents.files.get', { agentId, name: 'IDENTITY.md' }).catch(() => ({ file: { content: '' } }));
+      await request('agents.files.set', {
+        agentId,
+        name: 'IDENTITY.md',
+        content: identityFile(identity.file?.content ?? '', {
+          name: agentName.trim() || state.agentName,
+          emoji: emoji.trim(),
+          character: t.setupToneText[tone],
+          vibe: `${t.setupTones[tone].title} (${t.setupTones[tone].hint.toLowerCase()})`,
+          voice: t.setupIdentityVoice,
+        }),
       });
       const lines = [
         callMe.trim() && `- Call them: ${callMe.trim()}`,
