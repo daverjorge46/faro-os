@@ -62,7 +62,11 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
     private val agent: String get() = Prefs.agent(service) ?: service.getString(R.string.agent_default)
 
     /** `state` may start with an emoji naming the moment (🎤 💭 🔊 ⚙️ ⚠️ 🔇): it becomes the orb's effect. */
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private fun onMain(): Boolean = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+
     fun show(state: String, line: String?, talking: Boolean) {
+        if (!onMain()) { mainHandler.post { show(state, line, talking) }; return }
         // The bubble must never take the phone's control down with it.
         try {
             showNow(state, line, talking)
@@ -105,6 +109,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
     /** While the agent taps or swipes, its touches go through the bubble to the app underneath. */
     /** The phone's hands started or finished a task: Stop shows (or goes) in the close button's place. */
     fun setHandsBusy(on: Boolean) {
+        if (!onMain()) { mainHandler.post { setHandsBusy(on) }; return }
         if (handsBusy == on) return
         handsBusy = on
         try {
@@ -113,6 +118,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
     }
 
     fun passThrough(on: Boolean) {
+        if (!onMain()) { mainHandler.post { passThrough(on) }; return }
         if (touchable == !on) return
         touchable = !on
         val d = disc ?: return
@@ -122,6 +128,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
     }
 
     fun remove() {
+        if (!onMain()) { mainHandler.post { remove() }; return }
         disc?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         caption?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         orb?.stop()
