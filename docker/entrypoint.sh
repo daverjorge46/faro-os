@@ -59,6 +59,13 @@ if [[ ! -s /data/etc/engine.env ]]; then
 fi
 chmod 0600 /data/etc/engine.env
 
+# The one published Faro Phone (signed in CI): offered for download, its passkeys accepted.
+# Faro checks both values and ignores them unless they are well formed.
+PHONE_APP_URL="${FARO_PHONE_APP_URL:-$(jq -r '.url // ""' /opt/faro/phone-published.json 2>/dev/null)}"
+PHONE_APP_FINGERPRINT="${FARO_PHONE_APP_FINGERPRINT:-$(jq -r '.fingerprint // ""' /opt/faro/phone-published.json 2>/dev/null)}"
+[[ "$PHONE_APP_URL" =~ ^https://[A-Za-z0-9./_-]+$ ]] || PHONE_APP_URL=""
+[[ "$PHONE_APP_FINGERPRINT" =~ ^([0-9A-F]{2}:){31}[0-9A-F]{2}$ ]] || PHONE_APP_FINGERPRINT=""
+
 # --- Faro's own settings: from the environment, on every start -----------------------------
 cat > /etc/faro/faro.env <<ENV
 FARO_ORIGIN=$FARO_ORIGIN
@@ -72,6 +79,8 @@ FARO_SYSTEM_NAME="$SYSTEM_NAME"
 FARO_AGENT_NAME="$AGENT_NAME"
 FARO_MANAGED_BY="$MANAGED_BY"
 FARO_MANAGED_URL=$MANAGED_URL
+FARO_PHONE_APP_URL=$PHONE_APP_URL
+FARO_PHONE_APP_FINGERPRINT=$PHONE_APP_FINGERPRINT
 ENV
 chmod 0644 /etc/faro/faro.env
 

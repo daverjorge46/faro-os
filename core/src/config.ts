@@ -44,6 +44,11 @@ export interface Config {
   managedBy: string | null;
   /** Where the person gets a sign-in link from the host (https only), shown on the sign-in page. */
   managedUrl: string | null;
+  /**
+   * The one Faro Phone published for every Faro (signed once in CI), when this Faro does not
+   * build its own: where to download it, its signing certificate's SHA-256 and its version.
+   */
+  phoneApp: { url: string; fingerprint: string; version: string | null } | null;
   /** Local development: plain http on localhost, relaxed cookie prefix. */
   dev: boolean;
 }
@@ -86,7 +91,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     updateApi: env.FARO_UPDATE_API?.trim().replace(/\/+$/, '') || 'https://api.github.com',
     updateFlag: env.FARO_UPDATE_FLAG?.trim() || (dev ? null : '/run/faro/update-requested'),
     managedBy: env.FARO_MANAGED_BY?.trim().slice(0, 40) || null,
+    phoneApp: publishedPhoneApp(env),
     managedUrl: /^https:\/\/[^\s"'<>]+$/.test(env.FARO_MANAGED_URL?.trim() ?? '') ? env.FARO_MANAGED_URL!.trim() : null,
     dev,
   };
+}
+
+function publishedPhoneApp(env: NodeJS.ProcessEnv): Config['phoneApp'] {
+  const url = env.FARO_PHONE_APP_URL?.trim() ?? '';
+  const fingerprint = env.FARO_PHONE_APP_FINGERPRINT?.trim().toUpperCase() ?? '';
+  if (!/^https:\/\/[^\s"'<>]+$/.test(url) || !/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(fingerprint)) return null;
+  const version = env.FARO_PHONE_APP_VERSION?.trim() ?? '';
+  return { url, fingerprint, version: /^[0-9][0-9A-Za-z.+-]{0,30}$/.test(version) ? version : null };
 }

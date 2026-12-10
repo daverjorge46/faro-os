@@ -102,3 +102,18 @@ Each mode has **its own conversation**, named after it in your list (pick the mo
 | Screenshots fail on a car tablet | Android 10 cannot take them; the agent reads the screen as text instead. |
 
 Security details: [security.md](security.md#faro-phone-the-agent-uses-the-phones-apps).
+
+## The published app (YoYoClaw)
+
+A hosted Faro (one container per person) builds no app of its own. Every one of them offers the
+same Faro Phone, named YoYoClaw, built and signed once by CI (job `phone-release`) with a release
+key kept only in this repository's Actions secrets (`FARO_PHONE_RELEASE_KEYSTORE`, base64 of the
+keystore, alias `faro-phone`, and `FARO_PHONE_RELEASE_PASSWORD`).
+
+- Download address (never moves): the `faro-phone` release, `faro-phone.apk`, with a Sigstore
+  bundle (`faro-phone.apk.bundle`) and its certificate fingerprint and version beside it.
+- `phone/published.json` holds that address and the certificate's SHA-256. The container reads it
+  at start (`FARO_PHONE_APP_URL`, `FARO_PHONE_APP_FINGERPRINT` override it): Faro then offers that
+  download, serves it in `/.well-known/assetlinks.json`, and accepts its passkeys.
+- The person pairs it with their own Faro by the QR code in Settings → Faro Phone, as always.
+- The key is the app's identity: a new key means every person must uninstall and reinstall.

@@ -113,3 +113,68 @@ jobs:
           gh release delete latest-release --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
           gh release create latest-release release.json release.json.bundle --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "Faro OS ${GITHUB_SHA::7}" --notes "Signed by CI after every check passed." --latest
+
+  # The one Faro Phone for every hosted Faro (YoYoClaw): built and signed once here with the
+  # release key kept in this repository's secrets, published next to release.json and signed
+  # (Sigstore) like it. Faros learn its certificate (FARO_PHONE_APP_FINGERPRINT) and download URL.
+  # Skipped until the key exists (docs/faro-phone.md, "The published app").
+  phone-release:
+    name: Faro Phone (published app)
+    needs: [core, shell, installer, phone]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      HAS_KEY: ${{ secrets.FARO_PHONE_RELEASE_KEYSTORE != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.HAS_KEY == 'true'
+      - uses: actions/setup-java@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          gradle-version: 8.10.2
+      - uses: sigstore/cosign-installer@v3
+        if: env.HAS_KEY == 'true'
+      - name: Build and sign
+        if: env.HAS_KEY == 'true'
+        working-directory: phone
+        env:
+          KEYSTORE_B64: ${{ secrets.FARO_PHONE_RELEASE_KEYSTORE }}
+          FARO_PHONE_KEYSTORE_PASSWORD: ${{ secrets.FARO_PHONE_RELEASE_PASSWORD }}
+          FARO_PHONE_APP_NAME: YoYoClaw
+          FARO_PHONE_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          export FARO_PHONE_KEYSTORE="$RUNNER_TEMP/release.jks"
+          export FARO_PHONE_VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          gradle --no-daemon --console=plain assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/faro-phone.apk"
+          keytool -list -v -keystore "$FARO_PHONE_KEYSTORE" -storepass "$FARO_PHONE_KEYSTORE_PASSWORD" -alias faro-phone \
+            | sed -n 's/^[[:space:]]*SHA256: //p' | head -1 > "$GITHUB_WORKSPACE/faro-phone.fingerprint"
+          printf '%s\n' "$FARO_PHONE_VERSION_NAME" > "$GITHUB_WORKSPACE/faro-phone.version"
+          rm -f "$FARO_PHONE_KEYSTORE"
+          grep -qE '^([0-9A-F]{2}:){31}[0-9A-F]{2}$' "$GITHUB_WORKSPACE/faro-phone.fingerprint"
+      - name: Publish
+        if: env.HAS_KEY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cosign sign-blob --yes --bundle faro-phone.apk.bundle faro-phone.apk
+          # Its own release, updated in place (never deleted), so the download address never moves:
+          # https://github.com/<repo>/releases/download/faro-phone/faro-phone.apk
+          gh release view faro-phone --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create faro-phone --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+                 --title "Faro Phone (YoYoClaw)" --notes "The one Faro Phone for every hosted Faro, signed by CI."
+          gh release upload faro-phone faro-phone.apk faro-phone.apk.bundle faro-phone.fingerprint faro-phone.version \
+            --repo "$GITHUB_REPOSITORY" --clobber
+      - name: No release key yet
+        if: env.HAS_KEY != 'true'
+        run: echo "FARO_PHONE_RELEASE_KEYSTORE is not set; the published app is not built (docs/faro-phone.md)."

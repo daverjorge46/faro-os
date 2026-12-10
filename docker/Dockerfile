@@ -88,6 +88,7 @@ COPY skills /opt/faro/skills
 COPY install/templates/openclaw.json install/templates/migrate-engine-config.mjs install/templates/notes.mjs install/templates/agent-notes.md /opt/faro/templates/
 COPY install/templates/faro-browser install/templates/faro-trash install/templates/faro-stt install/templates/faro-sudo /usr/local/bin/
 COPY docker/faro /usr/local/bin/faro
+COPY phone/published.json /opt/faro/phone-published.json
 COPY docker/bin/ /opt/faro/bin/
 COPY docker/supervisord.conf /etc/supervisor/faro.conf
 COPY docker/Caddyfile /etc/caddy/Caddyfile

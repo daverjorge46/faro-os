@@ -252,10 +252,12 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   const phoneAppFingerprint = (): string | undefined => {
     try {
       const status = JSON.parse(fs.readFileSync(path.join(config.phoneBuildDir, 'status.json'), 'utf8')) as { fingerprint?: unknown };
-      return typeof status.fingerprint === 'string' && /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/i.test(status.fingerprint) ? status.fingerprint.toUpperCase() : undefined;
+      if (typeof status.fingerprint === 'string' && /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/i.test(status.fingerprint)) return status.fingerprint.toUpperCase();
     } catch {
-      return undefined;
+      /* not built here */
     }
+    // The one published app (a hosted Faro builds none of its own).
+    return config.phoneApp?.fingerprint;
   };
   /**
    * Passkeys used inside Faro Phone come from the app, not from a web page: their origin is the
@@ -316,6 +318,10 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       status = JSON.parse(fs.readFileSync(path.join(config.phoneBuildDir, 'status.json'), 'utf8')) as Record<string, unknown>;
     } catch {
       /* never ran */
+      if (config.phoneApp) {
+        // Nothing built here: the published app is the one to install.
+        return { state: 'ready', apk: true, published: true, version: config.phoneApp.version ?? undefined, fingerprint: config.phoneApp.fingerprint };
+      }
     }
     // Asked for and not finished yet counts as building, so the screen does not fall back to "Build".
     const running = service.ActiveState === 'activating' || service.ActiveState === 'active';
@@ -871,6 +877,11 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         stat = fs.statSync(apk);
         fs.accessSync(apk, fs.constants.R_OK);
       } catch {
+        if (config.phoneApp) {
+          // The one published app, signed in CI (docs/faro-phone.md).
+          res.writeHead(302, { Location: config.phoneApp.url, 'Cache-Control': 'no-store' });
+          return void res.end();
+        }
         throw new HttpError(404, 'The app has not been built yet, or Faro cannot read it; re-run the installer');
       }
       res.writeHead(200, {
