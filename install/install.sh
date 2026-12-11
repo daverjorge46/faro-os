@@ -530,6 +530,9 @@ else
   # As root: the repository may sit in a home the agent account cannot read.
   "$NODE_DIR/bin/node" "$TEMPLATES/notes.mjs" "$AGENT_NOTES" "$TEMPLATES/agent-notes.md"
   chown faro-agent:faro-agent "$AGENT_NOTES"
+  # The list of skills the owner sees in the Library (SKILLS.md).
+  "$NODE_DIR/bin/node" "$TEMPLATES/skills-index.mjs" "$(dirname "$AGENT_NOTES")" /var/lib/faro-skills
+  chown faro-agent:faro-agent "$(dirname "$AGENT_NOTES")/SKILLS.md"
 fi
 
 server_ip="$(curl -fsS4 --max-time 5 https://api.ipify.org 2>/dev/null || true)"

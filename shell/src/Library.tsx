@@ -27,6 +27,14 @@ function dayOf(at?: number): string {
   return at ? new Date(at).toLocaleDateString(lang, { day: 'numeric', month: 'short' }) : '';
 }
 
+/**
+ * The agent's core files, at the top of its workspace: who it is, how it works, what it
+ * remembers and knows how to do. They are read and edited here, never deleted.
+ */
+const CORE_FILES = ['SOUL.md', 'IDENTITY.md', 'USER.md', 'AGENTS.md', 'MEMORY.md', 'SKILLS.md', 'TOOLS.md', 'HEARTBEAT.md', 'DREAMS.md', 'BOOTSTRAP.md'];
+const isCore = (entry: Entry) => entry.kind === 'file' && !entry.path.includes('/') && CORE_FILES.includes(entry.name);
+const coreRank = (entry: Entry) => (isCore(entry) ? CORE_FILES.indexOf(entry.name) : CORE_FILES.length);
+
 /** The engine's own folders and version control: nothing the owner made or asked for. */
 const hidden = (entry: Entry) => entry.name.startsWith('.');
 
@@ -105,7 +113,19 @@ export function Library({ agent }: { agent: string }) {
     setEntries(null);
     setError('');
     list(path)
-      .then((found) => live && setEntries(found.sort((a, b) => Number(b.kind === 'directory') - Number(a.kind === 'directory') || (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0))))
+      .then(
+        (found) =>
+          live &&
+          setEntries(
+            found.sort(
+              (a, b) =>
+                coreRank(a) - coreRank(b) ||
+                Number(b.name === 'skills') - Number(a.name === 'skills') ||
+                Number(b.kind === 'directory') - Number(a.kind === 'directory') ||
+                (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0),
+            ),
+          ),
+      )
       .catch((e: unknown) => live && setError(e instanceof Error ? e.message : 'error'));
     return () => {
       live = false;
@@ -157,7 +177,17 @@ export function Library({ agent }: { agent: string }) {
   const open = (entry: Entry) => {
     if (!source) return;
     view({
-      remove: () => remove(entry),
+      remove: isCore(entry) ? undefined : () => remove(entry),
+      save: isText(entry.path)
+        ? async (content: string) => {
+            // The engine saves over a version it names by its hash.
+            const sessionKey = source.sessionKey();
+            const now = await source.request<{ file?: { hash?: string } }>('sessions.files.get', { sessionKey, path: entry.path });
+            if (!now.file?.hash) throw new Error(t.viewerSaveFailed);
+            await source.request('sessions.files.set', { sessionKey, path: entry.path, content, expectedHash: now.file.hash });
+            setEntries((list) => list?.map((e) => (e.path === entry.path ? { ...e, size: new Blob([content]).size, updatedAtMs: Date.now() } : e)) ?? null);
+          }
+        : undefined,
       name: entry.name,
       mime: isText(entry.path) ? 'text/plain' : '',
       url: () => source.request<{ url: string }>('sessions.files.download', { sessionKey: source.sessionKey(), path: entry.path }).then((file) => file.url),
@@ -233,7 +263,12 @@ export function Library({ agent }: { agent: string }) {
                       <span className="muted small">{[entry.kind === 'directory' ? t.libFolder : sizeOf(entry.size), dayOf(entry.updatedAtMs)].filter(Boolean).join(' · ')}</span>
                     </span>
                   </button>
-                  {entry.kind !== 'directory' && (
+                  {isCore(entry) && (
+                    <span className="lib-core" title={t.libCore} aria-label={t.libCore}>
+                      {t.libCoreTag}
+                    </span>
+                  )}
+                  {entry.kind !== 'directory' && !isCore(entry) && (
                     <button type="button" className="lib-delete" onClick={() => removeRow(entry)} aria-label={fill(t.libDeleteNamed, { name: entry.name })} title={t.libDelete}>
                       🗑
                     </button>

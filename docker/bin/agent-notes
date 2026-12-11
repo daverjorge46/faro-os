@@ -3,4 +3,6 @@
 # (on a new volume that can be later than the first start, so this waits as long as it takes).
 notes=/var/lib/faro-agent/state/workspace/AGENTS.md
 until [[ -f "$notes" ]]; do sleep 10; done
-exec /opt/faro/node/bin/node /opt/faro/templates/notes.mjs "$notes" /opt/faro/templates/agent-notes.md
+/opt/faro/node/bin/node /opt/faro/templates/notes.mjs "$notes" /opt/faro/templates/agent-notes.md
+# The list of skills the owner sees in the Library (SKILLS.md).
+exec /opt/faro/node/bin/node /opt/faro/templates/skills-index.mjs "$(dirname "$notes")" /var/lib/faro-skills

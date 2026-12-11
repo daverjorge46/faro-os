@@ -3678,12 +3678,14 @@ button.chat-title {
   flex: 1;
 }
 
-.lib-list li:has(.lib-delete) {
+.lib-list li:has(.lib-delete),
+.lib-list li:has(.lib-core) {
   display: flex;
   align-items: center;
 }
 
-.lib-list li:has(.lib-delete) > button:first-child {
+.lib-list li:has(.lib-delete) > button:first-child,
+.lib-list li:has(.lib-core) > button:first-child {
   flex: 1;
   min-width: 0;
 }
@@ -6583,4 +6585,24 @@ button.chat-title {
   border-radius: 12px;
   background: var(--bg-raised);
   line-height: 1.45;
+}
+
+/* The agent's core files in the Library: pinned on top, read and edited, never deleted */
+.lib-list .lib-core {
+  flex: none;
+  margin: 0 8px;
+  padding: 3px 9px;
+  border: 1px solid var(--lamp);
+  border-radius: 999px;
+  color: var(--lamp);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.viewer-editor {
+  width: min(100%, 900px);
+  min-height: 70vh;
+  box-sizing: border-box;
 }

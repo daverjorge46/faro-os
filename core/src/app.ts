@@ -35,6 +35,8 @@ import type { GoogleFlow } from './google.ts';
 import { Brain, BrainError } from './brain.ts';
 import type { BrainOptions } from './brain.ts';
 
+const CORE_AGENT_FILES = new Set(['SOUL.md', 'IDENTITY.md', 'USER.md', 'AGENTS.md', 'MEMORY.md', 'SKILLS.md', 'TOOLS.md', 'HEARTBEAT.md', 'DREAMS.md', 'BOOTSTRAP.md']);
+
 const FLOW_TTL_MS = 5 * 60 * 1000;
 const INVITE_TTL_MS = 5 * 60 * 1000;
 const MAX_BODY_BYTES = 64 * 1024;
@@ -1068,6 +1070,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       if (!file || file.length > 1024 || /[\u0000-\u001f]/.test(file) || file.split('/').some((part) => part === '..' || part.startsWith('.'))) {
         throw new HttpError(400, 'That is not a file in the agent\'s workspace');
       }
+      // The agent's core files (who it is, what it remembers, its skills) are edited, never deleted.
+      if (CORE_AGENT_FILES.has(file)) throw new HttpError(403, 'This is one of the agent\'s core files: it can be edited, not deleted');
       const id = randomBytes(12).toString('hex');
       fs.writeFileSync(path.join(requests, `${id}.req`), `${file}\n`, { mode: 0o640 });
       const done = path.join(requests, `${id}.done`);

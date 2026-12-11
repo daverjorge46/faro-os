@@ -11,6 +11,8 @@ export interface Viewable {
   url(): Promise<string>;
   /** Present when the file can be deleted from here (the Library). */
   remove?: () => Promise<void>;
+  /** Present when the text can be edited and saved from here (the Library). */
+  save?: (content: string) => Promise<void>;
 }
 
 export const ViewerContext = createContext<(file: Viewable) => void>(() => undefined);
@@ -66,6 +68,20 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
   const [failed, setFailed] = useState(false);
   const [text, setText] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const saveDraft = () => {
+    if (!file.save || draft === null) return;
+    setSaving(true);
+    file
+      .save(draft)
+      .then(() => {
+        setText(draft);
+        setDraft(null);
+      })
+      .catch((e: unknown) => alert(e instanceof Error ? e.message : 'error'))
+      .finally(() => setSaving(false));
+  };
   const readable = isText(file.name) || file.mime.startsWith('text/');
   const isPdf = file.mime === 'application/pdf' || /\.pdf$/i.test(file.name);
   const kind = file.mime.startsWith('image/') ? 'image' : file.mime.startsWith('audio/') ? 'audio' : file.mime.startsWith('video/') ? 'video' : kindOf(file.name);
@@ -120,7 +136,22 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
             {t.chatOpenFile}
           </a>
         )}
-        {file.remove && (
+        {file.save && text !== null && draft === null && (
+          <button type="button" className="viewer-action" onClick={() => setDraft(text)}>
+            {t.viewerEdit}
+          </button>
+        )}
+        {draft !== null && (
+          <>
+            <button type="button" className="viewer-action" onClick={() => setDraft(null)} disabled={saving}>
+              {t.viewerCancel}
+            </button>
+            <button type="button" className="viewer-action" onClick={saveDraft} disabled={saving || draft === text}>
+              {saving ? t.profileSaving : t.save}
+            </button>
+          </>
+        )}
+        {file.remove && draft === null && (
           <button
             type="button"
             className="viewer-action danger"
@@ -138,7 +169,12 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
             {t.libDelete}
           </button>
         )}
-        <button type="button" className="viewer-action close" onClick={onClose} aria-label={t.viewerClose}>
+        <button
+          type="button"
+          className="viewer-action close"
+          onClick={() => (draft === null || draft === text || confirm(t.viewerDiscard) ? onClose() : undefined)}
+          aria-label={t.viewerClose}
+        >
           ×
         </button>
       </header>
@@ -149,7 +185,8 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
         {link && !isPdf && kind === 'image' && <img src={link} alt={file.name} />}
         {link && kind === 'audio' && <audio controls autoPlay src={link} />}
         {link && kind === 'video' && <video controls autoPlay playsInline src={link} />}
-        {link && text !== null && <div className="viewer-text">{/\.md$/i.test(file.name) ? <Markdown text={text} /> : <pre>{text}</pre>}</div>}
+        {draft !== null && <textarea className="agent-editor viewer-editor" value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} />}
+        {link && text !== null && draft === null && <div className="viewer-text">{/\.md$/i.test(file.name) ? <Markdown text={text} /> : <pre>{text}</pre>}</div>}
         {link && isModel(file.name) && <ModelView src={link} name={file.name} />}
         {link && !isPdf && text === null && kind === 'document' && !isModel(file.name) && <p className="muted">{t.viewerNoPreview}</p>}
       </div>
