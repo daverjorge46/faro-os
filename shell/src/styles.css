@@ -6528,8 +6528,11 @@ button.chat-title {
 
 .goal-editor {
   display: grid;
+  justify-items: stretch;
   gap: 14px;
   align-content: start;
+  width: min(100%, 780px);
+  margin: 0 auto;
 }
 
 .goal-areas {
@@ -6559,8 +6562,13 @@ button.chat-title {
 }
 
 .goal-details .agent-editor {
-  min-height: 40vh;
+  width: 100%;
+  min-height: 50vh;
   padding-right: 52px;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.55;
+  box-sizing: border-box;
 }
 
 .goal-details .dictate {

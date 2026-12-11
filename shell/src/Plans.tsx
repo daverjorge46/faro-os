@@ -81,9 +81,21 @@ export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (pro
   };
 
   const newGoal = (area: string) => setGoal({ id: newId(), title: '', area, details: '', note: '', done: false });
+  // A goal can be written as a whole text without a title: its first line becomes the title.
+  const goalTitle = (g: Goal) =>
+    g.title.trim() ||
+    ((g.details ?? '').split('\n').map((line) => line.replace(/^[#>*\-\s]+/, '').trim()).find(Boolean) ?? '').slice(0, 120);
+  // Closing keeps what was written: nothing typed or dictated is lost.
+  const closeGoal = () => {
+    if (!goal) return;
+    const before = goals?.find((g) => g.id === goal.id);
+    const changed = before ? before.title !== goal.title || (before.details ?? '') !== (goal.details ?? '') || before.area !== goal.area : goalTitle(goal) !== '';
+    if (changed && goalTitle(goal)) saveGoal();
+    else setGoal(null);
+  };
   const saveGoal = () => {
-    if (!goal || !goal.title.trim()) return;
-    const saved: Goal = { ...goal, title: goal.title.trim(), details: (goal.details ?? '').trim(), updatedAt: Date.now() };
+    if (!goal || !goalTitle(goal)) return;
+    const saved: Goal = { ...goal, title: goalTitle(goal), details: (goal.details ?? '').trim(), updatedAt: Date.now() };
     void change<Goal>(PATHS.goals, setGoals, (items) => (items.some((g) => g.id === saved.id) ? items.map((g) => (g.id === saved.id ? { ...g, ...saved } : g)) : [...items, saved])).then(() =>
       setGoal(null),
     );
@@ -252,10 +264,10 @@ export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (pro
                 {t.remove}
               </button>
             )}
-            <button type="button" className="viewer-action" onClick={saveGoal} disabled={!goal.title.trim()}>
+            <button type="button" className="viewer-action" onClick={saveGoal} disabled={!goalTitle(goal)}>
               {t.save}
             </button>
-            <button type="button" className="viewer-action close" onClick={() => setGoal(null)} aria-label={t.viewerClose}>
+            <button type="button" className="viewer-action close" onClick={closeGoal} aria-label={t.viewerClose}>
               ×
             </button>
           </header>
