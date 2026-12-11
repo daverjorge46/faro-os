@@ -172,7 +172,7 @@ test('engine pages: only for signed-in devices, as the owner, with the Faro over
   const seen: http.IncomingHttpHeaders[] = [];
   const engine = http.createServer((req, res) => {
     seen.push(req.headers);
-    if (req.url === '/chat/norton') {
+    if (req.url?.startsWith('/chat/norton')) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "script-src 'self'" });
       return void res.end('<!doctype html><html><head><title>engine</title><link id="m" rel="manifest" href="/manifest.webmanifest?v=1" crossorigin="use-credentials"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="icon" href="/favicon.svg"></head><body>ui</body></html>');
     }
@@ -194,7 +194,13 @@ test('engine pages: only for signed-in devices, as the owner, with the Faro over
   const front = await fetch(`${base}/`, { headers: { cookie, accept: 'text/html' }, redirect: 'manual' });
   assert.deepEqual([front.status, front.headers.get('location')], [302, '/faro/'], "the front door is Faro's chat");
   assert.equal(seen.length, 0);
-  const page = await fetch(`${base}/chat/norton`, {
+  // A link into the engine's pages (an "Inspect" link in a message) opens Faro instead.
+  const inspect = await fetch(`${base}/automations?job=1&run=2`, { headers: { cookie, accept: 'text/html' }, redirect: 'manual' });
+  assert.deepEqual([inspect.status, inspect.headers.get('location')], [302, '/faro/#plans=tasks']);
+  const chatLink = await fetch(`${base}/chat/norton`, { headers: { cookie, accept: 'text/html' }, redirect: 'manual' });
+  assert.deepEqual([chatLink.status, chatLink.headers.get('location')], [302, '/faro/']);
+  assert.equal(seen.length, 0);
+  const page = await fetch(`${base}/chat/norton?engine-ui`, {
     headers: { cookie, accept: 'text/html', 'x-forwarded-user': 'attacker@evil.example', 'x-real-ip': '6.6.6.6' },
   });
   const html = await page.text();

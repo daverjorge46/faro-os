@@ -21,10 +21,17 @@ function inline(text: string, key: string): ReactNode[] {
     else if (match[2]) out.push(<strong key={k}>{token.slice(2, -2)}</strong>);
     else if (match[3]) {
       const split = token.lastIndexOf('](');
+      const href = token.slice(split + 2, -1);
       out.push(
-        <a key={k} href={token.slice(split + 2, -1)} target="_blank" rel="noreferrer noopener">
-          {token.slice(1, split)}
-        </a>,
+        href.startsWith('#') ? (
+          <a key={k} href={href}>
+            {token.slice(1, split)}
+          </a>
+        ) : (
+          <a key={k} href={href} target="_blank" rel="noreferrer noopener">
+            {token.slice(1, split)}
+          </a>
+        ),
       );
     } else if (match[4]) {
       out.push(

@@ -1360,6 +1360,13 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         res.writeHead(wantsHtml ? 302 : 403, wantsHtml ? { Location: '/faro/', 'Cache-Control': 'no-store' } : { 'Cache-Control': 'no-store' });
         return void res.end();
       }
+      // Links into the engine's own pages (a scheduled task's "Inspect" link in a message, an old
+      // bookmark) open the same place in Faro. "?engine-ui" still opens the engine's page.
+      const engineRoute = /^\/(automations|chat|sessions|settings|agents|channels|logs|skills|nodes|instances|config|usage|cron|overview)(\/|$)/.exec(pathname);
+      if (auth && wantsHtml && engineRoute && !new URL(req.url ?? '/', 'http://faro.invalid').searchParams.has('engine-ui')) {
+        res.writeHead(302, { Location: engineRoute[1] === 'automations' || engineRoute[1] === 'cron' ? '/faro/#plans=tasks' : '/faro/', 'Cache-Control': 'no-store' });
+        return void res.end();
+      }
       if (auth) {
         return proxyToEngine({ req, res, config, clientIp: clientIpFor(config, clientIp(req)), cookieName, user: engineIdentity(auth) });
       }

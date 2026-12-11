@@ -22,6 +22,7 @@ import { Conversations, conversationTitle } from './Conversations.tsx';
 import { Desktop } from './Desktop.tsx';
 import { Library } from './Library.tsx';
 import { Plans } from './Plans.tsx';
+import type { PlansTab } from './Plans.tsx';
 import { enterSends, prefs as currentPrefs, setPrefs } from './prefs.ts';
 import { FileCards, FileSourceContext } from './ChatFiles.tsx';
 import type { FileSource } from './ChatFiles.tsx';
@@ -379,9 +380,24 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // A light tap under the finger when moving between sections (phones that cannot, ignore it).
   const goTab = (next: 'chat' | 'desktop' | 'plans' | 'library' | 'agent') => {
     if (next !== tab) navigator.vibrate?.(8);
+    if (next === 'plans') setPlansTab(undefined);
     setTab(next);
   };
   const openBrowser = useCallback(() => setTab('desktop'), []);
+  // Links inside answers that point into Faro itself ("#plans=tasks"): open that place, stay here.
+  const [plansTab, setPlansTab] = useState<PlansTab | undefined>(undefined);
+  useEffect(() => {
+    const follow = () => {
+      const match = /^#plans=(goals|hundred|expenses|tasks|ideas|notes)$/.exec(location.hash);
+      if (!match) return;
+      setPlansTab(match[1] as PlansTab);
+      setTab('plans');
+      history.replaceState(null, '', location.pathname + location.search);
+    };
+    follow();
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
   // The browser tab shows the shared web page; the whole desktop is one tap away.
   const [browseMode, setBrowseMode] = useState<'web' | 'desktop'>(() => (localStorage.getItem('faro.browser-mode') === 'desktop' ? 'desktop' : 'web'));
   const chooseBrowseMode = (mode: 'web' | 'desktop') => {
@@ -1805,7 +1821,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         ) : (
           <Desktop agent={agent} onWeb={() => chooseBrowseMode('web')} />
         ))}
-      {tab === 'plans' && <Plans agent={agent} onAsk={askFromPane} />}
+      {tab === 'plans' && <Plans agent={agent} onAsk={askFromPane} initialTab={plansTab} />}
       {tab === 'library' && <Library agent={agent} />}
       {tab === 'agent' && <AgentSheet key={sheetStart} start={sheetStart} agent={agent} avatar={avatar} online={status === 'online'} onAsk={askFromPane} onProfile={() => setProfile(true)} />}
       {viewing && <Viewer file={viewing} onClose={() => setViewing(null)} />}

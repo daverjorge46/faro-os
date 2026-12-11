@@ -1,3 +1,4 @@
+import { withoutEngineLinks } from './engine-links.ts';
 /**
  * Files the agent made and names in an answer, so the chat can show them
  * instead of only naming them. Two ways to name one: a line `MEDIA: path`
@@ -40,7 +41,8 @@ function isLocalPath(path: string): boolean {
   return !!path && !/^[a-z][a-z0-9+.-]*:/i.test(path) && !path.startsWith('/var/lib/faro-inbox/') && !path.split('/').includes('..') && !/\s{2,}/.test(path);
 }
 
-export function splitMedia(text: string): { text: string; files: string[] } {
+export function splitMedia(raw: string): { text: string; files: string[] } {
+  const text = withoutEngineLinks(raw);
   const files: string[] = [];
   const add = (raw: string, onRequest: boolean) => {
     const path = clean(raw);

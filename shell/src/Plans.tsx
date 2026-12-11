@@ -36,7 +36,8 @@ interface Note {
 }
 
 const PATHS = { goals: 'faro/goals.json', ideas: 'faro/ideas.json', notes: 'faro/notes.json' } as const;
-type Tab = keyof typeof PATHS | 'tasks' | 'hundred' | 'expenses';
+export type PlansTab = keyof typeof PATHS | 'tasks' | 'hundred' | 'expenses';
+type Tab = PlansTab;
 const TABS: Tab[] = ['goals', 'hundred', 'expenses', 'tasks', 'ideas', 'notes'];
 
 const AREAS = ['health', 'relationships', 'finance', 'career', 'interests', 'productivity', 'other'] as const;
@@ -48,9 +49,12 @@ const day = (at?: number) => (at ? new Date(at).toLocaleDateString(lang, { day: 
  * Goals, ideas and notes the owner keeps with the agent. They live in the
  * agent's workspace, so the agent reads and updates them as part of its work.
  */
-export function Plans({ agent, onAsk }: { agent: string; onAsk: (prompt: string) => void }) {
+export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (prompt: string) => void; initialTab?: Tab }) {
   const source = useContext(FileSourceContext);
-  const [tab, setTab] = useState<Tab>('goals');
+  const [tab, setTab] = useState<Tab>(initialTab ?? 'goals');
+  useEffect(() => {
+    if (initialTab) setTab(initialTab);
+  }, [initialTab]);
   const [goals, setGoals] = useState<Goal[] | null>(null);
   const [ideas, setIdeas] = useState<Idea[] | null>(null);
   const [notes, setNotes] = useState<Note[] | null>(null);
