@@ -1281,7 +1281,21 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       if (hasExtension) throw new HttpError(404, 'Not found');
       file = path.join(config.shellDir, 'index.html'); // client-side routes
     }
-    if (!fs.existsSync(file)) throw new HttpError(503, 'The interface has not been installed yet');
+    if (!fs.existsSync(file)) {
+      // Mid-update (or a first install still building): a page that tries again by itself,
+      // never a dead end the owner has to back out of.
+      if (!hasExtension) {
+        res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': '3' });
+        return void res.end(
+          req.method === 'HEAD'
+            ? undefined
+            : '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="3"><title>Faro</title>' +
+                '<body style="margin:0;display:grid;place-items:center;min-height:100vh;font:16px system-ui;background:#0b0f1a;color:#e8e6e3;text-align:center">' +
+                '<p>Updating… / Actualizando…<br><small style="opacity:.6">This page reloads by itself. / Esta página se recarga sola.</small></p>',
+        );
+      }
+      throw new HttpError(503, 'The interface has not been installed yet');
+    }
     const immutable = relative.startsWith('/assets/');
     res.writeHead(200, {
       'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream',

@@ -222,7 +222,9 @@ else
 fi
 
 log "Installing faro-core and building the shell"
-rm -rf "$PREFIX/core" "$PREFIX/shell" "$PREFIX/root" "$PREFIX/.shell-build"
+# The running shell stays in place until the new one is built, so an update never leaves the
+# app without its page (it is swapped in one step below).
+rm -rf "$PREFIX/core" "$PREFIX/root" "$PREFIX/.shell-build" "$PREFIX/.shell-old"
 mkdir -p "$PREFIX/core" "$PREFIX/root" "$PREFIX/.shell-build"
 # Root-owned and read-only to the agent: it must not be able to edit what runs as root.
 install -o root -g root -m 0644 "$REPO_DIR/root/faro-root.mjs" "$REPO_DIR/root/faro-sudo.mjs" "$PREFIX/root/"
@@ -232,7 +234,9 @@ cp -r "$REPO_DIR/core/src" "$REPO_DIR/core/package.json" "$REPO_DIR/core/package
 cp -r "$REPO_DIR/shell/." "$PREFIX/.shell-build/"
 rm -rf "$PREFIX/.shell-build/node_modules" "$PREFIX/.shell-build/dist"
 (cd "$PREFIX/.shell-build" && npm ci --no-audit --no-fund >/dev/null && npm run build >/dev/null)
+[[ -d "$PREFIX/shell" ]] && mv "$PREFIX/shell" "$PREFIX/.shell-old"
 mv "$PREFIX/.shell-build/dist" "$PREFIX/shell"
+rm -rf "$PREFIX/.shell-old"
 rm -rf "$PREFIX/.shell-build"
 
 log "Writing configuration"
