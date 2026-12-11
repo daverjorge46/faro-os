@@ -6,11 +6,15 @@ import { changeList, newId, readList } from './shared-store.ts';
 import { Expenses } from './Expenses.tsx';
 import { Hundred } from './Hundred.tsx';
 import { Tasks } from './Tasks.tsx';
+import { DictateButton } from './Dictate.tsx';
 
 interface Goal {
   id: string;
   title: string;
   area?: string;
+  /** The owner's own words: what the goal is, why, how. Any length, written or dictated. */
+  details?: string;
+  /** Where it stands, kept up to date by the agent. */
   note?: string;
   done?: boolean;
   updatedAt?: number;
@@ -50,9 +54,8 @@ export function Plans({ agent, onAsk }: { agent: string; onAsk: (prompt: string)
   const [goals, setGoals] = useState<Goal[] | null>(null);
   const [ideas, setIdeas] = useState<Idea[] | null>(null);
   const [notes, setNotes] = useState<Note[] | null>(null);
-  const [adding, setAdding] = useState<string>('');
-  const [title, setTitle] = useState('');
   const [editing, setEditing] = useState<Note | null>(null);
+  const [goal, setGoal] = useState<Goal | null>(null);
   const [error, setError] = useState('');
 
   const key = () => source?.sessionKey() ?? 'main';
@@ -73,17 +76,20 @@ export function Plans({ agent, onAsk }: { agent: string; onAsk: (prompt: string)
     return changeList<T>(source.request, key(), path, fn).then(set, fail);
   };
 
-  const addGoal = () => {
-    const name = title.trim();
-    if (!name) return;
-    void change<Goal>(PATHS.goals, setGoals, (items) => [...items, { id: newId(), title: name, area: adding, note: '', done: false, updatedAt: Date.now() }]).then(() => {
-      setTitle('');
-      setAdding('');
-    });
+  const newGoal = (area: string) => setGoal({ id: newId(), title: '', area, details: '', note: '', done: false });
+  const saveGoal = () => {
+    if (!goal || !goal.title.trim()) return;
+    const saved: Goal = { ...goal, title: goal.title.trim(), details: (goal.details ?? '').trim(), updatedAt: Date.now() };
+    void change<Goal>(PATHS.goals, setGoals, (items) => (items.some((g) => g.id === saved.id) ? items.map((g) => (g.id === saved.id ? { ...g, ...saved } : g)) : [...items, saved])).then(() =>
+      setGoal(null),
+    );
   };
   const toggleGoal = (goal: Goal) => void change<Goal>(PATHS.goals, setGoals, (items) => items.map((g) => (g.id === goal.id ? { ...g, done: !g.done, updatedAt: Date.now() } : g)));
-  const removeGoal = (goal: Goal) => confirm(fill(t.plansRemoveConfirm, { name: goal.title })) && void change<Goal>(PATHS.goals, setGoals, (items) => items.filter((g) => g.id !== goal.id));
-  const askAboutGoal = (goal: Goal) => onAsk(fill(t.plansGoalAsk, { goal: goal.title }));
+  const removeGoal = (gone: Goal) =>
+    confirm(fill(t.plansRemoveConfirm, { name: gone.title })) &&
+    void change<Goal>(PATHS.goals, setGoals, (items) => items.filter((g) => g.id !== gone.id)).then(() => setGoal(null));
+  const askAboutGoal = (about: Goal) => onAsk(fill(t.plansGoalAsk, { goal: about.title }));
+  const preview = (text?: string) => (text ?? '').replace(/\s+/g, ' ').trim().slice(0, 140);
 
   const acceptIdea = (idea: Idea) => {
     onAsk(idea.prompt || idea.title);
@@ -129,12 +135,16 @@ export function Plans({ agent, onAsk }: { agent: string; onAsk: (prompt: string)
               {open.map((goal) => (
                 <li key={goal.id}>
                   <button type="button" className="plan-check" onClick={() => toggleGoal(goal)} aria-label={t.plansMarkDone} />
-                  <div className="plan-text" onClick={() => askAboutGoal(goal)}>
-                    <strong>{goal.title}</strong>
+                  <div className="plan-text" onClick={() => setGoal(goal)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setGoal(goal)}>
+                    <strong>
+                      <span aria-hidden="true">{AREA_ICON[goal.area ?? 'other'] ?? AREA_ICON.other} </span>
+                      {goal.title}
+                    </strong>
+                    {goal.details && <span className="plan-details">{preview(goal.details)}</span>}
                     <span className="muted small">{goal.note || fill(t.plansNoProgress, { agent })}</span>
                   </div>
-                  <button type="button" className="plan-more" onClick={() => removeGoal(goal)} aria-label={t.remove}>
-                    ×
+                  <button type="button" className="plan-more" onClick={() => askAboutGoal(goal)} aria-label={fill(t.plansAskAgent, { agent })} title={fill(t.plansAskAgent, { agent })}>
+                    ›
                   </button>
                 </li>
               ))}
@@ -143,27 +153,11 @@ export function Plans({ agent, onAsk }: { agent: string; onAsk: (prompt: string)
             <ul className="plan-areas">
               {AREAS.map((area) => (
                 <li key={area}>
-                  {adding === area ? (
-                    <form
-                      className="plan-add"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        addGoal();
-                      }}
-                    >
-                      <span aria-hidden="true">{AREA_ICON[area]}</span>
-                      <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t.plansGoalPlaceholder} maxLength={120} />
-                      <button type="submit" disabled={!title.trim()}>
-                        {t.save}
-                      </button>
-                    </form>
-                  ) : (
-                    <button type="button" onClick={() => (setAdding(area), setTitle(''))}>
-                      <span aria-hidden="true">{AREA_ICON[area]}</span>
-                      <span>{t.plansAreas[area]}</span>
-                      <span aria-hidden="true">+</span>
-                    </button>
-                  )}
+                  <button type="button" onClick={() => newGoal(area)}>
+                    <span aria-hidden="true">{AREA_ICON[area]}</span>
+                    <span>{t.plansAreas[area]}</span>
+                    <span aria-hidden="true">+</span>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -174,7 +168,7 @@ export function Plans({ agent, onAsk }: { agent: string; onAsk: (prompt: string)
                   {done.map((goal) => (
                     <li key={goal.id}>
                       <button type="button" className="plan-check on" onClick={() => toggleGoal(goal)} aria-label={t.plansMarkOpen} />
-                      <div className="plan-text">
+                      <div className="plan-text" onClick={() => setGoal(goal)}>
                         <strong>{goal.title}</strong>
                         <span className="muted small">{day(goal.updatedAt)}</span>
                       </div>
@@ -237,6 +231,67 @@ export function Plans({ agent, onAsk }: { agent: string; onAsk: (prompt: string)
           </>
         )}
       </div>
+
+      {goal && (
+        <div className="viewer" role="dialog" aria-modal="true" aria-label={goal.title || t.plansCreate}>
+          <header className="viewer-head">
+            <input
+              className="plan-note-title"
+              value={goal.title}
+              autoFocus={!goal.title}
+              onChange={(e) => setGoal({ ...goal, title: e.target.value })}
+              placeholder={t.plansGoalPlaceholder}
+              maxLength={200}
+            />
+            {goals?.some((g) => g.id === goal.id) && (
+              <button type="button" className="viewer-action" onClick={() => removeGoal(goal)}>
+                {t.remove}
+              </button>
+            )}
+            <button type="button" className="viewer-action" onClick={saveGoal} disabled={!goal.title.trim()}>
+              {t.save}
+            </button>
+            <button type="button" className="viewer-action close" onClick={() => setGoal(null)} aria-label={t.viewerClose}>
+              ×
+            </button>
+          </header>
+          <div className="viewer-body goal-editor">
+            <div className="goal-areas" role="radiogroup" aria-label={t.plansArea}>
+              {AREAS.map((area) => (
+                <button key={area} type="button" role="radio" aria-checked={goal.area === area} className={goal.area === area ? 'on' : ''} onClick={() => setGoal({ ...goal, area })}>
+                  <span aria-hidden="true">{AREA_ICON[area]}</span> {t.plansAreas[area]}
+                </button>
+              ))}
+            </div>
+            <div className="goal-details">
+              <textarea
+                className="agent-editor"
+                value={goal.details ?? ''}
+                onChange={(e) => setGoal({ ...goal, details: e.target.value })}
+                placeholder={t.plansGoalDetails}
+              />
+              <DictateButton value={goal.details ?? ''} onText={(details) => setGoal((g) => (g ? { ...g, details } : g))} onNotice={setError} />
+            </div>
+            {goal.note && (
+              <p className="goal-progress">
+                <strong>{fill(t.plansProgressBy, { agent })}</strong> {goal.note}
+              </p>
+            )}
+            {goals?.some((g) => g.id === goal.id) && (
+              <button
+                type="button"
+                className="desk-toggle"
+                onClick={() => {
+                  askAboutGoal(goal);
+                  setGoal(null);
+                }}
+              >
+                {fill(t.plansAskAgent, { agent })}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {editing && (
         <div className="viewer" role="dialog" aria-modal="true" aria-label={editing.title || t.plansNewNote}>

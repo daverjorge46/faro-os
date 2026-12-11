@@ -28,6 +28,8 @@ import type { FileSource } from './ChatFiles.tsx';
 import { Gateway } from './gateway.ts';
 import type { GatewayStatus } from './gateway.ts';
 import { fill, lang, t } from './i18n.ts';
+import { VOICE_KEY, storedVoiceLang } from './voice-lang.ts';
+import type { VoiceLang } from './voice-lang.ts';
 import { Markdown } from './markdown.tsx';
 import { Requests } from './Requests.tsx';
 import type { Approval, Ask } from './Requests.tsx';
@@ -88,18 +90,6 @@ function splitAttachments(full: string): { body: string; files: string[] } {
 function soundUrl(base64: string, mimeType: string): string {
   const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
   return URL.createObjectURL(new Blob([bytes], { type: mimeType }));
-}
-/** The language spoken to the agent. The browser cannot tell languages apart by ear, so the person chooses. */
-type VoiceLang = 'es-US' | 'en-US';
-const VOICE_KEY = 'faro.voice-language';
-function storedVoiceLang(): VoiceLang {
-  try {
-    const stored = localStorage.getItem(VOICE_KEY);
-    if (stored === 'es-US' || stored === 'en-US') return stored;
-  } catch {
-    // no storage: fall through to the browser's languages
-  }
-  return lang === 'es' || navigator.languages.some((l) => l.toLowerCase().startsWith('es')) ? 'es-US' : 'en-US';
 }
 
 const SESSION_KEY = 'faro.chat-session';

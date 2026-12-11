@@ -6515,3 +6515,64 @@ button.chat-title {
   color: var(--text);
   font: inherit;
 }
+
+/* A goal in the owner's own words */
+.plan-details {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.goal-editor {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.goal-areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.goal-areas button {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.goal-areas button.on {
+  border-color: var(--lamp);
+  background: var(--lamp-soft, var(--bg-raised));
+}
+
+.goal-details {
+  position: relative;
+}
+
+.goal-details .agent-editor {
+  min-height: 40vh;
+  padding-right: 52px;
+}
+
+.goal-details .dictate {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+.goal-progress {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-raised);
+  line-height: 1.45;
+}
