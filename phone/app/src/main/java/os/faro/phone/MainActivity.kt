@@ -47,6 +47,8 @@ class MainActivity : Activity() {
     private lateinit var assistantValue: TextView
     private lateinit var accessHelp: View
     private lateinit var pausedSwitch: android.widget.Switch
+    private lateinit var wakeSwitch: android.widget.Switch
+    private lateinit var wakeValue: TextView
     private lateinit var pausedRow: View
     private lateinit var unlinkRow: View
     private lateinit var testRow: View
@@ -224,6 +226,8 @@ class MainActivity : Activity() {
         accessHelp.visibility = if (on) View.GONE else View.VISIBLE
         pausedRow.visibility = if (url != null && on) View.VISIBLE else View.GONE
         pausedSwitch.isChecked = Prefs.paused(this)
+        wakeSwitch.isChecked = Prefs.wakeOn(this)
+        wakeValue.text = Prefs.wakePhrase(this)
         (unlinkRow.parent as? View)?.visibility = if (url != null) View.VISIBLE else View.GONE
         testRow.visibility = if (url != null) View.VISIBLE else View.GONE
         refreshing = false
@@ -317,6 +321,24 @@ class MainActivity : Activity() {
         thumbTintList = android.content.res.ColorStateList(states, intArrayOf(Style.LAMP, Style.MUTED))
         trackTintList = android.content.res.ColorStateList(states, intArrayOf(Style.LAMP and 0x66FFFFFF, Style.LINE))
         setOnCheckedChangeListener { _, checked -> if (!refreshing) onChange(checked) }
+    }
+
+    private fun editWakePhrase() {
+        val input = android.widget.EditText(this).apply {
+            setText(Prefs.wakePhrase(this@MainActivity))
+            hint = getString(R.string.wake_phrase_hint)
+            setSingleLine()
+            setSelection(text.length)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle(R.string.wake_phrase_title)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                if (input.text.isNotBlank()) Prefs.setWakePhrase(this, input.text.toString())
+                refresh()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun buildUi(): View {
@@ -439,6 +461,13 @@ class MainActivity : Activity() {
         control.addView(accessHelp)
         pausedSwitch = switch { Prefs.setPaused(c, it) }
         pausedRow = row(control, getString(R.string.row_paused), getString(R.string.row_paused_sub), pausedSwitch) { Prefs.setPaused(c, !Prefs.paused(c)) }
+
+        // The wake phrase: in the simple view, saying it starts a call.
+        val wake = section(root, getString(R.string.sec_wake).uppercase())
+        wakeSwitch = switch { Prefs.setWakeOn(c, it); WakeService.sync(c) }
+        row(wake, getString(R.string.row_wake), getString(R.string.row_wake_sub), wakeSwitch) { Prefs.setWakeOn(c, !Prefs.wakeOn(c)); WakeService.sync(c); refresh() }
+        wakeValue = value()
+        row(wake, getString(R.string.row_wake_phrase), null, wakeValue) { editWakePhrase() }
 
         // Car tablet: Faro as its home screen, apps beside Faro.
         val car = section(root, getString(R.string.sec_car).uppercase())

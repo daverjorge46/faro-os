@@ -13,6 +13,8 @@ interface PhoneApp {
   answerCall?(): string;
   declineCall?(): string;
   startCallAsking?(ask: string): void;
+  simpleView?(on: boolean): void;
+  wakePhrase?(): string;
 }
 
 /**
@@ -70,8 +72,14 @@ export function SimpleMode({
   // The screen stays on while this view is open.
   useEffect(() => {
     app?.keepAwake?.(true);
-    return () => app?.keepAwake?.(false);
+    // Faro Phone listens for the wake phrase while this view is open.
+    app?.simpleView?.(true);
+    return () => {
+      app?.keepAwake?.(false);
+      app?.simpleView?.(false);
+    };
   }, [app]);
+  const wake = app?.wakePhrase?.() ?? '';
   const [playing, setPlaying] = useState(() => !!app?.musicPlaying?.());
   useEffect(() => {
     if (!app?.musicPlaying) return;
@@ -225,7 +233,9 @@ export function SimpleMode({
     call === 'off'
       ? working
         ? fill(t.carWorking, { agent })
-        : fill(t.simpleTapToTalk, { agent })
+        : wake
+          ? fill(t.simpleSayWake, { agent, phrase: wake })
+          : fill(t.simpleTapToTalk, { agent })
       : muted
         ? fill(t.appCallMuted, { agent })
         : call === 'listening'

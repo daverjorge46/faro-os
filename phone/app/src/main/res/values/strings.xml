@@ -176,4 +176,16 @@
     <string name="hands_stopped">Stopped</string>
     <string name="confirm_send">Send by %1$s to %2$s?\n\n“%3$s”</string>
     <string name="confirm_call">Call %1$s?</string>
+    <string name="wake_channel">Wake phrase</string>
+    <string name="wake_preparing">Preparing the wake phrase…</string>
+    <string name="wake_listening">Listening for “%1$s”</string>
+    <string name="wake_no_model">The wake phrase could not be prepared (internet needed the first time)</string>
+    <string name="wake_stop">Stop listening</string>
+    <string name="wake_ask">(I called you with the wake phrase.) Greet me in a few words and ask me what I need.</string>
+    <string name="sec_wake">Wake phrase</string>
+    <string name="row_wake">Listen in the simple view</string>
+    <string name="row_wake_sub">Saying the phrase starts a call. Only the phrase is recognised, on the phone; nothing else is heard or sent</string>
+    <string name="row_wake_phrase">Phrase</string>
+    <string name="wake_phrase_title">Wake phrase</string>
+    <string name="wake_phrase_hint">For example: hey Norton</string>
 </resources>

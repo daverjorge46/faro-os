@@ -1,0 +1,235 @@
+package os.faro.phone
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.content.pm.ServiceInfo
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import org.json.JSONArray
+import org.json.JSONObject
+import org.vosk.Model
+import org.vosk.Recognizer
+import org.vosk.android.RecognitionListener
+import org.vosk.android.SpeechService
+import java.io.File
+import java.util.zip.ZipInputStream
+
+/**
+ * The wake phrase ("hey Norton"): while the simple view is on, the phone listens for that phrase
+ * and nothing else, and saying it starts a call with the agent, as Google's "Hey Google" does.
+ *
+ * Everything happens on the phone: a small offline speech model (Vosk) that is only allowed to
+ * recognise the phrase itself (anything else is "unknown"), no sound ever leaves the phone, and
+ * nothing is kept. Listening pauses during a call and comes back after it. A notification says
+ * it is listening, with a button to stop.
+ */
+class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPreferenceChangeListener {
+
+    private val main = Handler(Looper.getMainLooper())
+    private var model: Model? = null
+    private var speech: SpeechService? = null
+    private var phrases: List<String> = emptyList()
+    private var loading = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            Prefs.setWakeOn(this, false)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (!showNotification(getString(R.string.wake_preparing))) return START_NOT_STICKY
+        Prefs.of(this).registerOnSharedPreferenceChangeListener(this)
+        prepare()
+        return START_STICKY
+    }
+
+    override fun onSharedPreferenceChanged(prefs: SharedPreferences?, key: String?) {
+        when (key) {
+            "talking" -> main.post { if (Prefs.talking(this)) pause() else resume() }
+            Prefs.WAKE_PHRASE, Prefs.VOICE_LANG -> main.post { pause(); model?.close(); model = null; prepare() }
+        }
+    }
+
+    private fun showNotification(text: String): Boolean {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.wake_channel), NotificationManager.IMPORTANCE_MIN))
+        val stop = PendingIntent.getService(this, 7, Intent(this, WakeService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = PendingIntent.getActivity(this, 8, Intent(this, FaroWebActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        val notification = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notif)
+            .setContentTitle(text)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .addAction(Notification.Action.Builder(null, getString(R.string.wake_stop), stop).build())
+            .build()
+        return try {
+            if (android.os.Build.VERSION.SDK_INT >= 30) startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            else startForeground(NOTIF_ID, notification)
+            true
+        } catch (_: Exception) {
+            stopSelf()
+            false
+        }
+    }
+
+    /** The phrase as the words to listen for, in the language its words are known in. */
+    private fun prepare() {
+        if (loading) return
+        loading = true
+        val phrase = Prefs.wakePhrase(this)
+        Thread {
+            val dir = try {
+                modelFor(phrase)
+            } catch (_: Exception) {
+                null
+            }
+            main.post {
+                loading = false
+                if (dir == null) {
+                    showNotification(getString(R.string.wake_no_model))
+                    return@post
+                }
+                try {
+                    model = Model(dir.absolutePath)
+                } catch (_: Exception) {
+                    showNotification(getString(R.string.wake_no_model))
+                    return@post
+                }
+                phrases = variants(phrase)
+                showNotification(getString(R.string.wake_listening, phrase))
+                if (!Prefs.talking(this)) resume()
+            }
+        }.start()
+    }
+
+    /** "hey norton" also as "oye norton"/"ok norton": people say the greeting either way. */
+    private fun variants(phrase: String): List<String> {
+        val words = clean(phrase).split(' ').filter { it.isNotBlank() }
+        if (words.isEmpty()) return emptyList()
+        val name = words.last()
+        return (listOf(words.joinToString(" ")) + GREETINGS.map { "$it $name" }).distinct()
+    }
+
+    private fun resume() {
+        val m = model ?: return
+        if (speech != null || phrases.isEmpty() || !Prefs.wakeOn(this) || !Prefs.simpleOn(this)) return
+        try {
+            val grammar = JSONArray(phrases + "[unk]").toString()
+            speech = SpeechService(Recognizer(m, 16000f, grammar), 16000f).also { it.startListening(this) }
+        } catch (_: Exception) {
+            speech = null
+        }
+    }
+
+    private fun pause() {
+        speech?.stop()
+        speech?.shutdown()
+        speech = null
+    }
+
+    private fun heard(json: String?) {
+        val text = clean(runCatching { JSONObject(json ?: "{}").let { it.optString("partial").ifEmpty { it.optString("text") } } }.getOrDefault(""))
+        if (text.isEmpty() || phrases.none { text.contains(it) }) return
+        // The phrase: listening stops (the call needs the microphone) and the call starts.
+        pause()
+        val agent = Prefs.agent(this) ?: getString(R.string.agent_default)
+        Prefs.setCallTarget(this, "main", null, getString(R.string.wake_ask, agent))
+        val service = FaroAccessibilityService.instance
+        if (service != null) service.startConversation()
+        else startForegroundService(Intent(this, FaroVoiceService::class.java))
+    }
+
+    override fun onPartialResult(hypothesis: String?) = heard(hypothesis)
+    override fun onResult(hypothesis: String?) = heard(hypothesis)
+    override fun onFinalResult(hypothesis: String?) = heard(hypothesis)
+    override fun onError(exception: Exception?) { main.postDelayed({ pause(); resume() }, 2000) }
+    override fun onTimeout() { main.post { pause(); resume() } }
+
+    override fun onDestroy() {
+        Prefs.of(this).unregisterOnSharedPreferenceChangeListener(this)
+        pause()
+        model?.close()
+        model = null
+        super.onDestroy()
+    }
+
+    /** The offline model whose vocabulary has every word of the phrase (downloaded once, ~40 MB). */
+    private fun modelFor(phrase: String): File? {
+        val words = clean(phrase).split(' ').filter { it.isNotBlank() }
+        val first = if (Prefs.voiceLang(this).startsWith("es")) listOf("es", "en") else listOf("en", "es")
+        for (lang in first) {
+            val dir = download(lang) ?: continue
+            val known = File(dir, "graph/words.txt").takeIf { it.exists() }?.useLines { lines -> lines.map { it.substringBefore(' ') }.toHashSet() }
+            if (known == null || words.all { it in known }) return dir
+        }
+        return null
+    }
+
+    private fun download(lang: String): File? {
+        val root = File(filesDir, "wake")
+        val dir = File(root, lang)
+        if (File(dir, ".ready").exists()) return dir
+        root.mkdirs()
+        dir.deleteRecursively()
+        val url = MODELS[lang] ?: return null
+        val client = okhttp3.OkHttpClient.Builder().readTimeout(120, java.util.concurrent.TimeUnit.SECONDS).build()
+        client.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { response ->
+            if (!response.isSuccessful) return null
+            ZipInputStream(response.body!!.byteStream()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    // The archive holds one top folder: its contents go straight into dir.
+                    val inner = entry.name.substringAfter('/', "")
+                    if (inner.isEmpty() || inner.contains("..")) continue
+                    val out = File(dir, inner)
+                    if (entry.isDirectory) out.mkdirs()
+                    else {
+                        out.parentFile?.mkdirs()
+                        out.outputStream().use { zip.copyTo(it) }
+                    }
+                }
+            }
+        }
+        File(dir, ".ready").writeText("ok")
+        return dir
+    }
+
+    companion object {
+        private const val CHANNEL = "faro-wake"
+        private const val NOTIF_ID = 5
+        private const val ACTION_STOP = "os.faro.phone.STOP_WAKE"
+        private val GREETINGS = listOf("hey", "oye", "hola", "ok", "okay")
+        private val MODELS = mapOf(
+            "es" to "https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip",
+            "en" to "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip",
+        )
+
+        fun clean(text: String): String =
+            java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)
+                .replace(Regex("\\p{M}"), "")
+                .replace(Regex("[^a-z0-9ñ ]"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+
+        /** On when the simple view is on and the owner did not turn the wake phrase off. */
+        fun sync(c: Context) {
+            val want = Prefs.simpleOn(c) && Prefs.wakeOn(c) && !Prefs.paused(c) &&
+                c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            try {
+                if (want) c.startForegroundService(Intent(c, WakeService::class.java))
+                else c.stopService(Intent(c, WakeService::class.java))
+            } catch (_: Exception) {
+                // Started only from the screen; from the background Android may refuse, and the next visit to the simple view starts it.
+            }
+        }
+    }
+}

@@ -62,4 +62,7 @@ dependencies {
     // Phrases of a call turned into text on the phone (Google's on-device speech recognition).
     implementation("com.google.mlkit:genai-speech-recognition:1.0.0-alpha2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // The wake phrase in the simple view: a small offline speech model on the phone (Apache-2.0).
+    implementation("com.alphacephei:vosk-android:0.3.47@aar")
+    implementation("net.java.dev.jna:jna:5.13.0@aar")
 }

@@ -13,6 +13,7 @@ object Prefs {
     const val VOICE = "voice"
     const val BUBBLE = "bubble"
     const val VOICE_LANG = "voice-lang"
+    const val WAKE_PHRASE = "wake-phrase"
 
     fun of(c: Context): SharedPreferences = c.getSharedPreferences("faro-phone", Context.MODE_PRIVATE)
 
@@ -54,6 +55,16 @@ object Prefs {
     /** A soft tone in a call when a phrase has gone to the agent. */
     fun heardTone(c: Context): Boolean = of(c).getBoolean("heard-tone", true)
     fun setHeardTone(c: Context, on: Boolean) = of(c).edit().putBoolean("heard-tone", on).apply()
+    /** Faro's simple view is on (it says so from the screen): the wake phrase listens meanwhile. */
+    fun simpleOn(c: Context): Boolean = of(c).getBoolean("simple-on", false)
+    fun setSimpleOn(c: Context, on: Boolean) = of(c).edit().putBoolean("simple-on", on).apply()
+    /** The wake phrase ("hey Norton") listens in the simple view, unless the owner turned it off. */
+    fun wakeOn(c: Context): Boolean = of(c).getBoolean("wake-on", true)
+    fun setWakeOn(c: Context, on: Boolean) = of(c).edit().putBoolean("wake-on", on).apply()
+    /** The phrase that starts a call; by default "hey" and the agent's name. */
+    fun wakePhrase(c: Context): String = of(c).getString(WAKE_PHRASE, null)?.takeIf { it.isNotBlank() }
+        ?: "hey ${(agent(c) ?: "faro").lowercase()}"
+    fun setWakePhrase(c: Context, phrase: String) = of(c).edit().putString(WAKE_PHRASE, phrase.trim().take(40)).apply()
     /** A spoken conversation is going on (shown on the app's screen). */
     fun talking(c: Context): Boolean = of(c).getBoolean("talking", false)
     fun setTalking(c: Context, on: Boolean) { of(c).edit().putBoolean("talking", on).apply(); NortonWidgets.refresh(c) }

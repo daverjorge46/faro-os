@@ -642,6 +642,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         socket?.send(JSONObject().put("type", "call").put("on", on).put("lang", Prefs.voiceLang(this)).apply { if (on) Prefs.takeCallTarget(this@FaroAccessibilityService).let { (key, ask) -> key?.let { put("session", it) }; ask?.let { put("ask", it) } } }.toString())
         if (on) strip(listeningLine(), getString(R.string.conv_hint))
         else if (bubble.shown) strip(getString(R.string.conv_ended), null)
+        // The simple view is home: after a call that went into other apps, back to it.
+        if (!on && Prefs.simpleOn(this) && !FaroWebActivity.onScreen) main.postDelayed({ if (!Prefs.talking(this)) openFaro() }, 1500)
     }
 
     override fun conversationListening() {

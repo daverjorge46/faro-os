@@ -420,6 +420,18 @@ class FaroWebActivity : Activity() {
             runOnUiThread { startNativeCall() }
         }
 
+        /** The simple view came on or went: the wake phrase listens while it is on. */
+        @JavascriptInterface
+        fun simpleView(on: Boolean) {
+            if (!fromFaro()) return
+            Prefs.setSimpleOn(this@FaroWebActivity, on)
+            runOnUiThread { WakeService.sync(this@FaroWebActivity) }
+        }
+
+        /** The wake phrase the simple view shows ("Say «hey Norton»"), or "" when it is off. */
+        @JavascriptInterface
+        fun wakePhrase(): String = if (fromFaro() && Prefs.wakeOn(this@FaroWebActivity) && !Prefs.paused(this@FaroWebActivity)) Prefs.wakePhrase(this@FaroWebActivity) else ""
+
         /** The simple view's quick buttons: the call starts with that request, said for the owner. */
         @JavascriptInterface
         fun startCallAsking(ask: String) {

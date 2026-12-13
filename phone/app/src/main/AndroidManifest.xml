@@ -80,6 +80,11 @@
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
+        <!-- The wake phrase in the simple view: an offline model on the phone listens for it alone. -->
+        <service
+            android:name=".WakeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
         <service
             android:name=".NortonMediaService"
             android:exported="true">
