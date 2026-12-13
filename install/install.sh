@@ -195,10 +195,16 @@ install -d -o faro-build -g faro -m 2770 /var/lib/faro-build/requests
 install -d -o root -g root -m 0755 "$PREFIX" /etc/faro
 
 log "Installing the agent engine (OpenClaw $ENGINE_VERSION)"
-if [[ "$(cat "$PREFIX/engine/.faro-version" 2>/dev/null || true)" != "$ENGINE_VERSION" ]]; then
+# node-edge-tts 1.2.12 signs requests the way Microsoft's voice service has required since
+# October 2026 (the engine's own pin is refused with a 403). Part of the stamp, so existing
+# installs get it once.
+EDGE_TTS_VERSION="1.2.12"
+ENGINE_STAMP="$ENGINE_VERSION edge-tts $EDGE_TTS_VERSION"
+if [[ "$(cat "$PREFIX/engine/.faro-version" 2>/dev/null || true)" != "$ENGINE_STAMP" ]]; then
   rm -rf "$PREFIX/engine" && mkdir -p "$PREFIX/engine"
-  (cd "$PREFIX/engine" && npm init -y >/dev/null && npm install --no-audit --no-fund --omit=dev "openclaw@$ENGINE_VERSION" >/dev/null)
-  echo "$ENGINE_VERSION" > "$PREFIX/engine/.faro-version"
+  (cd "$PREFIX/engine" && npm init -y >/dev/null && npm pkg set "overrides.node-edge-tts=$EDGE_TTS_VERSION" \
+    && npm install --no-audit --no-fund --omit=dev "openclaw@$ENGINE_VERSION" >/dev/null)
+  echo "$ENGINE_STAMP" > "$PREFIX/engine/.faro-version"
 fi
 
 log "Recording the installed version"

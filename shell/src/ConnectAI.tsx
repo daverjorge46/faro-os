@@ -118,16 +118,29 @@ export function ConnectAI({
       setBusy(true);
       setError('');
       let pending = reply;
+      let offlineSince = 0;
       try {
         for (;;) {
           let result: WizardResult;
           try {
             result = await request<WizardResult>('wizard.next', { sessionId, ...(pending ? { answer: pending } : {}) }, 120_000);
+            offlineSince = 0;
           } catch (e) {
+            const still = alive.current && session.current === sessionId;
             // A sign-in can wait minutes for the owner on another device: just ask again.
-            if (e instanceof Error && e.message === 'timeout' && alive.current && session.current === sessionId) {
+            if (e instanceof Error && e.message === 'timeout' && still) {
               pending = undefined;
               continue;
+            }
+            // Opening the sign-in page on a phone puts this page in the background, and the
+            // connection drops until the owner comes back. The sign-in goes on in the engine:
+            // wait for the connection and pick it up where it was, instead of starting over.
+            if (e instanceof Error && e.message === 'disconnected' && still) {
+              offlineSince ||= Date.now();
+              if (Date.now() - offlineSince < 10 * 60_000) {
+                await new Promise((done) => setTimeout(done, 1500));
+                continue;
+              }
             }
             throw e;
           }

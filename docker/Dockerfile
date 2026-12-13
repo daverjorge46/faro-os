@@ -34,8 +34,13 @@ RUN cd shell && npm ci --no-audit --no-fund
 COPY core/src core/src
 COPY shell shell
 RUN cd shell && rm -rf dist && npm run build
+# node-edge-tts 1.2.12 signs requests the way Microsoft's voice service has required since
+# October 2026; the engine's own pin (1.2.10) is now refused with a 403, so the agent had no voice.
+ARG EDGE_TTS_VERSION=1.2.12
 RUN mkdir -p /opt/faro/engine && cd /opt/faro/engine && npm init -y >/dev/null \
+ && npm pkg set "overrides.node-edge-tts=$EDGE_TTS_VERSION" \
  && npm install --no-audit --no-fund --omit=dev "openclaw@$ENGINE_VERSION" \
+ && test "$(node -p 'require("node-edge-tts/package.json").version')" = "$EDGE_TTS_VERSION" \
  && echo "$ENGINE_VERSION" > .faro-version
 
 # ---------------------------------------------------------------------------------------------

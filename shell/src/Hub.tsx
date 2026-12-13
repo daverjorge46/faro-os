@@ -117,6 +117,19 @@ function KeyForm({ name, onSaved, onError }: { name: string; onSaved: (next: Hub
   );
 }
 
+/** Where each key is made, so nobody has to go looking for it. */
+const KEY_PAGES: Record<ApiTarget, string> = {
+  xai: 'https://console.x.ai/team/default/api-keys',
+  gemini: 'https://aistudio.google.com/apikey',
+};
+const OTHER_KEY_PAGES: Array<{ name: string; url: string }> = [
+  { name: 'OpenAI', url: 'https://platform.openai.com/api-keys' },
+  { name: 'Anthropic (Claude)', url: 'https://console.anthropic.com/settings/keys' },
+  { name: 'OpenRouter', url: 'https://openrouter.ai/settings/keys' },
+  { name: 'ElevenLabs', url: 'https://elevenlabs.io/app/settings/api-keys' },
+  { name: 'Brave Search', url: 'https://api-dashboard.search.brave.com/app/keys' },
+];
+
 function Provider({ provider, onChange, onError }: { provider: ProviderState; onChange: (next: HubState) => void; onError: Report }) {
   const [replacing, setReplacing] = useState(false);
   const [models, setModels] = useState<string[] | null>(null);
@@ -141,6 +154,9 @@ function Provider({ provider, onChange, onError }: { provider: ProviderState; on
       <div className="provider-head">
         <strong>{t.providerNames[id]}</strong>
         <span className="muted small">{provider.configured ? fill(t.vaultSaved, { hint: provider.hint ?? '' }) : t.vaultNone}</span>
+        <a className="small" href={KEY_PAGES[id]} target="_blank" rel="noopener noreferrer">
+          {t.vaultGetKey} ↗
+        </a>
       </div>
       {!provider.configured || replacing ? (
         <KeyForm
@@ -277,6 +293,17 @@ export function VaultSection({ hub, agentName, onChange, onError }: { hub: HubSt
 
       <h4>{t.vaultOther}</h4>
       <p className="muted small">{t.vaultOtherIntro}</p>
+      <p className="muted small vault-links">
+        {t.vaultGetKeyAt}{' '}
+        {OTHER_KEY_PAGES.map((page, i) => (
+          <span key={page.url}>
+            {i > 0 && ' · '}
+            <a href={page.url} target="_blank" rel="noopener noreferrer">
+              {page.name} ↗
+            </a>
+          </span>
+        ))}
+      </p>
       {hub.others.length > 0 && (
         <ul className="devices">
           {hub.others.map((entry) => (

@@ -443,6 +443,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const [notice, setNotice] = useState('');
   const picker = useRef<HTMLInputElement>(null);
   const gateway = useRef<Gateway | null>(null);
+  const setupShown = useRef(false);
   const sessionKey = useRef(stored<string>(SESSION_KEY, ''));
   // The agent is waiting on an answer in this conversation. A new message would make the engine drop its request,
   // so nothing is sent, typed or spoken, until the card is answered.
@@ -1467,12 +1468,16 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const offered = slash ? skills.filter((skill) => skill.name.includes(slash[1]!.toLowerCase())).slice(0, 30) : [];
   const offeredText = useTranslated(offered.map((skill) => skill.description));
 
+  // Once the first-run setup is on screen it stays there while the connection drops (a phone
+  // that opened the ChatGPT sign-in page puts this page in the background): unmounting it would
+  // throw away what the owner typed and cancel the sign-in half way.
+  if (state.admin && !state.setupDone && status === 'online') setupShown.current = true;
   return (
     <FileSourceContext.Provider value={fileSource}>
     <OpenBrowserContext.Provider value={openBrowser}>
     <ViewerContext.Provider value={setViewing}>
     <div className="chat">
-      {state.admin && !state.setupDone && status === 'online' && gateway.current && (
+      {state.admin && !state.setupDone && (status === 'online' || setupShown.current) && gateway.current && (
         <Setup
           state={state}
           agentId={/^agent:([^:]+):/.exec(sessionKey.current)?.[1] ?? 'main'}
