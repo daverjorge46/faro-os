@@ -597,7 +597,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
 
     /** From the strip: open the invisible starter, which may start listening in the background. */
     fun startConversation() {
-        if (socket == null) { strip(getString(R.string.status_offline), null); return }
+        val resumed = resumeToTalk()
+        if (socket == null && !resumed) { strip(getString(R.string.status_offline), null); return }
         val intent = Intent(this, VoiceActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         try { startActivity(intent) } catch (_: Exception) { strip(getString(R.string.mic_unavailable), null) }
@@ -606,9 +607,21 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     /** Called by FaroVoiceService once the microphone may be used. */
     fun beginConversation() {
         main.post {
-            if (Prefs.paused(this)) { FaroVoiceService.stop(this); return@post }
+            resumeToTalk()
             conversation.start()
         }
+    }
+
+    /**
+     * Asking to talk (widget, bubble, call button, power button) is the owner's own word that
+     * they want the agent back: a pause made from the notification ends here, and says so.
+     * The link comes back by itself and the call is announced to the server once it is up.
+     */
+    private fun resumeToTalk(): Boolean {
+        if (!Prefs.paused(this)) return false
+        Prefs.setPaused(this, false)
+        android.widget.Toast.makeText(this, getString(R.string.resumed_to_talk, Prefs.agent(this) ?: "Faro"), android.widget.Toast.LENGTH_SHORT).show()
+        return true
     }
 
     fun endConversation() {

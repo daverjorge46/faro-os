@@ -19,6 +19,7 @@
     <string name="status_refused">Faro refused this link. Make a new one in Faro → Phones.</string>
     <string name="status_offline">Offline, retrying…</string>
     <string name="pause">Pause</string>
+    <string name="resumed_to_talk">Faro Phone resumed: %1$s can use this phone again</string>
     <string name="resume">Resume</string>
     <string name="unlink">Unlink this phone</string>
     <string name="private_note">Faro Phone talks only to your Faro server. It never reads password fields, refuses to type into them, and stays out of authenticator, password-manager, wallet and banking apps.</string>

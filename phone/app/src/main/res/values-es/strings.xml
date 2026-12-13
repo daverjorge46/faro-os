@@ -17,6 +17,7 @@
     <string name="status_refused">Faro rechazó este enlace. Crea uno nuevo en Faro → Teléfonos.</string>
     <string name="status_offline">Sin conexión, reintentando…</string>
     <string name="pause">Pausar</string>
+    <string name="resumed_to_talk">Faro Phone reanudado: %1$s puede volver a usar este teléfono</string>
     <string name="resume">Reanudar</string>
     <string name="unlink">Desvincular este teléfono</string>
     <string name="private_note">Faro Phone solo habla con tu servidor Faro. Nunca lee campos de contraseña, se niega a escribir en ellos y no entra en apps de autenticación, gestores de contraseñas, carteras ni bancos.</string>
