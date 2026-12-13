@@ -71,9 +71,10 @@ test('brain: an empty repository is seeded, edits are committed and pushed, outs
   t.after(() => app.close());
 
   assert.equal((await call('GET', '/brain', undefined, '')).status, 401);
-  const empty = await (await call('GET', '/brain')).json();
-  assert.deepEqual([empty.repo, empty.publicKey, empty.ready, empty.files], [null, null, false, []]);
-  assert.equal((await call('POST', '/brain/sync', {})).status, 409, 'nothing to synchronise with yet');
+  // Without a repository the brain already lives in a folder on the server, with its starting shape.
+  const local = await (await call('POST', '/brain/sync', {})).json();
+  assert.deepEqual([local.repo, local.publicKey, local.ready, local.error], [null, null, true, null]);
+  assert.deepEqual(local.files.map((f: { path: string }) => f.path), ['context/about-me.md', 'skills/example.md']);
   for (const bad of ['faro-brain', 'https://github.com/daver/faro-brain', 'daver/faro-brain; rm -rf /', '--upload-pack=x/y', 'a/..']) {
     assert.equal((await call('PUT', '/brain/repo', { repo: bad })).status, 400, bad);
   }
@@ -234,4 +235,22 @@ test('brain: agent skills in the repository are handed to the engine, as plain f
   assert.match(fs.readFileSync(path.join(skillsDir, 'faro-chat/SKILL.md'), 'utf8'), /MEDIA: /);
   assert.match(fs.readFileSync(path.join(skillsDir, 'faro-cloud/SKILL.md'), 'utf8'), /rclone config create gdrive drive/);
   assert.equal(fs.statSync(path.join(skillsDir, 'faro-brain/memory/personas.md')).mode & 0o777, 0o640);
+});
+
+test('brain: a brain started on the server takes an existing repository named later', async (t) => {
+  const remote = bareRepo();
+  const seed = tempDir();
+  git(seed, 'clone', '--quiet', remote, '.');
+  fs.mkdirSync(path.join(seed, 'context'));
+  fs.writeFileSync(path.join(seed, 'context/about-me.md'), '# About me\n\nI live in Florida.\n');
+  git(seed, 'add', '--all');
+  git(seed, 'commit', '--quiet', '-m', 'My brain');
+  git(seed, 'push', '--quiet', 'origin', 'HEAD:main');
+  const { app, call } = await startApp({ 'daver/faro-brain': remote });
+  t.after(() => app.close());
+  assert.equal((await (await call('POST', '/brain/sync', {})).json()).ready, true);
+  await call('PUT', '/brain/repo', { repo: 'daver/faro-brain' });
+  const synced = await (await call('POST', '/brain/sync', {})).json();
+  assert.equal(synced.error, null);
+  assert.equal((await (await call('GET', '/brain/file?path=context/about-me.md')).json()).content, '# About me\n\nI live in Florida.\n');
 });

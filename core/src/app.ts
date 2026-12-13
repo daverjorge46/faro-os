@@ -124,6 +124,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   const DOCUMENTS_UNLOCK_MS = 5 * 60_000;
   const brain = new Brain({ store, dataDir: config.dataDir, agentSkillsDir: config.agentSkillsDir, defaultSkillsDir: config.defaultSkillsDir, author: { name: 'Faro OS', email: `faro@${config.rpId}` }, ...options.brain });
   brain.exportSkills();
+  void brain.start().catch(() => undefined);
   const router = new TaskRouter({ config, store, vault, fetch: options.fetch, brain });
   const users = new Users(store, vault);
   const googleRedirect = `${config.origin}/faro/api/google/callback`;

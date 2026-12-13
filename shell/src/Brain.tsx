@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { readBrainFile, removeBrainFile, setBrainRepo, syncBrain, writeBrainFile } from './api.ts';
 import type { BrainStatus } from './api.ts';
@@ -77,9 +77,15 @@ export function BrainSection({ brain, agentName, onChange, onError }: { brain: B
     setName('');
   };
 
+  // The brain lives on the server from the start: the first visit makes its folder.
+  useEffect(() => {
+    if (!brain.ready && !brain.repo) run(syncBrain);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   if (open) return <Editor file={open.file} initial={open.content} onSaved={onChange} onClose={() => setOpen(null)} onError={onError} />;
 
-  if (!brain.repo || changing) {
+  if (changing) {
     return (
       <section>
         <p className="muted small">{t.brainIntro}</p>
@@ -91,6 +97,9 @@ export function BrainSection({ brain, agentName, onChange, onError }: { brain: B
           <button className="button primary" type="submit" disabled={busy}>
             {t.brainConnect}
           </button>
+          <button className="link" type="button" onClick={() => setChanging(false)}>
+            {t.viewerCancel}
+          </button>
         </form>
       </section>
     );
@@ -99,11 +108,15 @@ export function BrainSection({ brain, agentName, onChange, onError }: { brain: B
   return (
     <section>
       <p className="muted small">{t.brainIntro}</p>
-      <p className="small">
-        <code className="wrap">{brain.repo}</code>
-        <br />
-        <span className="muted">{brain.syncedAt ? fill(t.brainSynced, { date: formatDate(brain.syncedAt), commit: brain.commit ?? '' }) : t.brainNever}</span>
-      </p>
+      {brain.repo ? (
+        <p className="small">
+          <code className="wrap">{brain.repo}</code>
+          <br />
+          <span className="muted">{brain.syncedAt ? fill(t.brainSynced, { date: formatDate(brain.syncedAt), commit: brain.commit ?? '' }) : t.brainNever}</span>
+        </p>
+      ) : (
+        <p className="small">🔒 {t.brainLocal}</p>
+      )}
       {brain.error && <p className="warning small">{brain.error}</p>}
       {(!brain.ready || brain.error) && brain.publicKey && (
         <>
@@ -123,9 +136,11 @@ export function BrainSection({ brain, agentName, onChange, onError }: { brain: B
           </button>
         </>
       )}
-      <button className="button primary" disabled={busy} onClick={() => run(syncBrain)}>
-        {busy ? t.brainSyncing : t.brainSync}
-      </button>
+      {brain.repo && (
+        <button className="button primary" disabled={busy} onClick={() => run(syncBrain)}>
+          {busy ? t.brainSyncing : t.brainSync}
+        </button>
+      )}
 
       {brain.ready &&
         FOLDERS.map((group) => (
@@ -183,7 +198,7 @@ export function BrainSection({ brain, agentName, onChange, onError }: { brain: B
         </form>
       )}
       <button className="link" onClick={() => setChanging(true)}>
-        {t.brainChange}
+        {brain.repo ? t.brainChange : t.brainAddRepo}
       </button>
     </section>
   );

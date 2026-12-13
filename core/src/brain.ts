@@ -4,9 +4,11 @@ import path from 'node:path';
 import type { Store } from './store.ts';
 
 /**
- * The brain: context, memory and skills as Markdown in a private Git
- * repository the owner controls. faro-core keeps a checkout, adds its text to
- * the owner's tasks whichever AI they go to, and commits edits made in Faro.
+ * The brain: context, memory and skills as Markdown, kept in a folder on this
+ * server (a Git history of its own, so every change can be looked back on).
+ * faro-core adds its text to the owner's tasks whichever AI they go to.
+ * A private GitHub repository is optional: when the owner names one, the
+ * folder is kept in step with it in both directions.
  *
  *   context/*.md   who the owner is and how they work; sent with every task
  *   memory/*.md    things worth remembering; sent with every task
@@ -14,8 +16,8 @@ import type { Store } from './store.ts';
  *   agent-skills/  skills with scripts, for the resident agent's engine to run;
  *                  copied to a folder the engine loads skills from
  *
- * The repository is reached over SSH with a deploy key generated on this
- * server, so no account-wide GitHub credential is ever stored here.
+ * An optional repository is reached over SSH with a deploy key generated on
+ * this server, so no account-wide GitHub credential is ever stored here.
  */
 
 const REPO_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
@@ -182,6 +184,25 @@ export class Brain {
     return fs.existsSync(path.join(this.dir, '.git'));
   }
 
+  /** The brain's folder exists from the start, with a shape to fill in: no repository needed. */
+  private async ensureLocal(): Promise<void> {
+    if (this.ready()) return;
+    // With a repository named, its content comes first (the exchange starts the folder from it).
+    if (this.repo()) return;
+    fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+    await this.git(['init', '--quiet', '--initial-branch=main']);
+    for (const [file, text] of Object.entries(SEED)) {
+      fs.mkdirSync(path.dirname(path.join(this.dir, file)), { recursive: true });
+      if (!fs.existsSync(path.join(this.dir, file))) fs.writeFileSync(path.join(this.dir, file), text);
+    }
+    await this.commit('Start the brain');
+  }
+
+  /** Starts the folder at startup, so the brain works on a server with no repository. */
+  start(): Promise<BrainStatus> {
+    return this.tracked(() => this.ensureLocal());
+  }
+
   /** Names the repository and makes sure this server has a key to show for it. */
   async setRepo(repo: unknown): Promise<void> {
     if (typeof repo !== 'string' || !REPO_PATTERN.test(repo) || repo.includes('..')) {
@@ -197,7 +218,11 @@ export class Brain {
       }
       const changed = this.repo() !== repo;
       this.store.setMeta('brain_repo', repo);
-      if (changed && this.ready()) await this.git(['remote', 'set-url', 'origin', this.remoteUrl(repo)]);
+      if (changed && this.ready()) {
+        // A brain that lived only on this server gets the repository as where it goes from now on.
+        const remotes = (await this.git(['remote'])).split('\n').map((r) => r.trim());
+        await this.git(remotes.includes('origin') ? ['remote', 'set-url', 'origin', this.remoteUrl(repo)] : ['remote', 'add', 'origin', this.remoteUrl(repo)]);
+      }
       if (changed) this.store.setMeta('brain_error', '');
     });
   }
@@ -257,7 +282,8 @@ export class Brain {
   /** Brings the checkout and the repository to the same state, in both directions. */
   private async exchange(): Promise<void> {
     const repo = this.repo();
-    if (!repo) throw new BrainError(409, 'Name the repository first');
+    // Only on this server: nothing to send anywhere.
+    if (!repo) return this.ensureLocal();
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     if (!this.ready()) {
       await this.git(['init', '--quiet', '--initial-branch=main']);
@@ -275,6 +301,9 @@ export class Brain {
     const local = await this.has('HEAD');
     if (remote && !local) {
       await this.git(['checkout', '--quiet', '-B', 'main', 'origin/main']);
+    } else if (remote && local && (await this.onlyStarted())) {
+      // Only the starting shape was here: the repository's own brain takes its place.
+      await this.git(['checkout', '--quiet', '-f', '-B', 'main', 'origin/main']);
     } else if (remote && local) {
       await this.commit('Unsaved changes found on the server');
       try {
@@ -301,6 +330,13 @@ export class Brain {
     }
   }
 
+  /** The folder holds nothing but the starting shape (one commit, unchanged). */
+  private async onlyStarted(): Promise<boolean> {
+    if ((await this.git(['rev-list', '--count', 'HEAD'])).trim() !== '1') return false;
+    if ((await this.git(['status', '--porcelain'])).trim()) return false;
+    return this.files().every((f) => fs.readFileSync(path.join(this.dir, f.path), 'utf8') === SEED[f.path]);
+  }
+
   private async tracked(work: () => Promise<void>): Promise<BrainStatus> {
     return this.serial(async () => {
       try {
@@ -321,7 +357,6 @@ export class Brain {
   }
 
   sync(): Promise<BrainStatus> {
-    if (!this.repo()) return Promise.reject(new BrainError(409, 'Name the repository first'));
     return this.tracked(() => this.exchange());
   }
 
@@ -329,8 +364,9 @@ export class Brain {
   write(file: unknown, content: unknown): Promise<BrainStatus> {
     if (!isBrainFile(file)) throw new BrainError(400, 'Use context/, memory/ or skills/ and a lowercase name ending in .md');
     if (typeof content !== 'string' || content.length > MAX_FILE_CHARS) throw new BrainError(400, 'That file is too long');
-    if (!this.ready()) throw new BrainError(409, 'Synchronise the brain first');
+    if (!this.ready() && this.repo()) throw new BrainError(409, 'Synchronise the brain first');
     return this.tracked(async () => {
+      await this.ensureLocal();
       fs.mkdirSync(path.dirname(path.join(this.dir, file)), { recursive: true });
       fs.writeFileSync(path.join(this.dir, file), content.endsWith('\n') || content === '' ? content : `${content}\n`);
       await this.commit(`Update ${file}`);
@@ -712,7 +748,8 @@ export class Brain {
     let text = '';
     for (const file of chosen) {
       const body = fs.readFileSync(path.join(this.dir, file.path), 'utf8').trim();
-      if (!body) continue;
+      // The starting text, not filled in yet, says nothing about the owner.
+      if (!body || body === SEED[file.path]?.trim()) continue;
       const section = `\n\n--- ${file.path} ---\n${body}`;
       if (text.length + section.length > MAX_CONTEXT_CHARS) break;
       text += section;
