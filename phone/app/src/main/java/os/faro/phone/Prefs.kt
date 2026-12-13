@@ -64,6 +64,9 @@ object Prefs {
     /** The phrase that starts a call; by default "hey" and the agent's name. */
     fun wakePhrase(c: Context): String = of(c).getString(WAKE_PHRASE, null)?.takeIf { it.isNotBlank() }
         ?: "hey ${(agent(c) ?: "faro").lowercase()}"
+    /** What the wake phrase is doing, as the simple view shows it ("" when it is not running). */
+    fun wakeState(c: Context): String = of(c).getString("wake-state", "") ?: ""
+    fun setWakeState(c: Context, state: String) = of(c).edit().putString("wake-state", state).apply()
     fun setWakePhrase(c: Context, phrase: String) = of(c).edit().putString(WAKE_PHRASE, phrase.trim().take(40)).apply()
     /** A spoken conversation is going on (shown on the app's screen). */
     fun talking(c: Context): Boolean = of(c).getBoolean("talking", false)

@@ -179,8 +179,11 @@
     <string name="wake_channel">Wake phrase</string>
     <string name="wake_preparing">Preparing the wake phrase…</string>
     <string name="wake_listening">Listening for “%1$s”</string>
-    <string name="wake_no_model">The wake phrase could not be prepared (internet needed the first time)</string>
-    <string name="wake_unknown_words">“%1$s” has a word neither speech model knows: try another phrase (for example, hey and the agent\'s name)</string>
+    <string name="wake_no_model">⚠ The wake phrase could not be prepared (internet needed the first time)</string>
+    <string name="wake_unknown_words">⚠ “%1$s” has a word neither speech model knows: try another phrase (for example, hey and the agent\'s name)</string>
+    <string name="wake_no_mic">⚠ The wake phrase could not use the microphone (%1$s)</string>
+    <string name="wake_model_failed">⚠ The wake phrase could not start (%1$s)</string>
+    <string name="wake_needs_mic">⚠ The wake phrase needs the microphone: allow it for Faro Phone</string>
     <string name="wake_stop">Stop listening</string>
     <string name="wake_ask">(I called you with the wake phrase.) Greet me in a few words and ask me what I need.</string>
     <string name="sec_wake">Wake phrase</string>

@@ -37,6 +37,7 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
     private var speech: SpeechService? = null
     private var phrases: List<String> = emptyList()
     private var loading = false
+    private var name = ""
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -61,7 +62,8 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
 
     private fun showNotification(text: String): Boolean {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.wake_channel), NotificationManager.IMPORTANCE_MIN))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.wake_channel), NotificationManager.IMPORTANCE_LOW))
+        Prefs.setWakeState(this, text)
         val stop = PendingIntent.getService(this, 7, Intent(this, WakeService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val open = PendingIntent.getActivity(this, 8, Intent(this, FaroWebActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(this, CHANNEL)
@@ -75,7 +77,8 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
             if (android.os.Build.VERSION.SDK_INT >= 30) startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             else startForeground(NOTIF_ID, notification)
             true
-        } catch (_: Exception) {
+        } catch (e: Throwable) {
+            Prefs.setWakeState(this, getString(R.string.wake_no_mic, e.javaClass.simpleName))
             stopSelf()
             false
         }
@@ -89,7 +92,7 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
         Thread {
             val dir = try {
                 modelFor(phrase)
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 null
             }
             main.post {
@@ -100,11 +103,13 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
                 }
                 try {
                     model = Model(dir.absolutePath)
-                } catch (_: Exception) {
-                    showNotification(getString(R.string.wake_no_model))
+                } catch (e: Throwable) {
+                    showNotification(getString(R.string.wake_model_failed, e.javaClass.simpleName))
                     return@post
                 }
-                phrases = variants(phrase).filter { v -> v.split(' ').all { knows(dir, it) } }
+                name = clean(phrase).split(' ').lastOrNull { it.isNotBlank() } ?: ""
+                // The greetings this model knows, and the name alone (any word before it counts).
+                phrases = (variants(phrase).filter { v -> v.split(' ').all { knows(dir, it) } } + name).filter { it.isNotBlank() }.distinct()
                 fstBytes.clear()
                 showNotification(getString(R.string.wake_listening, phrase))
                 if (!Prefs.talking(this)) resume()
@@ -126,8 +131,9 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
         try {
             val grammar = JSONArray(phrases + "[unk]").toString()
             speech = SpeechService(Recognizer(m, 16000f, grammar), 16000f).also { it.startListening(this) }
-        } catch (_: Exception) {
+        } catch (e: Throwable) {
             speech = null
+            showNotification(getString(R.string.wake_model_failed, e.javaClass.simpleName))
         }
     }
 
@@ -139,7 +145,11 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
 
     private fun heard(json: String?) {
         val text = clean(runCatching { JSONObject(json ?: "{}").let { it.optString("partial").ifEmpty { it.optString("text") } } }.getOrDefault(""))
-        if (text.isEmpty() || phrases.none { text.contains(it) }) return
+        if (text.isEmpty()) return
+        // "hey norton", or any word then the name ("hola norton" heard as "[unk] norton"): never the name alone.
+        val words = text.split(' ')
+        val called = phrases.any { it.contains(' ') && text.contains(it) } || (name.isNotEmpty() && words.indexOf(name) > 0)
+        if (!called) return
         // The phrase: listening stops (the call needs the microphone) and the call starts.
         pause()
         Prefs.setCallTarget(this, "main", null, getString(R.string.wake_ask))
@@ -155,6 +165,7 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
     override fun onTimeout() { main.post { pause(); resume() } }
 
     override fun onDestroy() {
+        if (Prefs.wakeState(this).isNotEmpty() && !Prefs.wakeState(this).startsWith("⚠")) Prefs.setWakeState(this, "")
         Prefs.of(this).unregisterOnSharedPreferenceChangeListener(this)
         pause()
         model?.close()
@@ -166,11 +177,9 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
     private fun modelFor(phrase: String): File? {
         val words = clean(phrase).split(' ').filter { it.isNotBlank() }
         val first = if (Prefs.voiceLang(this).startsWith("es")) listOf("es", "en") else listOf("en", "es")
-        for (lang in first) {
-            val dir = download(lang) ?: continue
-            if (words.all { knows(dir, it) }) return dir
-        }
-        return null
+        val dirs = first.mapNotNull { download(it) }
+        return dirs.firstOrNull { dir -> words.all { knows(dir, it) } }
+            ?: dirs.firstOrNull { dir -> words.lastOrNull()?.let { knows(dir, it) } == true }
     }
 
     /**
@@ -237,7 +246,7 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
     }
 
     companion object {
-        private const val CHANNEL = "faro-wake"
+        private const val CHANNEL = "faro-wake-low"
         private const val NOTIF_ID = 5
         private const val ACTION_STOP = "os.faro.phone.STOP_WAKE"
         private val GREETINGS = listOf("hey", "oye", "hola", "ok", "okay")
@@ -255,12 +264,14 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
 
         /** On when the simple view is on and the owner did not turn the wake phrase off. */
         fun sync(c: Context) {
-            val want = Prefs.simpleOn(c) && Prefs.wakeOn(c) && !Prefs.paused(c) &&
-                c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val mic = c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val want = Prefs.simpleOn(c) && Prefs.wakeOn(c) && !Prefs.paused(c) && mic
+            if (Prefs.simpleOn(c) && Prefs.wakeOn(c) && !mic) Prefs.setWakeState(c, c.getString(R.string.wake_needs_mic))
             try {
                 if (want) c.startForegroundService(Intent(c, WakeService::class.java))
                 else c.stopService(Intent(c, WakeService::class.java))
-            } catch (_: Exception) {
+            } catch (e: Throwable) {
+                Prefs.setWakeState(c, c.getString(R.string.wake_no_mic, e.javaClass.simpleName))
                 // Started only from the screen; from the background Android may refuse, and the next visit to the simple view starts it.
             }
         }

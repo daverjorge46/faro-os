@@ -17,6 +17,7 @@ interface PhoneApp {
   startCallAsking?(ask: string): void;
   simpleView?(on: boolean): void;
   wakePhrase?(): string;
+  wakeState?(): string;
 }
 
 /**
@@ -82,6 +83,13 @@ export function SimpleMode({
     };
   }, [app]);
   const wake = app?.wakePhrase?.() ?? '';
+  // What the wake phrase is doing (listening, preparing, or what went wrong), said under the line.
+  const [wakeState, setWakeState] = useState(() => app?.wakeState?.() ?? '');
+  useEffect(() => {
+    if (!app?.wakeState) return;
+    const timer = window.setInterval(() => setWakeState(app.wakeState?.() ?? ''), 2000);
+    return () => window.clearInterval(timer);
+  }, [app]);
   const [playing, setPlaying] = useState(() => !!app?.musicPlaying?.());
   useEffect(() => {
     if (!app?.musicPlaying) return;
@@ -302,6 +310,7 @@ export function SimpleMode({
       </button>
       <p className="simple-line" aria-live="polite">
         {hint && call !== 'off' ? fill(t.simpleNewHint, { agent }) : line}
+        {call === 'off' && wakeState && <span className={`simple-wake${wakeState.startsWith('⚠') ? ' problem' : ''}`}>{wakeState}</span>}
       </p>
       </div>
 

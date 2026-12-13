@@ -428,6 +428,10 @@ class FaroWebActivity : Activity() {
             runOnUiThread { WakeService.sync(this@FaroWebActivity) }
         }
 
+        /** What the wake phrase is doing right now (listening, preparing, or what went wrong). */
+        @JavascriptInterface
+        fun wakeState(): String = if (fromFaro()) Prefs.wakeState(this@FaroWebActivity) else ""
+
         /** The wake phrase the simple view shows ("Say «hey Norton»"), or "" when it is off. */
         @JavascriptInterface
         fun wakePhrase(): String = if (fromFaro() && Prefs.wakeOn(this@FaroWebActivity) && !Prefs.paused(this@FaroWebActivity)) Prefs.wakePhrase(this@FaroWebActivity) else ""

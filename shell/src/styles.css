@@ -6910,3 +6910,15 @@ button.chat-title {
 .docs .viewer {
   z-index: 90;
 }
+
+.simple-wake {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.72em;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.simple-wake.problem {
+  color: #ffb4a8;
+  opacity: 1;
+}
