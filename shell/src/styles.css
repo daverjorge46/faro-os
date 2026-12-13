@@ -5837,7 +5837,7 @@ button.chat-title {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   /* Always exactly the screen: the conversation takes what is left and scrolls inside itself. */
-  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto auto;
   justify-items: center;
   gap: clamp(6px, 1.2vh, 14px);
   height: 100%;
@@ -6058,6 +6058,10 @@ button.chat-title {
   }
   .simple-grid {
     grid-row: 3 / 5;
+  }
+  .simple-more-bar {
+    grid-column: 2;
+    grid-row: 5;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -6624,4 +6628,51 @@ button.chat-title {
   font-family: inherit;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
   cursor: pointer;
+}
+
+/* Simple view: more quick buttons, brought up by a swipe or the "More" bar */
+.simple-more-bar {
+  width: min(100%, 640px);
+  min-height: 46px;
+  border: 2px solid var(--s-muted, var(--line));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--s-text, var(--text));
+  font-size: clamp(1rem, 4vw, 1.3rem);
+  font-weight: 800;
+  cursor: pointer;
+}
+.simple-more {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: calc(14px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  background: var(--s-bg, var(--bg));
+  animation: simple-more-up 0.22s ease-out;
+}
+.simple-more-close {
+  width: min(100%, 640px);
+  min-height: 60px;
+  flex: none;
+  border: 2px solid var(--s-muted, var(--line));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--s-text, var(--text));
+  font-size: clamp(1.05rem, 4.4vw, 1.4rem);
+  font-weight: 800;
+  cursor: pointer;
+}
+.simple-more-grid .simple-big {
+  min-height: clamp(96px, 15vh, 140px);
+}
+@keyframes simple-more-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
 }

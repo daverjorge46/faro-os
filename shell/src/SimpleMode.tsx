@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type React from 'react';
 import { fill, t } from './i18n.ts';
 import { Orb } from './Orb.tsx';
 import { careToday, markDone, readable, type CareItem, type CareJob } from './care.ts';
@@ -11,6 +12,22 @@ interface PhoneApp {
   ringing?(): string;
   answerCall?(): string;
   declineCall?(): string;
+  launch?(pkg: string): boolean;
+  openApp?(kind: string): boolean;
+}
+
+/** One more quick button: opens an app on the phone, or asks the agent in plain words. */
+interface Quick {
+  id: string;
+  icon: string;
+  label: string;
+  color: string;
+  /** Android apps to try, in order (the first one installed opens). */
+  apps?: string[];
+  /** What to say to the agent: the action itself, or what to do when no app opened. */
+  say?: string;
+  /** Start talking (a call with the agent), then say it. */
+  talk?: boolean;
 }
 
 interface Ringing {
@@ -146,6 +163,58 @@ export function SimpleMode({
     feel();
     onSay(text);
   };
+  // More quick buttons, under the four big ones: a swipe up (or the "More" bar) brings them up,
+  // a swipe down (or "Close") puts them away. Each opens one app or asks the agent one thing.
+  const [more, setMore] = useState(false);
+  const [pendingSay, setPendingSay] = useState('');
+  useEffect(() => {
+    // Talking first, then saying: sent once the call has started.
+    if (pendingSay && call !== 'off') {
+      onSay(pendingSay);
+      setPendingSay('');
+    }
+  }, [pendingSay, call, onSay]);
+  const quick: Quick[] = [
+    { id: 'whatsapp', icon: '🟢', label: 'WhatsApp', color: '#5fe08f', apps: ['com.whatsapp', 'com.whatsapp.w4b'], say: t.simpleQuickWhatsapp },
+    { id: 'call', icon: '📞', label: t.simpleQuickCall, color: '#8fb4ff', say: t.simpleQuickCallSay },
+    { id: 'youtube', icon: '▶️', label: 'YouTube', color: '#ff8a8a', apps: ['com.google.android.youtube'], say: t.simpleQuickYoutube },
+    { id: 'chat', icon: '☕', label: t.simpleQuickChat, color: '#ffd38a', talk: true, say: t.simpleQuickChatSay },
+    { id: 'story', icon: '📖', label: t.simpleQuickStory, color: '#c9a8ff', talk: true, say: t.simpleQuickStorySay },
+    { id: 'news', icon: '📰', label: t.simpleQuickNews, color: '#7fd8ff', say: t.simpleQuickNewsSay },
+    { id: 'weather', icon: '⛅', label: t.simpleQuickWeather, color: '#a8e6ff', say: t.simpleQuickWeatherSay },
+    { id: 'photos', icon: '🖼️', label: t.simpleQuickPhotos, color: '#ffc4e1', apps: ['com.google.android.apps.photos', 'com.sec.android.gallery3d', 'com.miui.gallery'], say: t.simpleQuickPhotosSay },
+    { id: 'camera', icon: '📷', label: t.simpleQuickCamera, color: '#d6dde8', apps: ['com.google.android.GoogleCamera', 'com.sec.android.app.camera', 'com.android.camera', 'org.codeaurora.snapcam'], say: t.simpleQuickCameraSay },
+    { id: 'family', icon: '❤️', label: t.simpleQuickFamily, color: '#ffa8a8', say: t.simpleQuickFamilySay },
+  ];
+  const runQuick = (q: Quick) => {
+    feel();
+    if (q.apps?.some((pkg) => app?.launch?.(pkg))) return setMore(false);
+    if (!q.say) return;
+    setMore(false);
+    if (q.talk && call === 'off') {
+      setPendingSay(q.say);
+      onCall();
+      return;
+    }
+    onSay(q.say);
+  };
+  const [touchY, setTouchY] = useState<number | null>(null);
+  const swipe = {
+    onTouchStart: (e: React.TouchEvent) => setTouchY(e.touches[0]?.clientY ?? null),
+    onTouchEnd: (e: React.TouchEvent) => {
+      if (touchY === null) return;
+      const moved = (e.changedTouches[0]?.clientY ?? touchY) - touchY;
+      setTouchY(null);
+      if (moved < -50 && !more) {
+        feel();
+        setMore(true);
+      } else if (moved > 50 && more) {
+        feel();
+        setMore(false);
+      }
+    },
+  };
+
   // Asked to leave: a second tap within a few seconds confirms (no leaving by accident).
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
@@ -281,7 +350,7 @@ export function SimpleMode({
         </div>
       )}
 
-      <div className="simple-grid">
+      <div className="simple-grid" {...swipe}>
         {call === 'off' ? (
           <button type="button" className="simple-big b-talk" onClick={() => { feel(); onCall(); }}>
             <span aria-hidden="true">🎙️</span>
@@ -313,6 +382,25 @@ export function SimpleMode({
           </button>
         )}
       </div>
+      <button type="button" className="simple-more-bar" onClick={() => { feel(); setMore(true); }} {...swipe} aria-expanded={more}>
+        <span aria-hidden="true">▲</span> {t.simpleMore}
+      </button>
+
+      {more && (
+        <div className="simple-more" role="dialog" aria-modal="true" aria-label={t.simpleMore} {...swipe}>
+          <button type="button" className="simple-more-close" onClick={() => { feel(); setMore(false); }}>
+            <span aria-hidden="true">▼</span> {t.simpleMoreClose}
+          </button>
+          <div className="simple-grid simple-more-grid">
+            {quick.map((q) => (
+              <button key={q.id} type="button" className="simple-big" style={{ background: q.color }} onClick={() => runQuick(q)}>
+                <span aria-hidden="true">{q.icon}</span>
+                {q.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
