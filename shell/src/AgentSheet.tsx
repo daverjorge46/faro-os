@@ -170,12 +170,15 @@ export function AgentSheet({ agent, avatar, online, onAsk, start = 'activity', o
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'))
       .finally(() => setBusy(''));
   };
+  // The agent's own files, straight from its workspace (agents.files): they exist before any
+  // conversation does, and a file the agent has not written yet can be created from here.
+  const agentIdNow = () => /^agent:([^:]+):/.exec(source?.sessionKey() ?? '')?.[1] ?? 'main';
   const openFile = (path: string, title: string) => {
     if (!source) return;
     setError('');
     source
-      .request<{ file?: { content?: string; hash?: string; missing?: boolean } }>('sessions.files.get', { sessionKey: source.sessionKey(), path })
-      .then((r) => setEditing({ path, title, content: r.file?.content ?? '', hash: r.file?.hash ?? '', draft: null }))
+      .request<{ file?: { content?: string; hash?: string; missing?: boolean } }>('agents.files.get', { agentId: agentIdNow(), name: path })
+      .then((r) => setEditing({ path, title, content: r.file?.missing ? '' : r.file?.content ?? '', hash: r.file?.missing ? '' : r.file?.hash ?? '', draft: null }))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'));
   };
   const saveFile = () => {
@@ -184,7 +187,7 @@ export function AgentSheet({ agent, avatar, online, onAsk, start = 'activity', o
     setBusy(path);
     // The engine only takes the change if the file is still as it was read: the agent writes these too.
     source
-      .request('sessions.files.set', { sessionKey: source.sessionKey(), path, content: draft, expectedHash: hash })
+      .request('agents.files.set', { agentId: agentIdNow(), name: path, content: draft, ...(hash ? { expectedHash: hash } : { expectedMissing: true }) })
       .then(() => openFile(path, title))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'))
       .finally(() => setBusy(''));
