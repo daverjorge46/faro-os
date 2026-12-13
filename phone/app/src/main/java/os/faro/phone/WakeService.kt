@@ -141,8 +141,7 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
         if (text.isEmpty() || phrases.none { text.contains(it) }) return
         // The phrase: listening stops (the call needs the microphone) and the call starts.
         pause()
-        val agent = Prefs.agent(this) ?: getString(R.string.agent_default)
-        Prefs.setCallTarget(this, "main", null, getString(R.string.wake_ask, agent))
+        Prefs.setCallTarget(this, "main", null, getString(R.string.wake_ask))
         val service = FaroAccessibilityService.instance
         if (service != null) service.startConversation()
         else startForegroundService(Intent(this, FaroVoiceService::class.java))
