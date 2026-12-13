@@ -6392,11 +6392,69 @@ button.chat-title {
 }
 .simple-read-answer {
   margin: 0;
-  white-space: pre-line;
   overflow-wrap: anywhere;
-  font-size: clamp(1.4rem, 5.6vw, 2.2rem);
-  line-height: 1.4;
-  font-weight: 600;
+  font-size: clamp(1.3rem, 5.2vw, 2rem);
+  line-height: 1.45;
+  font-weight: 500;
+}
+/* The full answer, formatted: headings in the lamp colour, roomy lists, bold that stands out. */
+.simple-read-answer h1,
+.simple-read-answer h2,
+.simple-read-answer h3,
+.simple-read-answer h4 {
+  margin: 0.9em 0 0.3em;
+  color: var(--lamp);
+  font-size: 1.12em;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.simple-read-answer > :first-child {
+  margin-top: 0;
+}
+.simple-read-answer p {
+  margin: 0 0 0.6em;
+}
+.simple-read-answer ul,
+.simple-read-answer ol {
+  margin: 0.2em 0 0.7em;
+  padding-left: 1.2em;
+}
+.simple-read-answer li {
+  margin: 0.35em 0;
+}
+.simple-read-answer li::marker {
+  color: var(--lamp);
+}
+.simple-read-answer strong {
+  font-weight: 800;
+}
+.simple-read-answer a {
+  color: var(--lamp);
+}
+.simple-read-answer hr {
+  border: 0;
+  border-top: 2px solid var(--s-line);
+  margin: 0.8em 0;
+}
+.simple-listen {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  min-height: 52px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--lamp);
+  color: #10131b;
+  font: inherit;
+  font-size: clamp(1rem, 4vw, 1.2rem);
+  font-weight: 800;
+  cursor: pointer;
+}
+.simple-listen.on {
+  background: var(--s-chip, #2a2f3d);
+  color: var(--s-text, #fff);
 }
 .simple-read-close {
   width: min(100%, 640px);

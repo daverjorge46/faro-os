@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Documents } from './Documents.tsx';
 import { Icon } from './Icons.tsx';
+import { Markdown } from './markdown.tsx';
 import type React from 'react';
 import { fill, t } from './i18n.ts';
 import { Orb } from './Orb.tsx';
@@ -51,6 +52,8 @@ export function SimpleMode({
   muted,
   question,
   answer,
+  reading: readingAloud,
+  onRead,
   working,
   request,
   onCall,
@@ -64,6 +67,10 @@ export function SimpleMode({
   muted: boolean;
   question: string;
   answer: string;
+  /** The answer is being read aloud now. */
+  reading?: boolean;
+  /** Read the answer aloud (or stop). */
+  onRead?: () => void;
   working: boolean;
   request?: <T>(method: string, params: Record<string, unknown>) => Promise<T>;
   onCall: () => void;
@@ -281,13 +288,32 @@ export function SimpleMode({
           {shownAnswer.slice(0, 600)}
         </p>
         <span className="simple-talk-more" aria-hidden="true">⤢</span>
+        {onRead && answer && call === 'off' && (
+          <button
+            type="button"
+            className={`simple-listen${readingAloud ? ' on' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              feel();
+              onRead();
+            }}
+            aria-label={readingAloud ? t.simpleStopReading : t.simpleReadAloud}
+          >
+            <Icon name={readingAloud ? 'pause' : 'speaker'} size={22} /> {readingAloud ? t.simpleStopReading : t.simpleReadAloud}
+          </button>
+        )}
       </section>
 
       {reading && (
         <div className="simple-read" role="dialog" aria-modal="true" aria-label={t.simpleLastTalk} onClick={() => setReading(false)}>
           <div className="simple-read-card" onClick={(e) => e.stopPropagation()}>
             {shownQuestion && <p className="simple-question">{shownQuestion}</p>}
-            <p className="simple-read-answer">{shownAnswer}</p>
+            <div className="simple-read-answer">{answer ? <Markdown text={answer} /> : shownAnswer}</div>
+            {onRead && answer && call === 'off' && (
+              <button type="button" className={`simple-listen${readingAloud ? ' on' : ''}`} onClick={() => { feel(); onRead(); }}>
+                <Icon name={readingAloud ? 'pause' : 'speaker'} size={22} /> {readingAloud ? t.simpleStopReading : t.simpleReadAloud}
+              </button>
+            )}
           </div>
           <button type="button" className="simple-big simple-read-close" onClick={() => setReading(false)} autoFocus>
             {t.simpleClose}
