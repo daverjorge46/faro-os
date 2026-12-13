@@ -12,22 +12,20 @@ interface PhoneApp {
   ringing?(): string;
   answerCall?(): string;
   declineCall?(): string;
-  launch?(pkg: string): boolean;
-  openApp?(kind: string): boolean;
+  startCallAsking?(ask: string): void;
 }
 
-/** One more quick button: opens an app on the phone, or asks the agent in plain words. */
+/**
+ * One more quick button: a call with the agent that starts with a request said for the owner
+ * ("open YouTube and ask me what I want to watch"). The agent opens the app, asks, and does it,
+ * talking all along: the owner never has to find an icon.
+ */
 interface Quick {
   id: string;
   icon: string;
   label: string;
   color: string;
-  /** Android apps to try, in order (the first one installed opens). */
-  apps?: string[];
-  /** What to say to the agent: the action itself, or what to do when no app opened. */
-  say?: string;
-  /** Start talking (a call with the agent), then say it. */
-  talk?: boolean;
+  say: string;
 }
 
 interface Ringing {
@@ -175,28 +173,27 @@ export function SimpleMode({
     }
   }, [pendingSay, call, onSay]);
   const quick: Quick[] = [
-    { id: 'whatsapp', icon: '🟢', label: 'WhatsApp', color: '#5fe08f', apps: ['com.whatsapp', 'com.whatsapp.w4b'], say: t.simpleQuickWhatsapp },
+    { id: 'whatsapp', icon: '🟢', label: 'WhatsApp', color: '#5fe08f', say: t.simpleQuickWhatsapp },
     { id: 'call', icon: '📞', label: t.simpleQuickCall, color: '#8fb4ff', say: t.simpleQuickCallSay },
-    { id: 'youtube', icon: '▶️', label: 'YouTube', color: '#ff8a8a', apps: ['com.google.android.youtube'], say: t.simpleQuickYoutube },
-    { id: 'chat', icon: '☕', label: t.simpleQuickChat, color: '#ffd38a', talk: true, say: t.simpleQuickChatSay },
-    { id: 'story', icon: '📖', label: t.simpleQuickStory, color: '#c9a8ff', talk: true, say: t.simpleQuickStorySay },
+    { id: 'youtube', icon: '▶️', label: 'YouTube', color: '#ff8a8a', say: t.simpleQuickYoutube },
+    { id: 'chat', icon: '☕', label: t.simpleQuickChat, color: '#ffd38a', say: t.simpleQuickChatSay },
+    { id: 'story', icon: '📖', label: t.simpleQuickStory, color: '#c9a8ff', say: t.simpleQuickStorySay },
     { id: 'news', icon: '📰', label: t.simpleQuickNews, color: '#7fd8ff', say: t.simpleQuickNewsSay },
     { id: 'weather', icon: '⛅', label: t.simpleQuickWeather, color: '#a8e6ff', say: t.simpleQuickWeatherSay },
-    { id: 'photos', icon: '🖼️', label: t.simpleQuickPhotos, color: '#ffc4e1', apps: ['com.google.android.apps.photos', 'com.sec.android.gallery3d', 'com.miui.gallery'], say: t.simpleQuickPhotosSay },
-    { id: 'camera', icon: '📷', label: t.simpleQuickCamera, color: '#d6dde8', apps: ['com.google.android.GoogleCamera', 'com.sec.android.app.camera', 'com.android.camera', 'org.codeaurora.snapcam'], say: t.simpleQuickCameraSay },
+    { id: 'photos', icon: '🖼️', label: t.simpleQuickPhotos, color: '#ffc4e1', say: t.simpleQuickPhotosSay },
+    { id: 'camera', icon: '📷', label: t.simpleQuickCamera, color: '#d6dde8', say: t.simpleQuickCameraSay },
     { id: 'family', icon: '❤️', label: t.simpleQuickFamily, color: '#ffa8a8', say: t.simpleQuickFamilySay },
   ];
   const runQuick = (q: Quick) => {
     feel();
-    if (q.apps?.some((pkg) => app?.launch?.(pkg))) return setMore(false);
-    if (!q.say) return;
     setMore(false);
-    if (q.talk && call === 'off') {
-      setPendingSay(q.say);
-      onCall();
-      return;
-    }
-    onSay(q.say);
+    // Already talking: the request goes in the same conversation.
+    if (call !== 'off') return onSay(q.say);
+    // Faro Phone starts the call with the request in it (the voice hears it as the owner's words).
+    if (app?.startCallAsking) return app.startCallAsking(q.say);
+    // Elsewhere: start talking, and send the request as soon as the call is on.
+    setPendingSay(q.say);
+    onCall();
   };
   const [touchY, setTouchY] = useState<number | null>(null);
   const swipe = {

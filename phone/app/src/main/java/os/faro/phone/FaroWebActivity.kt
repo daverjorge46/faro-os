@@ -420,6 +420,14 @@ class FaroWebActivity : Activity() {
             runOnUiThread { startNativeCall() }
         }
 
+        /** The simple view's quick buttons: the call starts with that request, said for the owner. */
+        @JavascriptInterface
+        fun startCallAsking(ask: String) {
+            if (!fromFaro()) return
+            Prefs.setCallTarget(this@FaroWebActivity, "main", null, ask.trim().take(800).ifEmpty { null })
+            runOnUiThread { startNativeCall() }
+        }
+
         @JavascriptInterface
         fun endCall() {
             if (!fromFaro()) return
