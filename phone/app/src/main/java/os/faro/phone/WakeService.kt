@@ -167,7 +167,10 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
         pause()
         Prefs.setCallTarget(this, "main", null, getString(R.string.wake_ask))
         val service = FaroAccessibilityService.instance
-        if (service != null) service.startConversation()
+        if (service != null) {
+            service.greetThenListen()
+            service.startConversation()
+        }
         else startForegroundService(Intent(this, FaroVoiceService::class.java))
     }
 

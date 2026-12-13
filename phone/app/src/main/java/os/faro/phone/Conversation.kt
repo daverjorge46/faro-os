@@ -37,6 +37,8 @@ class Conversation(private val host: CallHost) {
     companion object {
         /** The owner muted the microphone: the call goes on (the agent keeps working and talking), nothing is heard. */
         @Volatile var muted = false
+        /** The next call starts with the microphone off (the wake phrase: the agent greets first). */
+        @Volatile var startMuted = false
         const val REALTIME_RATE = 24_000
     }
 
@@ -52,7 +54,8 @@ class Conversation(private val host: CallHost) {
 
     fun start() {
         if (active) return
-        muted = false
+        muted = startMuted
+        startMuted = false
         streaming = false
         active = true
         // The phone gets ready to turn phrases into text itself (once per language); each call

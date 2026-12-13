@@ -453,10 +453,42 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             state.startsWith("⚙️") -> "working"
             else -> "listening"
         })
+        // Woken by the wake phrase: the microphone opens once the agent's greeting is over.
+        if (greeting && conversation.active) {
+            if (state.startsWith("🔊")) greetingSpoken = true
+            else if (greetingSpoken && !state.startsWith("💭") && !state.startsWith("⚙️")) openAfterGreeting()
+        }
         // Faro itself shows the call on screen: no pill on top of it.
         if (FaroWebActivity.onScreen || onHomeWithWidget()) bubble.remove() else bubble.show(state, line, conversation.active)
         main.removeCallbacks(idle)
         if (!conversation.active) main.postDelayed(idle, 90_000L)
+    }
+
+    private var greeting = false
+    private var greetingSpoken = false
+    private val greetingTimeout = Runnable { openAfterGreeting() }
+
+    /**
+     * The wake phrase woke the agent: the call starts with the microphone off, so what was being
+     * said around the phone does not go to it; the agent greets, and then the microphone opens
+     * (or after 15 seconds, if no greeting came).
+     */
+    fun greetThenListen() {
+        main.post {
+            greeting = true
+            greetingSpoken = false
+            Conversation.startMuted = true
+            main.removeCallbacks(greetingTimeout)
+            main.postDelayed(greetingTimeout, 15_000L)
+        }
+    }
+
+    private fun openAfterGreeting() {
+        if (!greeting) return
+        greeting = false
+        greetingSpoken = false
+        main.removeCallbacks(greetingTimeout)
+        if (conversation.active && Conversation.muted) setMuted(false)
     }
 
     /** Faro came to the front or left it: the pill goes or comes back. */

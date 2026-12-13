@@ -185,7 +185,7 @@
     <string name="wake_model_failed">⚠ The wake phrase could not start (%1$s)</string>
     <string name="wake_needs_mic">⚠ The wake phrase needs the microphone: allow it for Faro Phone</string>
     <string name="wake_stop">Stop listening</string>
-    <string name="wake_ask">(I called you with the wake phrase.) Greet me in a few words and ask me what I need.</string>
+    <string name="wake_ask">(I called you with the wake phrase; my microphone stays off until you finish greeting me.) Greet me in a few words, ask me what I need, and tell me you are listening now.</string>
     <string name="sec_wake">Wake phrase</string>
     <string name="row_wake">Listen in the simple view</string>
     <string name="row_wake_sub">Saying the phrase starts a call. Only the phrase is recognised, on the phone; nothing else is heard or sent</string>
