@@ -95,7 +95,7 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
             main.post {
                 loading = false
                 if (dir == null) {
-                    showNotification(getString(R.string.wake_no_model))
+                    showNotification(if (downloaded.isEmpty()) getString(R.string.wake_no_model) else getString(R.string.wake_unknown_words, phrase))
                     return@post
                 }
                 try {
@@ -104,7 +104,8 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
                     showNotification(getString(R.string.wake_no_model))
                     return@post
                 }
-                phrases = variants(phrase)
+                phrases = variants(phrase).filter { v -> v.split(' ').all { knows(dir, it) } }
+                fstBytes.clear()
                 showNotification(getString(R.string.wake_listening, phrase))
                 if (!Prefs.talking(this)) resume()
             }
@@ -167,16 +168,48 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
         val first = if (Prefs.voiceLang(this).startsWith("es")) listOf("es", "en") else listOf("en", "es")
         for (lang in first) {
             val dir = download(lang) ?: continue
-            val known = File(dir, "graph/words.txt").takeIf { it.exists() }?.useLines { lines -> lines.map { it.substringBefore(' ') }.toHashSet() }
-            if (known == null || words.all { it in known }) return dir
+            if (words.all { knows(dir, it) }) return dir
         }
         return null
     }
 
+    /**
+     * Whether a model can hear a word: a word it does not know is dropped from the phrase, and the
+     * phrase would never be recognised. Small models keep their words inside graph/Gr.fst (an
+     * OpenFst symbol table: each word as its byte length, then its bytes); large ones in words.txt.
+     */
+    private fun knows(dir: File, word: String): Boolean {
+        val listed = vocab.getOrPut(dir.path) {
+            val list = File(dir, "graph/words.txt")
+            if (list.exists()) list.useLines { lines -> lines.map { it.substringBefore(' ') }.toHashSet() } else hashSetOf()
+        }
+        if (listed.isNotEmpty()) return word in listed
+        val fst = File(dir, "graph/Gr.fst").takeIf { it.exists() } ?: return true
+        val bytes = fstBytes.getOrPut(fst.path) { fst.readBytes() }
+        // No word list found in it at all (the common "a" is in every language): cannot tell, assume yes.
+        if (!holds(bytes, "a")) return true
+        return holds(bytes, word)
+    }
+
+    private fun holds(bytes: ByteArray, word: String): Boolean {
+        val w = word.toByteArray(Charsets.UTF_8)
+        val needle = java.nio.ByteBuffer.allocate(4 + w.size).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(w.size).put(w).array()
+        outer@ for (i in 0..bytes.size - needle.size) {
+            for (j in needle.indices) if (bytes[i + j] != needle[j]) continue@outer
+            return true
+        }
+        return false
+    }
+
+    private val vocab = HashMap<String, HashSet<String>>()
+    private val fstBytes = HashMap<String, ByteArray>()
+
+    private val downloaded = HashSet<String>()
+
     private fun download(lang: String): File? {
         val root = File(filesDir, "wake")
         val dir = File(root, lang)
-        if (File(dir, ".ready").exists()) return dir
+        if (File(dir, ".ready").exists()) return dir.also { downloaded += lang }
         root.mkdirs()
         dir.deleteRecursively()
         val url = MODELS[lang] ?: return null
@@ -199,6 +232,7 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
             }
         }
         File(dir, ".ready").writeText("ok")
+        downloaded += lang
         return dir
     }
 

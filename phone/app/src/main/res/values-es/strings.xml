@@ -178,6 +178,7 @@
     <string name="wake_preparing">Preparando la frase de activación…</string>
     <string name="wake_listening">Escuchando «%1$s»</string>
     <string name="wake_no_model">No se pudo preparar la frase de activación (la primera vez necesita internet)</string>
+    <string name="wake_unknown_words">«%1$s» tiene una palabra que ningún modelo conoce: prueba otra frase (por ejemplo, oye y el nombre del agente)</string>
     <string name="wake_stop">Dejar de escuchar</string>
     <string name="wake_ask">(Te he llamado con la frase de activación.) Salúdame en pocas palabras y pregúntame qué necesito.</string>
     <string name="sec_wake">Frase de activación</string>
