@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { Documents } from './Documents.tsx';
+import { Icon } from './Icons.tsx';
 import type React from 'react';
 import { fill, t } from './i18n.ts';
 import { Orb } from './Orb.tsx';
@@ -181,20 +183,25 @@ export function SimpleMode({
     }
   }, [pendingSay, call, onSay]);
   const quick: Quick[] = [
-    { id: 'whatsapp', icon: '🟢', label: 'WhatsApp', color: '#5fe08f', say: t.simpleQuickWhatsapp },
-    { id: 'call', icon: '📞', label: t.simpleQuickCall, color: '#8fb4ff', say: t.simpleQuickCallSay },
-    { id: 'youtube', icon: '▶️', label: 'YouTube', color: '#ff8a8a', say: t.simpleQuickYoutube },
-    { id: 'chat', icon: '☕', label: t.simpleQuickChat, color: '#ffd38a', say: t.simpleQuickChatSay },
-    { id: 'story', icon: '📖', label: t.simpleQuickStory, color: '#c9a8ff', say: t.simpleQuickStorySay },
-    { id: 'news', icon: '📰', label: t.simpleQuickNews, color: '#7fd8ff', say: t.simpleQuickNewsSay },
-    { id: 'weather', icon: '⛅', label: t.simpleQuickWeather, color: '#a8e6ff', say: t.simpleQuickWeatherSay },
-    { id: 'photos', icon: '🖼️', label: t.simpleQuickPhotos, color: '#ffc4e1', say: t.simpleQuickPhotosSay },
-    { id: 'camera', icon: '📷', label: t.simpleQuickCamera, color: '#d6dde8', say: t.simpleQuickCameraSay },
-    { id: 'family', icon: '❤️', label: t.simpleQuickFamily, color: '#ffa8a8', say: t.simpleQuickFamilySay },
+    { id: 'whatsapp', icon: 'whatsapp', label: 'WhatsApp', color: '#5fe08f', say: t.simpleQuickWhatsapp },
+    { id: 'call', icon: 'phone', label: t.simpleQuickCall, color: '#8fb4ff', say: t.simpleQuickCallSay },
+    { id: 'docs', icon: 'folder', label: t.simpleQuickDocs, color: '#ffb547', say: '' },
+    { id: 'youtube', icon: 'play', label: 'YouTube', color: '#ff8a8a', say: t.simpleQuickYoutube },
+    { id: 'chat', icon: 'coffee', label: t.simpleQuickChat, color: '#ffd38a', say: t.simpleQuickChatSay },
+    { id: 'story', icon: 'book', label: t.simpleQuickStory, color: '#c9a8ff', say: t.simpleQuickStorySay },
+    { id: 'news', icon: 'news', label: t.simpleQuickNews, color: '#7fd8ff', say: t.simpleQuickNewsSay },
+    { id: 'weather', icon: 'weather', label: t.simpleQuickWeather, color: '#a8e6ff', say: t.simpleQuickWeatherSay },
+    { id: 'photos', icon: 'photos', label: t.simpleQuickPhotos, color: '#ffc4e1', say: t.simpleQuickPhotosSay },
+    { id: 'camera', icon: 'camera', label: t.simpleQuickCamera, color: '#d6dde8', say: t.simpleQuickCameraSay },
+    { id: 'maps', icon: 'map', label: t.simpleQuickMaps, color: '#9fe7c4', say: t.simpleQuickMapsSay },
+    { id: 'family', icon: 'heart', label: t.simpleQuickFamily, color: '#ffa8a8', say: t.simpleQuickFamilySay },
   ];
+  const [docsOpen, setDocsOpen] = useState(false);
   const runQuick = (q: Quick) => {
     feel();
     setMore(false);
+    // My documents opens here, in the vault (no call: they are shown, not read).
+    if (q.id === 'docs') return setDocsOpen(true);
     // Already talking: the request goes in the same conversation.
     if (call !== 'off') return onSay(q.say);
     // Faro Phone starts the call with the request in it (the voice hears it as the owner's words).
@@ -346,11 +353,11 @@ export function SimpleMode({
           {ringError && <p className="simple-ringing-error">{ringError}</p>}
           <div className="simple-grid">
             <button type="button" className="simple-big b-talk" onClick={() => pick(true)}>
-              <span aria-hidden="true">✆</span>
+              <span className="simple-glyph"><Icon name="phone" /></span>
               {t.simpleAnswer}
             </button>
             <button type="button" className="simple-big b-hangup" onClick={() => pick(false)}>
-              <span aria-hidden="true">✕</span>
+              <span className="simple-glyph"><Icon name="hangup" /></span>
               {t.simpleDecline}
             </button>
           </div>
@@ -360,48 +367,59 @@ export function SimpleMode({
       <div className="simple-grid" {...swipe}>
         {call === 'off' ? (
           <button type="button" className="simple-big b-talk" onClick={() => { feel(); onCall(); }}>
-            <span aria-hidden="true">🎙️</span>
+            <span className="simple-glyph"><Icon name="mic" /></span>
             {t.simpleTalk}
           </button>
         ) : (
           <button type="button" className={`simple-big b-mute${muted ? ' on' : ''}`} onClick={() => { feel(); onMute(); }} aria-pressed={muted}>
-            <span aria-hidden="true">{muted ? '🔇' : '🎙️'}</span>
+            <span className="simple-glyph"><Icon name={muted ? 'micOff' : 'mic'} /></span>
             {muted ? t.simpleUnmute : t.carMute}
           </button>
         )}
         <button type="button" className={`simple-big b-music${playing ? ' on' : ''}`} onClick={music} aria-pressed={app?.media ? playing : undefined}>
-          <span aria-hidden="true">{playing ? '⏸' : '🎵'}</span>
+          <span className="simple-glyph"><Icon name={playing ? 'pause' : 'music'} /></span>
           {playing ? t.carPause : t.simpleMusic}
         </button>
         <button type="button" className="simple-big b-day" onClick={() => ask(t.simpleAskDay)}>
-          <span aria-hidden="true">📅</span>
+          <span className="simple-glyph"><Icon name="calendar" /></span>
           {t.simpleDay}
         </button>
         {call === 'off' ? (
           <button type="button" className="simple-big b-messages" onClick={() => ask(t.simpleAskMessages)}>
-            <span aria-hidden="true">💬</span>
+            <span className="simple-glyph"><Icon name="messages" /></span>
             {t.simpleMessages}
           </button>
         ) : (
           <button type="button" className="simple-big b-hangup" onClick={() => { feel(); onCall(); }}>
-            <span aria-hidden="true">✕</span>
+            <span className="simple-glyph"><Icon name="hangup" /></span>
             {t.carHangUp}
           </button>
         )}
       </div>
       <button type="button" className="simple-more-bar" onClick={() => { feel(); setMore(true); }} {...swipe} aria-expanded={more}>
-        <span aria-hidden="true">▲</span> {t.simpleMore}
+        <Icon name="up" size={22} /> {t.simpleMore}
       </button>
+
+      {docsOpen && (
+        <Documents
+          agent={agent}
+          onClose={() => setDocsOpen(false)}
+          onAsk={(text) => {
+            setDocsOpen(false);
+            runQuick({ id: 'docs-ask', icon: 'folder', label: '', color: '', say: text });
+          }}
+        />
+      )}
 
       {more && (
         <div className="simple-more" role="dialog" aria-modal="true" aria-label={t.simpleMore} {...swipe}>
           <button type="button" className="simple-more-close" onClick={() => { feel(); setMore(false); }}>
-            <span aria-hidden="true">▼</span> {t.simpleMoreClose}
+            <Icon name="down" size={22} /> {t.simpleMoreClose}
           </button>
           <div className="simple-grid simple-more-grid">
             {quick.map((q) => (
-              <button key={q.id} type="button" className="simple-big" style={{ background: q.color }} onClick={() => runQuick(q)}>
-                <span aria-hidden="true">{q.icon}</span>
+              <button key={q.id} type="button" className="simple-big" style={{ backgroundColor: q.color }} onClick={() => runQuick(q)}>
+                <span className="simple-glyph"><Icon name={q.icon} /></span>
                 {q.label}
               </button>
             ))}

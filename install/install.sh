@@ -182,6 +182,8 @@ install -d -o faro -g faro-agent -m 2750 /var/lib/faro-skills
 install -d -o faro -g faro-agent -m 2750 /var/lib/faro-inbox
 # Library deletions: faro-core leaves a request, the agent's account carries it out and answers.
 install -d -o faro -g faro-agent -m 2770 /var/lib/faro-inbox/trash-requests
+# Document copies the agent hands in: Faro seals them in its own data folder and empties this.
+install -d -o faro -g faro-agent -m 2770 /var/lib/faro-inbox/documents-drop
 # Faro Phone is built here by its own account, which sees nothing else of Faro: the build
 # runs code downloaded from Google and Gradle. faro-core reads the result and asks for builds.
 id faro-build >/dev/null 2>&1 || useradd --system --home-dir /var/lib/faro-build --shell /usr/sbin/nologin faro-build

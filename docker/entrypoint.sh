@@ -47,6 +47,7 @@ mkvol /data/faro-agent/state faro-agent faro-agent 0700
 mkvol /data/faro-skills faro faro-agent 2750
 mkvol /data/faro-inbox faro faro-agent 2750
 mkvol /data/faro-inbox/trash-requests faro faro-agent 2770
+mkvol /data/faro-inbox/documents-drop faro faro-agent 2770
 mkvol /data/faro-stt faro-stt faro 0750
 mkvol /run/faro faro faro 0750
 mkvol /run/faro-root root faro-agent 0750

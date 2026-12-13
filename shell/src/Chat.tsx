@@ -22,6 +22,7 @@ import { Conversations, conversationTitle } from './Conversations.tsx';
 import { Desktop } from './Desktop.tsx';
 import { Library } from './Library.tsx';
 import { Plans } from './Plans.tsx';
+import { Documents } from './Documents.tsx';
 import type { PlansTab } from './Plans.tsx';
 import { enterSends, prefs as currentPrefs, setPrefs } from './prefs.ts';
 import { FileCards, FileSourceContext } from './ChatFiles.tsx';
@@ -386,8 +387,14 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const openBrowser = useCallback(() => setTab('desktop'), []);
   // Links inside answers that point into Faro itself ("#plans=tasks"): open that place, stay here.
   const [plansTab, setPlansTab] = useState<PlansTab | undefined>(undefined);
+  const [docsOpen, setDocsOpen] = useState(false);
   useEffect(() => {
     const follow = () => {
+      if (location.hash === '#documents') {
+        setDocsOpen(true);
+        history.replaceState(null, '', location.pathname + location.search);
+        return;
+      }
       const match = /^#plans=(goals|hundred|expenses|tasks|ideas|notes)$/.exec(location.hash);
       if (!match) return;
       setPlansTab(match[1] as PlansTab);
@@ -1822,6 +1829,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           <Desktop agent={agent} onWeb={() => chooseBrowseMode('web')} />
         ))}
       {tab === 'plans' && <Plans agent={agent} onAsk={askFromPane} initialTab={plansTab} />}
+      {docsOpen && <Documents agent={agent} onClose={() => setDocsOpen(false)} onAsk={(text) => { setDocsOpen(false); askFromPane(text); }} />}
       {tab === 'library' && <Library agent={agent} />}
       {tab === 'agent' && <AgentSheet key={sheetStart} start={sheetStart} agent={agent} avatar={avatar} online={status === 'online'} onAsk={askFromPane} onProfile={() => setProfile(true)} />}
       {viewing && <Viewer file={viewing} onClose={() => setViewing(null)} />}

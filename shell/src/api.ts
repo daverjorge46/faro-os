@@ -303,3 +303,52 @@ export interface AgentSecret {
 export const listAgentSecrets = () => call<{ secrets: AgentSecret[] }>('GET', '/api/agent-secrets').then((r) => r.secrets);
 export const saveAgentSecret = (name: string, secret: string) => call<{ secrets: AgentSecret[] }>('PUT', `/api/agent-secrets/${encodeURIComponent(name)}`, { secret }).then((r) => r.secrets);
 export const removeAgentSecret = (name: string) => call<{ secrets: AgentSecret[] }>('DELETE', `/api/agent-secrets/${encodeURIComponent(name)}`).then((r) => r.secrets);
+
+// ---- the owner's documents (sealed on the server, opened after a passkey check) ----------
+export type DocCategory = 'id' | 'driving' | 'insurance' | 'health' | 'car' | 'home' | 'bills' | 'other';
+export interface DocEntry {
+  id: string;
+  title: string;
+  category: DocCategory;
+  mime: string;
+  size: number;
+  expires: string | null;
+  source: 'owner' | 'agent';
+  addedAt: number;
+  updatedAt: number;
+}
+
+export const listDocuments = () => call<{ documents: DocEntry[]; unlocked: boolean }>('GET', '/api/documents');
+
+export async function unlockDocuments(): Promise<void> {
+  const { flowId, options } = await call<{ flowId: string; options: AuthenticationOptions }>('POST', '/api/documents/unlock/options', {});
+  const response = await startAuthentication({ optionsJSON: options });
+  await call('POST', '/api/documents/unlock/verify', { flowId, response });
+}
+
+export const lockDocuments = () => call('POST', '/api/documents/lock', {});
+export const updateDocument = (id: string, meta: { title?: string; category?: DocCategory; expires?: string | null }) =>
+  call<{ document: DocEntry }>('PATCH', `/api/documents/${id}`, meta);
+export const removeDocument = (id: string) => call('DELETE', `/api/documents/${id}`);
+
+export async function addDocument(file: File, meta: { title: string; category: DocCategory; expires?: string; replaces?: string }): Promise<DocEntry> {
+  const headers: Record<string, string> = {
+    'content-type': file.type || 'application/octet-stream',
+    'x-file-name': encodeURIComponent(file.name || 'document.jpg'),
+    'x-doc-title': encodeURIComponent(meta.title),
+    'x-doc-category': meta.category,
+  };
+  if (meta.expires) headers['x-doc-expires'] = meta.expires;
+  if (meta.replaces) headers['x-doc-replaces'] = meta.replaces;
+  const response = await fetch('/faro/api/documents', { method: 'POST', headers, body: file, credentials: 'same-origin' });
+  const body = (await response.json().catch(() => ({}))) as { document?: DocEntry; error?: string };
+  if (!response.ok || !body.document) throw new Error(body.error ?? `HTTP ${response.status}`);
+  return body.document;
+}
+
+/** The document's file, as a local link (only while the vault is open). */
+export async function documentUrl(id: string): Promise<string> {
+  const response = await fetch(`/faro/api/documents/${id}/file`, { credentials: 'same-origin', cache: 'no-store' });
+  if (!response.ok) throw new Error(((await response.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${response.status}`);
+  return URL.createObjectURL(await response.blob());
+}

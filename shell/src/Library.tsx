@@ -235,6 +235,10 @@ export function Library({ agent }: { agent: string }) {
           <button type="button" role="tab" aria-selected={tab === 'media'} className={tab === 'media' ? 'on' : ''} onClick={() => setTab('media')}>
             {t.libMedia}
           </button>
+          {/* The owner's sealed documents open over everything, after the fingerprint. */}
+          <button type="button" role="tab" aria-selected={false} onClick={() => (location.hash = '#documents')}>
+            🔒 {t.docsTitle}
+          </button>
         </div>
       </header>
       <div className="pane-body">

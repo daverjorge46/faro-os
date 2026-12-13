@@ -33,6 +33,7 @@ import type { User } from './users.ts';
 import { GoogleError, googleAuthUrl, googleIdentity, newGoogleFlow } from './google.ts';
 import type { GoogleFlow } from './google.ts';
 import { Brain, BrainError } from './brain.ts';
+import { Documents, MAX_DOCUMENT_BYTES, cleanCategory, cleanExpires, cleanTitle, mimeFor } from './documents.ts';
 import type { BrainOptions } from './brain.ts';
 
 const CORE_AGENT_FILES = new Set(['SOUL.md', 'IDENTITY.md', 'USER.md', 'AGENTS.md', 'MEMORY.md', 'SKILLS.md', 'TOOLS.md', 'HEARTBEAT.md', 'DREAMS.md', 'BOOTSTRAP.md']);
@@ -48,7 +49,7 @@ const ATTACHMENT_DAYS = 30;
 const MAX_NAME_LENGTH = 40;
 
 interface Flow {
-  kind: 'enroll' | 'login' | 'google';
+  kind: 'enroll' | 'login' | 'google' | 'unlock';
   challenge: string;
   expiresAt: number;
   code?: string;
@@ -106,6 +107,21 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   const rootSocket = config.rootSocket ? startRootSocket(root, config.rootSocket) : null;
   const updater = new Updater({ versionFile: config.versionFile, flagFile: config.updateFlag, fetchLatest: options.fetchLatest ?? fetchLatestFromGitHub(config.updateApi), managedBy: config.managedBy });
   const vault = new Vault(store, config.dataDir);
+  const documents = new Documents(store, config.dataDir);
+  // The agent hands in document copies here; Faro seals them and empties the folder.
+  const documentsDrop = config.agentInboxDir ? path.join(config.agentInboxDir, 'documents-drop') : '';
+  if (documentsDrop && fs.existsSync(config.agentInboxDir)) {
+    try {
+      fs.mkdirSync(documentsDrop, { recursive: true, mode: 0o2770 });
+      fs.chmodSync(documentsDrop, 0o2770);
+    } catch {
+      // The installer makes it too.
+    }
+  }
+  setInterval(() => documents.importDrop(documentsDrop, (line) => console.log(line)), 30_000).unref();
+  /** Devices that just confirmed the owner's passkey may open documents for a few minutes. */
+  const documentsUnlocked = new Map<string, number>();
+  const DOCUMENTS_UNLOCK_MS = 5 * 60_000;
   const brain = new Brain({ store, dataDir: config.dataDir, agentSkillsDir: config.agentSkillsDir, defaultSkillsDir: config.defaultSkillsDir, author: { name: 'Faro OS', email: `faro@${config.rpId}` }, ...options.brain });
   brain.exportSkills();
   const router = new TaskRouter({ config, store, vault, fetch: options.fetch, brain });
@@ -1062,6 +1078,113 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     // ---- files deleted from the Library -------------------------------------------
     // faro-core cannot reach the agent's workspace. It leaves a request that the agent's own
     // account carries out (faro-trash), moving the file to a trash kept for 30 days.
+    // ---- documents: the owner's important papers, sealed, shown after a passkey check ----
+    if (pathname === '/api/documents' || pathname.startsWith('/api/documents/')) {
+      if (!auth.credential) throw new HttpError(403, 'Documents open only on the owner\'s devices');
+      const token = sessionToken(req) ?? '';
+      const unlocked = () => (documentsUnlocked.get(token) ?? 0) > Date.now();
+      if (route === 'GET /api/documents') {
+        documents.importDrop(documentsDrop, (line) => console.log(line));
+        return sendJson(res, 200, { documents: documents.list(), unlocked: unlocked() });
+      }
+      if (route === 'POST /api/documents/unlock/options') {
+        const options = await generateAuthenticationOptions({ rpID: config.rpId, userVerification: 'required' });
+        return sendJson(res, 200, { flowId: newFlow({ kind: 'unlock', challenge: options.challenge }), options });
+      }
+      if (route === 'POST /api/documents/unlock/verify') {
+        limitSecret(req);
+        const body = await readJson(req);
+        const flow = takeFlow(body.flowId, 'unlock');
+        const response = body.response as Parameters<typeof verifyAuthenticationResponse>[0]['response'];
+        const credential = typeof response?.id === 'string' ? store.getCredential(response.id) : undefined;
+        if (!credential) throw new HttpError(401, 'This passkey is not registered here');
+        let verified = false;
+        try {
+          const check = await verifyAuthenticationResponse({
+            response,
+            expectedChallenge: flow.challenge,
+            expectedOrigin: webAuthnOrigins(),
+            expectedRPID: config.rpId,
+            requireUserVerification: true,
+            credential: { id: credential.id, publicKey: new Uint8Array(credential.publicKey), counter: credential.counter, transports: credential.transports as AuthenticatorTransport[] },
+          });
+          verified = check.verified;
+          if (verified) store.touchCredential(credential.id, check.authenticationInfo.newCounter);
+        } catch {
+          verified = false;
+        }
+        if (!verified) throw new HttpError(401, 'The passkey check failed');
+        for (const [key, until] of documentsUnlocked) if (until <= Date.now()) documentsUnlocked.delete(key);
+        documentsUnlocked.set(token, Date.now() + DOCUMENTS_UNLOCK_MS);
+        return sendJson(res, 200, { unlocked: true, until: Date.now() + DOCUMENTS_UNLOCK_MS });
+      }
+      if (route === 'POST /api/documents/lock') {
+        documentsUnlocked.delete(token);
+        return sendJson(res, 200, { unlocked: false });
+      }
+      if (route === 'POST /api/documents') {
+        const name = (() => {
+          try {
+            return decodeURIComponent(String(req.headers['x-file-name'] ?? ''));
+          } catch {
+            return '';
+          }
+        })();
+        const mime = mimeFor(name, String(req.headers['content-type'] ?? ''));
+        if (!mime) throw new HttpError(400, 'Add a PDF or a picture');
+        const chunks: Buffer[] = [];
+        let size = 0;
+        for await (const chunk of req) {
+          size += (chunk as Buffer).length;
+          if (size > MAX_DOCUMENT_BYTES) throw new HttpError(413, 'That file is larger than 30 MB');
+          chunks.push(chunk as Buffer);
+        }
+        if (size === 0) throw new HttpError(400, 'That file is empty');
+        const header = (key: string) => {
+          try {
+            return decodeURIComponent(String(req.headers[key] ?? ''));
+          } catch {
+            return '';
+          }
+        };
+        const replaces = header('x-doc-replaces');
+        const data = Buffer.concat(chunks);
+        const doc = replaces
+          ? documents.replace(replaces, data, mime)
+          : documents.add(data, { title: cleanTitle(header('x-doc-title'), path.basename(name, path.extname(name)).slice(0, 80) || 'Document'), category: cleanCategory(header('x-doc-category')), mime, expires: cleanExpires(header('x-doc-expires')), source: 'owner' });
+        if (!doc) throw new HttpError(404, 'That document is not here');
+        return sendJson(res, 201, { document: doc });
+      }
+      const match = /^\/api\/documents\/([A-Za-z0-9_-]{6,32})(\/file)?$/.exec(pathname);
+      if (!match) throw new HttpError(404, 'Not found');
+      const id = match[1]!;
+      if (match[2]) {
+        if (req.method !== 'GET') throw new HttpError(405, 'Method not allowed');
+        if (!unlocked()) throw new HttpError(423, 'Confirm with your fingerprint or PIN first');
+        const doc = documents.get(id);
+        const data = doc ? documents.read(id) : undefined;
+        if (!doc || !data) throw new HttpError(404, 'That document is not here');
+        res.writeHead(200, { 'Content-Type': doc.mime, 'Content-Length': data.length, 'Cache-Control': 'no-store, private', 'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff' });
+        return void res.end(data);
+      }
+      if (req.method === 'PATCH') {
+        const body = await readJson(req);
+        const doc = documents.update(id, {
+          title: body.title === undefined ? undefined : cleanTitle(body.title) || undefined,
+          category: body.category === undefined ? undefined : cleanCategory(body.category),
+          expires: body.expires === undefined ? undefined : cleanExpires(body.expires),
+        });
+        if (!doc) throw new HttpError(404, 'That document is not here');
+        return sendJson(res, 200, { document: doc });
+      }
+      if (req.method === 'DELETE') {
+        if (!unlocked()) throw new HttpError(423, 'Confirm with your fingerprint or PIN first');
+        if (!documents.remove(id)) throw new HttpError(404, 'That document is not here');
+        return sendJson(res, 200, { ok: true });
+      }
+      throw new HttpError(405, 'Method not allowed');
+    }
+
     if (route === 'POST /api/files/trash') {
       if (!auth.admin) throw new HttpError(403, 'Only the owner deletes the agent\'s files');
       const requests = config.agentInboxDir ? path.join(config.agentInboxDir, 'trash-requests') : '';
