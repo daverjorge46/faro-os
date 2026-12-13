@@ -38,6 +38,7 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
     private var phrases: List<String> = emptyList()
     private var loading = false
     private var name = ""
+    private var greetingKnown = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -108,8 +109,10 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
                     return@post
                 }
                 name = clean(phrase).split(' ').lastOrNull { it.isNotBlank() } ?: ""
-                // The greetings this model knows, and the name alone (any word before it counts).
-                phrases = (variants(phrase).filter { v -> v.split(' ').all { knows(dir, it) } } + name).filter { it.isNotBlank() }.distinct()
+                // Each word on its own (the greetings this model knows, and the name): a phrase listed
+                // whole made the recogniser force any "hey" or "hola" into "hey norton".
+                phrases = variants(phrase).flatMap { it.split(' ') }.filter { it.isNotBlank() && knows(dir, it) }.distinct()
+                greetingKnown = clean(phrase).split(' ').filter { it.isNotBlank() }.dropLast(1).let { it.isNotEmpty() && it.all { w -> knows(dir, w) } }
                 fstBytes.clear()
                 showNotification(getString(R.string.wake_listening, phrase))
                 if (!Prefs.talking(this)) resume()
@@ -130,7 +133,8 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
         if (speech != null || phrases.isEmpty() || !Prefs.wakeOn(this) || !Prefs.simpleOn(this)) return
         try {
             val grammar = JSONArray(phrases + "[unk]").toString()
-            speech = SpeechService(Recognizer(m, 16000f, grammar), 16000f).also { it.startListening(this) }
+            val recognizer = Recognizer(m, 16000f, grammar).apply { setWords(true) }
+            speech = SpeechService(recognizer, 16000f).also { it.startListening(this) }
         } catch (e: Throwable) {
             speech = null
             showNotification(getString(R.string.wake_model_failed, e.javaClass.simpleName))
@@ -143,13 +147,22 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
         speech = null
     }
 
+    /**
+     * A finished phrase (never a partial guess): the name heard clearly, right after another word
+     * (a greeting, or a word the model does not know, as "hola" in English). "Hey" or "hola" alone,
+     * or the name alone in the middle of a conversation, do nothing.
+     */
     private fun heard(json: String?) {
-        val text = clean(runCatching { JSONObject(json ?: "{}").let { it.optString("partial").ifEmpty { it.optString("text") } } }.getOrDefault(""))
-        if (text.isEmpty()) return
-        // "hey norton", or any word then the name ("hola norton" heard as "[unk] norton"): never the name alone.
-        val words = text.split(' ')
-        val called = phrases.any { it.contains(' ') && text.contains(it) } || (name.isNotEmpty() && words.indexOf(name) > 0)
-        if (!called) return
+        val result = runCatching { JSONObject(json ?: "{}").optJSONArray("result") }.getOrNull() ?: return
+        val words = (0 until result.length()).mapNotNull { i -> result.optJSONObject(i)?.let { clean(it.optString("word")) to it.optDouble("conf", 0.0) } }
+        val at = words.indexOfFirst { (word, conf) -> word == name && conf >= MIN_CONFIDENCE }
+        if (at < 0) return
+        // The owner's greeting, when this model knows it ("hey"), must come right before the name;
+        // when it does not ("hola" in the English model), the name heard clearly is enough.
+        if (greetingKnown) {
+            val before = if (at > 0) words[at - 1].first else ""
+            if (before.isEmpty() || before == name) return
+        }
         // The phrase: listening stops (the call needs the microphone) and the call starts.
         pause()
         Prefs.setCallTarget(this, "main", null, getString(R.string.wake_ask))
@@ -158,7 +171,7 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
         else startForegroundService(Intent(this, FaroVoiceService::class.java))
     }
 
-    override fun onPartialResult(hypothesis: String?) = heard(hypothesis)
+    override fun onPartialResult(hypothesis: String?) {}
     override fun onResult(hypothesis: String?) = heard(hypothesis)
     override fun onFinalResult(hypothesis: String?) = heard(hypothesis)
     override fun onError(exception: Exception?) { main.postDelayed({ pause(); resume() }, 2000) }
@@ -249,6 +262,8 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
         private const val CHANNEL = "faro-wake-low"
         private const val NOTIF_ID = 5
         private const val ACTION_STOP = "os.faro.phone.STOP_WAKE"
+        /** How sure the model must be that it heard the name (0–1). */
+        private const val MIN_CONFIDENCE = 0.8
         private val GREETINGS = listOf("hey", "oye", "hola", "ok", "okay")
         private val MODELS = mapOf(
             "es" to "https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip",
