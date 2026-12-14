@@ -55,6 +55,16 @@
                 android:textColor="#FF8B93A7"
                 android:textSize="11sp" />
         </LinearLayout>
+
+        <ImageView
+            android:id="@+id/widget_power"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/widget_orb_button"
+            android:padding="8dp"
+            android:src="@drawable/ic_power"
+            android:tint="#FFF85149" />
     </LinearLayout>
 
     <LinearLayout

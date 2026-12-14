@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var linkedRow: View
     private lateinit var testResult: TextView
     private lateinit var openFaroButton: View
+    private lateinit var powerButton: TextView
     private lateinit var callValue: TextView
     private lateinit var speakSwitch: android.widget.Switch
     private lateinit var toneSwitch: android.widget.Switch
@@ -197,6 +198,9 @@ class MainActivity : Activity() {
             }
         )
         openFaroButton.visibility = if (url != null) View.VISIBLE else View.GONE
+        powerButton.visibility = if (url != null) View.VISIBLE else View.GONE
+        powerButton.text = "⏻  " + getString(if (Prefs.paused(this)) R.string.power_turn_on else R.string.power_turn_off, agent)
+        powerButton.setTextColor(if (Prefs.paused(this)) Style.OK else Style.DANGER)
         // Linked: one line saying where, and a test. Not linked: how to link.
         linkedRow.visibility = if (url != null) View.VISIBLE else View.GONE
         linkForm.visibility = if (url != null) View.GONE else View.VISIBLE
@@ -377,6 +381,14 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Style.dp(c, 16f) }
         }
         root.addView(openFaroButton)
+        // The one switch for everything on this phone, where it is found at once.
+        powerButton = Style.button(c, "", "danger") {
+            Power.set(c, !Power.isOff(c))
+            refresh()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Style.dp(c, 10f) }
+        }
+        root.addView(powerButton)
 
         // Link
         val link = section(root, getString(R.string.sec_link).uppercase())
@@ -459,8 +471,8 @@ class MainActivity : Activity() {
             })
         }
         control.addView(accessHelp)
-        pausedSwitch = switch { Prefs.setPaused(c, it) }
-        pausedRow = row(control, getString(R.string.row_paused), getString(R.string.row_paused_sub), pausedSwitch) { Prefs.setPaused(c, !Prefs.paused(c)) }
+        pausedSwitch = switch { if (it != Power.isOff(c)) Power.set(c, it, announce = false) }
+        pausedRow = row(control, getString(R.string.row_paused), getString(R.string.row_paused_sub), pausedSwitch) { Power.set(c, !Power.isOff(c), announce = false); refresh() }
 
         // The wake phrase: in the simple view, saying it starts a call.
         val wake = section(root, getString(R.string.sec_wake).uppercase())

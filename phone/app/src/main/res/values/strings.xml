@@ -15,17 +15,16 @@
     <string name="status_off">Linked. Now turn on the accessibility service.</string>
     <string name="status_connecting">Connecting…</string>
     <string name="status_online">Connected: %1$s can use this phone</string>
-    <string name="status_paused">Paused</string>
+    <string name="status_paused">Off</string>
     <string name="status_refused">Faro refused this link. Make a new one in Faro → Phones.</string>
     <string name="status_offline">Offline, retrying…</string>
-    <string name="pause">Pause</string>
-    <string name="resumed_to_talk">Faro Phone resumed: %1$s can use this phone again</string>
-    <string name="resume">Resume</string>
+    <string name="pause">Turn off</string>
+    <string name="resume">Turn on</string>
     <string name="unlink">Unlink this phone</string>
     <string name="private_note">Faro Phone talks only to your Faro server. It never reads password fields, refuses to type into them, and stays out of authenticator, password-manager, wallet and banking apps.</string>
     <string name="notif_channel">Faro Phone status</string>
     <string name="notif_on">%1$s can use this phone</string>
-    <string name="notif_paused">Paused: %1$s can\'t use this phone</string>
+    <string name="notif_paused">%1$s is off: not listening, not using this phone</string>
     <string name="test_link">Test</string>
     <string name="test_running">Testing the link…</string>
     <string name="test_ok">✓ Faro accepted this phone. Now turn on Faro Phone in Accessibility (step 2).</string>
@@ -96,8 +95,8 @@
     <string name="hear_problem">Not working: %1$s</string>
     <string name="row_tone">Tone when heard</string>
     <string name="row_tone_sub">In a call, a soft beep when your phrase reaches the agent</string>
-    <string name="row_paused">Pause on this phone</string>
-    <string name="row_paused_sub">The agent cannot use the phone while it is paused</string>
+    <string name="row_paused">Turn off on this phone</string>
+    <string name="row_paused_sub">While off, it does not listen (not even the wake phrase), cannot use the phone, and nothing turns it back on by itself</string>
     <string name="val_on">On</string>
     <string name="val_off">Off</string>
     <string name="unlink_confirm">Unlink this phone from Faro? You can link it again later.</string>
@@ -192,4 +191,10 @@
     <string name="row_wake_phrase">Phrase</string>
     <string name="wake_phrase_title">Wake phrase</string>
     <string name="wake_phrase_hint">For example: hey Norton</string>
+    <string name="power_now_off">%1$s is off: not listening and not using this phone. Turn it on from the widget, the notification or the app.</string>
+    <string name="power_now_on">%1$s is on again</string>
+    <string name="power_is_off">%1$s is off. Turn it on with the ⏻ button (widget, notification or the app).</string>
+    <string name="power_turn_off">Turn %1$s off</string>
+    <string name="power_turn_on">Turn %1$s on</string>
+    <string name="widget_off_short">%1$s is off</string>
 </resources>

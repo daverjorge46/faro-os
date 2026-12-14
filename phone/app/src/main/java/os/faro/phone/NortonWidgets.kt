@@ -46,10 +46,11 @@ object NortonWidgets {
         }
     }
 
-    private enum class Look { READY, CALL, OFFLINE }
+    private enum class Look { READY, CALL, OFFLINE, OFF }
 
     private fun look(c: Context): Look = when {
         Prefs.url(c).isNullOrBlank() -> Look.OFFLINE
+        Power.isOff(c) -> Look.OFF
         Prefs.talking(c) -> Look.CALL
         else -> Look.READY
     }
@@ -57,13 +58,14 @@ object NortonWidgets {
     private fun ring(look: Look): Int = when (look) {
         Look.READY -> Style.LAMP
         Look.CALL -> 0xFF3FB950.toInt()
-        Look.OFFLINE -> Style.MUTED
+        Look.OFFLINE, Look.OFF -> Style.MUTED
     }
 
     private fun agent(c: Context) = Prefs.agent(c) ?: c.getString(R.string.agent_default)
 
     private fun stateLine(c: Context, look: Look): String = when (look) {
         Look.OFFLINE -> c.getString(R.string.widget_unpaired)
+        Look.OFF -> c.getString(R.string.widget_off_short, agent(c))
         Look.CALL -> when (Prefs.callState(c)) {
             "thinking" -> c.getString(R.string.widget_thinking, agent(c))
             "working" -> c.getString(R.string.widget_working, agent(c))
@@ -87,7 +89,7 @@ object NortonWidgets {
     }
 
     private fun picture(c: Context, look: Look, size: Float) =
-        Avatar.badge(c, Style.dp(c, size), ring(look), dim = look == Look.OFFLINE)
+        Avatar.badge(c, Style.dp(c, size), ring(look), dim = look == Look.OFFLINE || look == Look.OFF)
 
     /**
      * The round widget: the state at the top, the agent in the middle (a touch opens the chat),
@@ -117,14 +119,32 @@ object NortonWidgets {
             setImageViewResource(R.id.widget_right, R.drawable.ic_today)
             setContentDescription(R.id.widget_right, c.getString(R.string.quick_today))
             setOnClickPendingIntent(R.id.widget_right, callIntent(c, c.getString(R.string.quick_today), 10))
+            power(c, look, 80)
+            val off = look == Look.OFF
+            setViewVisibility(R.id.widget_left, if (off) View.GONE else View.VISIBLE)
+            setViewVisibility(R.id.widget_right, if (off) View.GONE else View.VISIBLE)
+            if (off) {
+                setImageViewResource(R.id.widget_talk, R.drawable.ic_power)
+                setContentDescription(R.id.widget_talk, c.getString(R.string.power_turn_on, agent(c)))
+                setOnClickPendingIntent(R.id.widget_talk, Power.toggleIntent(c, 81))
+            }
         }
     }
 
     /** A short state for the round widget's top line. */
     private fun shortState(c: Context, look: Look): String = when (look) {
         Look.OFFLINE -> c.getString(R.string.widget_unpaired)
+        Look.OFF -> c.getString(R.string.widget_off_short, agent(c))
         Look.READY -> c.getString(R.string.widget_ready_short, agent(c))
         Look.CALL -> stateLine(c, look)
+    }
+
+    /** The ⏻ button on every widget: off stops everything on the phone, on brings it back. */
+    private fun RemoteViews.power(c: Context, look: Look, code: Int) {
+        setViewVisibility(R.id.widget_power, if (look == Look.OFFLINE) View.GONE else View.VISIBLE)
+        setInt(R.id.widget_power, "setColorFilter", if (look == Look.OFF) 0xFF3FB950.toInt() else 0xFFF85149.toInt())
+        setContentDescription(R.id.widget_power, c.getString(if (look == Look.OFF) R.string.power_turn_on else R.string.power_turn_off, agent(c)))
+        setOnClickPendingIntent(R.id.widget_power, Power.toggleIntent(c, code))
     }
 
     private fun muteIntent(c: Context): PendingIntent {
@@ -138,6 +158,7 @@ object NortonWidgets {
             setImageViewBitmap(R.id.widget_avatar, picture(c, look, 72f))
             setContentDescription(R.id.widget_avatar, c.getString(if (look == Look.CALL) R.string.conv_end_with else R.string.orb_talk, agent(c)))
             setOnClickPendingIntent(R.id.widget_avatar, callIntent(c, null, 1))
+            power(c, look, 82)
         }
     }
 
@@ -158,6 +179,7 @@ object NortonWidgets {
                 setViewVisibility(R.id.widget_when, View.VISIBLE)
             }
             setOnClickPendingIntent(R.id.widget_text, chatIntent(c))
+            power(c, look, 83)
             // A short label on each button (it has to fit), the whole question asked.
             val quick = listOf(
                 Triple(R.id.widget_quick1, R.string.widget_quick_today, R.string.quick_today),

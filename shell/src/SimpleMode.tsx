@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PowerButton, PowerOffNotice } from './Power.tsx';
 import { Documents } from './Documents.tsx';
 import { Icon } from './Icons.tsx';
 import { Markdown } from './markdown.tsx';
@@ -268,6 +269,8 @@ export function SimpleMode({
 
   return (
     <div className={`simple simple-${state}`} role="dialog" aria-modal="true" aria-label={t.simpleTitle}>
+      <PowerButton agent={agent} variant="simple" />
+      <PowerOffNotice agent={agent} />
       <button type="button" className={`simple-exit${leaving ? ' sure' : ''}`} onClick={() => (leaving ? onExit() : setLeaving(true))}>
         {leaving ? t.simpleExitSure : t.simpleExit}
       </button>

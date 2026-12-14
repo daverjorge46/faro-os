@@ -73,6 +73,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             Prefs.URL, Prefs.PAUSED -> main.post {
                 if (Prefs.paused(this)) endConversation()
                 restart()
+                // Switched from the app's own row too: the wake phrase and the widgets follow.
+                if (key == Prefs.PAUSED) { WakeService.sync(this); NortonWidgets.refresh(this); notifyState() }
             }
             Prefs.AGENT -> main.post { notifyState() }
         }
@@ -80,7 +82,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
 
     private val pauseReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            Prefs.setPaused(context, intent.getBooleanExtra(EXTRA_PAUSED, true))
+            Power.set(context, intent.getBooleanExtra(EXTRA_PAUSED, true))
         }
     }
 
@@ -240,11 +242,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
-        val toggle = PendingIntent.getBroadcast(
-            this, 1,
-            Intent(ACTION_PAUSE).setPackage(packageName).putExtra(EXTRA_PAUSED, !paused),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
+        val toggle = Power.toggleIntent(this, 1)
         val title = when {
             paused -> getString(R.string.notif_paused, agent)
             status == "online" -> getString(R.string.notif_on, agent)
@@ -629,8 +627,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
 
     /** From the strip: open the invisible starter, which may start listening in the background. */
     fun startConversation() {
-        val resumed = resumeToTalk()
-        if (socket == null && !resumed) { strip(getString(R.string.status_offline), null); return }
+        if (Power.refuse(this)) return
+        if (socket == null) { strip(getString(R.string.status_offline), null); return }
         val intent = Intent(this, VoiceActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         try { startActivity(intent) } catch (_: Exception) { strip(getString(R.string.mic_unavailable), null) }
@@ -639,21 +637,9 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     /** Called by FaroVoiceService once the microphone may be used. */
     fun beginConversation() {
         main.post {
-            resumeToTalk()
+            if (Power.isOff(this)) return@post
             conversation.start()
         }
-    }
-
-    /**
-     * Asking to talk (widget, bubble, call button, power button) is the owner's own word that
-     * they want the agent back: a pause made from the notification ends here, and says so.
-     * The link comes back by itself and the call is announced to the server once it is up.
-     */
-    private fun resumeToTalk(): Boolean {
-        if (!Prefs.paused(this)) return false
-        Prefs.setPaused(this, false)
-        android.widget.Toast.makeText(this, getString(R.string.resumed_to_talk, Prefs.agent(this) ?: "Faro"), android.widget.Toast.LENGTH_SHORT).show()
-        return true
     }
 
     fun endConversation() {

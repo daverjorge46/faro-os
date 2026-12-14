@@ -1,4 +1,5 @@
 import { useTranslated } from './translate.ts';
+import { PowerButton } from './Power.tsx';
 import { withoutVoiceTags } from './voice-tags.ts';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react';
@@ -1526,6 +1527,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         <button type="button" className={`chat-head-button head-mode${mode ? ' active' : ''}`} onClick={() => setModesOpen(true)} aria-label={t.modesTitle} title={mode ? `${t.modesTitle}: ${mode.name[lang]}` : t.modesTitle}>
           <span aria-hidden="true">{mode ? mode.icon : '🎭'}</span>
         </button>
+        <PowerButton agent={agent} variant="head" />
         <button type="button" className="chat-head-button head-simple" onClick={() => setSimple(true)} aria-label={t.simpleTitle} title={t.simpleTitle}>
           <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <rect x="3" y="3" width="8" height="8" rx="2" />

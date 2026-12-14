@@ -6980,3 +6980,64 @@ button.chat-title {
   color: #ffb4a8;
   opacity: 1;
 }
+
+/* Faro Phone's power switch: off stops everything on the phone until it is turned on again. */
+.simple-power {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  left: 16px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 2px solid #f85149;
+  border-radius: 999px;
+  background: transparent;
+  color: #ff7b72;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.simple-power.off {
+  border-color: #3fb950;
+  color: #56d364;
+}
+.head-power {
+  color: #ff7b72;
+}
+.head-power.off {
+  color: #56d364;
+  background: rgba(63, 185, 80, 0.14);
+}
+.power-off {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 80px 24px 24px;
+  background: var(--s-veil);
+  color: var(--s-text);
+  text-align: center;
+}
+.power-off svg {
+  color: #8b93a7;
+}
+.power-off strong {
+  font-size: 1.6rem;
+}
+.power-off p {
+  max-width: 28rem;
+  margin: 0;
+  color: var(--s-muted);
+  font-size: 1.15rem;
+  line-height: 1.45;
+}
+.power-off .power-on {
+  margin-top: 8px;
+  background: #3fb950;
+  color: #05140a;
+}

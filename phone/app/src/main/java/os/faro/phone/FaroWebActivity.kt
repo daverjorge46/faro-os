@@ -238,6 +238,7 @@ class FaroWebActivity : Activity() {
 
     /** Starts the app's own call (Faro is in front, so Android lets it use the microphone from now on, in the background too). */
     private fun startNativeCall() {
+        if (Power.refuse(this)) return
         if (Prefs.url(this).isNullOrBlank()) {
             Toast.makeText(this, getString(R.string.call_needs_link), Toast.LENGTH_LONG).show()
             startActivity(Intent(this, MainActivity::class.java))
@@ -435,6 +436,17 @@ class FaroWebActivity : Activity() {
         /** The wake phrase the simple view shows ("Say «hey Norton»"), or "" when it is off. */
         @JavascriptInterface
         fun wakePhrase(): String = if (fromFaro() && Prefs.wakeOn(this@FaroWebActivity) && !Prefs.paused(this@FaroWebActivity)) Prefs.wakePhrase(this@FaroWebActivity) else ""
+
+        /** Faro Phone switched off ("off") or on ("on"), for the power button on Faro's page. */
+        @JavascriptInterface
+        fun powerState(): String = if (!fromFaro()) "" else if (Power.isOff(this@FaroWebActivity)) "off" else "on"
+
+        /** The owner's power button on Faro's page: off stops everything on this phone, on brings it back. */
+        @JavascriptInterface
+        fun setPower(on: Boolean) {
+            if (!fromFaro()) return
+            runOnUiThread { Power.set(this@FaroWebActivity, !on) }
+        }
 
         /** The simple view's quick buttons: the call starts with that request, said for the owner. */
         @JavascriptInterface

@@ -9,4 +9,14 @@
         android:layout_height="72dp"
         android:layout_gravity="center"
         android:scaleType="fitCenter" />
+
+    <ImageView
+        android:id="@+id/widget_power"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_gravity="bottom|end"
+        android:background="@drawable/widget_orb_button"
+        android:padding="6dp"
+        android:src="@drawable/ic_power"
+        android:tint="#FFF85149" />
 </FrameLayout>

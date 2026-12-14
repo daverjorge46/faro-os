@@ -164,6 +164,7 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
             if (before.isEmpty() || before == name) return
         }
         // The phrase: listening stops (the call needs the microphone) and the call starts.
+        if (Power.isOff(this)) { stopSelf(); return }
         pause()
         Prefs.setCallTarget(this, "main", null, getString(R.string.wake_ask))
         val service = FaroAccessibilityService.instance

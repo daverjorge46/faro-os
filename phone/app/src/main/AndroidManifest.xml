@@ -156,6 +156,10 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <receiver
+            android:name=".PowerReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".NortonButtonWidget"
             android:exported="true"
             android:label="@string/widget_button_name">

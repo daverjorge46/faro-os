@@ -3,6 +3,7 @@
  * shapes that read at a glance (the simple view's buttons, the documents).
  */
 const PATHS: Record<string, string> = {
+  power: 'M12 3v9 M7.1 6.3a7.5 7.5 0 1 0 9.8 0',
   mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z M19 11a7 7 0 0 1-14 0 M12 18v3 M8 21h8',
   hangup: 'M3 15.5c5-4.7 13-4.7 18 0l-2.3 2.4a1.4 1.4 0 0 1-1.8.2l-2.2-1.5a1.4 1.4 0 0 1-.6-1.2v-1.6a12 12 0 0 0-4.2 0v1.6c0 .5-.2.9-.6 1.2l-2.2 1.5a1.4 1.4 0 0 1-1.8-.2Z',
   micOff: 'M3 3l18 18 M9 9v3a3 3 0 0 0 5.1 2.1 M15 9.3V6a3 3 0 0 0-5.9-.8 M19 11a7 7 0 0 1-1.2 3.9 M5 11a7 7 0 0 0 10.4 6.1 M12 18v3',

@@ -68,5 +68,16 @@
             android:padding="11dp"
             android:src="@drawable/ic_today"
             android:tint="#FFFFB547" />
+        <ImageView
+            android:id="@+id/widget_power"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="138dp"
+            android:layout_marginTop="44dp"
+            android:background="@drawable/widget_orb_button"
+            android:padding="7dp"
+            android:src="@drawable/ic_power"
+            android:tint="#FFF85149" />
     </FrameLayout>
 </FrameLayout>

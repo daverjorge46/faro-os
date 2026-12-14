@@ -46,6 +46,11 @@ class FaroVoiceService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // Switched off: no call at all, whatever asked for it (widget, power button, the car).
+        if (Power.refuse(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         // One call at a time: a call already on its own line goes on there, even if phone control
         // came back meanwhile (two lines would be two calls answering at once).
         if (link != null) return START_NOT_STICKY
