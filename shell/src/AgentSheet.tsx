@@ -2,7 +2,7 @@ import { useTranslated } from './translate.ts';
 import { useContext, useEffect, useState } from 'react';
 import { FileSourceContext } from './ChatFiles.tsx';
 import { conversationTitle } from './Conversations.tsx';
-import { fill, t, lang } from './i18n.ts';
+import { fill, t, lang, errorText } from './i18n.ts';
 import { Markdown } from './markdown.tsx';
 import { Mail } from './Mail.tsx';
 import { Dreams } from './Dreams.tsx';
@@ -146,7 +146,7 @@ export function AgentSheet({ agent, avatar, online, onAsk, start = 'activity', o
 
   useEffect(() => {
     if (!source) return;
-    const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'error');
+    const fail = (e: unknown) => setError(errorText(e));
     if (tab === 'activity') {
       source.request<{ jobs?: Job[] }>('cron.list', {}).then((r) => setJobs(r.jobs ?? []), fail);
       source.request<{ events?: AuditEvent[] }>('audit.list', {}).then((r) => setRuns(runsOf(r.events ?? [])), fail);
@@ -167,7 +167,7 @@ export function AgentSheet({ agent, avatar, online, onAsk, start = 'activity', o
     setBusy(job.id);
     source
       .request('cron.run', { id: job.id })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'))
+      .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(''));
   };
   // The agent's own files, straight from its workspace (agents.files): they exist before any
@@ -179,7 +179,7 @@ export function AgentSheet({ agent, avatar, online, onAsk, start = 'activity', o
     source
       .request<{ file?: { content?: string; hash?: string; missing?: boolean } }>('agents.files.get', { agentId: agentIdNow(), name: path })
       .then((r) => setEditing({ path, title, content: r.file?.missing ? '' : r.file?.content ?? '', hash: r.file?.missing ? '' : r.file?.hash ?? '', draft: null }))
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'));
+      .catch((e: unknown) => setError(errorText(e)));
   };
   const saveFile = () => {
     if (!source || !editing || editing.draft === null) return;
@@ -189,7 +189,7 @@ export function AgentSheet({ agent, avatar, online, onAsk, start = 'activity', o
     source
       .request('agents.files.set', { agentId: agentIdNow(), name: path, content: draft, ...(hash ? { expectedHash: hash } : { expectedMissing: true }) })
       .then(() => openFile(path, title))
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'))
+      .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(''));
   };
 

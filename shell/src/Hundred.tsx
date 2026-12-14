@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { FileSourceContext } from './ChatFiles.tsx';
-import { fill, lang, t } from './i18n.ts';
+import { fill, lang, t, errorText } from './i18n.ts';
 import { changeList, newId, readList } from './shared-store.ts';
 import { CHALLENGE_DAYS, addDays, challengeState, cleanChallenges, localDay } from './trackers.ts';
 import type { Challenge } from './trackers.ts';
@@ -25,7 +25,7 @@ export function Hundred({ agent, onAsk }: { agent: string; onAsk: (prompt: strin
   const today = localDay();
 
   const key = () => source?.sessionKey() ?? 'main';
-  const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'error');
+  const fail = (e: unknown) => setError(errorText(e));
 
   const load = useCallback(() => {
     if (!source) return;

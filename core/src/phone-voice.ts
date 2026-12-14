@@ -758,8 +758,13 @@ export class PhoneVoice {
     return '';
   }
 
+  /** How the transcript names the owner: the name in their profile (USER.md), or a plain word. */
   private ownerWord(): string {
-    return 'George';
+    for (const line of this.ownerNotes.split('\n')) {
+      const m = /^\s*[-*]?\s*\**(?:name|nombre|preferred name|me llamo|call me|llamarme)\**\s*[:：]\s*\**([^*\n,(]{2,40})/i.exec(line);
+      if (m) return m[1]!.trim();
+    }
+    return this.lastLang === 'en' ? 'Owner' : 'Dueño';
   }
 
   /** The model's instructions: who it is, who the owner is (their memory files), how to talk, its tools. */
@@ -798,7 +803,7 @@ export class PhoneVoice {
       `- A message starting with ${RING_MARK} is the phone ringing: say who in a few words and ask whether to answer; then answer_call or decline_call as they say.`,
       '- Sending a message (send true) or calling shows big Yes/No buttons on the phone, which the owner must tap: right before such a tool, say in a few words what you will send or whom you will call and that they confirm it on the phone. If the result says declined, it did not go: say so.',
       '- stop_task: the moment they say stop, para, déjalo, cancela or ya no about something you are doing. It really stops it (tasks and the phone). Afterwards never go on with it, never do it another way, and never report its result.',
-      '- end_call: when they say goodbye or ask you to hang up ("cuelga", "termina la llamada", "adiós Norton"). mute_mic: when they ask you to mute or turn off the microphone.',
+      `- end_call: when they say goodbye or ask you to hang up ("cuelga", "termina la llamada", "adiós ${agent}"). mute_mic: when they ask you to mute or turn off the microphone.`,
       '- send_message, phone_call, set_alarm: do these yourself, at once. Before sending a message say back to whom and what and wait for their yes, then send_message with send "true"; if they already said exactly that, send it. Before phone_call, say who you are calling. If several contacts match, ask which.',
       '- Music: "pon la música", "ponme música", "dale play", "sigue", "quita la pausa" with NOTHING named → media_control play (it resumes what was there; never search). A song, artist, album, a playlist ("mi lista de viaje") or a kind of music named → play_music with exactly that. Only ONE tool, ONCE: never also do_task or phone_task for music, never open the app first.',
       '- play_music: music in YouTube Music. "sound": true means it is really playing; with "sound": false say it opened but is not playing yet and offer to try again.',

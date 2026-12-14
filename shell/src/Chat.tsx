@@ -32,7 +32,7 @@ import { FileCards, FileSourceContext } from './ChatFiles.tsx';
 import type { FileSource } from './ChatFiles.tsx';
 import { Gateway } from './gateway.ts';
 import type { GatewayStatus } from './gateway.ts';
-import { fill, lang, t } from './i18n.ts';
+import { fill, lang, t, errorText } from './i18n.ts';
 import { VOICE_KEY, storedVoiceLang } from './voice-lang.ts';
 import type { VoiceLang } from './voice-lang.ts';
 import { Markdown } from './markdown.tsx';
@@ -576,7 +576,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         .request<{ file?: { content?: string } }>('sessions.files.get', { sessionKey: 'main', path: modeMemoryPath(next.id) })
         .then((r) => r.file?.content ?? '', () => '');
       await gw.request('chat.send', { sessionKey: key, message: modeOpening(next, voiceLangNow.current.startsWith('en') ? 'en' : 'es', remembered), deliver: false, thinking: 'low', idempotencyKey: crypto.randomUUID() });
-    })().catch((error: unknown) => setNotice(error instanceof Error ? error.message : 'error'));
+    })().catch((error: unknown) => setNotice(errorText(error)));
   };
   // Faro Phone ended a call whose task is done: back to the simple view (the car view stays on top if it is on).
   useEffect(() => {
@@ -786,7 +786,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     const gw = gateway.current;
     if (!gw || !sessionKey.current.startsWith('agent:')) return;
     gw.request('sessions.patch', { key: sessionKey.current, ...patch })
-      .catch((error: unknown) => setNotice(error instanceof Error ? error.message : 'error'))
+      .catch((error: unknown) => setNotice(errorText(error)))
       .finally(loadSession);
   };
 
@@ -927,7 +927,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           if (!running.current) loadHistory();
         }, 8000);
       })
-      .catch((error: unknown) => setChat((current) => withSendFailure(current, id, error instanceof Error ? error.message : 'error')));
+      .catch((error: unknown) => setChat((current) => withSendFailure(current, id, errorText(error))));
   }, [loadHistory]);
 
   // ---- an answer read aloud on demand (its play button), in the agent's voice -------
@@ -991,7 +991,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         const body = task.answer ?? fill(t.asideFailed, { name, reason: task.error ?? 'error' });
         setAside((current) => keep([...current, { id: `a${now}r`, role: 'assistant', text: body, at: Date.now(), tools: [], via: name, ...(task.answer ? {} : { failed: task.error ?? 'error' }) }]));
       })
-      .catch((error: unknown) => setNotice(fill(t.asideFailed, { name, reason: error instanceof Error ? error.message : 'error' })))
+      .catch((error: unknown) => setNotice(fill(t.asideFailed, { name, reason: errorText(error) })))
       .finally(() => setAsking(false));
   };
 
@@ -1032,7 +1032,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         setDraft('');
         setFiles([]);
       })
-      .catch((error: unknown) => setNotice(fill(t.chatUploadFailed, { reason: error instanceof Error ? error.message : 'error' })))
+      .catch((error: unknown) => setNotice(fill(t.chatUploadFailed, { reason: errorText(error) })))
       .finally(() => setUploading(false));
   };
   const addFiles = (list: FileList | null) => {
@@ -1369,7 +1369,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         });
       })
       .catch((error: unknown) => {
-        trace(`engine voice failed: ${error instanceof Error ? error.message : 'error'}`);
+        trace(`engine voice failed: ${errorText(error)}`);
         browserVoice();
       });
   }, [voice, chat.run, last, listen]);
@@ -1406,7 +1406,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       })
       // Coming back, the line is often still reconnecting: try again shortly.
       .catch((error: unknown) => {
-        trace(`resume: history failed (${error instanceof Error ? error.message : 'error'})`);
+        trace(`resume: history failed (${errorText(error)})`);
         if (attempt < 4) window.setTimeout(() => resumeCall.current(attempt + 1), 1500);
         else listen();
       });
@@ -1506,7 +1506,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           agentId={/^agent:([^:]+):/.exec(sessionKey.current)?.[1] ?? 'main'}
           avatar={avatar}
           models={models}
-          request={(method, params) => gateway.current!.request(method, params)}
+          onModelsChanged={loadModels}
+          request={(method, params, timeoutMs) => gateway.current!.request(method, params, timeoutMs)}
           onClose={() => setProfile(false)}
           onChanged={(next) => {
             if (next.avatar !== undefined) setAvatar(next.avatar.startsWith('/') || next.avatar.startsWith('data:image/') ? next.avatar : '');

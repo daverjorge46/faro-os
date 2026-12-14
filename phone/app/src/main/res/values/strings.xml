@@ -124,7 +124,6 @@
     <string name="car_muted">Microphone muted</string>
     <string name="car_hint">The voice and the music come from your phone, through the car\'s speakers.</string>
     <string name="car_talk">Talk with %1$s</string>
-    <string name="car_end">Hang up</string>
     <string name="car_mute">Mute</string>
     <string name="car_unmute">Unmute</string>
     <string name="car_need_mic">Open %1$s on the phone once and allow the microphone, then try again.</string>
@@ -149,9 +148,9 @@
     <string name="orb_talk">Talk to %1$s</string>
     <string name="orb_open_chat">Open the chat with %1$s</string>
     <string name="orb_close">Close</string>
-    <string name="widget_button_name">Talk with Norton</string>
+    <string name="widget_button_name">Talk with your assistant</string>
     <string name="widget_button_description">One touch to talk with your agent (or hang up).</string>
-    <string name="widget_card_name">Norton</string>
+    <string name="widget_card_name">Faro assistant</string>
     <string name="widget_card_description">Your agent: its state, its last answer and quick questions.</string>
     <string name="widget_ready">%1$s is ready · touch to talk</string>
     <string name="widget_no_control">%1$s is ready (phone control is off)</string>
@@ -161,9 +160,9 @@
     <string name="widget_speaking">%1$s is speaking</string>
     <string name="widget_unpaired">Not linked to Faro yet</string>
     <string name="widget_no_reply">Its answers will show here.</string>
-    <string name="widget_orb_name">Norton bubble</string>
+    <string name="widget_orb_name">Assistant bubble</string>
     <string name="widget_orb_description">The floating bubble on your home screen: talk, chat, and its state.</string>
-    <string name="widget_preview_state">Norton is ready</string>
+    <string name="widget_preview_state">Ready to talk</string>
     <string name="widget_preview_reply">Its answers show here.</string>
     <string name="widget_quick_today">📅 My day</string>
     <string name="widget_quick_music">🎵 Music</string>
@@ -190,7 +189,7 @@
     <string name="row_wake_sub">Saying the phrase starts a call. Only the phrase is recognised, on the phone; nothing else is heard or sent</string>
     <string name="row_wake_phrase">Phrase</string>
     <string name="wake_phrase_title">Wake phrase</string>
-    <string name="wake_phrase_hint">For example: hey Norton</string>
+    <string name="wake_phrase_hint">For example: hey %1$s</string>
     <string name="power_now_off">%1$s is off: not listening and not using this phone. Turn it on from the widget, the notification or the app.</string>
     <string name="power_now_on">%1$s is on again</string>
     <string name="power_is_off">%1$s is off. Turn it on with the ⏻ button (widget, notification or the app).</string>

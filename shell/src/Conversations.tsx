@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { fill, t, lang } from './i18n.ts';
+import { fill, t, lang, errorText } from './i18n.ts';
 
 type Request = <T>(method: string, params?: unknown, timeoutMs?: number) => Promise<T>;
 
@@ -71,7 +71,7 @@ export function Conversations({ request, activeKey, onPick, onGone, onRenamed, o
   const load = useCallback(() => {
     request<{ sessions?: Array<Record<string, unknown>> }>('sessions.list', { limit: 200, ...(archived ? { archived: true } : {}) })
       .then((result) => setList(fromEntries(result.sessions ?? []).filter((c) => c.archived === archived)))
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'));
+      .catch((e: unknown) => setError(errorText(e)));
   }, [request, archived]);
   useEffect(load, [load]);
 
@@ -85,14 +85,14 @@ export function Conversations({ request, activeKey, onPick, onGone, onRenamed, o
         after?.();
         load();
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'));
+      .catch((e: unknown) => setError(errorText(e)));
   };
 
   const create = () => {
     setError('');
     request<{ key?: string }>('sessions.create', {})
       .then((made) => (made.key ? onPick(made.key) : load()))
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'));
+      .catch((e: unknown) => setError(errorText(e)));
   };
   const patch = (c: Conversation, change: Record<string, unknown>, lifecycle = false) => request('sessions.patch', { key: c.key, ...change, ...(lifecycle && c.sessionId ? { expectedSessionId: c.sessionId } : {}) });
 

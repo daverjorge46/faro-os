@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addDocument, documentUrl, listDocuments, lockDocuments, removeDocument, unlockDocuments, updateDocument } from './api.ts';
 import type { DocCategory, DocEntry } from './api.ts';
-import { fill, t } from './i18n.ts';
+import { fill, t, errorText } from './i18n.ts';
 import { Icon } from './Icons.tsx';
 import { Viewer } from './Viewer.tsx';
 import type { Viewable } from './Viewer.tsx';
@@ -54,7 +54,7 @@ export function Documents({ agent, onClose, onAsk }: { agent: string; onClose: (
         setDocs(documents);
         setUnlocked(open);
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'));
+      .catch((e: unknown) => setError(errorText(e)));
   }, []);
   useEffect(() => {
     load();
@@ -107,7 +107,7 @@ export function Documents({ agent, onClose, onAsk }: { agent: string; onClose: (
       setDraft(null);
       load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'error');
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -121,7 +121,7 @@ export function Documents({ agent, onClose, onAsk }: { agent: string; onClose: (
       setEditing(null);
       load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'error');
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -135,7 +135,7 @@ export function Documents({ agent, onClose, onAsk }: { agent: string; onClose: (
       setEditing(null);
       load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'error');
+      setError(errorText(e));
     }
   };
 

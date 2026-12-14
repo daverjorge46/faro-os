@@ -2,7 +2,7 @@ import { createContext, useEffect, useRef, useState } from 'react';
 import { isText, kindOf } from './chat-files.ts';
 import { isModel, ModelView } from './ModelView.tsx';
 import { Markdown } from './markdown.tsx';
-import { fill, t } from './i18n.ts';
+import { fill, t, errorText } from './i18n.ts';
 
 /** A file to look at without leaving the chat. `url` gives a link that works right now. */
 export interface Viewable {
@@ -79,7 +79,7 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
         setText(draft);
         setDraft(null);
       })
-      .catch((e: unknown) => alert(e instanceof Error ? e.message : 'error'))
+      .catch((e: unknown) => alert(errorText(e)))
       .finally(() => setSaving(false));
   };
   const readable = isText(file.name) || file.mime.startsWith('text/');
@@ -162,7 +162,7 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
               file
                 .remove()
                 .then(onClose)
-                .catch((e: unknown) => alert(e instanceof Error ? e.message : 'error'))
+                .catch((e: unknown) => alert(errorText(e)))
                 .finally(() => setRemoving(false));
             }}
           >

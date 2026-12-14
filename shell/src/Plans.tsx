@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { FileSourceContext } from './ChatFiles.tsx';
-import { fill, t, lang } from './i18n.ts';
+import { fill, t, lang, errorText } from './i18n.ts';
 import { Markdown } from './markdown.tsx';
 import { changeList, newId, readList } from './shared-store.ts';
 import { Expenses } from './Expenses.tsx';
@@ -63,7 +63,7 @@ export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (pro
   const [error, setError] = useState('');
 
   const key = () => source?.sessionKey() ?? 'main';
-  const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'error');
+  const fail = (e: unknown) => setError(errorText(e));
 
   const load = useCallback(() => {
     if (!source) return;

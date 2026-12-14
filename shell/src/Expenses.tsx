@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { FileSourceContext } from './ChatFiles.tsx';
-import { fill, lang, t } from './i18n.ts';
+import { fill, lang, t, errorText } from './i18n.ts';
 import { changeList, newId, readList } from './shared-store.ts';
 import { CATEGORIES, CATEGORY_ICON, cleanExpenses, formatMoney, localDay, parseAmount, shiftMonth, summarize } from './trackers.ts';
 import type { Expense } from './trackers.ts';
@@ -46,7 +46,7 @@ export function Expenses({ agent, onAsk }: { agent: string; onAsk: (prompt: stri
   const [error, setError] = useState('');
 
   const key = () => source?.sessionKey() ?? 'main';
-  const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'error');
+  const fail = (e: unknown) => setError(errorText(e));
 
   const load = useCallback(() => {
     if (!source) return;

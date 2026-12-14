@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { isText, kindOf, mediaKind, nameOf } from './chat-files.ts';
 import { FileSourceContext } from './ChatFiles.tsx';
-import { fill, t, lang } from './i18n.ts';
+import { fill, t, lang, errorText } from './i18n.ts';
 import { ViewerContext } from './Viewer.tsx';
 
 interface Entry {
@@ -126,7 +126,7 @@ export function Library({ agent }: { agent: string }) {
             ),
           ),
       )
-      .catch((e: unknown) => live && setError(e instanceof Error ? e.message : 'error'));
+      .catch((e: unknown) => live && setError(errorText(e)));
     return () => {
       live = false;
     };
@@ -172,7 +172,7 @@ export function Library({ agent }: { agent: string }) {
   };
   const removeRow = (entry: Entry) => {
     if (!confirm(fill(t.libDeleteConfirm, { name: entry.name }))) return;
-    remove(entry).catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'));
+    remove(entry).catch((e: unknown) => setError(errorText(e)));
   };
   const open = (entry: Entry) => {
     if (!source) return;

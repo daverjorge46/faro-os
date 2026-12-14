@@ -330,7 +330,7 @@ class MainActivity : Activity() {
     private fun editWakePhrase() {
         val input = android.widget.EditText(this).apply {
             setText(Prefs.wakePhrase(this@MainActivity))
-            hint = getString(R.string.wake_phrase_hint)
+            hint = getString(R.string.wake_phrase_hint, (Prefs.agent(this@MainActivity) ?: "faro").lowercase())
             setSingleLine()
             setSelection(text.length)
         }

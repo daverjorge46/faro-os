@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { FileSourceContext } from './ChatFiles.tsx';
-import { fill, t, lang } from './i18n.ts';
+import { fill, t, lang, errorText } from './i18n.ts';
 import { describe, upcoming } from './schedule.ts';
 import type { Schedule } from './schedule.ts';
 
@@ -57,7 +57,7 @@ export function Tasks({ agent, onAsk }: { agent: string; onAsk: (prompt: string)
   const [error, setError] = useState('');
   const [showSystem, setShowSystem] = useState(false);
 
-  const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'error');
+  const fail = (e: unknown) => setError(errorText(e));
   const load = useCallback(() => {
     if (!source) return;
     source.request<{ jobs?: Job[] }>('cron.list', { includeDisabled: true, limit: 200 }).then((r) => setJobs(r.jobs ?? []), fail);

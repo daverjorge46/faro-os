@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { FileSourceContext } from './ChatFiles.tsx';
-import { fill, t } from './i18n.ts';
+import { fill, t, errorText } from './i18n.ts';
 
 interface Observed {
   wsPath: string;
@@ -143,7 +143,7 @@ export function Desktop({ agent, onWeb }: { agent: string; onWeb?: () => void })
         rfb.current = client;
       } catch (e) {
         if (!live) return;
-        setError(e instanceof Error ? e.message : 'error');
+        setError(errorText(e));
         setPhase('unavailable');
       }
     })();

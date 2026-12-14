@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { saveNames } from './api.ts';
 import { ConnectAI } from './ConnectAI.tsx';
 import type { SystemState } from './api.ts';
-import { fill, lang, languageChoice, setLanguageChoice, t } from './i18n.ts';
+import { fill, lang, languageChoice, setLanguageChoice, t, errorText } from './i18n.ts';
 import type { LanguageChoice } from './i18n.ts';
 import { Orb } from './Orb.tsx';
 import { prefs, setPrefs } from './prefs.ts';
@@ -115,7 +115,7 @@ export function Setup({
       await work();
       next();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'error');
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -178,7 +178,7 @@ export function Setup({
       sessionStorage.removeItem(PROGRESS);
       onDone({ ...names, ...saved }, firstMessage);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'error');
+      setError(errorText(e));
       setBusy(false);
     }
   };

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { saveNames } from './api.ts';
 import type { SystemState } from './api.ts';
-import { fill, t } from './i18n.ts';
+import { ConnectAI } from './ConnectAI.tsx';
+import { fill, t, errorText } from './i18n.ts';
 import { Orb } from './Orb.tsx';
 
-type Request = <T>(method: string, params: Record<string, unknown>) => Promise<T>;
+type Request = <T>(method: string, params: Record<string, unknown>, timeoutMs?: number) => Promise<T>;
 
 interface Identity {
   name: string;
@@ -41,7 +42,9 @@ export function AgentProfile({
   onChanged,
   onOpenSheet,
   models,
+  onModelsChanged,
 }: {
+  onModelsChanged?: () => void;
   models: Array<{ value: string; label: string }>;
   state: SystemState;
   agentId: string;
@@ -56,6 +59,7 @@ export function AgentProfile({
   const [error, setError] = useState('');
   const [prompt, setPrompt] = useState('');
   const [creating, setCreating] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const admin = state.admin;
 
@@ -83,7 +87,7 @@ export function AgentProfile({
       if (fresh.avatar !== undefined) onChanged({ avatar: fresh.avatar });
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'error');
+      setError(errorText(e));
       return false;
     } finally {
       setBusy('');
@@ -95,7 +99,7 @@ export function AgentProfile({
     if (!name || name === state.agentName) return;
     if (await update('name', { name })) {
       const saved = await saveNames({ agentName: name }).catch((e: unknown) => {
-        setError(e instanceof Error ? e.message : 'error');
+        setError(errorText(e));
         return null;
       });
       if (saved) onChanged({ agentName: saved.agentName });
@@ -120,7 +124,7 @@ export function AgentProfile({
       setCreating(false);
       setPrompt('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'error');
+      setError(errorText(e));
     } finally {
       setBusy('');
     }
@@ -215,6 +219,31 @@ export function AgentProfile({
                 <small className="muted">{t.profileModelHint}</small>
               </label>
             )}
+
+            {/* AI accounts: ChatGPT or Claude (Pro/Max) sign-in, or a key, also after the first setup. */}
+            <div className="profile-field">
+              <span>{t.profileAccounts}</span>
+              {connecting ? (
+                <ConnectAI
+                  request={request}
+                  agentId={agentId}
+                  agent={state.agentName}
+                  onConnected={() => {
+                    setConnecting(false);
+                    onModelsChanged?.();
+                    void request<{ agents?: Array<{ id: string; model?: { primary?: string } }> }>('agents.list', {}).then((list) => {
+                      const mine = list.agents?.find((a) => a.id === agentId);
+                      setIdentity((now) => ({ ...now, model: mine?.model?.primary ?? now.model }));
+                    }, () => undefined);
+                  }}
+                />
+              ) : (
+                <button type="button" className="desk-toggle" onClick={() => setConnecting(true)}>
+                  {t.connectAnother}
+                </button>
+              )}
+              <small className="muted">{t.profileAccountsHint}</small>
+            </div>
           </>
         )}
 

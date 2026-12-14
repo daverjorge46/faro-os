@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fill, t } from './i18n.ts';
+import { fill, t, errorText } from './i18n.ts';
 
 type Request = <T>(method: string, params?: unknown, timeoutMs?: number) => Promise<T>;
 
@@ -39,7 +39,7 @@ function AskCard({ ask, request, onDone }: { ask: Ask; request: Request; onDone:
         setValues({});
         onDone();
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'))
+      .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false));
   };
   // A secret is stored by the engine for the hosts the agent named; the engine wants that list confirmed with the answer.
@@ -114,7 +114,7 @@ function ApprovalCard({ approval, request, onDone }: { approval: Approval; reque
     setBusy(true);
     request('exec.approval.resolve', { id: approval.id, decision })
       .then(onDone)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'error'))
+      .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false));
   };
   return (

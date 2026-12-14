@@ -122,7 +122,6 @@
     <string name="car_muted">Micrófono silenciado</string>
     <string name="car_hint">La voz y la música salen del móvil por los altavoces del coche.</string>
     <string name="car_talk">Hablar con %1$s</string>
-    <string name="car_end">Colgar</string>
     <string name="car_mute">Silenciar</string>
     <string name="car_unmute">Activar micro</string>
     <string name="car_need_mic">Abre %1$s en el móvil una vez y permite el micrófono; luego prueba otra vez.</string>
@@ -147,9 +146,9 @@
     <string name="orb_talk">Hablar con %1$s</string>
     <string name="orb_open_chat">Abrir el chat con %1$s</string>
     <string name="orb_close">Cerrar</string>
-    <string name="widget_button_name">Hablar con Norton</string>
+    <string name="widget_button_name">Hablar con tu asistente</string>
     <string name="widget_button_description">Un toque para hablar con tu agente (o colgar).</string>
-    <string name="widget_card_name">Norton</string>
+    <string name="widget_card_name">Asistente de Faro</string>
     <string name="widget_card_description">Tu agente: su estado, su última respuesta y preguntas rápidas.</string>
     <string name="widget_ready">%1$s está listo · toca para hablar</string>
     <string name="widget_no_control">%1$s está listo (control del teléfono apagado)</string>
@@ -159,9 +158,9 @@
     <string name="widget_speaking">%1$s está hablando</string>
     <string name="widget_unpaired">Aún sin vincular con Faro</string>
     <string name="widget_no_reply">Aquí verás sus respuestas.</string>
-    <string name="widget_orb_name">Burbuja de Norton</string>
+    <string name="widget_orb_name">Burbuja del asistente</string>
     <string name="widget_orb_description">La burbuja flotante en tu pantalla de inicio: hablar, el chat y su estado.</string>
-    <string name="widget_preview_state">Norton está listo</string>
+    <string name="widget_preview_state">Listo para hablar</string>
     <string name="widget_preview_reply">Aquí verás sus respuestas.</string>
     <string name="widget_quick_today">📅 Mi día</string>
     <string name="widget_quick_music">🎵 Música</string>
@@ -188,7 +187,7 @@
     <string name="row_wake_sub">Al decir la frase empieza una llamada. Solo se reconoce la frase, en el teléfono; nada más se escucha ni se envía</string>
     <string name="row_wake_phrase">Frase</string>
     <string name="wake_phrase_title">Frase de activación</string>
-    <string name="wake_phrase_hint">Por ejemplo: oye Norton</string>
+    <string name="wake_phrase_hint">Por ejemplo: oye %1$s</string>
     <string name="power_now_off">%1$s apagado: no escucha ni usa este teléfono. Enciéndelo desde el widget, la notificación o la app.</string>
     <string name="power_now_on">%1$s está encendido de nuevo</string>
     <string name="power_is_off">%1$s está apagado. Enciéndelo con el botón ⏻ (widget, notificación o la app).</string>

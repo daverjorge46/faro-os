@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from 'react';
-import { fill, t } from './i18n.ts';
+import { fill, t, errorText } from './i18n.ts';
 
 interface Tab {
   id: string;
@@ -152,7 +152,7 @@ export function LiveBrowser({ agent, onDesktop }: { agent: string; onDesktop: ()
       });
     } catch (e) {
       setPhase('off');
-      setError((e as { status?: number }).status === 503 ? t.webOff : e instanceof Error ? e.message : 'error');
+      setError((e as { status?: number }).status === 503 ? t.webOff : errorText(e));
     }
   }, []);
 
@@ -388,7 +388,7 @@ export function LiveBrowser({ agent, onDesktop }: { agent: string; onDesktop: ()
       localStorage.setItem(TAB_KEY, tab.id);
       setCurrent(tab.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'error');
+      setError(errorText(e));
     }
   };
   const closeTab = async (id: string) => {

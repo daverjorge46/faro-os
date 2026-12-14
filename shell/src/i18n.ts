@@ -1,4 +1,7 @@
 const en = {
+  errOffline: "No connection with your Faro right now. Check the internet and try again.",
+  errTimeout: "That took too long. Try again.",
+  errFailed: "Something went wrong. Try again.",
   loading: 'Loading…',
   retry: 'Try again',
   welcomeTitle: 'Set up {system}',
@@ -46,8 +49,6 @@ const en = {
   updateLatest: 'Newest version',
   updateUnknown: 'Unknown',
   updateCheck: 'Check now',
-  updateNow: 'Update now',
-  updateConfirm: 'Update now? The system restarts for a minute or two and the conversation reconnects by itself.',
   updating: 'Updating… This takes a few minutes. The page reloads by itself when it is done.',
   updateManaged: '{name} installs updates for you: nothing to do here.',
   updateManual: 'This server was installed before updates from the interface existed. Run this once on the server; after that the button works:',
@@ -88,8 +89,6 @@ const en = {
   rootIntro: '{agent} can do anything on this machine as administrator (root). Choose when it has to ask you first.',
   trustAsk: 'Ask me every time',
   trustHour: 'Trust for 1 hour',
-  trustAlways: 'Always trust',
-  trustAlwaysWarning: 'With "always trust", anything that manages to steer {agent} (a web page, a file, an email) can run commands as root without you seeing them.',
   trustActiveUntil: 'Trusted until {date}',
   rules: 'Always allowed',
   history: 'Recent administrator commands',
@@ -126,7 +125,6 @@ const en = {
   chatWorking: 'Working…',
   chatConnecting: 'Connecting…',
   chatOffline: 'Reconnecting…',
-  chatAdvanced: 'Advanced',
   chatTune: 'Model, effort and voice language',
   chatByVoice: 'by voice',
   navGroupPhone: 'Phone and devices',
@@ -332,7 +330,6 @@ const en = {
   libDeleteMany: 'Move {count} to the trash? They are kept there for 30 days.',
   libDeleteFailed: '{count} could not be deleted.',
   libDelete: 'Delete',
-  newVersion: 'Faro has been updated · Tap to load the new version',
   libCore: 'Core file of the agent: it can be read and edited, not deleted',
   libCoreTag: 'Core',
   viewerEdit: 'Edit',
@@ -458,6 +455,8 @@ const en = {
   connectNoModels: "The account is connected, but no model is available yet. Try again in a moment.",
   connectFailed: "The connection did not finish. Try again.",
   connectAnother: "Connect another account or change the model",
+  profileAccounts: "AI accounts",
+  profileAccountsHint: "ChatGPT (Plus/Pro), Claude (Pro/Max) or an API key. They are kept only on your server.",
   setupPhoneTitle: 'On your phone, like an app',
   setupPhoneLead: 'Add this system to your home screen: it opens full screen, like any other app.',
   setupPhoneInstall: 'Install the app',
@@ -593,16 +592,6 @@ const en = {
   simpleAnswer: 'Answer',
   simpleDecline: 'Decline',
   simpleLastTalk: 'Last conversation',
-  simpleToday: 'Today',
-  simpleDone: 'Done',
-  simpleMarkDone: 'Mark done: {what}',
-  simpleDoneSay: 'Done: {what} ({time}).',
-  simpleDoneCount: '{n} of {of} done',
-  simpleWasAt: 'Was at {time}',
-  simpleAllDone: 'All done for today. Well done!',
-  simpleNoCare: 'No reminders for today. Tap + and tell {agent}, for example: “remind me to take my pills at 9 every day”.',
-  simpleNewReminder: 'New reminder',
-  simpleNewHint: 'Tell {agent} what and when: “remind me to take my pills at 9 every day”.',
   oneDevice: 'Faro is used on one device (and one phone with Faro Phone).',
   replaceDevice: 'Change device',
   replaceDeviceConfirm: 'The new device will replace this one as soon as it is linked, and this one will be signed out. Go on?',
@@ -839,8 +828,6 @@ const en = {
   peopleIntro: 'People on this list sign in with their Google account. They can talk to {agent} and use the single box. Only you approve administrator commands, see keys, manage devices and update.',
   peopleWarning: 'Anyone who can talk to {agent} can ask it to run commands on this server as its own account. Add only people you fully trust.',
   peopleSetup: 'Google sign-in is set up on the server. Run this there, then come back:',
-  peopleEmail: 'Google address',
-  peopleAdd: 'Add person',
   peopleRemoveConfirm: 'Remove {email}? They are signed out at once.',
   roles: { admin: 'Administrator', member: 'Member' },
   brain: 'Brain',
@@ -870,6 +857,9 @@ const en = {
 };
 
 const es: typeof en = {
+  errOffline: "Ahora mismo no hay conexión con tu Faro. Revisa internet e inténtalo de nuevo.",
+  errTimeout: "Eso tardó demasiado. Inténtalo de nuevo.",
+  errFailed: "Algo salió mal. Inténtalo de nuevo.",
   loading: 'Cargando…',
   retry: 'Reintentar',
   welcomeTitle: 'Configura {system}',
@@ -917,8 +907,6 @@ const es: typeof en = {
   updateLatest: 'Versión más reciente',
   updateUnknown: 'Desconocida',
   updateCheck: 'Buscar ahora',
-  updateNow: 'Actualizar ahora',
-  updateConfirm: '¿Actualizar ahora? El sistema se reinicia durante uno o dos minutos y la conversación se reconecta sola.',
   updating: 'Actualizando… Tarda unos minutos. La página se recarga sola al terminar.',
   updateManaged: '{name} instala las actualizaciones por ti: aquí no hace falta hacer nada.',
   updateManual: 'Este servidor se instaló antes de que existieran las actualizaciones desde la interfaz. Ejecuta esto una vez en el servidor; después el botón ya funciona:',
@@ -959,8 +947,6 @@ const es: typeof en = {
   rootIntro: '{agent} puede hacer cualquier cosa en esta máquina como administrador (root). Elige cuándo tiene que preguntarte antes.',
   trustAsk: 'Preguntarme siempre',
   trustHour: 'Confiar durante 1 hora',
-  trustAlways: 'Confiar siempre',
-  trustAlwaysWarning: 'Con "confiar siempre", cualquier cosa que consiga manipular a {agent} (una web, un archivo, un correo) puede ejecutar comandos como root sin que los veas.',
   trustActiveUntil: 'Confianza activa hasta {date}',
   rules: 'Permitidos siempre',
   history: 'Comandos de administrador recientes',
@@ -997,7 +983,6 @@ const es: typeof en = {
   chatWorking: 'Trabajando…',
   chatConnecting: 'Conectando…',
   chatOffline: 'Reconectando…',
-  chatAdvanced: 'Avanzado',
   chatTune: 'Modelo, esfuerzo e idioma de voz',
   chatByVoice: 'por voz',
   navGroupPhone: 'Teléfono y dispositivos',
@@ -1203,7 +1188,6 @@ const es: typeof en = {
   libDeleteMany: '¿Mover {count} a la papelera? Se guardan ahí 30 días.',
   libDeleteFailed: 'No se pudieron eliminar {count}.',
   libDelete: 'Eliminar',
-  newVersion: 'Faro se ha actualizado · Toca para cargar la nueva versión',
   libCore: 'Archivo principal del agente: se puede leer y editar, no eliminar',
   libCoreTag: 'Núcleo',
   viewerEdit: 'Editar',
@@ -1329,6 +1313,8 @@ const es: typeof en = {
   connectNoModels: "La cuenta está conectada, pero aún no hay ningún modelo disponible. Inténtalo de nuevo en un momento.",
   connectFailed: "La conexión no terminó. Inténtalo de nuevo.",
   connectAnother: "Conectar otra cuenta o cambiar el modelo",
+  profileAccounts: "Cuentas de IA",
+  profileAccountsHint: "ChatGPT (Plus/Pro), Claude (Pro/Max) o una clave API. Se guardan solo en tu servidor.",
   setupPhoneTitle: 'En tu móvil, como una app',
   setupPhoneLead: 'Añade este sistema a la pantalla de inicio: se abre a pantalla completa, como cualquier otra app.',
   setupPhoneInstall: 'Instalar la app',
@@ -1464,16 +1450,6 @@ const es: typeof en = {
   simpleAnswer: 'Contestar',
   simpleDecline: 'Rechazar',
   simpleLastTalk: 'Última conversación',
-  simpleToday: 'Hoy',
-  simpleDone: 'Hecho',
-  simpleMarkDone: 'Marcar como hecho: {what}',
-  simpleDoneSay: 'Hecho: {what} ({time}).',
-  simpleDoneCount: '{n} de {of} hechos',
-  simpleWasAt: 'Era a las {time}',
-  simpleAllDone: 'Todo hecho por hoy. ¡Muy bien!',
-  simpleNoCare: 'Hoy no hay recordatorios. Toca + y díselo a {agent}, por ejemplo: «recuérdame tomar las pastillas a las 9 cada día».',
-  simpleNewReminder: 'Nuevo recordatorio',
-  simpleNewHint: 'Dile a {agent} qué y cuándo: «recuérdame tomar las pastillas a las 9 cada día».',
   oneDevice: 'Faro se usa en un solo dispositivo (y un teléfono con Faro Phone).',
   replaceDevice: 'Cambiar de dispositivo',
   replaceDeviceConfirm: 'El dispositivo nuevo sustituirá a este en cuanto se enlace, y este se cerrará. ¿Seguir?',
@@ -1710,8 +1686,6 @@ const es: typeof en = {
   peopleIntro: 'Las personas de esta lista entran con su cuenta de Google. Pueden hablar con {agent} y usar la caja única. Solo tú apruebas comandos de administrador, ves las claves, gestionas dispositivos y actualizas.',
   peopleWarning: 'Quien pueda hablar con {agent} puede pedirle que ejecute comandos en este servidor con su propia cuenta. Añade solo a personas de plena confianza.',
   peopleSetup: 'El acceso con Google se configura en el servidor. Ejecuta esto allí y vuelve:',
-  peopleEmail: 'Dirección de Google',
-  peopleAdd: 'Añadir persona',
   peopleRemoveConfirm: '¿Quitar a {email}? Su sesión se cierra al instante.',
   roles: { admin: 'Administrador', member: 'Miembro' },
   brain: 'Cerebro',
@@ -1790,4 +1764,13 @@ export function fill(template: string, values: Record<string, string | number>):
 
 export function formatDate(ms: number): string {
   return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(ms);
+}
+
+/** An error as the owner should read it: the connection's own words ("disconnected", "timeout") in plain language. */
+export function errorText(error: unknown): string {
+  const message = error instanceof Error ? error.message : '';
+  if (/^(disconnected|offline|connection closed|websocket)/i.test(message)) return t.errOffline;
+  if (/^timeout$/i.test(message)) return t.errTimeout;
+  if (!message || /^(error|failed|request failed)$/i.test(message)) return t.errFailed;
+  return message;
 }
