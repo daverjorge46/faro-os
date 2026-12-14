@@ -99,7 +99,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         lineView.text = line.orEmpty()
         lineView.visibility = if (line.isNullOrBlank()) View.GONE else View.VISIBLE
         hasCaption = !line.isNullOrBlank()
-        talkButton.setImageResource(if (talking) R.drawable.ic_stop else R.drawable.ic_mic)
+        talkButton.setImageResource(if (talking) R.drawable.ic_call_end else R.drawable.ic_mic)
         talkButton.contentDescription = service.getString(if (talking) R.string.conv_end_with else R.string.orb_talk, agent)
         muteButton.setImageResource(if (Conversation.muted) R.drawable.ic_mic_off else R.drawable.ic_mic)
         muteButton.contentDescription = service.getString(if (Conversation.muted) R.string.conv_unmute else R.string.conv_mute)
@@ -313,12 +313,19 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         val size = discSize
         val c = size / 2f
         val radius = dp(RING_DP).toFloat()
+        // Few buttons, each with one meaning: talk or hang up in the middle; in a call, mute; when
+        // the agent is doing a task on the phone, stop that task; otherwise, close the bubble.
+        // (Hanging up already ends the call: no close button beside it.)
         muteButton.visibility = if (talking) View.VISIBLE else View.GONE
-        closeButton.visibility = if (handsBusy) View.GONE else View.VISIBLE
         stopButton.visibility = if (handsBusy) View.VISIBLE else View.GONE
-        val corner = if (handsBusy) stopButton else closeButton
+        closeButton.visibility = if (!handsBusy && !talking) View.VISIBLE else View.GONE
+        val corner = when {
+            handsBusy -> stopButton
+            !talking -> closeButton
+            else -> null
+        }
         // The state is at the top: the buttons take the lower half, talk in the middle.
-        val places = if (talking) listOf(talkButton to 90.0, muteButton to 150.0, corner to 30.0) else listOf(talkButton to 90.0, corner to 30.0)
+        val places = listOfNotNull(talkButton to 90.0, if (talking) muteButton to 150.0 else null, corner?.let { it to 30.0 })
         for ((b, degrees) in places) {
             val lp = b.layoutParams as android.widget.FrameLayout.LayoutParams
             val a = degrees * PI / 180

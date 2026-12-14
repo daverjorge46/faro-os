@@ -1441,10 +1441,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // What other AIs answered is kept beside the conversation and shown in its place in time.
   const shown = aside.length ? [...chat.messages, ...aside].sort((a, b) => a.at - b.at) : chat.messages;
   const lastAnswerId = [...chat.messages].reverse().find((m) => m.role === 'assistant')?.id;
-  // In the simple view, a new answer that came while no call is going on is read aloud
-  // (the buttons that ask for the news or the weather): seeing it is not enough there.
-  const simpleCallOff = nativeCall ? appCall === 'off' : voice === 'off';
-  const simpleHeard = useRef<string | undefined>(undefined);
+  // The simple view reads an answer aloud only when asked ("Read it to me"): reading every new
+  // answer by itself spoke over the call's own voice (two voices at once).
   const plainForVoice = (text: string) =>
     withoutVoiceTags(text)
       .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
@@ -1452,19 +1450,6 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       .replace(/[#*_`>|]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-  useEffect(() => {
-    if (!simple || chat.run || !lastAnswerId) return;
-    if (simpleHeard.current === undefined) {
-      simpleHeard.current = lastAnswerId;
-      return;
-    }
-    if (simpleHeard.current === lastAnswerId) return;
-    simpleHeard.current = lastAnswerId;
-    if (!simpleCallOff) return;
-    const answer = chat.messages.find((m) => m.id === lastAnswerId);
-    if (answer?.text) listenTo(lastAnswerId, plainForVoice(answer.text));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [simple, chat.run, lastAnswerId]);
   const slash = /^\/([\w-]*)$/.exec(draft);
   const offered = slash ? skills.filter((skill) => skill.name.includes(slash[1]!.toLowerCase())).slice(0, 30) : [];
   const offeredText = useTranslated(offered.map((skill) => skill.description));

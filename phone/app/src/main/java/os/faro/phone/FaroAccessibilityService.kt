@@ -628,6 +628,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     /** From the strip: open the invisible starter, which may start listening in the background. */
     fun startConversation() {
         if (Power.refuse(this)) return
+        // One conversation at a time: a second ask while one is on is ignored, not a second agent.
+        if (::conversation.isInitialized && conversation.active) return
         if (socket == null) { strip(getString(R.string.status_offline), null); return }
         val intent = Intent(this, VoiceActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
@@ -637,7 +639,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     /** Called by FaroVoiceService once the microphone may be used. */
     fun beginConversation() {
         main.post {
-            if (Power.isOff(this)) return@post
+            if (Power.isOff(this) || conversation.active) return@post
             conversation.start()
         }
     }

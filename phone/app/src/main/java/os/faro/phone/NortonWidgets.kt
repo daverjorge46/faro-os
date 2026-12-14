@@ -104,7 +104,7 @@ object NortonWidgets {
             setImageViewBitmap(R.id.widget_avatar, picture(c, look, 64f))
             setContentDescription(R.id.widget_avatar, c.getString(R.string.widget_open_chat))
             setOnClickPendingIntent(R.id.widget_avatar, chatIntent(c))
-            setImageViewResource(R.id.widget_talk, if (inCall) R.drawable.ic_stop else R.drawable.ic_mic)
+            setImageViewResource(R.id.widget_talk, if (inCall) R.drawable.ic_call_end else R.drawable.ic_mic)
             setContentDescription(R.id.widget_talk, c.getString(if (inCall) R.string.conv_end_with else R.string.orb_talk, agent(c)))
             setOnClickPendingIntent(R.id.widget_talk, callIntent(c, null, 1))
             if (inCall) {
