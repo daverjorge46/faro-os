@@ -551,10 +551,10 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         val audio = args.optString("audio").takeIf { it.isNotEmpty() }?.let { try { android.util.Base64.decode(it, android.util.Base64.DEFAULT) } catch (_: Exception) { null } }
         val voice = when {
             !args.optBoolean("speak", true) -> "quiet"
-            !Prefs.voice(this) && !conversation.active -> "voice off in the app"
-            audio != null && audio.isNotEmpty() -> playVoice(audio, args.optString("mime", "audio/mpeg"))
-            // In a call only the agent's own voice speaks (Gemini's, or Faro's): the words just show.
+            // In a call only the call's own voice speaks: nothing else talks over it, the words just show.
             conversation.active -> "shown only (in a call)"
+            !Prefs.voice(this) -> "voice off in the app"
+            audio != null && audio.isNotEmpty() -> playVoice(audio, args.optString("mime", "audio/mpeg"))
             else -> speak(text, args.optString("lang"))
         }
         done(JSONObject().put("shown", bubble.shown).put("voice", voice), null)
@@ -1041,6 +1041,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     private fun play(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         val query = args.optString("query").trim().take(200)
         if (query.isEmpty()) { done(null, "say what to play"); return }
+        conversation.ownerChoseMusic()
         val music = "com.google.android.apps.youtube.music"
         val installed = packageManager.getLaunchIntentForPackage(music) != null
         if (installed && isPrivate(music)) { done(null, "$music is on the private list"); return }
@@ -1099,6 +1100,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         val max = audio.getStreamMaxVolume(stream).coerceAtLeast(1)
         val ui = android.media.AudioManager.FLAG_SHOW_UI
         val steps = args.optInt("steps", 2).coerceIn(1, 10)
+        if (args.optString("action") in setOf("play", "pause", "toggle", "next", "previous")) conversation.ownerChoseMusic()
         when (val action = args.optString("action")) {
             "play" -> {
                 mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)

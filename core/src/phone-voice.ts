@@ -335,10 +335,17 @@ export class PhoneVoice {
     const inCall = this.phones.inCall();
     // A realtime call speaks through the provider: the agent's written answer is not read out too.
     // What the agent answers goes back to the voice model, which says it in its own words.
-    if (inCall && this.rt?.ready) {
+    // One voice only: in a realtime call the agent never speaks itself, not even while the voice
+    // session is (re)connecting; its answer waits and the voice model tells it when ready.
+    if (inCall && this.rt) {
       // Work the owner stopped stays silent: its late answer must not reach the call.
       const stopped = typeof payload.runId === 'string' && this.stoppedRuns.has(payload.runId);
-      if (finished && !stopped && !this.taskFinished(payload)) this.chatDone(payload);
+      if (!finished || stopped) return;
+      if (!this.rt.ready) {
+        (this.rt.later ??= []).push(payload);
+        return;
+      }
+      if (!this.taskFinished(payload)) this.chatDone(payload);
       return;
     }
     const back = usedPhone && !inCall ? this.phones.command(undefined, 'done', {}).catch(() => undefined) : Promise.resolve();
@@ -351,8 +358,9 @@ export class PhoneVoice {
     if (payload.state === 'final') text = speakable(textOf((payload.message as Raw | undefined)?.content));
     else if (payload.state === 'error') text = 'No pude terminar. / I could not finish.';
     if (!text) return;
-    // After the trip back: Faro on screen reads its own answers; the phone speaks only elsewhere.
-    void back.then(() => this.phones.command(undefined, 'say', { text, lang: languageOf(text), relay: true }).catch(() => undefined));
+    // Outside a call the agent does not speak on the phone (one voice: the call's): its answer is in
+    // the chat, and a quiet notification says so when Faro is not on screen.
+    void back.then(() => this.phones.notify({ kind: 'done', title: this.agentName(), body: text.slice(0, 300) }));
   }
 
   /** What of the answer being written has already gone to the call, so the rest follows in order. */
@@ -571,6 +579,10 @@ export class PhoneVoice {
             }, 8000);
             rt.timer.unref();
             if (rt.ask) live.sendText(rt.ask);
+            // Answers that came while the voice session was connecting.
+            const later = rt.later ?? [];
+            rt.later = [];
+            for (const payload of later) if (!this.taskFinished(payload)) this.chatDone(payload);
           },
           audio: (pcm) => {
             if (this.rt !== rt) return;
@@ -1167,6 +1179,8 @@ interface Realtime {
   hungUp?: boolean;
   /** When music was last started or controlled in this call: one actor plays it, once. */
   musicAt?: number;
+  /** The agent's answers that came before the voice session was ready. */
+  later?: Raw[];
   /** The call's language (es or en). */
   lang?: string;
   /** The phone is ringing and the owner was told. */

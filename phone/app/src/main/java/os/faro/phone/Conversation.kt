@@ -120,6 +120,7 @@ class Conversation(private val host: CallHost) {
         val carMode = host.ctx.getSystemService(android.app.UiModeManager::class.java)?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_CAR
         inCar = (NortonMediaService.carConnected || carMode) && !handsFree
         if (inCar) {
+            pauseMusic()
             val request = android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                 .setAudioAttributes(carAttributes())
                 .setOnAudioFocusChangeListener { }
@@ -160,7 +161,38 @@ class Conversation(private val host: CallHost) {
     private var musicBefore = -1
     private var musicSet = -1
 
+    /**
+     * Music, videos and podcasts PAUSE while the owner talks with the agent (turning them down is not
+     * enough: the voice model hears the music as speech), and play again when the call ends, unless
+     * the owner asked for something about the music meanwhile.
+     */
+    private var pausedMusic = false
+
+    private fun pauseMusic() {
+        if (pausedMusic || !audio.isMusicActive) return
+        pausedMusic = true
+        mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)
+    }
+
+    private fun resumeMusic() {
+        if (!pausedMusic) return
+        pausedMusic = false
+        if (!audio.isMusicActive) main.postDelayed({ if (!active && !audio.isMusicActive) mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY) }, 600)
+    }
+
+    /** The owner asked to play, pause or skip during the call: the music is theirs, it is not resumed after. */
+    fun ownerChoseMusic() {
+        pausedMusic = false
+    }
+
+    private fun mediaKey(code: Int) {
+        val now = android.os.SystemClock.uptimeMillis()
+        audio.dispatchMediaKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, code, 0))
+        audio.dispatchMediaKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, code, 0))
+    }
+
     private fun quietMusic() {
+        pauseMusic()
         if (musicBefore >= 0) return
         try {
             val stream = AudioManager.STREAM_MUSIC
@@ -199,6 +231,7 @@ class Conversation(private val host: CallHost) {
     }
 
     private fun restoreMusic() {
+        resumeMusic()
         val before = musicBefore
         musicBefore = -1
         if (before < 0) return
