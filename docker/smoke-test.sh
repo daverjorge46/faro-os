@@ -54,6 +54,11 @@ check() {
   # Updates come as a new image: Settings must say so, and never offer to update itself.
   docker exec "$NAME" ls -ln /data | tee /dev/stderr | grep -q " 990 .* faro$" || fail "volume ownership"
   docker exec "$NAME" faro status || fail "faro status"
+  # Faro's own engine plugin (Claude Pro/Max sign-in) must be found and enabled.
+  plugins="$(docker exec "$NAME" setpriv --reuid=faro-agent --regid=faro-agent --init-groups env -i HOME=/var/lib/faro-agent \
+    OPENCLAW_STATE_DIR=/var/lib/faro-agent/state PATH=/opt/faro/node/bin:/usr/bin:/bin \
+    /opt/faro/engine/node_modules/.bin/openclaw plugins list --enabled 2>&1)"
+  grep -q "faro-accounts" <<<"$plugins" || { echo "$plugins" | tail -40; fail "the faro-accounts engine plugin is not enabled"; }
 }
 
 docker volume rm -f "$VOLUME" >/dev/null 2>&1

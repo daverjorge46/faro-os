@@ -236,6 +236,10 @@ rm -rf "$PREFIX/core" "$PREFIX/root" "$PREFIX/.shell-build" "$PREFIX/.shell-old"
 mkdir -p "$PREFIX/core" "$PREFIX/root" "$PREFIX/.shell-build"
 # Root-owned and read-only to the agent: it must not be able to edit what runs as root.
 install -o root -g root -m 0644 "$REPO_DIR/root/faro-root.mjs" "$REPO_DIR/root/faro-sudo.mjs" "$PREFIX/root/"
+# Faro's own engine plugins, loaded by the engine from here (plugins.load.paths): root-owned, read-only to the agent.
+rm -rf "$PREFIX/engine-plugins"
+cp -r "$REPO_DIR/engine-plugins" "$PREFIX/engine-plugins"
+chown -R root:root "$PREFIX/engine-plugins" && chmod -R u=rwX,go=rX "$PREFIX/engine-plugins"
 cp -r "$REPO_DIR/core/src" "$REPO_DIR/core/package.json" "$REPO_DIR/core/package-lock.json" "$PREFIX/core/"
 (cd "$PREFIX/core" && npm ci --no-audit --no-fund --omit=dev >/dev/null)
 # The shell shares a few modules with core (core/src/modes.ts): ../../core/src from the build dir is $PREFIX/core/src, copied above.
@@ -285,7 +289,7 @@ ENGINE_CONFIG="$STATE_DIR/openclaw.json"
 # cuts short whatever the agent is doing, and most updates only change Faro itself.
 ENGINE_STAMP=/etc/faro/engine.stamp
 engine_stamp() {
-  { echo "$ENGINE_VERSION $NODE_VERSION"; cat "$TEMPLATES/faro-engine.service" "$TEMPLATES/openclaw.json" "$TEMPLATES/migrate-engine-config.mjs"; } | sha256sum | cut -d' ' -f1
+  { echo "$ENGINE_VERSION $NODE_VERSION"; cat "$TEMPLATES/faro-engine.service" "$TEMPLATES/openclaw.json" "$TEMPLATES/migrate-engine-config.mjs" "$REPO_DIR"/engine-plugins/*/*; } | sha256sum | cut -d' ' -f1
 }
 KEEP_ENGINE=0
 if [[ -z "$IMPORT_ENGINE" && -f "$ENGINE_CONFIG" && "$(cat "$ENGINE_STAMP" 2>/dev/null || true)" == "$(engine_stamp)" ]] && systemctl is-active --quiet faro-engine; then

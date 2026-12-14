@@ -44,6 +44,7 @@ import { forSpeech, recognitionClass } from './Voice.tsx';
 import type { Recognition } from './Voice.tsx';
 import { probeServerSpeech, releaseMicrophone } from './stream-mic.ts';
 import { trace } from './voice-trace.ts';
+import { copyText } from './copy.ts';
 
 /**
  * Faro's chat: the one conversation with the resident agent. It is the agent's
@@ -332,10 +333,11 @@ function AnswerBar({ id, text, actions }: { id: string; text: string; actions: A
   const [copied, setCopied] = useState(false);
   const plain = forSpeech(text) || text;
   const copy = () =>
-    void navigator.clipboard?.writeText(text).then(() => {
+    void copyText(text).then((ok) => {
+      if (!ok) return;
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
-    }, () => undefined);
+    });
   const share = () => void navigator.share?.({ text }).catch(() => undefined);
   const hearing = actions.listening === id;
   return (

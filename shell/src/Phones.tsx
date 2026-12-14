@@ -7,6 +7,7 @@ import QRCode from 'qrcode';
 import { withAddress } from './pairing-code.ts';
 import { groupPending, type Pending } from './pending-groups.ts';
 import { FaroPhoneCard } from './FaroPhone.tsx';
+import { copyText } from './copy.ts';
 
 interface Phone {
   nodeId: string;
@@ -186,7 +187,7 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
                 <button
                   type="button"
                   className="desk-toggle"
-                  onClick={() => void navigator.clipboard?.writeText(setup.code).then(() => setCopied(true), () => undefined)}
+                  onClick={() => void copyText(setup.code).then(setCopied)}
                 >
                   {copied ? '✓' : t.phonesCopy}
                 </button>

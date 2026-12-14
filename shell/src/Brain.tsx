@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { readBrainFile, removeBrainFile, setBrainRepo, syncBrain, writeBrainFile } from './api.ts';
 import type { BrainStatus } from './api.ts';
 import { fill, formatDate, t } from './i18n.ts';
+import { copyText } from './copy.ts';
 
 type Report = (cause: unknown) => void;
 const FOLDERS = ['context', 'memory', 'skills'] as const;
@@ -126,7 +127,8 @@ export function BrainSection({ brain, agentName, onChange, onError }: { brain: B
           <button
             className="link"
             onClick={() =>
-              void navigator.clipboard.writeText(brain.publicKey ?? '').then(() => {
+              void copyText(brain.publicKey ?? '').then((ok) => {
+                if (!ok) return;
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1500);
               })

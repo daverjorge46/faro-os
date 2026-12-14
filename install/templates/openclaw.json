@@ -55,8 +55,14 @@
     }
   },
   "plugins": {
+    "load": {
+      "paths": ["/opt/faro/engine-plugins/faro-accounts"]
+    },
     "entries": {
       "cua-computer": {
+        "enabled": true
+      },
+      "faro-accounts": {
         "enabled": true
       }
     }

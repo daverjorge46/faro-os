@@ -579,6 +579,17 @@ class FaroWebActivity : Activity() {
             runOnUiThread { saveBytes(base64, name, mime) }
         }
 
+        /** Puts text on the phone's clipboard: the WebView's own clipboard API often fails silently. */
+        @JavascriptInterface
+        fun copyText(text: String): Boolean {
+            if (!fromFaro() || text.length > 10_000) return false
+            return try {
+                val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Faro", text))
+                true
+            } catch (e: Exception) { false }
+        }
+
         @JavascriptInterface
         fun saveFailed(reason: String) {
             runOnUiThread { Toast.makeText(this@FaroWebActivity, getString(R.string.download_failed), Toast.LENGTH_LONG).show() }

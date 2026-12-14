@@ -6610,6 +6610,33 @@ button.chat-title {
   font: 700 1.6rem/1 ui-monospace, SFMono-Regular, Menlo, monospace;
   letter-spacing: 0.12em;
   cursor: copy;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.connect-copied {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.connect-steps {
+  margin: 0;
+  padding-left: 1.3em;
+  text-align: left;
+  line-height: 1.5;
+}
+
+.connect-steps li + li {
+  margin-top: 6px;
+}
+
+.connect-steps code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--bg-raised);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  user-select: all;
+  -webkit-user-select: all;
 }
 
 .connect-ai select {

@@ -14,6 +14,7 @@ import { prefs as currentPrefs, setPrefs } from './prefs.ts';
 import type { EnterSends, StartView, TextSize, Theme } from './prefs.ts';
 import { fill, formatDate, languageChoice, setLanguageChoice, t } from './i18n.ts';
 import type { LanguageChoice } from './i18n.ts';
+import { copyText } from './copy.ts';
 
 function InviteCard({ invite }: { invite: Invite }) {
   const [copied, setCopied] = useState(false);
@@ -25,7 +26,8 @@ function InviteCard({ invite }: { invite: Invite }) {
   }, [invite.url]);
   const minutes = Math.max(1, Math.round((invite.expiresAt - Date.now()) / 60000));
   const copy = () => {
-    void navigator.clipboard.writeText(invite.code).then(() => {
+    void copyText(invite.code).then((ok) => {
+      if (!ok) return;
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     });

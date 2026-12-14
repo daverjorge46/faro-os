@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { copyText } from './copy.ts';
 import { fill, t } from './i18n.ts';
 
 export type ConnectRequest = <T>(method: string, params: Record<string, unknown>, timeoutMs?: number) => Promise<T>;
@@ -33,7 +34,7 @@ interface ModelChoice {
 }
 
 type KeyProvider = 'openai' | 'anthropic' | 'google';
-type View = { kind: 'pick' } | { kind: 'login' } | { kind: 'key'; provider: KeyProvider } | { kind: 'model' };
+type View = { kind: 'pick' } | { kind: 'login' } | { kind: 'key'; provider: KeyProvider } | { kind: 'claude' } | { kind: 'model' };
 
 /** The ChatGPT login that works when Faro runs on a server: a short code typed on any device. */
 const CHATGPT_DEVICE_LOGIN = 'openai/openai-device-code';
@@ -120,9 +121,17 @@ export function ConnectAI({
   }, [request]);
 
   const provider = useRef<Provider | undefined>(undefined);
+  const [codeCopied, setCodeCopied] = useState(false);
+  const copyCode = async (code: string) => setCodeCopied(await copyText(code));
+  const [claudeToken, setClaudeToken] = useState('');
 
   const chooseModel = useCallback(async () => {
-    const list = await configuredModels(request, provider.current);
+    // A new account's models can take a few seconds to show up while the engine reloads.
+    let list = await configuredModels(request, provider.current);
+    for (let i = 0; i < 6 && alive.current && !list.some((m) => provider.current && m.value.startsWith(`${provider.current}/`)); i++) {
+      await new Promise((done) => setTimeout(done, 1500));
+      list = await configuredModels(request, provider.current).catch(() => list);
+    }
     if (!alive.current) return;
     if (list.length === 0) {
       setError(t.connectNoModels);
@@ -204,6 +213,7 @@ export function ConnectAI({
   );
 
   const startLogin = async (authChoice: string, account: Provider) => {
+    setCodeCopied(false);
     setError('');
     setBusy(true);
     provider.current = account;
@@ -230,6 +240,24 @@ export function ConnectAI({
     setStep(null);
     setBusy(false);
     setView({ kind: 'pick' });
+  };
+
+  /** A Claude Pro/Max subscription: the token from `claude setup-token`, stored by Faro's engine plugin. */
+  const saveClaudeToken = async () => {
+    const token = claudeToken.replace(/\s+/g, '');
+    if (!token) return;
+    provider.current = 'anthropic';
+    setBusy(true);
+    setError('');
+    try {
+      await request('faro.claudeToken.set', { token, agentId }, 90_000);
+      setClaudeToken('');
+      await chooseModel();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t.connectFailed);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const saveKey = async (keyProvider: KeyProvider) => {
@@ -275,6 +303,10 @@ export function ConnectAI({
               <strong>{t.connectChatGPT}</strong>
               <span>{t.connectChatGPTHint}</span>
             </button>
+            <button type="button" onClick={() => setView({ kind: 'claude' })} disabled={busy}>
+              <strong>{t.connectClaude}</strong>
+              <span>{t.connectClaudeHint}</span>
+            </button>
             <button type="button" onClick={() => setView({ kind: 'key', provider: 'anthropic' })} disabled={busy}>
               <strong>{t.connectClaudeKey}</strong>
               <span>{t.connectClaudeKeyHint}</span>
@@ -301,19 +333,23 @@ export function ConnectAI({
               {step.deviceCode ? (
                 <>
                   <p>{t.connectCodeLead}</p>
-                  {step.externalUrl && (
-                    <a className="desk-write setup-link" href={step.externalUrl} target="_blank" rel="noopener noreferrer">
-                      {t.connectOpenSignIn}
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    className="connect-code"
-                    onClick={() => void navigator.clipboard?.writeText(step.deviceCode!.code).catch(() => undefined)}
-                    title={t.connectCopyCode}
-                  >
+                  <button type="button" className="connect-code" onClick={() => void copyCode(step.deviceCode!.code)} title={t.connectCopyCode}>
                     {step.deviceCode.code}
                   </button>
+                  <p className={`small ${codeCopied ? 'connect-copied' : 'muted'}`} role="status">
+                    {codeCopied ? t.connectCodeCopied : t.connectTapToCopy}
+                  </p>
+                  {step.externalUrl && (
+                    <a
+                      className="desk-write setup-link"
+                      href={step.externalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => void copyCode(step.deviceCode!.code)}
+                    >
+                      {t.connectCopyAndOpen}
+                    </a>
+                  )}
                   {step.deviceCode.expiresInMinutes && (
                     <p className="muted small">{fill(t.connectCodeExpires, { minutes: String(step.deviceCode.expiresInMinutes) })}</p>
                   )}
@@ -408,6 +444,47 @@ export function ConnectAI({
             {t.connectCancel}
           </button>
         </div>
+      )}
+
+      {view.kind === 'claude' && (
+        <form
+          className="connect-step"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveClaudeToken();
+          }}
+        >
+          <strong>{t.connectClaude}</strong>
+          <ol className="connect-steps">
+            <li>{t.connectClaudeStep1}</li>
+            <li>
+              {t.connectClaudeStep2} <code>claude setup-token</code>
+            </li>
+            <li>{t.connectClaudeStep3}</li>
+          </ol>
+          <label className="setup-field">
+            <span>{t.connectClaudeTokenLabel}</span>
+            <input
+              type="password"
+              value={claudeToken}
+              placeholder="sk-ant-oat01-…"
+              autoComplete="off"
+              onChange={(event) => setClaudeToken(event.target.value)}
+              disabled={busy}
+            />
+          </label>
+          <a className="muted small" href="https://docs.anthropic.com/en/docs/claude-code/setup" target="_blank" rel="noopener noreferrer">
+            {t.connectClaudeGetCode}
+          </a>
+          <div className="setup-choice">
+            <button type="button" onClick={() => setView({ kind: 'pick' })} disabled={busy}>
+              {t.setupBack}
+            </button>
+            <button type="submit" className="on" disabled={busy || !claudeToken.trim()}>
+              {busy ? t.profileSaving : t.connectSaveKey}
+            </button>
+          </div>
+        </form>
       )}
 
       {view.kind === 'key' && (

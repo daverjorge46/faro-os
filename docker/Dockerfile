@@ -90,6 +90,7 @@ COPY --from=build /src/core /opt/faro/core
 COPY --from=build /src/shell/dist /opt/faro/shell
 COPY root/faro-root.mjs root/faro-sudo.mjs /opt/faro/root/
 COPY skills /opt/faro/skills
+COPY engine-plugins /opt/faro/engine-plugins
 COPY install/templates/openclaw.json install/templates/migrate-engine-config.mjs install/templates/notes.mjs install/templates/skills-index.mjs install/templates/agent-notes.md /opt/faro/templates/
 COPY install/templates/faro-browser install/templates/faro-trash install/templates/faro-stt install/templates/faro-sudo /usr/local/bin/
 COPY docker/faro /usr/local/bin/faro

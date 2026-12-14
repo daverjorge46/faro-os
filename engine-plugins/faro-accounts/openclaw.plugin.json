@@ -1,0 +1,7 @@
+{
+  "id": "faro-accounts",
+  "name": "Faro accounts",
+  "description": "Lets Faro connect AI accounts the engine cannot start from an app: a Claude Pro/Max subscription token.",
+  "enabledByDefault": true,
+  "configSchema": { "type": "object", "additionalProperties": false, "properties": {} }
+}

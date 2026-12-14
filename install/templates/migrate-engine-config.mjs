@@ -74,6 +74,15 @@ ensure(desktop, 'host', { enabled: true, managed: true }, 'desktop.host');
 const plugins = ensure(config, 'plugins', {}, 'plugins');
 const entries = ensure(plugins, 'entries', {}, 'plugins.entries');
 ensure(entries, 'cua-computer', { enabled: true }, 'plugins.entries.cua-computer');
+// Faro's own engine plugin (engine-plugins/faro-accounts): connects a Claude Pro/Max subscription.
+const FARO_ACCOUNTS = '/opt/faro/engine-plugins/faro-accounts';
+const pluginLoad = ensure(plugins, 'load', {}, 'plugins.load');
+const pluginPaths = ensure(pluginLoad, 'paths', [], 'plugins.load.paths');
+if (Array.isArray(pluginPaths) && !pluginPaths.includes(FARO_ACCOUNTS)) {
+  pluginPaths.push(FARO_ACCOUNTS);
+  changes.push('plugins.load.paths (faro-accounts)');
+}
+ensure(entries, 'faro-accounts', { enabled: true }, 'plugins.entries.faro-accounts');
 // Old tool results (phone screens, pages, file listings) leave the agent's context once the
 // prompt cache has expired: replies stay fast in long conversations, and nothing the owner
 // said is lost.

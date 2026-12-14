@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { saveNames } from './api.ts';
 import type { SystemState } from './api.ts';
 import { fill, t } from './i18n.ts';
+import { copyText } from './copy.ts';
 
 interface Build {
   state: 'none' | 'needs-licence' | 'building' | 'ready' | 'failed' | 'stuck' | 'unavailable';
@@ -237,7 +238,7 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
                 <p className="muted small">{android ? t.fpLinkHintPhone : t.fpLinkHintDesk}</p>
                 <div className="profile-inline">
                   <input readOnly value={link.link} onFocus={(e) => e.target.select()} aria-label={t.fpLinkQr} />
-                  <button type="button" className="desk-toggle" onClick={() => void navigator.clipboard?.writeText(link.link).then(() => setCopied(true), () => undefined)}>
+                  <button type="button" className="desk-toggle" onClick={() => void copyText(link.link).then(setCopied)}>
                     {copied ? '✓' : t.phonesCopy}
                   </button>
                 </div>
