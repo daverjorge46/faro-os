@@ -29,6 +29,7 @@ interface ModelChoice {
   value: string;
   label: string;
   preferred: boolean;
+  recommended: boolean;
 }
 
 type KeyProvider = 'openai' | 'anthropic' | 'google';
@@ -36,6 +37,18 @@ type View = { kind: 'pick' } | { kind: 'login' } | { kind: 'key'; provider: KeyP
 
 /** The ChatGPT login that works when Faro runs on a server: a short code typed on any device. */
 const CHATGPT_DEVICE_LOGIN = 'openai/openai-device-code';
+
+/**
+ * The model each account is best with, shown first and already chosen after connecting.
+ * These follow the engine's own defaults (OPENAI_CODEX_DEFAULT_MODEL, ANTHROPIC_API_DEFAULT_MODEL_REF);
+ * if a newer engine drops one, the engine's own "recommended" flag decides instead.
+ */
+const RECOMMENDED: Record<string, string> = {
+  openai: 'openai/gpt-6-astra',
+  anthropic: 'anthropic/claude-opus-5-5',
+};
+
+type Provider = 'openai' | 'anthropic' | 'google';
 
 const KEY_PAGES: Record<KeyProvider, string> = {
   openai: 'https://platform.openai.com/api-keys',
@@ -46,19 +59,28 @@ const KEY_PAGES: Record<KeyProvider, string> = {
 const newSessionId = () =>
   typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `faro-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-async function configuredModels(request: ConnectRequest): Promise<ModelChoice[]> {
+async function configuredModels(request: ConnectRequest, provider?: Provider): Promise<ModelChoice[]> {
   const list = await request<{ models?: Array<Record<string, unknown>> }>('models.list', {});
   const out: ModelChoice[] = [];
   for (const m of list.models ?? []) {
     const tags = Array.isArray(m.tags) ? m.tags.map(String) : [];
     if (m.available === false || !tags.includes('configured')) continue;
+    const value = `${String(m.provider ?? '')}/${String(m.id)}`;
     out.push({
-      value: `${String(m.provider ?? '')}/${String(m.id)}`,
+      value,
       label: String(m.name ?? m.id),
       preferred: m.recommended === true || tags.includes('default'),
+      recommended: Object.values(RECOMMENDED).includes(value),
     });
   }
-  return out.sort((a, b) => Number(b.preferred) - Number(a.preferred));
+  // The account just connected first, its recommended model on top; then the rest.
+  const mine = (c: ModelChoice) => (provider && c.value.startsWith(`${provider}/`) ? 1 : 0);
+  const rank = (c: ModelChoice) => mine(c) * 4 + Number(c.recommended) * 2 + Number(c.preferred);
+  const sorted = out.sort((a, b) => rank(b) - rank(a));
+  // If the engine no longer offers the model we know, its own pick for this account is the recommended one.
+  const top = sorted[0];
+  if (top && provider && mine(top) && !top.recommended && top.preferred) top.recommended = true;
+  return sorted;
 }
 
 /**
@@ -97,8 +119,10 @@ export function ConnectAI({
     };
   }, [request]);
 
+  const provider = useRef<Provider | undefined>(undefined);
+
   const chooseModel = useCallback(async () => {
-    const list = await configuredModels(request);
+    const list = await configuredModels(request, provider.current);
     if (!alive.current) return;
     if (list.length === 0) {
       setError(t.connectNoModels);
@@ -179,15 +203,16 @@ export function ConnectAI({
     [request, chooseModel],
   );
 
-  const startChatGPT = async () => {
+  const startLogin = async (authChoice: string, account: Provider) => {
     setError('');
     setBusy(true);
+    provider.current = account;
     const sessionId = newSessionId();
     session.current = sessionId;
     setView({ kind: 'login' });
     setStep(null);
     try {
-      await request('models.authLogin', { sessionId, authChoice: CHATGPT_DEVICE_LOGIN, agentId });
+      await request('models.authLogin', { sessionId, authChoice, agentId });
     } catch (e) {
       session.current = null;
       setBusy(false);
@@ -207,13 +232,14 @@ export function ConnectAI({
     setView({ kind: 'pick' });
   };
 
-  const saveKey = async (provider: KeyProvider) => {
+  const saveKey = async (keyProvider: KeyProvider) => {
+    provider.current = keyProvider;
     const apiKey = key.trim();
     if (!apiKey) return;
     setBusy(true);
     setError('');
     try {
-      await request('models.authSetApiKey', { provider, apiKey, agentId });
+      await request('models.authSetApiKey', { provider: keyProvider, apiKey, agentId });
       setKey('');
       await chooseModel();
     } catch (e) {
@@ -245,7 +271,7 @@ export function ConnectAI({
       {view.kind === 'pick' && (
         <>
           <div className="setup-tones">
-            <button type="button" onClick={() => void startChatGPT()} disabled={busy}>
+            <button type="button" onClick={() => void startLogin(CHATGPT_DEVICE_LOGIN, 'openai')} disabled={busy}>
               <strong>{t.connectChatGPT}</strong>
               <span>{t.connectChatGPTHint}</span>
             </button>
@@ -418,7 +444,7 @@ export function ConnectAI({
             <select value={model} onChange={(event) => setModel(event.target.value)} disabled={busy}>
               {models.map((m) => (
                 <option key={m.value} value={m.value}>
-                  {m.label}
+                  {m.recommended ? fill(t.connectRecommended, { model: m.label }) : m.label}
                 </option>
               ))}
             </select>
