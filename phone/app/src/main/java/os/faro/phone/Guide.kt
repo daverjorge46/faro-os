@@ -65,8 +65,8 @@ class Guide(private val context: Context) {
             textSize = 22f
             gravity = Gravity.CENTER
             setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(if (primary) Style.ON_LAMP else Style.TEXT)
-            background = if (primary) Style.lampGradient(context, 999f) else Style.rounded(context, Style.SUNKEN, 999f, Style.LINE)
+            setTextColor(if (primary) Style.ON_BRAND else Style.TEXT)
+            background = if (primary) Style.brandFill(context, 999f) else Style.rounded(context, Style.SUNKEN, 999f, Style.LINE)
             minHeight = dp(64f)
             isClickable = true
             setOnClickListener { endAsk(value) }

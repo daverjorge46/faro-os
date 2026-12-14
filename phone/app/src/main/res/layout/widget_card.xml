@@ -34,7 +34,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#FFF4F6FB"
+                android:textColor="#FFECEFF5"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
@@ -52,7 +52,7 @@
                 android:id="@+id/widget_when"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="#FF8B93A7"
+                android:textColor="#FF9AA4BA"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -64,7 +64,7 @@
             android:background="@drawable/widget_orb_button"
             android:padding="8dp"
             android:src="@drawable/ic_power"
-            android:tint="#FFF85149" />
+            android:tint="#FFFF6B6B" />
     </LinearLayout>
 
     <LinearLayout

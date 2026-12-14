@@ -12,35 +12,53 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Faro OS's look (shell/src/styles.css): lamp orange, soft cards, light or dark like the phone. */
+/**
+ * The YoYoClaw · Faro design system (the same tokens as Faro's styles.css): ink, YoYoClaw orange
+ * (BRAND) for actions, amber (LAMP) for the lighthouse light, light or dark like the phone.
+ */
 object Style {
-    var BG = 0xFF0B0F1A.toInt()
-    var RAISED = 0xFF131929.toInt()
-    var SUNKEN = 0xFF080B14.toInt()
-    var LINE = 0xFF232B40.toInt()
-    var TEXT = 0xFFE9EDF6.toInt()
-    var MUTED = 0xFF8E98B0.toInt()
+    var BG = 0xFF0B0F17.toInt()
+    var RAISED = 0xFF121826.toInt()
+    var SUNKEN = 0xFF080B12.toInt()
+    var LINE = 0xFF263048.toInt()
+    var LINE_STRONG = 0xFF3A4560.toInt()
+    var TEXT = 0xFFECEFF5.toInt()
+    var MUTED = 0xFF9AA4BA.toInt()
+    var BRAND = 0xFFFF7A1A.toInt()
+    var ON_BRAND = 0xFF1A0E04.toInt()
     var LAMP = 0xFFFFB547.toInt()
     var LAMP_HOT = 0xFFFFF3D6.toInt()
-    var EMBER = 0xFFFF7A59.toInt()
-    var ON_LAMP = 0xFF1A1204.toInt()
+    var EMBER = 0xFFFF7A1A.toInt()
+    var ON_LAMP = 0xFF1A1206.toInt()
     var DANGER = 0xFFFF6B6B.toInt()
-    var OK = 0xFF56D39B.toInt()
+    var OK = 0xFF4CC38A.toInt()
+    var WARNING = 0xFFF5B23D.toInt()
     var dark = true
         private set
+
+    /** The dark tokens, for what is always dark whatever the phone's mode (widgets, the bubble). */
+    object Dark {
+        val SURFACE = 0xFF121826.toInt()
+        val TEXT = 0xFFECEFF5.toInt()
+        val MUTED = 0xFF9AA4BA.toInt()
+        val OK = 0xFF4CC38A.toInt()
+        val DANGER = 0xFFFF6B6B.toInt()
+    }
 
     /** Takes the phone's light or dark mode, as Faro itself does. */
     fun follow(c: Context) {
         val night = (c.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         dark = night
         if (night) {
-            BG = 0xFF0B0F1A.toInt(); RAISED = 0xFF131929.toInt(); SUNKEN = 0xFF080B14.toInt(); LINE = 0xFF232B40.toInt()
-            TEXT = 0xFFE9EDF6.toInt(); MUTED = 0xFF8E98B0.toInt(); LAMP = 0xFFFFB547.toInt(); LAMP_HOT = 0xFFFFF3D6.toInt()
-            EMBER = 0xFFFF7A59.toInt(); ON_LAMP = 0xFF1A1204.toInt(); DANGER = 0xFFFF6B6B.toInt(); OK = 0xFF56D39B.toInt()
+            BG = 0xFF0B0F17.toInt(); RAISED = 0xFF121826.toInt(); SUNKEN = 0xFF080B12.toInt(); LINE = 0xFF263048.toInt(); LINE_STRONG = 0xFF3A4560.toInt()
+            TEXT = 0xFFECEFF5.toInt(); MUTED = 0xFF9AA4BA.toInt(); BRAND = 0xFFFF7A1A.toInt(); ON_BRAND = 0xFF1A0E04.toInt()
+            LAMP = 0xFFFFB547.toInt(); LAMP_HOT = 0xFFFFF3D6.toInt(); EMBER = 0xFFFF7A1A.toInt(); ON_LAMP = 0xFF1A1206.toInt()
+            DANGER = 0xFFFF6B6B.toInt(); OK = 0xFF4CC38A.toInt(); WARNING = 0xFFF5B23D.toInt()
         } else {
-            BG = 0xFFF7F5F0.toInt(); RAISED = 0xFFFFFFFF.toInt(); SUNKEN = 0xFFEFECE4.toInt(); LINE = 0xFFE1DCCF.toInt()
-            TEXT = 0xFF1B1F2B.toInt(); MUTED = 0xFF677086.toInt(); LAMP = 0xFFE8890C.toInt(); LAMP_HOT = 0xFFFFF1CF.toInt()
-            EMBER = 0xFFE2553A.toInt(); ON_LAMP = 0xFFFFFFFF.toInt(); DANGER = 0xFFC93A3A.toInt(); OK = 0xFF1F9D68.toInt()
+            BG = 0xFFF7F5F0.toInt(); RAISED = 0xFFFFFFFF.toInt(); SUNKEN = 0xFFEFECE4.toInt(); LINE = 0xFFE2DDD2.toInt(); LINE_STRONG = 0xFFC9C2B2.toInt()
+            TEXT = 0xFF1B1F2B.toInt(); MUTED = 0xFF626B80.toInt(); BRAND = 0xFFC2410C.toInt(); ON_BRAND = 0xFFFFFFFF.toInt()
+            LAMP = 0xFF9A5B00.toInt(); LAMP_HOT = 0xFFFFF1CF.toInt(); EMBER = 0xFFC2410C.toInt(); ON_LAMP = 0xFFFFFFFF.toInt()
+            DANGER = 0xFFC0362F.toInt(); OK = 0xFF1F7A52.toInt(); WARNING = 0xFF9A5B00.toInt()
         }
     }
 
@@ -52,8 +70,8 @@ object Style {
         if (stroke != null) setStroke(dp(c, 1f), stroke)
     }
 
-    fun lampGradient(c: Context, radius: Float): GradientDrawable =
-        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(LAMP, EMBER)).apply { cornerRadius = dp(c, radius).toFloat() }
+    /** The main action's fill: flat YoYoClaw orange (the old amber gradient is retired). */
+    fun brandFill(c: Context, radius: Float): GradientDrawable = rounded(c, BRAND, radius)
 
     private fun ripple(c: Context, content: GradientDrawable, radius: Float) =
         RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), content, rounded(c, 0xFFFFFFFF.toInt(), radius))
@@ -62,7 +80,7 @@ object Style {
         orientation = LinearLayout.VERTICAL
         val pad = dp(c, 16f)
         setPadding(pad, pad, pad, pad)
-        background = rounded(c, RAISED, 18f, LINE)
+        background = rounded(c, RAISED, 14f, LINE)
         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(c, 14f) }
     }
 
@@ -81,7 +99,7 @@ object Style {
         setLineSpacing(0f, 1.2f)
     }
 
-    /** primary: the lamp gradient; quiet: a sunken pill; danger: red text on a sunken pill. */
+    /** primary: flat brand orange; quiet: a sunken pill; danger: red text on a sunken pill. */
     fun button(c: Context, label: String, kind: String = "quiet", onClick: () -> Unit): TextView = TextView(c).apply {
         text = label
         textSize = 14f
@@ -91,8 +109,8 @@ object Style {
         val padV = dp(c, 11f)
         setPadding(padH, padV, padH, padV)
         when (kind) {
-            "primary" -> { setTextColor(ON_LAMP); background = ripple(c, lampGradient(c, 999f), 999f) }
-            "danger" -> { setTextColor(DANGER); background = ripple(c, rounded(c, SUNKEN, 999f, LINE), 999f) }
+            "primary" -> { setTextColor(ON_BRAND); background = ripple(c, brandFill(c, 999f), 999f) }
+            "danger" -> { setTextColor(DANGER); background = ripple(c, rounded(c, SUNKEN, 999f, LINE_STRONG), 999f) }
             else -> { setTextColor(TEXT); background = ripple(c, rounded(c, SUNKEN, 999f, LINE), 999f) }
         }
         isClickable = true
@@ -109,8 +127,8 @@ object Style {
         val size = dp(c, sizeDp)
         val pad = (size * 0.26f).toInt()
         setPadding(pad, pad, pad, pad)
-        imageTintList = ColorStateList.valueOf(if (primary) ON_LAMP else LAMP)
-        background = ripple(c, if (primary) lampGradient(c, 999f) else rounded(c, SUNKEN, 999f, LINE), 999f)
+        imageTintList = ColorStateList.valueOf(if (primary) ON_BRAND else LAMP)
+        background = ripple(c, if (primary) brandFill(c, 999f) else rounded(c, SUNKEN, 999f, LINE_STRONG), 999f)
         isClickable = true
         setOnClickListener { onClick() }
         layoutParams = LinearLayout.LayoutParams(size, size)

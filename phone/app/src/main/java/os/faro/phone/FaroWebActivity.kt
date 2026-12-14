@@ -58,7 +58,7 @@ class FaroWebActivity : Activity() {
         receiving = true
         // The bars take Faro's own background, light or dark, as in the installed web app.
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val bar = if (night) Style.BG else 0xFFF7F5F0.toInt()
+        val bar = if (night) Style.BG else 0xFFF7F5F0.toInt() /* light bg token */
         window.statusBarColor = bar
         window.navigationBarColor = bar
         if (android.os.Build.VERSION.SDK_INT >= 30) {

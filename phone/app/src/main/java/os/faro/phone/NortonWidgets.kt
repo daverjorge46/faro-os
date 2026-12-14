@@ -57,7 +57,7 @@ object NortonWidgets {
 
     private fun ring(look: Look): Int = when (look) {
         Look.READY -> Style.LAMP
-        Look.CALL -> 0xFF3FB950.toInt()
+        Look.CALL -> Style.Dark.OK
         Look.OFFLINE, Look.OFF -> Style.MUTED
     }
 
@@ -142,7 +142,7 @@ object NortonWidgets {
     /** The ⏻ button on every widget: off stops everything on the phone, on brings it back. */
     private fun RemoteViews.power(c: Context, look: Look, code: Int) {
         setViewVisibility(R.id.widget_power, if (look == Look.OFFLINE) View.GONE else View.VISIBLE)
-        setInt(R.id.widget_power, "setColorFilter", if (look == Look.OFF) 0xFF3FB950.toInt() else 0xFFF85149.toInt())
+        setInt(R.id.widget_power, "setColorFilter", if (look == Look.OFF) Style.Dark.OK else Style.Dark.DANGER)
         setContentDescription(R.id.widget_power, c.getString(if (look == Look.OFF) R.string.power_turn_on else R.string.power_turn_off, agent(c)))
         setOnClickPendingIntent(R.id.widget_power, Power.toggleIntent(c, code))
     }

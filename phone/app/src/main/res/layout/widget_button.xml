@@ -18,5 +18,5 @@
         android:background="@drawable/widget_orb_button"
         android:padding="6dp"
         android:src="@drawable/ic_power"
-        android:tint="#FFF85149" />
+        android:tint="#FFFF6B6B" />
 </FrameLayout>

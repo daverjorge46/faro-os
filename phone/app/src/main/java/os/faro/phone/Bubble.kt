@@ -155,7 +155,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
                 setColor(0xE6131929.toInt())
-                setStroke(dp(2f), 0xFFFF6B6B.toInt())
+                setStroke(dp(2f), Style.Dark.DANGER)
             }
             contentDescription = service.getString(R.string.bubble_drop_here)
         }
@@ -363,7 +363,7 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         }
         val maxText = minOf(metrics.widthPixels - dp(48f), dp(280f))
         lineView = TextView(service).apply {
-            setTextColor(0xFFD4DAE8.toInt())
+            setTextColor(Style.Dark.TEXT)
             textSize = 14f
             maxLines = 3
             maxWidth = maxText

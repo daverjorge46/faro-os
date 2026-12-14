@@ -199,4 +199,6 @@
     <string name="widget_off_short">%1$s is off</string>
     <string name="bubble_hidden">Bubble hidden: you are still talking with %1$s. It comes back with the next call.</string>
     <string name="bubble_drop_here">Drop here to hide the bubble</string>
+    <string name="more_settings">More settings</string>
+    <string name="fewer_settings">Fewer settings</string>
 </resources>

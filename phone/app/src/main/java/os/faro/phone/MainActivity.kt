@@ -439,8 +439,12 @@ class MainActivity : Activity() {
             }
         }
 
+        // Everything else waits behind "More settings": the screen shows status, Open Faro, Turn off,
+        // the call and phone control; the voice details, the wake phrase, the car and unlinking are a tap away.
+        val advanced = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+
         // Voice
-        val voice = section(root, getString(R.string.voice_title).uppercase())
+        val voice = section(advanced, getString(R.string.voice_title).uppercase())
         speakSwitch = switch { Prefs.setVoice(c, it) }
         row(voice, getString(R.string.row_speak), end = speakSwitch) { Prefs.setVoice(c, !Prefs.voice(c)) }
         langValue = value()
@@ -474,22 +478,33 @@ class MainActivity : Activity() {
         pausedSwitch = switch { if (it != Power.isOff(c)) Power.set(c, it, announce = false) }
         pausedRow = row(control, getString(R.string.row_paused), getString(R.string.row_paused_sub), pausedSwitch) { Power.set(c, !Power.isOff(c), announce = false); refresh() }
 
+        val moreButton = Style.button(c, getString(R.string.more_settings) + "  ▾") {}.apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Style.dp(c, 22f) }
+        }
+        moreButton.setOnClickListener {
+            val open = advanced.visibility != View.VISIBLE
+            advanced.visibility = if (open) View.VISIBLE else View.GONE
+            moreButton.text = getString(if (open) R.string.fewer_settings else R.string.more_settings) + if (open) "  ▴" else "  ▾"
+        }
+        root.addView(moreButton)
+        root.addView(advanced)
+
         // The wake phrase: in the simple view, saying it starts a call.
-        val wake = section(root, getString(R.string.sec_wake).uppercase())
+        val wake = section(advanced, getString(R.string.sec_wake).uppercase())
         wakeSwitch = switch { Prefs.setWakeOn(c, it); WakeService.sync(c) }
         row(wake, getString(R.string.row_wake), getString(R.string.row_wake_sub), wakeSwitch) { Prefs.setWakeOn(c, !Prefs.wakeOn(c)); WakeService.sync(c); refresh() }
         wakeValue = value()
         row(wake, getString(R.string.row_wake_phrase), null, wakeValue) { editWakePhrase() }
 
         // Car tablet: Faro as its home screen, apps beside Faro.
-        val car = section(root, getString(R.string.sec_car).uppercase())
+        val car = section(advanced, getString(R.string.sec_car).uppercase())
         homeValue = value()
         row(car, getString(R.string.row_car_home), getString(R.string.row_car_home_sub), homeValue) { chooseHome() }
         splitSwitch = switch { Prefs.setSplitApps(c, it) }
         row(car, getString(R.string.row_split), getString(R.string.row_split_sub), splitSwitch) { Prefs.setSplitApps(c, !Prefs.splitApps(c)) }
 
         // Unlink, apart, in red.
-        val danger = section(root, "")
+        val danger = section(advanced, "")
         unlinkRow = row(danger, getString(R.string.unlink), labelColor = Style.DANGER) {
             android.app.AlertDialog.Builder(c)
                 .setMessage(getString(R.string.unlink_confirm))
