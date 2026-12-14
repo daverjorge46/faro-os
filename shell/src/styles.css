@@ -7041,3 +7041,124 @@ button.chat-title {
   background: #3fb950;
   color: #05140a;
 }
+
+/* One button updates everything (UpdateAll.tsx). */
+.update-banner {
+  position: fixed;
+  left: 50%;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--lamp);
+  border-radius: 999px;
+  background: var(--surface, #111827);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+  font-size: 0.95rem;
+  transform: translateX(-50%);
+}
+.update-banner-go {
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--lamp);
+  color: #1a1206;
+  font-weight: 700;
+}
+.update-banner-later {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 1.2rem;
+}
+.update-flow {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(5, 7, 12, 0.97);
+  color: var(--text);
+}
+.update-flow-card {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: min(100%, 420px);
+  text-align: center;
+}
+.update-flow-card h2 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+.update-flow-card p {
+  margin: 0;
+  line-height: 1.45;
+}
+.update-flow-ok {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 999px;
+  background: rgba(63, 185, 80, 0.16);
+  color: #56d364;
+  font-size: 3rem;
+  font-weight: 700;
+}
+.update-flow-steps {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.update-flow-steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line, #2c3650);
+  border-radius: 14px;
+  color: var(--muted);
+}
+.update-flow-steps li span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.update-flow-steps li.now {
+  border-color: var(--lamp);
+  color: var(--text);
+}
+.update-flow-steps li.now span {
+  color: var(--lamp);
+  animation: update-pulse 1.2s ease-in-out infinite;
+}
+.update-flow-steps li.done {
+  color: #56d364;
+}
+@keyframes update-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .update-flow-steps li.now span {
+    animation: none;
+  }
+}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { UpdateBanner, UpdateFlow } from './UpdateAll.tsx';
 import { getState, logout } from './api.ts';
 import type { SystemState } from './api.ts';
 import { AuthScreen } from './Auth.tsx';
@@ -65,6 +66,8 @@ function Control({ state, onStateChange, onSignedOut }: { state: SystemState; on
     return (
       <>
         <Chat state={state} onStateChange={onStateChange} pendingApprovals={root?.pending.length ?? 0} />
+        <UpdateBanner admin={state.admin} />
+        <UpdateFlow admin={state.admin} agent={state.agentName} />
         <RootApproval requests={root?.pending ?? []} agentName={state.agentName} onAnswered={refreshRoot} />
       </>
     );
@@ -84,6 +87,7 @@ function Control({ state, onStateChange, onSignedOut }: { state: SystemState; on
         onSignOut={() => void logout().finally(onSignedOut)}
       />
       <RootApproval requests={root?.pending ?? []} agentName={state.agentName} onAnswered={refreshRoot} />
+      <UpdateFlow admin={state.admin} agent={state.agentName} />
     </main>
   );
 }

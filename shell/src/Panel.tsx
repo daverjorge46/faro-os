@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { startUpdate, useUpdatesAvailable } from './UpdateAll.tsx';
 import type { FormEvent } from 'react';
 import qrcode from 'qrcode-generator';
 import { PhonesSection } from './Phones.tsx';
-import { applyUpdate, checkUpdate, restartEngine, createInvite, formatCommand, getBrain, getHub, getPeople, listDevices, removePerson, removeDevice, removeRootRule, saveNames, setRootTrust } from './api.ts';
+import { checkUpdate, restartEngine, createInvite, formatCommand, getBrain, getHub, getPeople, listDevices, removePerson, removeDevice, removeRootRule, saveNames, setRootTrust } from './api.ts';
 import type { BrainStatus, Device, HubState, Invite, PeopleState, RootState, SystemState, UpdateStatus } from './api.ts';
 import { BrainSection } from './Brain.tsx';
 import { AskSection, VaultSection } from './Hub.tsx';
@@ -109,6 +110,8 @@ export type PanelSection = 'menu' | 'ask' | 'brain' | 'vault' | 'people' | 'fami
 
 function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | null; onChange: (next: UpdateStatus) => void; onError: (cause: unknown) => void }) {
   const [busy, setBusy] = useState(false);
+  // One button updates Faro and, inside the app, Faro Phone too (UpdateAll.tsx).
+  const all = useUpdatesAvailable(true);
   const run = (action: () => Promise<UpdateStatus>) => {
     setBusy(true);
     action()
@@ -177,12 +180,13 @@ function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | n
           <pre className="command">{`cd faro-os && git pull\nsudo ./install/install.sh --domain ${location.hostname}`}</pre>
         </>
       )}
-      {!update.managedBy && <div className="approval-actions">
+      {all.phoneUpdate && <p className="small fp-update">{t.updateAllAvailable}</p>}
+      {(!update.managedBy || all.phoneUpdate) && <div className="approval-actions">
         <button className="button" disabled={busy || !update.installed} onClick={() => run(checkUpdate)}>
           {t.updateCheck}
         </button>
-        <button className="button primary" disabled={busy || !update.available || !update.canUpdate} onClick={() => confirm(t.updateConfirm) && run(applyUpdate)}>
-          {t.updateNow}
+        <button className="button primary" disabled={busy || !all.any} onClick={startUpdate}>
+          {t.updateAllButton}
         </button>
       </div>}
     </section>
