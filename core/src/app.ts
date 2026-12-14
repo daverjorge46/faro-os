@@ -122,7 +122,21 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   /** Devices that just confirmed the owner's passkey may open documents for a few minutes. */
   const documentsUnlocked = new Map<string, number>();
   const DOCUMENTS_UNLOCK_MS = 5 * 60_000;
-  const brain = new Brain({ store, dataDir: config.dataDir, agentSkillsDir: config.agentSkillsDir, defaultSkillsDir: config.defaultSkillsDir, author: { name: 'Faro OS', email: `faro@${config.rpId}` }, ...options.brain });
+  const brain = new Brain({
+    store,
+    dataDir: config.dataDir,
+    agentSkillsDir: config.agentSkillsDir,
+    defaultSkillsDir: config.defaultSkillsDir,
+    author: { name: 'Faro OS', email: `faro@${config.rpId}` },
+    // Built here, the app wears the agent's name; the one published for hosted Faros is "YoYoClaw".
+    about: () => ({
+      agent: store.getMeta('agent_name') ?? config.defaultAgentName,
+      system: store.getMeta('system_name') ?? config.defaultSystemName,
+      phoneApp: config.phoneApp && config.managedBy ? 'YoYoClaw' : (store.getMeta('agent_name') ?? config.defaultAgentName),
+      address: `${config.origin}/faro/`,
+    }),
+    ...options.brain,
+  });
   brain.exportSkills();
   void brain.start().catch(() => undefined);
   const router = new TaskRouter({ config, store, vault, fetch: options.fetch, brain });
@@ -508,6 +522,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       if (firstDevice) {
         store.setMeta('system_name', cleanName(body.systemName, config.defaultSystemName));
         store.setMeta('agent_name', cleanName(body.agentName, config.defaultAgentName));
+        brain.exportAboutSkill();
       }
       startSession(res, credential.id);
       return sendJson(res, 200, { ok: true, firstDevice });
@@ -779,6 +794,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       const body = await readJson(req);
       if (body.systemName !== undefined) store.setMeta('system_name', cleanName(body.systemName, systemName()));
       if (body.agentName !== undefined) store.setMeta('agent_name', cleanName(body.agentName, agentName()));
+      brain.exportAboutSkill();
       if (body.engineDevices === true) store.setMeta('engine_devices', 'on');
       if (body.engineDevices === false) store.deleteMeta('engine_devices');
       if (body.setupDone === true) store.setMeta('setup_done', String(Date.now()));

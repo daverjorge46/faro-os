@@ -33,6 +33,7 @@ const BRAIN_SKILL = 'faro-brain';
 const CHAT_SKILL = 'faro-chat';
 const CLOUD_SKILL = 'faro-cloud';
 const PHONE_SKILL = 'faro-phone';
+const ABOUT_SKILL = 'faro-about';
 /** Where faro-core listens for the agent's phone commands (see phone.ts). */
 const PHONE_SOCKET = '/var/lib/faro-inbox/phone.sock';
 const AGENT_SKILL_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,80}$/;
@@ -76,6 +77,15 @@ export interface BrainStatus {
   agentSkills: string[];
 }
 
+export interface AboutNames {
+  agent: string;
+  system: string;
+  /** What the Faro Phone app is called on the owner's phone (its launcher label). */
+  phoneApp: string;
+  /** Where Faro opens, e.g. https://faro.example.com/faro/. */
+  address: string;
+}
+
 export interface BrainOptions {
   store: Store;
   dataDir: string;
@@ -85,6 +95,8 @@ export interface BrainOptions {
   defaultSkillsDir?: string;
   /** Git author for commits made from Faro. */
   author: { name: string; email: string };
+  /** The names the agent must know (its own, the apps', the address): for the about skill. */
+  about?: () => AboutNames;
   /** Tests point this at a local repository; in production it is GitHub over SSH. */
   remoteUrl?: (repo: string) => string;
   /** Tests replace key generation, which needs ssh-keygen. */
@@ -118,9 +130,11 @@ export class Brain {
   private readonly generateKey: (keyFile: string) => Promise<void>;
   /** One Git operation at a time: they share an index and a working tree. */
   private queue: Promise<unknown> = Promise.resolve();
+  private readonly about?: () => AboutNames;
 
   constructor(options: BrainOptions) {
     this.store = options.store;
+    this.about = options.about;
     this.home = options.dataDir;
     this.agentSkillsDir = options.agentSkillsDir ?? '';
     this.defaultSkillsDir = options.defaultSkillsDir ?? '';
@@ -389,7 +403,7 @@ export class Brain {
   agentSkills(): string[] {
     if (!this.agentSkillsDir) return [];
     try {
-      return fs.readdirSync(this.agentSkillsDir).filter((name) => AGENT_SKILL_NAME.test(name) && name !== BRAIN_SKILL && name !== CHAT_SKILL && name !== CLOUD_SKILL && name !== PHONE_SKILL).sort();
+      return fs.readdirSync(this.agentSkillsDir).filter((name) => AGENT_SKILL_NAME.test(name) && name !== BRAIN_SKILL && name !== CHAT_SKILL && name !== CLOUD_SKILL && name !== PHONE_SKILL && name !== ABOUT_SKILL).sort();
     } catch {
       return [];
     }
@@ -435,7 +449,7 @@ export class Brain {
       if (!fs.existsSync(root)) continue;
       for (const name of fs.readdirSync(root).sort()) {
         const from = path.join(root, name);
-        if (!AGENT_SKILL_NAME.test(name) || name === BRAIN_SKILL || name === CHAT_SKILL || name === CLOUD_SKILL || name === PHONE_SKILL || !fs.lstatSync(from).isDirectory()) continue;
+        if (!AGENT_SKILL_NAME.test(name) || name === BRAIN_SKILL || name === CHAT_SKILL || name === CLOUD_SKILL || name === PHONE_SKILL || name === ABOUT_SKILL || !fs.lstatSync(from).isDirectory()) continue;
         const manifest = path.join(from, 'SKILL.md');
         if (!fs.existsSync(manifest) || !fs.lstatSync(manifest).isFile()) continue;
         chosen.set(name, from);
@@ -457,6 +471,46 @@ export class Brain {
     this.exportChatSkill();
     this.exportCloudSkill();
     this.exportPhoneSkill();
+    this.exportAboutSkill();
+  }
+
+  /**
+   * The words the owner uses for Faro, the agent and the apps, so "open Faro", "open Norton" or
+   * "open our app" mean something to the agent. Written again when a name changes.
+   */
+  exportAboutSkill(): void {
+    if (!this.agentSkillsDir || !this.about) return;
+    const n = this.about();
+    const root = path.join(this.agentSkillsDir, ABOUT_SKILL);
+    const manifest = [
+      '---',
+      `name: ${ABOUT_SKILL}`,
+      `description: Who and what the owner means by Faro, ${n.agent}, Faro Phone, "the app" or "our app", and how to open each. Read it whenever the owner names one of them or asks you to open, show or use "the app".`,
+      '---',
+      '',
+      '# The names the owner uses',
+      '',
+      `- **You are ${n.agent}.** That is your name, and the name the owner calls you by. Your identity is in IDENTITY.md and SOUL.md.`,
+      '- **The owner** is described in USER.md (their name and how they want to be called): use that name, and read USER.md when you are unsure.',
+      `- **Faro** is the app the owner uses to talk to you: chat, the simple view, calls, Plans, Library, Settings. It opens at ${n.address} in a browser, as an app installed on the phone's home screen, and inside Faro Phone. The owner may also call it "${n.system}", "the app", "our app" or "la app".`,
+      `- **Faro Phone** is the Android app that lets you use the owner's phone (open apps, tap, type) and lets them call you. On their phone its icon is labelled **${n.phoneApp}** (package \`os.faro.phone\`). It opens Faro inside it.`,
+      '- **YoYoClaw** is the service that hosts this private server (only where the owner has a YoYoClaw account). **OpenClaw** is the engine you run on; the owner rarely needs to hear that name.',
+      '',
+      '# What "open it" means',
+      '',
+      `- "Open Faro", "open ${n.agent}", "open ${n.phoneApp}", "open the app", "open our app", "abre Faro", "abre la app": on the phone, open Faro Phone with \`faro-phone open "${n.phoneApp}"\` (or its package \`os.faro.phone\`). It shows Faro.`,
+      '- If no phone is connected, say Faro is already where they are talking to you, or give the address above.',
+      '- "Show me my documents" opens the vault inside Faro: answer with `[Mis documentos](#documents)`.',
+      '- Never open the OpenClaw app or the engine\'s own pages for any of these.',
+      '',
+    ].join('\n');
+    try {
+      fs.mkdirSync(root, { recursive: true, mode: 0o750 });
+      fs.writeFileSync(path.join(root, 'SKILL.md'), manifest);
+      fs.chmodSync(path.join(root, 'SKILL.md'), 0o640);
+    } catch {
+      /* the skills folder is not writable in this setup */
+    }
   }
 
   private exportChatSkill(): void {
