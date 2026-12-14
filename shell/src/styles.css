@@ -794,7 +794,8 @@ h4 {
 }
 
 .approval-scrim {
-  z-index: 20;
+  /* Above the simple and car views too: an approval must always be seen. */
+  z-index: 120;
   align-items: center;
   justify-content: center;
   padding: 20px;
@@ -7161,4 +7162,41 @@ button.chat-title {
   .update-flow-steps li.now span {
     animation: none;
   }
+}
+
+/* The agent's questions and command approvals over the simple and car views. */
+.requests-over {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: grid;
+  place-items: center;
+  padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
+  background: rgb(0 0 0 / 0.72);
+  backdrop-filter: blur(6px);
+  overflow-y: auto;
+}
+.requests-over-card {
+  display: grid;
+  gap: 12px;
+  width: min(100%, 560px);
+  max-height: 100%;
+  padding: 18px 14px;
+  border: 2px solid var(--lamp);
+  border-radius: 20px;
+  background: var(--bg, #0b0f17);
+  color: var(--text);
+  overflow-y: auto;
+  font-size: 1.1rem;
+}
+.requests-over-card h2 {
+  margin: 0 4px;
+  font-size: 1.35rem;
+}
+.requests-over-card .chat-asks {
+  margin: 0;
+}
+.requests-over-card button {
+  min-height: 48px;
+  font-size: 1.05rem;
 }

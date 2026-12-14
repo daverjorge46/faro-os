@@ -1879,6 +1879,16 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           />
         );
       })()}
+      {(simple || car) && (asks.length > 0 || approvals.length > 0) && (
+        // The simple and car views cover the chat, where these cards live: they come over
+        // everything there, or the agent waits for an answer nobody can see.
+        <div className="requests-over" role="alertdialog" aria-modal="true" aria-label={fill(t.requestsOverTitle, { agent })}>
+          <div className="requests-over-card">
+            <h2>{fill(t.requestsOverTitle, { agent })}</h2>
+            <Requests asks={asks} approvals={approvals} request={fileSource.request} onDone={loadRequests} />
+          </div>
+        </div>
+      )}
       {car && (() => {
         const lastAnswer = [...chat.messages].reverse().find((m) => m.role === 'assistant');
         const lastAsk = [...chat.messages].reverse().find((m) => m.role === 'user');
