@@ -17,7 +17,6 @@ import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
 import org.vosk.android.RecognitionListener
-import org.vosk.android.SpeechService
 import java.io.File
 import java.util.zip.ZipInputStream
 
@@ -34,7 +33,7 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
 
     private val main = Handler(Looper.getMainLooper())
     private var model: Model? = null
-    private var speech: SpeechService? = null
+    private var speech: EchoFreeMic? = null
     private var phrases: List<String> = emptyList()
     private var loading = false
     private var name = ""
@@ -134,7 +133,12 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
         try {
             val grammar = JSONArray(phrases + "[unk]").toString()
             val recognizer = Recognizer(m, 16000f, grammar).apply { setWords(true) }
-            speech = SpeechService(recognizer, 16000f).also { it.startListening(this) }
+            speech = EchoFreeMic(recognizer, this).takeIf { it.start() }
+                ?: throw IllegalStateException("microphone busy")
+        } catch (e: IllegalStateException) {
+            // Another app has the microphone (a call, a voice note): try again in a moment.
+            speech = null
+            main.postDelayed({ resume() }, 3000)
         } catch (e: Throwable) {
             speech = null
             showNotification(getString(R.string.wake_model_failed, e.javaClass.simpleName))
@@ -143,7 +147,6 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
 
     private fun pause() {
         speech?.stop()
-        speech?.shutdown()
         speech = null
     }
 
@@ -171,6 +174,7 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
         Prefs.setCallTarget(this, "main", null, getString(R.string.wake_ask))
         val service = FaroAccessibilityService.instance
         if (service != null) {
+            service.duckNow()
             service.greetThenListen()
             service.startConversation()
         }

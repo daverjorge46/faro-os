@@ -471,6 +471,12 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
      * said around the phone does not go to it; the agent greets, and then the microphone opens
      * (or after 15 seconds, if no greeting came).
      */
+    /** The wake phrase was heard: the music goes down at once, so the owner is heard and hears the agent. */
+    fun duckNow() {
+        main.post { if (!conversation.active) conversation.duckNow() }
+        main.postDelayed({ conversation.undoDuck() }, 20_000)
+    }
+
     fun greetThenListen() {
         main.post {
             greeting = true
@@ -1119,16 +1125,29 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             "toggle" -> mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
             "next" -> mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_NEXT)
             "previous" -> mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS)
-            "volume-up" -> repeat(steps) { audio.adjustStreamVolume(stream, android.media.AudioManager.ADJUST_RAISE, if (it == 0) ui else 0) }
-            "volume-down" -> repeat(steps) { audio.adjustStreamVolume(stream, android.media.AudioManager.ADJUST_LOWER, if (it == 0) ui else 0) }
+            // The MUSIC's volume (videos, web, podcasts): during a call, while the call keeps it down,
+            // it is the level it comes back to when the call ends; never the call's own volume.
+            "volume-up", "volume-down" -> {
+                val delta = (if (action == "volume-up") 1 else -1) * steps * maxOf(1, max / 15)
+                val after = conversation.musicAfterCall { it + delta }
+                if (after != null) { done(JSONObject().put("music_volume_after_call", after * 100 / max).put("note", "the music stays low while you talk and comes back at this level"), null); return }
+                repeat(steps) { audio.adjustStreamVolume(stream, if (action == "volume-up") android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER, if (it == 0) ui else 0) }
+            }
+            // The agent's own voice (the call's volume), not the music.
+            "voice-up", "voice-down" -> {
+                val voice = if (conversation.inCar) stream else android.media.AudioManager.STREAM_VOICE_CALL
+                repeat(steps) { audio.adjustStreamVolume(voice, if (action == "voice-up") android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER, if (it == 0) ui else 0) }
+            }
             "mute" -> audio.adjustStreamVolume(stream, android.media.AudioManager.ADJUST_MUTE, ui)
             "unmute" -> audio.adjustStreamVolume(stream, android.media.AudioManager.ADJUST_UNMUTE, ui)
             "volume" -> {
                 val level = args.optInt("level", -1)
                 if (level !in 0..100) { done(null, "level is 0 to 100"); return }
+                val after = conversation.musicAfterCall { (level * max + 50) / 100 }
+                if (after != null) { done(JSONObject().put("music_volume_after_call", level).put("note", "the music stays low while you talk and comes back at this level"), null); return }
                 audio.setStreamVolume(stream, (level * max + 50) / 100, ui)
             }
-            else -> { done(null, "action is play, pause, toggle, next, previous, volume-up, volume-down, volume, mute or unmute (got \"$action\")"); return }
+            else -> { done(null, "action is play, pause, toggle, next, previous, volume-up, volume-down, volume, mute, unmute, voice-up or voice-down (got \"$action\")"); return }
         }
         checkPlaying(if (args.optString("action").startsWith("volume") || args.optString("action").endsWith("mute")) 200 else 1500) { playing ->
             done(

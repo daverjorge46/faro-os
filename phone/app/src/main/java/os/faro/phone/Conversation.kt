@@ -161,6 +161,7 @@ class Conversation(private val host: CallHost) {
     private var musicSet = -1
 
     private fun quietMusic() {
+        if (musicBefore >= 0) return
         try {
             val stream = AudioManager.STREAM_MUSIC
             val now = audio.getStreamVolume(stream)
@@ -172,6 +173,29 @@ class Conversation(private val host: CallHost) {
         } catch (_: Exception) {
             musicBefore = -1
         }
+    }
+
+    /**
+     * A music volume asked for during the call ("sube la música"): while the call keeps the music
+     * down, it becomes the level the music comes back to when the call ends (in a moment, since the
+     * call ends once that is done). Null when the music is not being kept down (the car, or none).
+     */
+    fun musicAfterCall(change: (Int) -> Int): Int? {
+        if (!active || musicBefore < 0) return null
+        val stream = AudioManager.STREAM_MUSIC
+        val max = audio.getStreamMaxVolume(stream)
+        musicBefore = change(musicBefore).coerceIn(0, max)
+        return musicBefore
+    }
+
+    /** The music goes down at once (the wake phrase was heard), before the call is even set up. */
+    fun duckNow() {
+        if (musicBefore < 0) quietMusic()
+    }
+
+    /** The call never started after the music went down: it comes back. */
+    fun undoDuck() {
+        if (!active) restoreMusic()
     }
 
     private fun restoreMusic() {
@@ -189,6 +213,8 @@ class Conversation(private val host: CallHost) {
             focus?.let { try { audio.abandonAudioFocusRequest(it) } catch (_: Exception) {} }
             focus = null
             inCar = false
+            // The wake phrase may have turned the music down before the call began.
+            restoreMusic()
             return
         }
         restoreMusic()

@@ -803,6 +803,7 @@ export class PhoneVoice {
       '- Music: "pon la música", "ponme música", "dale play", "sigue", "quita la pausa" with NOTHING named → media_control play (it resumes what was there; never search). A song, artist, album, a playlist ("mi lista de viaje") or a kind of music named → play_music with exactly that. Only ONE tool, ONCE: never also do_task or phone_task for music, never open the app first.',
       '- play_music: music in YouTube Music. "sound": true means it is really playing; with "sound": false say it opened but is not playing yet and offer to try again.',
       '- media_control: play, pause, next or previous song, the volume. "toggle" only if they literally say pause-or-play.',
+      '- Two different volumes. The MUSIC (songs, videos, the web): "sube/baja la música", "más alto la música" → media_control volume-up / volume-down / volume. While you talk the music is kept low so you hear each other; the level they ask for is where it comes back when the call ends. YOUR OWN voice: "habla más alto", "no te oigo", "sube tu volumen" → media_control voice-up / voice-down. Never change one when they asked for the other.',
       '- navigate: directions in Google Maps.',
       '- search_memory: something they told you before that is not below.',
       'Never say something is done, or that it failed, unless a tool\'s answer or a [result] message says so: while work is under way you only know that it is under way. Never say passwords, keys or codes.',
@@ -945,10 +946,11 @@ export class PhoneVoice {
       const params: Record<string, unknown> = { action };
       if (action === 'volume') params.level = value;
       else if (value > 0) params.steps = value;
+      if (this.rt && ['volume-up', 'volume-down', 'volume'].includes(action)) this.rt.musicAt = Date.now();
       if (this.rt && ['play', 'pause', 'toggle', 'next', 'previous'].includes(action)) this.rt.musicAt = Date.now();
       const result = (await this.phones.command(this.rt?.phoneId, 'media', params, 10_000)) as Raw;
       // Started, paused or skipped: done. A volume change is usually followed by another word.
-      return result && !result.error && ['play', 'pause', 'next', 'previous'].includes(action) ? this.finishAfter(JSON.stringify(result)) : JSON.stringify(result);
+      return result && !result.error && ['play', 'pause', 'next', 'previous', 'volume-up', 'volume-down', 'volume'].includes(action) ? this.finishAfter(JSON.stringify(result)) : JSON.stringify(result);
     }
     if (name === 'search_memory') {
       const query = text('query');
@@ -1265,7 +1267,7 @@ const LIVE_TOOLS: LiveTool[] = [
     name: 'media_control',
     description: 'Controls the music and the volume on the phone without touching the screen. Answers whether sound is playing and the volume (0-100) afterwards.',
     parameters: {
-      action: 'One of: play, pause, toggle, next, previous, volume-up, volume-down, volume, mute, unmute.',
+      action: 'One of: play, pause, toggle, next, previous, volume-up, volume-down, volume, mute, unmute (all for the MUSIC), voice-up, voice-down (YOUR voice in this call).',
       value: 'For volume: the level 0-100. For volume-up / volume-down: how many steps (default 2).',
     },
     required: ['action'],
