@@ -1787,6 +1787,7 @@ a.button {
 
 .chat-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   min-width: 0;
@@ -7228,4 +7229,43 @@ button.chat-title {
   top: -14px;
   z-index: 1;
   box-shadow: 0 6px 16px rgb(0 0 0 / 0.35);
+}
+
+/* The composer's settings (model, effort, context, voice language), opened from the sliders button. */
+.chat-tune {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  order: -1;
+  width: 100%;
+  padding: 8px 0 4px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.chat-dot.mode-on {
+  background: var(--lamp);
+}
+
+.chat-said {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* The settings menu in four groups: the agent, phone and devices, security, system. */
+.nav-group {
+  margin: 14px 4px 2px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.nav-group:first-child {
+  margin-top: 0;
 }

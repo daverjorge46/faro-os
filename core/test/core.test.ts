@@ -105,7 +105,7 @@ test('http: state, origin checks, auth gates and enrollment guards', async (t) =
   t.after(() => app.close());
 
   const state = await (await fetch(`${base}/faro/api/state`)).json();
-  assert.deepEqual(state, { systemName: 'Faro OS', agentName: 'Lumen', claimed: false, authenticated: false, device: null, admin: false, user: null, google: false, setupDone: false, appIconSource: '', engineDevices: false, realtimeVoice: false, managedBy: null, managedUrl: null });
+  assert.deepEqual(state, { systemName: 'Faro', agentName: 'Lumen', claimed: false, authenticated: false, device: null, admin: false, user: null, google: false, setupDone: false, appIconSource: '', engineDevices: false, realtimeVoice: false, managedBy: null, managedUrl: null });
 
   assert.equal((await post(base, '/faro/api/logout', {}, { origin: 'https://evil.example' })).status, 403);
   assert.equal((await fetch(`${base}/faro/api/devices`)).status, 401);
@@ -211,7 +211,7 @@ test('engine pages: only for signed-in devices, as the owner, with the Faro over
   assert.deepEqual(html.match(/rel="apple-touch-icon"[^>]*/g), ['rel="apple-touch-icon" href="/faro/icon-180.png"']);
   assert.match(html, /<link rel="icon" href="\/favicon.svg">/, 'the rest of the head is untouched');
   const manifest = await (await fetch(`${base}/faro/manifest.webmanifest`)).json();
-  assert.deepEqual([manifest.name, manifest.short_name, manifest.start_url, manifest.display, manifest.id], ['Lumen · Faro OS', 'Lumen', '/faro/', 'standalone', '/faro-os']);
+  assert.deepEqual([manifest.name, manifest.short_name, manifest.start_url, manifest.display, manifest.id], ['Lumen · Faro', 'Lumen', '/faro/', 'standalone', '/faro-os']);
   // The engine's own manifest address answers with Faro's app too, so a phone never offers a second app.
   const atRoot = await (await fetch(`${base}/manifest.webmanifest`)).json();
   assert.equal(atRoot.id, '/faro-os');

@@ -84,7 +84,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     browserCdpUrl: env.FARO_BROWSER_CDP_URL ?? 'http://127.0.0.1:9333',
     engineUser: env.FARO_ENGINE_USER ?? 'owner@faro.local',
     engineMemberUser: env.FARO_ENGINE_MEMBER_USER ?? 'member@faro.local',
-    defaultSystemName: env.FARO_SYSTEM_NAME?.trim() || 'Faro OS',
+    defaultSystemName: env.FARO_SYSTEM_NAME?.trim() || 'Faro',
     defaultAgentName: env.FARO_AGENT_NAME?.trim() || 'Lumen',
     rootSocket: env.FARO_ROOT_SOCKET?.trim() || (dev ? null : '/run/faro/core.sock'),
     versionFile: env.FARO_VERSION_FILE?.trim() || (dev ? null : '/opt/faro/VERSION'),

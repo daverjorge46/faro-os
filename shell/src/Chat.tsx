@@ -1,4 +1,5 @@
 import { useTranslated } from './translate.ts';
+import { Icon } from './Icons.tsx';
 import { useUpdatesAvailable } from './UpdateAll.tsx';
 import { PowerButton } from './Power.tsx';
 import { withoutVoiceTags } from './voice-tags.ts';
@@ -299,7 +300,17 @@ function Bubble({ message, agent, onReply, actions }: { message: ChatMessage; ag
         {(body || quote) && (
           <div className="chat-bubble">
             {quote && <Quote quote={quote} />}
-            {body}
+            {/* Said in a call: a small "by voice" label instead of the phone emoji the call marks it with. */}
+            {/^📞\s*/.test(body) ? (
+              <>
+                <span className="chat-said">
+                  <Icon name="phone" size={14} /> {t.chatByVoice}
+                </span>
+                {body.replace(/^📞\s*/, '')}
+              </>
+            ) : (
+              body
+            )}
           </div>
         )}
         {message.failed && <p className="warning small">{t.chatSendFailed}</p>}
@@ -446,6 +457,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const picker = useRef<HTMLInputElement>(null);
   const gateway = useRef<Gateway | null>(null);
   const setupShown = useRef(false);
+  const [tuneOpen, setTuneOpen] = useState(false);
   // A new version shows as a dot on the menu (Updates inside), not as a bar over the screen.
   const updates = useUpdatesAvailable(state.admin);
   const sessionKey = useRef(stored<string>(SESSION_KEY, ''));
@@ -1509,11 +1521,9 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           </strong>
           <span className="muted small">{status === 'online' ? (run ? t.chatWorking : title || state.systemName) : status === 'connecting' ? t.chatConnecting : t.chatOffline}</span>
         </button>
-        <a className="chat-head-link" href={agentId ? `/chat/${encodeURIComponent(agentId)}` : '/chat'}>
-          {t.chatAdvanced}
-        </a>
         <button type="button" className={`chat-head-button head-mode${mode ? ' active' : ''}`} onClick={() => setModesOpen(true)} aria-label={t.modesTitle} title={mode ? `${t.modesTitle}: ${mode.name[lang]}` : t.modesTitle}>
-          <span aria-hidden="true">{mode ? mode.icon : '🎭'}</span>
+          <Icon name="sparkles" size={21} />
+          {mode && <span className="chat-dot mode-on" />}
         </button>
         <PowerButton agent={agent} variant="head" />
         <button type="button" className="chat-head-button head-simple" onClick={() => setSimple(true)} aria-label={t.simpleTitle} title={t.simpleTitle}>
@@ -1684,6 +1694,22 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             <button type="button" className="chat-icon" onClick={() => picker.current?.click()} aria-label={t.chatAttach} title={t.chatAttach}>
               <Clip />
             </button>
+            {(session || canTalk) && (
+              <button
+                type="button"
+                className={`chat-icon${tuneOpen ? ' active' : ''}`}
+                onClick={() => setTuneOpen((open) => !open)}
+                aria-label={t.chatTune}
+                title={t.chatTune}
+                aria-expanded={tuneOpen}
+              >
+                <Icon name="sliders" size={22} />
+              </button>
+            )}
+            {/* The model, how hard it thinks, how full the conversation is and the voice's language:
+                there when wanted, out of the way otherwise. */}
+            {tuneOpen && (
+            <div className="chat-tune">
             {session && models.length > 0 && (
               <select
                 className="chat-pick"
@@ -1738,13 +1764,14 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
                 {fill(t.chatContext, { percent: Math.round((session.used / session.window) * 100) })}
               </span>
             )}
-            <span className="chat-break" />
-            <span className="chat-actions-gap" />
             {canTalk && (
               <button type="button" className="chat-lang" onClick={switchVoiceLang} aria-label={t.voiceLanguage} title={t.voiceLanguage} disabled={dictating || voice !== 'off'}>
                 {voiceLang === 'es-US' ? 'ES' : 'EN'}
               </button>
             )}
+            </div>
+            )}
+            <span className="chat-actions-gap" />
 {voice !== 'off' ? (
               <button
                 type="button"
