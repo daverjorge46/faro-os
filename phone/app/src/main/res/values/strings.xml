@@ -197,4 +197,6 @@
     <string name="power_turn_off">Turn %1$s off</string>
     <string name="power_turn_on">Turn %1$s on</string>
     <string name="widget_off_short">%1$s is off</string>
+    <string name="bubble_hidden">Bubble hidden: you are still talking with %1$s. It comes back with the next call.</string>
+    <string name="bubble_drop_here">Drop here to hide the bubble</string>
 </resources>

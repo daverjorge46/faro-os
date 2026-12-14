@@ -55,6 +55,10 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
     private var talking = false
     private var hasCaption = false
     private var touchable = true
+    /** Dragged onto the ✕ during a call: hidden until that call ends (the call goes on). */
+    private var hiddenForCall = false
+    /** The ✕ at the bottom of the screen, shown while the bubble is dragged. */
+    private var dismissTarget: ImageView? = null
 
     val shown: Boolean get() = disc != null
 
@@ -78,6 +82,8 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
 
     private fun showNow(state: String, line: String?, talking: Boolean) {
         if (!Prefs.bubble(service)) return
+        if (!talking) hiddenForCall = false
+        if (hiddenForCall) return
         if (orb == null && !create()) return
         val (mood, text) = when {
             state.startsWith("🎤") -> Mood.LISTEN to state.removePrefix("🎤")
@@ -127,8 +133,72 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         update(d, p)
     }
 
+    /**
+     * Dragged onto the ✕: out of the way. In a call the call goes on and the bubble stays hidden
+     * until it ends; with no call it is simply closed.
+     */
+    private fun dismiss() {
+        if (talking) {
+            hiddenForCall = true
+            remove()
+            android.widget.Toast.makeText(service, service.getString(R.string.bubble_hidden, agent), android.widget.Toast.LENGTH_LONG).show()
+        } else onClose()
+    }
+
+    private fun showDismissTarget() {
+        if (dismissTarget != null) return
+        val sizePx = dp(64f)
+        val target = ImageView(service).apply {
+            setImageResource(R.drawable.ic_close)
+            imageTintList = android.content.res.ColorStateList.valueOf(0xFFFFFFFF.toInt())
+            setPadding(dp(18f), dp(18f), dp(18f), dp(18f))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xE6131929.toInt())
+                setStroke(dp(2f), 0xFFFF6B6B.toInt())
+            }
+            contentDescription = service.getString(R.string.bubble_drop_here)
+        }
+        val metrics = service.resources.displayMetrics
+        val tp = overlay().apply {
+            flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            width = sizePx
+            height = sizePx
+            x = (metrics.widthPixels - sizePx) / 2
+            y = metrics.heightPixels - sizePx - dp(56f)
+        }
+        try {
+            wm.addView(target, tp)
+            dismissTarget = target
+        } catch (_: Exception) {}
+    }
+
+    private fun markDismissTarget(over: Boolean) {
+        val t = dismissTarget ?: return
+        val scale = if (over) 1.25f else 1f
+        if (t.scaleX != scale) t.animate().scaleX(scale).scaleY(scale).setDuration(120).start()
+    }
+
+    private fun hideDismissTarget() {
+        dismissTarget?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        dismissTarget = null
+    }
+
+    /** Whether the bubble's centre is over the ✕ (bottom centre of the screen). */
+    private fun overDismissTarget(p: WindowManager.LayoutParams): Boolean {
+        if (dismissTarget == null) return false
+        val metrics = service.resources.displayMetrics
+        val cx = p.x + discSize / 2f
+        val cy = p.y + discSize / 2f
+        val tx = metrics.widthPixels / 2f
+        val ty = metrics.heightPixels - dp(56f) - dp(32f)
+        val reach = dp(90f)
+        return (cx - tx) * (cx - tx) + (cy - ty) * (cy - ty) < reach * reach
+    }
+
     fun remove() {
         if (!onMain()) { mainHandler.post { remove() }; return }
+        hideDismissTarget()
         disc?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         caption?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         orb?.stop()
@@ -239,18 +309,25 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
                         moved = true
                         o.held = false
                         o.removeCallbacks(hold)
+                        showDismissTarget()
                     }
                     if (moved) {
                         p.x = (startX + dx).toInt().coerceIn(0, maxOf(0, metrics.widthPixels - size))
                         p.y = (startY + dy).toInt().coerceIn(0, maxOf(0, metrics.heightPixels - size))
                         update(d, p)
                         placeCaption()
+                        markDismissTarget(overDismissTarget(p))
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     o.removeCallbacks(hold)
                     o.held = false
-                    if (moved) Prefs.setBubbleAt(service, p.x, p.y)
+                    val dropped = moved && overDismissTarget(p)
+                    hideDismissTarget()
+                    if (dropped) {
+                        o.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        dismiss()
+                    } else if (moved) Prefs.setBubbleAt(service, p.x, p.y)
                     else if (!longPressed && event.actionMasked == MotionEvent.ACTION_UP) {
                         o.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                         onFaro()

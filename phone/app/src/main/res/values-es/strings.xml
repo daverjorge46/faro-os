@@ -195,4 +195,6 @@
     <string name="power_turn_off">Apagar a %1$s</string>
     <string name="power_turn_on">Encender a %1$s</string>
     <string name="widget_off_short">%1$s apagado</string>
+    <string name="bubble_hidden">Burbuja oculta: sigues hablando con %1$s. Vuelve en la próxima llamada.</string>
+    <string name="bubble_drop_here">Suelta aquí para ocultar la burbuja</string>
 </resources>
