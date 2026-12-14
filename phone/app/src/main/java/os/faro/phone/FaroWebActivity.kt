@@ -111,6 +111,12 @@ class FaroWebActivity : Activity() {
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
+                // "Scan with the camera" (a camera picture asked for): Google's document scanner opens
+                // the camera, finds the document's edges, crops and straightens it.
+                if (params.isCaptureEnabled && params.acceptTypes.any { it.isBlank() || it.startsWith("image") }) {
+                    scanDocument(params)
+                    return true
+                }
                 val intent = params.createIntent().apply {
                     if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 }
@@ -272,8 +278,43 @@ class FaroWebActivity : Activity() {
     }
 
     @Deprecated("Deprecated in Java")
+    /** The document scanner; if Google Play services cannot run it, the usual file chooser. */
+    private fun scanDocument(params: WebChromeClient.FileChooserParams) {
+        val options = com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.Builder()
+            .setGalleryImportAllowed(false)
+            .setPageLimit(10)
+            .setResultFormats(
+                com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.RESULT_FORMAT_JPEG,
+                com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.RESULT_FORMAT_PDF,
+            )
+            .setScannerMode(com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+            .build()
+        val fallback = {
+            try { startActivityForResult(params.createIntent(), PICK_FILES) } catch (_: Exception) { fileCallback?.onReceiveValue(null); fileCallback = null }
+        }
+        try {
+            com.google.mlkit.vision.documentscanner.GmsDocumentScanning.getClient(options).getStartScanIntent(this)
+                .addOnSuccessListener { sender ->
+                    try { startIntentSenderForResult(sender, SCAN_DOCUMENT, null, 0, 0, 0) } catch (_: Exception) { fallback() }
+                }
+                .addOnFailureListener { fallback() }
+        } catch (_: Exception) {
+            fallback()
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == SCAN_DOCUMENT) {
+            val callback = fileCallback ?: return
+            fileCallback = null
+            val result = if (resultCode == RESULT_OK) com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult.fromActivityResultIntent(data) else null
+            val pages = result?.pages.orEmpty()
+            // One page: the cropped picture. Several: one PDF with all of them.
+            val uri = if (pages.size > 1) result?.pdf?.uri ?: pages.first().imageUri else pages.firstOrNull()?.imageUri
+            callback.onReceiveValue(uri?.let { arrayOf(it) })
+            return
+        }
         if (requestCode != PICK_FILES) return
         val callback = fileCallback ?: return
         fileCallback = null
@@ -681,6 +722,7 @@ class FaroWebActivity : Activity() {
     companion object {
         /** Opened by the home button (Faro is the car tablet's home screen): the car view. */
         const val EXTRA_CAR = "os.faro.phone.CAR"
+        private const val SCAN_DOCUMENT = 7311
         /** The app version when its update was downloaded. */
         private const val UPDATE_FROM = "update-downloaded-from"
         /** Open in the simple view (after a call whose task is done). */
