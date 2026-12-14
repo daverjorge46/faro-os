@@ -1,4 +1,5 @@
 import { useTranslated } from './translate.ts';
+import { useUpdatesAvailable } from './UpdateAll.tsx';
 import { PowerButton } from './Power.tsx';
 import { withoutVoiceTags } from './voice-tags.ts';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -445,6 +446,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const picker = useRef<HTMLInputElement>(null);
   const gateway = useRef<Gateway | null>(null);
   const setupShown = useRef(false);
+  // A new version shows as a dot on the menu (Updates inside), not as a bar over the screen.
+  const updates = useUpdatesAvailable(state.admin);
   const sessionKey = useRef(stored<string>(SESSION_KEY, ''));
   // The agent is waiting on an answer in this conversation. A new message would make the engine drop its request,
   // so nothing is sent, typed or spoken, until the card is answered.
@@ -1579,7 +1582,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M4 7h16M4 12h16M4 17h16" />
           </svg>
-          {pendingApprovals > 0 && <span className="chat-dot" />}
+          {(pendingApprovals > 0 || updates.any) && <span className="chat-dot" />}
         </a>
       </header>
 

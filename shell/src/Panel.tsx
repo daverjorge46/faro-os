@@ -337,6 +337,7 @@ export function Panel({
   const [error, setError] = useState('');
 
   const report = (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause));
+  const phoneNews = useUpdatesAvailable(state.admin);
   const loadDevices = useCallback(() => {
     if (admin) listDevices().then(setDevices).catch(report);
   }, [admin]);
@@ -436,7 +437,7 @@ export function Panel({
                     icon="update"
                     title={t.updates}
                     hint={update?.installed ? update.installed.commit.slice(0, 7) : undefined}
-                    badge={update?.available ? t.updateAvailable : undefined}
+                    badge={update?.available || phoneNews.phoneUpdate ? t.updateAvailable : undefined}
                     onClick={() => open('update')}
                   />
                 </>

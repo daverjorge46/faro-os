@@ -28,29 +28,25 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   void navigator.serviceWorker.register('/faro/sw.js', { scope: '/faro/' });
 }
 
-// After Faro is updated on the server, an app left open still runs the old version. When it comes
-// back to the screen (or every few minutes), it compares its own script with the server's page and
-// offers the new version with one tap.
+// After Faro is updated on the server, an app left open still runs the old version. It loads the
+// new one by itself, without a bar over the screen: at once when the owner comes back to it (they
+// were away, nothing is half typed), otherwise the next time they come back.
 const SCRIPT = /src="([^"]*\/assets\/index-[^"]+\.js)"/;
 const running = document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/index-"]')?.getAttribute('src') ?? '';
-let offered = false;
-const checkVersion = () => {
-  if (!running || offered || document.visibilityState !== 'visible') return;
+let pending = false;
+const checkVersion = (returning: boolean) => {
+  if (!running || document.visibilityState !== 'visible') return;
+  if (pending && returning) return location.reload();
   fetch('/faro/', { cache: 'no-store', credentials: 'same-origin' })
     .then((response) => (response.ok ? response.text() : ''))
     .then((page) => {
       const served = SCRIPT.exec(page)?.[1];
-      if (!served || served === running || offered) return;
-      offered = true;
-      const bar = document.createElement('button');
-      bar.type = 'button';
-      bar.className = 'new-version';
-      bar.textContent = t.newVersion;
-      bar.onclick = () => location.reload();
-      document.body.append(bar);
+      if (!served || served === running) return;
+      if (returning) location.reload();
+      else pending = true;
     })
     .catch(() => undefined);
 };
-document.addEventListener('visibilitychange', checkVersion);
-window.setInterval(checkVersion, 5 * 60_000);
-window.setTimeout(checkVersion, 20_000);
+document.addEventListener('visibilitychange', () => checkVersion(true));
+window.setInterval(() => checkVersion(false), 5 * 60_000);
+window.setTimeout(() => checkVersion(false), 20_000);
