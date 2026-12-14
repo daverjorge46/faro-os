@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { PowerButton, PowerOffNotice } from './Power.tsx';
+import { readable } from './care.ts';
 import { Documents } from './Documents.tsx';
 import { Icon } from './Icons.tsx';
 import { Markdown } from './markdown.tsx';
 import type React from 'react';
 import { fill, t } from './i18n.ts';
 import { Orb } from './Orb.tsx';
-import { careToday, markDone, readable, type CareItem, type CareJob } from './care.ts';
 import type { CarCall } from './CarMode.tsx';
 
 interface PhoneApp {
@@ -56,10 +56,11 @@ export function SimpleMode({
   reading: readingAloud,
   onRead,
   working,
-  request,
   onCall,
   onMute,
   onSay,
+  dark,
+  onTheme,
   onExit,
 }: {
   agent: string;
@@ -77,6 +78,9 @@ export function SimpleMode({
   onCall: () => void;
   onMute: () => void;
   onSay: (text: string) => void;
+  /** Night (dark) or day (light) colours, and switching them. */
+  dark?: boolean;
+  onTheme?: () => void;
   onExit: () => void;
 }) {
   const app = (window as unknown as { FaroPhone?: PhoneApp }).FaroPhone;
@@ -130,39 +134,6 @@ export function SimpleMode({
     const error = (answer ? app?.answerCall?.() : app?.declineCall?.()) ?? '';
     setRingError(error);
     if (!error) setRinging(null);
-  };
-  // Today's care reminders, from the agent's scheduled tasks; looked at again every minute.
-  const [jobs, setJobs] = useState<CareJob[] | null>(null);
-  const [done, setDone] = useState(0);
-  const [hint, setHint] = useState(false);
-  useEffect(() => {
-    if (!request) return;
-    const look = () =>
-      request<{ jobs?: CareJob[] }>('cron.list', {})
-        .then((r) => setJobs(r.jobs ?? []))
-        .catch(() => undefined);
-    look();
-    // Often at first (the connection may still be opening), then every half minute.
-    const first = window.setTimeout(look, 4000);
-    const tick = window.setInterval(look, 30_000);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(tick);
-    };
-  }, [request]);
-  const care: CareItem[] = jobs ? careToday(jobs) : [];
-  void done;
-  const now = Date.now();
-  const toDo = care.filter((c) => !c.done);
-  const shown = toDo.slice(0, 3);
-  const finished = care.length - toDo.length;
-  const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const doneWith = (item: CareItem) => {
-    navigator.vibrate?.([40, 60, 40]);
-    markDone(item.key);
-    setDone((n) => n + 1);
-    // The agent knows too (it keeps track, and can tell family or a doctor when asked).
-    onSay(fill(t.simpleDoneSay, { what: item.title, time: clock(item.at) }));
   };
   // Tapping the conversation opens it large, over everything else (dimmed behind it).
   const [reading, setReading] = useState(false);
@@ -269,7 +240,14 @@ export function SimpleMode({
 
   return (
     <div className={`simple simple-${state}`} role="dialog" aria-modal="true" aria-label={t.simpleTitle}>
-      <PowerButton agent={agent} variant="simple" />
+      <div className="simple-tools">
+        <PowerButton agent={agent} variant="simple" />
+        {onTheme && (
+          <button type="button" className="simple-theme" onClick={() => { feel(); onTheme(); }} aria-label={dark ? t.themeToDay : t.themeToNight} title={dark ? t.themeToDay : t.themeToNight}>
+            <Icon name={dark ? 'sun' : 'moon'} size={22} />
+          </button>
+        )}
+      </div>
       <PowerOffNotice agent={agent} />
       <button type="button" className={`simple-exit${leaving ? ' sure' : ''}`} onClick={() => (leaving ? onExit() : setLeaving(true))}>
         {leaving ? t.simpleExitSure : t.simpleExit}
@@ -288,7 +266,7 @@ export function SimpleMode({
       >
         {shownQuestion && <p className="simple-question">{shownQuestion.slice(0, 160)}</p>}
         <p className="simple-answer" aria-live="polite">
-          {shownAnswer.slice(0, 600)}
+          {shownAnswer.slice(0, 2000)}
         </p>
         <span className="simple-talk-more" aria-hidden="true">⤢</span>
         {onRead && answer && call === 'off' && (
@@ -338,49 +316,10 @@ export function SimpleMode({
         <span className="simple-ring" aria-hidden="true" />
       </button>
       <p className="simple-line" aria-live="polite">
-        {hint && call !== 'off' ? fill(t.simpleNewHint, { agent }) : line}
+        {line}
         {call === 'off' && wakeState && <span className={`simple-wake${wakeState.startsWith('⚠') ? ' problem' : ''}`}>{wakeState}</span>}
       </p>
       </div>
-
-      {request && (
-        <section className="simple-care" aria-label={t.simpleToday}>
-          <div className="simple-care-head">
-            <h2>{t.simpleToday}</h2>
-            {finished > 0 && <span className="simple-care-count">{fill(t.simpleDoneCount, { n: String(finished), of: String(care.length) })}</span>}
-            <button
-              type="button"
-              className="simple-care-add"
-              onClick={() => {
-                feel();
-                setHint(true);
-                if (call === 'off') onCall();
-              }}
-              aria-label={t.simpleNewReminder}
-            >
-              +
-            </button>
-          </div>
-          {jobs === null ? null : shown.length === 0 ? (
-            <p className="simple-care-empty">{care.length ? t.simpleAllDone : fill(t.simpleNoCare, { agent })}</p>
-          ) : (
-            <ul className="simple-care-list">
-              {shown.map((item) => (
-                <li key={item.key} className={`simple-care-item${item.at < now ? ' late' : ''}`}>
-                  <span className="simple-care-icon" aria-hidden="true">{item.icon}</span>
-                  <span className="simple-care-text">
-                    <strong>{item.title}</strong>
-                    <span>{item.at < now ? fill(t.simpleWasAt, { time: clock(item.at) }) : clock(item.at)}</span>
-                  </span>
-                  <button type="button" className="simple-care-done" onClick={() => doneWith(item)} aria-label={fill(t.simpleMarkDone, { what: item.title })}>
-                    ✓ {t.simpleDone}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
 
       {ringing && (
         <div className="simple-ringing" role="alertdialog" aria-modal="true" aria-label={fill(t.simpleRinging, { who: ringing.name || ringing.number || t.simpleHidden })}>

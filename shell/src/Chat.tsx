@@ -1876,6 +1876,11 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             reading={!!lastAnswer && listening === lastAnswer.id}
             onRead={() => lastAnswer && listenTo(lastAnswer.id, plainForVoice(lastAnswer.text))}
             onExit={() => setSimple(false)}
+            dark={darkNow}
+            onTheme={() => {
+              setPrefs({ theme: darkNow ? 'light' : 'dark' });
+              setDarkNow(!darkNow);
+            }}
           />
         );
       })()}

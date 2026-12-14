@@ -6983,11 +6983,25 @@ button.chat-title {
 }
 
 /* Faro Phone's power switch: off stops everything on the phone until it is turned on again. */
-.simple-power {
+.simple-tools {
   position: absolute;
   top: max(14px, env(safe-area-inset-top));
   left: 16px;
   z-index: 2;
+  display: flex;
+  gap: 8px;
+}
+.simple-theme {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--s-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--s-text);
+}
+.simple-power {
   display: inline-flex;
   align-items: center;
   gap: 6px;
