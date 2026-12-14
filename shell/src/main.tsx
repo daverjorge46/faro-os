@@ -1,3 +1,5 @@
+// Inter, the one typeface of YoYoClaw and Faro, served by this server (no requests to Google).
+import '@fontsource-variable/inter';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';

@@ -12,6 +12,7 @@
     "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.1.1",
     "@google/model-viewer": "^4.4.0",
     "@novnc/novnc": "^1.4.0",
     "@simplewebauthn/browser": "14.0.0",
