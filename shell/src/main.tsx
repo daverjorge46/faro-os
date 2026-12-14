@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { applyPrefs } from './prefs.ts';
-import { syncAppLanguage, t } from './i18n.ts';
+import { syncAppLanguage } from './i18n.ts';
 import './styles.css';
 
 applyPrefs();
