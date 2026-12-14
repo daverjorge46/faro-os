@@ -52,6 +52,7 @@ class FaroWebActivity : Activity() {
             return
         }
         host = url.host!!
+        cleanFinishedUpdate()
         val filter = android.content.IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
         // The system's download manager sends it, so it must be exported.
         androidx.core.content.ContextCompat.registerReceiver(this, downloadDone, filter, androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
@@ -315,7 +316,13 @@ class FaroWebActivity : Activity() {
             .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
             .addRequestHeader("User-Agent", userAgent)
         if (target.host == host) CookieManager.getInstance().getCookie(link)?.let { request.addRequestHeader("Cookie", it) }
-        downloads += getSystemService(DownloadManager::class.java).enqueue(request)
+        val apk = mime == "application/vnd.android.package-archive" || name.endsWith(".apk", ignoreCase = true)
+        // A new update replaces the copies of earlier ones (they piled up in Downloads).
+        if (apk) removeUpdateDownloads()
+        val id = getSystemService(DownloadManager::class.java).enqueue(request)
+        downloads += id
+        // Remembered with the version installed now: once the app runs a newer one, the update is done and its file goes.
+        if (apk) Prefs.of(this).edit().putString(UPDATE_FROM, appVersion()).apply()
         Toast.makeText(this, getString(R.string.downloading, name), Toast.LENGTH_SHORT).show()
     }
 
@@ -354,6 +361,39 @@ class FaroWebActivity : Activity() {
         } catch (_: Exception) {
             Toast.makeText(this, getString(R.string.download_saved), Toast.LENGTH_LONG).show()
         }
+    }
+
+    /**
+     * Removes the app updates this app downloaded (the file goes with the download): before a new
+     * one, and once the update is installed. Downloads still running are left alone.
+     */
+    private fun removeUpdateDownloads() {
+        try {
+            val dm = getSystemService(DownloadManager::class.java)
+            val ids = mutableListOf<Long>()
+            dm.query(DownloadManager.Query()).use { c ->
+                val idCol = c.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
+                val typeCol = c.getColumnIndexOrThrow(DownloadManager.COLUMN_MEDIA_TYPE)
+                val titleCol = c.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)
+                val statusCol = c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+                while (c.moveToNext()) {
+                    val apk = c.getString(typeCol) == "application/vnd.android.package-archive" || (c.getString(titleCol) ?: "").endsWith(".apk", ignoreCase = true)
+                    val status = c.getInt(statusCol)
+                    if (apk && status != DownloadManager.STATUS_RUNNING && status != DownloadManager.STATUS_PENDING) ids += c.getLong(idCol)
+                }
+            }
+            if (ids.isNotEmpty()) dm.remove(*ids.toLongArray())
+        } catch (_: Exception) {
+            // Nothing to clean, or the download list could not be read: the files stay.
+        }
+    }
+
+    /** The update downloaded earlier is installed now (this app runs a newer version): its file goes. */
+    private fun cleanFinishedUpdate() {
+        val from = Prefs.of(this).getString(UPDATE_FROM, null) ?: return
+        if (from == appVersion()) return
+        removeUpdateDownloads()
+        Prefs.of(this).edit().remove(UPDATE_FROM).apply()
     }
 
     /** An app update waiting for the owner to allow installs from this app. */
@@ -641,6 +681,8 @@ class FaroWebActivity : Activity() {
     companion object {
         /** Opened by the home button (Faro is the car tablet's home screen): the car view. */
         const val EXTRA_CAR = "os.faro.phone.CAR"
+        /** The app version when its update was downloaded. */
+        private const val UPDATE_FROM = "update-downloaded-from"
         /** Open in the simple view (after a call whose task is done). */
         const val EXTRA_SIMPLE = "os.faro.phone.SIMPLE"
         private const val PICK_FILES = 11
