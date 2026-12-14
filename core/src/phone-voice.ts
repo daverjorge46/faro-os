@@ -109,7 +109,7 @@ export class PhoneVoice {
     if (!message) throw new Error('nothing to send');
     // "Modo picante", "sal del modo": the call moves to that mode's conversation, or back.
     const asked = modeAskedFor(message);
-    if (asked !== undefined) return this.switchMode(asked, message);
+    if (asked !== undefined) { await this.switchMode(asked, message); return; }
     const inCall = this.phones.inCall();
     // In a call the owner kept talking before the answer was over: the agent stops that answer
     // and gives one answer to everything said, instead of answering the old phrase first and
@@ -248,12 +248,16 @@ export class PhoneVoice {
   }
 
   /** Into a fun mode (its conversation goes on, or starts with the mode's own memory), or back to the main one. */
-  private async switchMode(mode: Mode | null, said: string): Promise<void> {
+  /** Returns what to tell the owner about the change; spoken here unless the realtime voice says it (one voice). */
+  private async switchMode(mode: Mode | null, said: string, speak = true): Promise<string> {
     const lang = languageOf(said).startsWith('en') ? 'en' : 'es';
+    const tell = async (line: string) => {
+      if (speak) await this.speakInCall(line);
+      return line;
+    };
     if (!mode) {
       this.sessionKey = 'main';
-      await this.speakInCall(lang === 'en' ? 'Back to normal.' : 'Vuelvo al modo normal.');
-      return;
+      return tell(lang === 'en' ? 'Back to normal.' : 'Vuelvo al modo normal.');
     }
     const key = modeSession(mode.id);
     const list = (await this.request('sessions.list', { limit: 200 }).catch(() => ({}))) as { sessions?: Array<{ key: string }> };
@@ -262,18 +266,18 @@ export class PhoneVoice {
     this.askedAt = Date.now();
     if (existing) {
       const name = lang === 'en' ? mode.name.en : mode.name.es;
-      await this.speakInCall(lang === 'en' ? `${name} mode.` : `Modo ${name.toLowerCase()}.`);
-      return;
+      return tell(lang === 'en' ? `${name} mode.` : `Modo ${name.toLowerCase()}.`);
     }
     await this.request('sessions.patch', { key, label: `${mode.icon} ${lang === 'en' ? mode.name.en : mode.name.es}` }).catch(() => undefined);
     const file = (await this.request('sessions.files.get', { sessionKey: 'main', path: modeMemoryPath(mode.id) }).catch(() => null)) as { file?: { content?: string } } | null;
     await this.request('chat.send', { sessionKey: key, message: modeOpening(mode, lang, file?.file?.content ?? ''), deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') });
+    return lang === 'en' ? `${mode.name.en} mode.` : `Modo ${mode.name.es.toLowerCase()}.`;
   }
 
   /** A call chosen on the car screen: a mode (opened as when asked for aloud) or a conversation. */
   private async useSession(key: string): Promise<void> {
     const mode = modeOfSession(key);
-    if (mode) return this.switchMode(mode, '').catch(() => undefined);
+    if (mode) { await this.switchMode(mode, '').catch(() => undefined); return; }
     this.setSession(sameSession(key, 'main') ? 'main' : key);
   }
 
@@ -534,6 +538,14 @@ export class PhoneVoice {
       return;
     }
     if (this.callOn.has(phoneId) && !this.rt && !session && !ask) return;
+    // One call at a time: another device in a call with the agent (the car tablet and the phone both
+    // heard the wake phrase) is hung up, or it would go on with a second voice. The latest one wins.
+    for (const other of [...this.callOn]) {
+      if (other === phoneId) continue;
+      this.callOn.delete(other);
+      this.logCall('another device took the call: the earlier one hung up');
+      void this.phones.command(other, 'hangup', { home: false }, 8_000).catch(() => undefined);
+    }
     this.callOn.add(phoneId);
     // Past the day's minutes of realtime voice (Settings → Usage), calls go on with the server's own voice.
     const key = process.env.FARO_REALTIME_VOICE === 'off' || !this.liveAllowed() ? null : this.liveKey();
@@ -713,8 +725,9 @@ export class PhoneVoice {
     const key = this.liveKey();
     this.phones.toPhone(rt.phoneId, { type: 'pcm-clear' });
     await this.closeRealtime();
-    await this.switchMode(mode, said).catch(() => undefined);
-    if (key && this.phones.inCall()) await this.openRealtime(rt.phoneId, rt.lang || 'es', key);
+    // The new voice session says the change itself: no second voice for it.
+    const line = await this.switchMode(mode, said, false).catch(() => '');
+    if (key && this.phones.inCall()) await this.openRealtime(rt.phoneId, rt.lang || 'es', key, line ? `${SAY_MARK} ${line}` : undefined);
   }
 
   /**
@@ -740,7 +753,7 @@ export class PhoneVoice {
     const who = name || (english ? (number ? 'a number you do not have saved' : 'a hidden number') : number ? 'un número que no tienes guardado' : 'un número oculto');
     const text = english ? `${who} is calling you.` : `Te está llamando ${who}.`;
     void this.voiceFor(text).then((voice) =>
-      this.phones.command(phoneId, 'say', { text, lang: english ? 'en' : 'es', ...(voice ? { audio: voice.data, mime: voice.mime } : {}) }, 10_000).catch(() => undefined),
+      this.phones.command(phoneId, 'say', { text, lang: english ? 'en' : 'es', announce: true, ...(voice ? { audio: voice.data, mime: voice.mime } : {}) }, 10_000).catch(() => undefined),
     );
   }
 

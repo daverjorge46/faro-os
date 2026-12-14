@@ -390,19 +390,19 @@ class Bubble(private val service: FaroAccessibilityService, private val onTalk: 
         val size = discSize
         val c = size / 2f
         val radius = dp(RING_DP).toFloat()
-        // Few buttons, each with one meaning: talk or hang up in the middle; in a call, mute; when
-        // the agent is doing a task on the phone, stop that task; otherwise, close the bubble.
-        // (Hanging up already ends the call: no close button beside it.)
+        // Few buttons, each with one meaning: talk or hang up in the middle; close (✕) ALWAYS, so the
+        // bubble can never be left on screen with no way to take it away; in a call, mute; while the
+        // agent does a task on the phone, stop that task.
         muteButton.visibility = if (talking) View.VISIBLE else View.GONE
         stopButton.visibility = if (handsBusy) View.VISIBLE else View.GONE
-        closeButton.visibility = if (!handsBusy && !talking) View.VISIBLE else View.GONE
-        val corner = when {
-            handsBusy -> stopButton
-            !talking -> closeButton
-            else -> null
-        }
+        closeButton.visibility = View.VISIBLE
         // The state is at the top: the buttons take the lower half, talk in the middle.
-        val places = listOfNotNull(talkButton to 90.0, if (talking) muteButton to 150.0 else null, corner?.let { it to 30.0 })
+        val places = listOfNotNull(
+            talkButton to 90.0,
+            closeButton to 30.0,
+            if (talking) muteButton to 150.0 else null,
+            if (handsBusy) stopButton to (if (talking) 210.0 else 150.0) else null,
+        )
         for ((b, degrees) in places) {
             val lp = b.layoutParams as android.widget.FrameLayout.LayoutParams
             val a = degrees * PI / 180

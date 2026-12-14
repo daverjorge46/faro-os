@@ -392,7 +392,13 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             onTalk = { if (conversation.active) endConversation() else startConversation() },
             onMute = { setMuted(!Conversation.muted) },
             onFaro = { openFaro() },
-            onClose = { endConversation(); bubble.remove() },
+            // ✕ takes everything away: the call, a task on the phone, and the bubble.
+            onClose = {
+                endConversation()
+                socket?.send(JSONObject().put("type", "stop-hands").toString())
+                bubble.setHandsBusy(false)
+                bubble.remove()
+            },
             onStopHands = {
                 socket?.send(JSONObject().put("type", "stop-hands").toString())
                 bubble.setHandsBusy(false)
@@ -459,7 +465,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         // Faro itself shows the call on screen: no pill on top of it.
         if (FaroWebActivity.onScreen || onHomeWithWidget()) bubble.remove() else bubble.show(state, line, conversation.active)
         main.removeCallbacks(idle)
-        if (!conversation.active) main.postDelayed(idle, 90_000L)
+        // Outside a call the bubble goes by itself soon (it also has its ✕).
+        if (!conversation.active) main.postDelayed(idle, 15_000L)
     }
 
     private var greeting = false
@@ -542,6 +549,12 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     private fun say(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         val text = args.optString("text").trim().take(700)
         if (text.isEmpty()) { done(null, "nothing to say"); return }
+        // One voice: outside a call the agent does not talk on the phone or put up the bubble (its
+        // words are in the chat). Only announcements Faro itself makes (who is calling) speak.
+        if (!conversation.active && !args.optBoolean("announce")) {
+            done(JSONObject().put("voice", "quiet: only the call talks; the words are in the chat"), null)
+            return
+        }
         if (args.optBoolean("relay") && !conversation.active && faroVisible()) {
             done(JSONObject().put("voice", "Faro is on screen"), null)
             return
