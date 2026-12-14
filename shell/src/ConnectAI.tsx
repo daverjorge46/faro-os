@@ -57,6 +57,14 @@ const KEY_PAGES: Record<KeyProvider, string> = {
   google: 'https://aistudio.google.com/apikey',
 };
 
+/** The code as typed on the sign-in page: letters and digits only. */
+const plainCode = (code: string) => code.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+/** The code shown as the page's boxes are grouped (4 + 5 for ChatGPT), easy to type by hand too. */
+const shownCode = (code: string) => {
+  const plain = plainCode(code);
+  return plain.length === 9 ? `${plain.slice(0, 4)} ${plain.slice(4)}` : code;
+};
+
 const newSessionId = () =>
   typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `faro-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
@@ -122,7 +130,9 @@ export function ConnectAI({
 
   const provider = useRef<Provider | undefined>(undefined);
   const [codeCopied, setCodeCopied] = useState(false);
-  const copyCode = async (code: string) => setCodeCopied(await copyText(code));
+  // Only the letters and digits: the sign-in page has one box per character and a dash or space
+  // in what is pasted stops it from filling them.
+  const copyCode = async (code: string) => setCodeCopied(await copyText(plainCode(code)));
   const [claudeToken, setClaudeToken] = useState('');
 
   const chooseModel = useCallback(async () => {
@@ -334,7 +344,7 @@ export function ConnectAI({
                 <>
                   <p>{t.connectCodeLead}</p>
                   <button type="button" className="connect-code" onClick={() => void copyCode(step.deviceCode!.code)} title={t.connectCopyCode}>
-                    {step.deviceCode.code}
+                    {shownCode(step.deviceCode.code)}
                   </button>
                   <p className={`small ${codeCopied ? 'connect-copied' : 'muted'}`} role="status">
                     {codeCopied ? t.connectCodeCopied : t.connectTapToCopy}
