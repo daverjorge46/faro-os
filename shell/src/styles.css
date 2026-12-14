@@ -7214,3 +7214,11 @@ button.chat-title {
   min-height: 48px;
   font-size: 1.05rem;
 }
+
+/* "Read it to me" stays in sight at the top of the conversation while it scrolls. */
+.simple-listen.pinned {
+  position: sticky;
+  top: -14px;
+  z-index: 1;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.35);
+}

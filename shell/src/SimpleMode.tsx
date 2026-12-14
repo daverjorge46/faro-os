@@ -264,15 +264,11 @@ export function SimpleMode({
         }}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setReading(true)}
       >
-        {shownQuestion && <p className="simple-question">{shownQuestion.slice(0, 160)}</p>}
-        <p className="simple-answer" aria-live="polite">
-          {shownAnswer.slice(0, 2000)}
-        </p>
-        <span className="simple-talk-more" aria-hidden="true">⤢</span>
+        {/* First, and pinned while the text scrolls: always in sight, never at the bottom of a long answer. */}
         {onRead && answer && call === 'off' && (
           <button
             type="button"
-            className={`simple-listen${readingAloud ? ' on' : ''}`}
+            className={`simple-listen pinned${readingAloud ? ' on' : ''}`}
             onClick={(e) => {
               e.stopPropagation();
               feel();
@@ -283,6 +279,11 @@ export function SimpleMode({
             <Icon name={readingAloud ? 'pause' : 'speaker'} size={22} /> {readingAloud ? t.simpleStopReading : t.simpleReadAloud}
           </button>
         )}
+        {shownQuestion && <p className="simple-question">{shownQuestion.slice(0, 160)}</p>}
+        <p className="simple-answer" aria-live="polite">
+          {shownAnswer.slice(0, 2000)}
+        </p>
+        <span className="simple-talk-more" aria-hidden="true">⤢</span>
       </section>
 
       {reading && (
