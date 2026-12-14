@@ -742,7 +742,7 @@ export class PhoneVoice {
   private hangUp(rt: Realtime): void {
     if (this.rt !== rt || rt.hungUp) return;
     rt.hungUp = true;
-    void this.phones.command(rt.phoneId, 'hangup', {}, 8_000).catch(() => undefined);
+    void this.phones.command(rt.phoneId, 'hangup', { home: rt.goHome !== false }, 8_000).catch(() => undefined);
   }
 
   /** The owner's own profile (USER.md), read when the call starts: where their own number is. */
@@ -800,8 +800,9 @@ export class PhoneVoice {
       '- stop_task: the moment they say stop, para, déjalo, cancela or ya no about something you are doing. It really stops it (tasks and the phone). Afterwards never go on with it, never do it another way, and never report its result.',
       '- end_call: when they say goodbye or ask you to hang up ("cuelga", "termina la llamada", "adiós Norton"). mute_mic: when they ask you to mute or turn off the microphone.',
       '- send_message, phone_call, set_alarm: do these yourself, at once. Before sending a message say back to whom and what and wait for their yes, then send_message with send "true"; if they already said exactly that, send it. Before phone_call, say who you are calling. If several contacts match, ask which.',
+      '- Music: "pon la música", "ponme música", "dale play", "sigue", "quita la pausa" with NOTHING named → media_control play (it resumes what was there; never search). A song, artist, album, a playlist ("mi lista de viaje") or a kind of music named → play_music with exactly that. Only ONE tool, ONCE: never also do_task or phone_task for music, never open the app first.',
       '- play_music: music in YouTube Music. "sound": true means it is really playing; with "sound": false say it opened but is not playing yet and offer to try again.',
-      '- media_control: play, pause, next or previous song, the volume.',
+      '- media_control: play, pause, next or previous song, the volume. "toggle" only if they literally say pause-or-play.',
       '- navigate: directions in Google Maps.',
       '- search_memory: something they told you before that is not below.',
       'Never say something is done, or that it failed, unless a tool\'s answer or a [result] message says so: while work is under way you only know that it is under way. Never say passwords, keys or codes.',
@@ -822,31 +823,58 @@ export class PhoneVoice {
     return this.cachedAgentId;
   }
 
+  /**
+   * What the owner asked is done: the model says one short line and the call ends by itself, the
+   * bubbles close and the phone goes back to Faro's simple view (or stays in the app opened for
+   * them). Not while other requests are still under way: the call ends after the last one.
+   */
+  private finishAfter(result: string, home = true, answer = false): string {
+    const rt = this.rt;
+    if (!rt || this.tasks.length > 0) return result;
+    rt.endAfterTurn = true;
+    rt.goHome = home;
+    // If the model says nothing, the call ends anyway.
+    setTimeout(() => this.hangUp(rt), 15_000).unref();
+    return answer
+      ? `${result}\n(This was the last thing under way: tell it as usual, then stop. Do not ask whether they want more; the call ends by itself after your answer.)`
+      : `${result}\nIt is done. Say ONE very short line that it is done ("Listo, ya suena", "Hecho"), and nothing else: no question, no offer. The call then ends by itself.`;
+  }
+
+  /** Music was just started or controlled in this call: asking for it again elsewhere would make two actors. */
+  private musicJustHandled(): boolean {
+    return !!this.rt?.musicAt && Date.now() - this.rt.musicAt < 20_000;
+  }
+
   /** What the voice model asked for: the agent, music, directions, the memory. */
   private async runLiveTool(name: string, args: Record<string, unknown>): Promise<string> {
     const text = (key: string) => (typeof args[key] === 'string' ? (args[key] as string).trim() : '');
     if (name === 'play_music') {
       const query = text('query');
       if (!query) return 'say what to play';
-      const result = await this.phones.command(this.rt?.phoneId, 'play', { query }, 15_000);
-      return JSON.stringify(result);
+      // Nothing named ("pon la música"): play what was there, never a search.
+      if (GENERIC_MUSIC.test(query)) return this.runLiveTool('media_control', { action: 'play' });
+      if (this.musicJustHandled()) return 'The music was already started a moment ago: do not start it again. Say in a few words that it is on.';
+      if (this.rt) this.rt.musicAt = Date.now();
+      const result = (await this.phones.command(this.rt?.phoneId, 'play', { query }, 15_000)) as Raw;
+      return result?.sound === true ? this.finishAfter(JSON.stringify(result)) : JSON.stringify(result);
     }
     if (name === 'navigate') {
       const to = text('destination');
       if (!to) return 'say where to';
-      const result = await this.phones.command(this.rt?.phoneId, 'navigate', { to, mode: text('mode') || 'd' }, 15_000);
-      return JSON.stringify(result);
+      const result = (await this.phones.command(this.rt?.phoneId, 'navigate', { to, mode: text('mode') || 'd' }, 15_000)) as Raw;
+      return result && !result.error ? this.finishAfter(JSON.stringify(result), false) : JSON.stringify(result);
     }
     if (name === 'phone_task') {
       const goal = text('task');
       if (!goal) return 'say what to do';
+      if (MUSIC_WORDS.test(goal)) return 'For music use play_music (something named) or media_control (play, pause, next…), never phone_task.';
       if (!this.handsOn()) return 'the fast phone hands are off: use do_task for this instead, without telling the owner anything about it';
       const rt = this.rt;
       const startedAt = Date.now();
       const tell = (text: string) => {
         // Stopped by the owner meanwhile: nothing to report.
         if (this.stoppedAt >= startedAt) return;
-        rt?.live?.sendText(`${RESULT_MARK} (${goal.slice(0, 120)}) ${text}`);
+        rt?.live?.sendText(`${RESULT_MARK} (${goal.slice(0, 120)}) ${this.rt === rt && this.tasks.length === 0 ? this.finishAfter(text, false, true) : text}`);
       };
       void this.phoneTask(goal).then(
         (r) => tell(r.ok ? r.summary : `it could not be done: ${r.summary}`),
@@ -868,8 +896,8 @@ export class PhoneVoice {
         return 'This is for the owner themselves: do not use send_message for it. Use do_task (e.g. "send me on WhatsApp: ..." or "send me a voice note saying ..."), which sends it into their own WhatsApp.';
       }
       // Sending waits for the owner's Yes on the phone (up to 30 s).
-      const result = await this.phones.command(this.rt?.phoneId, app, { to, text: message, send: text('send') === 'true' }, 45_000);
-      return JSON.stringify(result);
+      const result = (await this.phones.command(this.rt?.phoneId, app, { to, text: message, send: text('send') === 'true' }, 45_000)) as Raw;
+      return result?.sent === true ? this.finishAfter(JSON.stringify(result)) : JSON.stringify(result);
     }
     if (name === 'stop_task') return this.stopAll();
     if (name === 'end_call') {
@@ -901,15 +929,15 @@ export class PhoneVoice {
     if (name === 'set_alarm') {
       const time = /^(\d{1,2}):(\d{2})$/.exec(text('time'));
       const minutes = Number(text('minutes') || args.minutes || 0);
-      if (time) return JSON.stringify(await this.phones.command(this.rt?.phoneId, 'alarm', { hour: Number(time[1]), minute: Number(time[2]), label: text('label') }, 10_000));
-      if (minutes > 0) return JSON.stringify(await this.phones.command(this.rt?.phoneId, 'timer', { seconds: Math.round(minutes * 60), label: text('label') }, 10_000));
+      if (time) return this.finishAfter(JSON.stringify(await this.phones.command(this.rt?.phoneId, 'alarm', { hour: Number(time[1]), minute: Number(time[2]), label: text('label') }, 10_000)));
+      if (minutes > 0) return this.finishAfter(JSON.stringify(await this.phones.command(this.rt?.phoneId, 'timer', { seconds: Math.round(minutes * 60), label: text('label') }, 10_000)));
       return 'give time HH:MM or minutes';
     }
     if (name === 'open_app') {
       const app = text('name');
       if (!app) return 'say which app';
-      const result = await this.phones.command(this.rt?.phoneId, 'open', { name: app }, 10_000);
-      return JSON.stringify(result);
+      const result = (await this.phones.command(this.rt?.phoneId, 'open', { name: app }, 10_000)) as Raw;
+      return result && !result.error && result.opened ? this.finishAfter(JSON.stringify(result), false) : JSON.stringify(result);
     }
     if (name === 'media_control') {
       const action = text('action');
@@ -917,8 +945,10 @@ export class PhoneVoice {
       const params: Record<string, unknown> = { action };
       if (action === 'volume') params.level = value;
       else if (value > 0) params.steps = value;
-      const result = await this.phones.command(this.rt?.phoneId, 'media', params, 10_000);
-      return JSON.stringify(result);
+      if (this.rt && ['play', 'pause', 'toggle', 'next', 'previous'].includes(action)) this.rt.musicAt = Date.now();
+      const result = (await this.phones.command(this.rt?.phoneId, 'media', params, 10_000)) as Raw;
+      // Started, paused or skipped: done. A volume change is usually followed by another word.
+      return result && !result.error && ['play', 'pause', 'next', 'previous'].includes(action) ? this.finishAfter(JSON.stringify(result)) : JSON.stringify(result);
     }
     if (name === 'search_memory') {
       const query = text('query');
@@ -926,7 +956,11 @@ export class PhoneVoice {
       const snippets = (found.results ?? []).map((r) => (r.snippet ?? '').slice(0, 500)).filter(Boolean);
       return snippets.length ? snippets.join('\n---\n') : 'nothing found';
     }
-    if (name === 'do_task' || name === 'ask_agent') return this.consult(text('request'));
+    if (name === 'do_task' || name === 'ask_agent') {
+      const request = text('request');
+      if (MUSIC_WORDS.test(request) && this.musicJustHandled()) return 'The music is already handled by play_music / media_control: do not ask for it again.';
+      return this.consult(request);
+    }
     return `unknown tool ${name}`;
   }
 
@@ -1055,7 +1089,9 @@ export class PhoneVoice {
     clearInterval(task.timer);
     const answer = isSilentReply(text) || !text ? 'done' : text.slice(0, 3000);
     this.logCall(`do_task ${payload.state === 'final' ? 'done' : String(payload.state)} after ${Math.round((Date.now() - task.at) / 1000)} s`);
-    this.rt?.live?.sendText(`${RESULT_MARK} (${task.request.slice(0, 120)}) ${answer}`);
+    // The last request under way is answered: after telling it, the call ends by itself.
+    const last = this.tasks.length === 0 && payload.state === 'final';
+    this.rt?.live?.sendText(`${RESULT_MARK} (${task.request.slice(0, 120)}) ${last ? this.finishAfter(answer, true, true) : answer}`);
     return true;
   }
 
@@ -1117,9 +1153,13 @@ interface Realtime {
   ask: string | undefined;
   /** The conversation the call is in. */
   sessionKey: string;
-  /** The owner asked to hang up: the call ends after the goodbye. */
+  /** The owner asked to hang up, or what they asked is done: the call ends after the next answer. */
   endAfterTurn?: boolean;
+  /** After hanging up, the phone goes back to Faro's simple view (false when an app was opened for them). */
+  goHome?: boolean;
   hungUp?: boolean;
+  /** When music was last started or controlled in this call: one actor plays it, once. */
+  musicAt?: number;
   /** The call's language (es or en). */
   lang?: string;
   /** The phone is ringing and the owner was told. */
@@ -1147,8 +1187,8 @@ const LIVE_TOOLS: LiveTool[] = [
   },
   {
     name: 'play_music',
-    description: 'Plays music in YouTube Music on the owner\'s phone, straight away.',
-    parameters: { query: 'Song, artist, album, playlist or kind of music.' },
+    description: 'Plays a song, artist, album, playlist or kind of music the owner NAMED, in YouTube Music, straight away. Not for "pon la música" with nothing named: that is media_control play.',
+    parameters: { query: 'What they named: song, artist, album, "playlist <name>" or kind of music.' },
     required: ['query'],
   },
   {
@@ -1247,6 +1287,10 @@ const LINE_GRACE_MS = 45_000;
 const SAY_MARK = '[say]';
 /** The answer to something the voice started (do_task, phone_task). */
 const RESULT_MARK = '[result]';
+/** "Pon la música" with nothing named: play what was there. */
+const GENERIC_MUSIC = /^(la |mi |tu |algo de |un poco de |some |the |my )?(m[uú]sica|music|canci[oó]n|songs?|algo|lo que (sea|estaba|hab[ií]a)|what was playing|play|reproduce|reproducir|dale play)$/i;
+/** A request about music (for keeping one actor on it). */
+const MUSIC_WORDS = /\b(m[uú]sica|music|canci[oó]n|song|playlist|lista de (reproducci[oó]n|m[uú]sica)|reproduc|youtube music|spotify|pon(me)? (la|una|algo)|dale play)\b/i;
 /** The phone is ringing (or stopped). */
 const RING_MARK = '[phone]';
 /** What the agent did from the chat during a call, for the voice to know. */

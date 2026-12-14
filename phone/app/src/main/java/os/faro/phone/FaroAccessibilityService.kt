@@ -660,10 +660,19 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         if (!on) Prefs.setCallState(this, "off")
         // Faro sends the agent's answers as its own voice while a call is on.
         socket?.send(JSONObject().put("type", "call").put("on", on).put("lang", Prefs.voiceLang(this)).apply { if (on) Prefs.takeCallTarget(this@FaroAccessibilityService).let { (key, ask) -> key?.let { put("session", it) }; ask?.let { put("ask", it) } } }.toString())
-        if (on) strip(listeningLine(), getString(R.string.conv_hint))
-        else if (bubble.shown) strip(getString(R.string.conv_ended), null)
-        // The simple view is home: after a call that went into other apps, back to it.
-        if (!on && Prefs.simpleOn(this) && !FaroWebActivity.onScreen) main.postDelayed({ if (!Prefs.talking(this)) openFaro() }, 1500)
+        if (on) {
+            homeAfterCall = null
+            strip(listeningLine(), getString(R.string.conv_hint))
+            return
+        }
+        // The call is over: no bubble stays behind (the microphone is off with the call).
+        main.post { if (::bubble.isInitialized && !conversation.active) bubble.remove() }
+        val home = homeAfterCall
+        homeAfterCall = null
+        // Faro ended it because the task is done: back to Faro's simple view, unless an app was
+        // opened for the owner. Ended by the owner: back to the simple view if they were in it.
+        val goHome = home ?: (Prefs.simpleOn(this) && !FaroWebActivity.onScreen)
+        if (goHome) main.postDelayed({ if (!Prefs.talking(this)) openFaro(simple = true) }, 1500)
     }
 
     override fun conversationListening() {
@@ -680,9 +689,16 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         FaroWebActivity.ringingChanged()
     }
 
-    /** Ends the call when asked by voice, after the agent's goodbye has been heard (at most 8 s). */
-    private fun hangUp(done: (JSONObject?, String?) -> Unit) {
+    /**
+     * What the call ends to: after Faro ends it because what was asked is done, true = back to Faro's
+     * simple view, false = stay in the app opened for the owner (Maps, an app). Null: the owner ended it.
+     */
+    @Volatile private var homeAfterCall: Boolean? = null
+
+    /** Ends the call when asked by voice or when the task is done, after the agent's last words (at most 8 s). */
+    private fun hangUp(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         if (!conversation.active) { done(null, "no call"); return }
+        homeAfterCall = args.optBoolean("home", true)
         done(JSONObject().put("ending", true), null)
         val until = System.currentTimeMillis() + 8_000
         fun check() {
@@ -818,9 +834,10 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         }
     }
 
-    private fun openFaro() {
+    private fun openFaro(simple: Boolean = false) {
         val intent = Intent(this, FaroWebActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            .putExtra(FaroWebActivity.EXTRA_SIMPLE, simple)
         try { startActivity(intent) } catch (_: Exception) {}
     }
 
@@ -847,7 +864,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             "type" -> type(args, done)
             "key" -> key(args, done)
             "done" -> { guide.clear(); backToFaro(done) }
-            "hangup" -> hangUp(done)
+            "hangup" -> hangUp(args, done)
             "answer" -> {
                 val error = IncomingCalls.answer(this, args.optBoolean("speaker", true))
                 if (error != null) done(null, error)
@@ -1077,7 +1094,27 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         val ui = android.media.AudioManager.FLAG_SHOW_UI
         val steps = args.optInt("steps", 2).coerceIn(1, 10)
         when (val action = args.optString("action")) {
-            "play" -> mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+            "play" -> {
+                mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+                // Nothing took the play key (no music app was playing lately): open YouTube Music,
+                // which picks up where it was, and press play there.
+                checkPlaying(1500) { playing ->
+                    val music = packageManager.getLaunchIntentForPackage("com.google.android.apps.youtube.music")
+                    if (playing || music == null || isPrivate("com.google.android.apps.youtube.music")) {
+                        done(JSONObject().put("playing", playing).put("volume", audio.getStreamVolume(stream) * 100 / max), null)
+                        return@checkPlaying
+                    }
+                    try { startActivity(music.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                    android.os.Handler(mainLooper).postDelayed({
+                        mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+                        checkPlaying(2000) { now ->
+                            done(JSONObject().put("playing", now).put("app", "YouTube Music").put("volume", audio.getStreamVolume(stream) * 100 / max)
+                                .apply { if (!now) put("note", "YouTube Music is open but nothing is playing: ask what to play") }, null)
+                        }
+                    }, 2500)
+                }
+                return
+            }
             "pause" -> mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)
             "toggle" -> mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
             "next" -> mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_NEXT)

@@ -578,6 +578,12 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       await gw.request('chat.send', { sessionKey: key, message: modeOpening(next, voiceLangNow.current.startsWith('en') ? 'en' : 'es', remembered), deliver: false, thinking: 'low', idempotencyKey: crypto.randomUUID() });
     })().catch((error: unknown) => setNotice(error instanceof Error ? error.message : 'error'));
   };
+  // Faro Phone ended a call whose task is done: back to the simple view (the car view stays on top if it is on).
+  useEffect(() => {
+    const home = () => setSimple(true);
+    window.addEventListener('faro:simple', home);
+    return () => window.removeEventListener('faro:simple', home);
+  }, []);
   // Faro is the car tablet's home screen: its home button brings the car view back.
   useEffect(() => {
     const back = () => setCar(true);

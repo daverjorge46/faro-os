@@ -158,7 +158,7 @@ test('in a realtime call a request goes to the agent at once, and its answer rea
   told.length = 0;
   fake.onChat({ sessionKey: 'main', runId: 'r1', state: 'final', message: { content: [{ type: 'text', text: 'Hecho: recordatorio a las **5 PM**.' }] } });
   assert.equal(told.length, 1);
-  assert.match(told[0]!, /^\[result\] \(recuérdame llamar a Ángeles a las 5\) Hecho: recordatorio a las 5 PM\.$/);
+  assert.match(told[0]!, /^\[result\] \(recuérdame llamar a Ángeles a las 5\) Hecho: recordatorio a las 5 PM\.\n\(This was the last thing under way/);
 });
 
 test("the engine's voice tags are neither shown nor read aloud", async () => {

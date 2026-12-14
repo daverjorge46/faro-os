@@ -139,7 +139,7 @@ class FaroWebActivity : Activity() {
         when {
             signInBack(intent?.data) -> Unit
             savedInstanceState != null -> web.restoreState(savedInstanceState)
-            else -> web.loadUrl(intent?.data?.takeIf { it.host == host && it.scheme == "https" }?.toString() ?: "https://$host/faro/")
+            else -> web.loadUrl(intent?.data?.takeIf { it.host == host && it.scheme == "https" }?.toString() ?: "https://$host/faro/" + if (intent?.getBooleanExtra(EXTRA_SIMPLE, false) == true) "?simple=1" else "")
         }
     }
 
@@ -150,6 +150,11 @@ class FaroWebActivity : Activity() {
         val showing = Uri.parse(web.url ?: "")
         if (intent.getBooleanExtra(EXTRA_CAR, false) && showing.host == host && showing.getQueryParameter("section") == null) {
             web.evaluateJavascript("window.dispatchEvent(new Event('faro:car'))", null)
+            return
+        }
+        // A call ended with its task done: back to the simple view (the car view stays if it is on).
+        if (intent.getBooleanExtra(EXTRA_SIMPLE, false) && showing.host == host) {
+            web.evaluateJavascript("window.dispatchEvent(new Event('faro:simple'))", null)
             return
         }
         intent.data?.takeIf { it.host == host && it.scheme == "https" }?.let { web.loadUrl(it.toString()) }
@@ -636,6 +641,8 @@ class FaroWebActivity : Activity() {
     companion object {
         /** Opened by the home button (Faro is the car tablet's home screen): the car view. */
         const val EXTRA_CAR = "os.faro.phone.CAR"
+        /** Open in the simple view (after a call whose task is done). */
+        const val EXTRA_SIMPLE = "os.faro.phone.SIMPLE"
         private const val PICK_FILES = 11
         private const val ASK_MIC = 12
         private const val ASK_CALL = 13

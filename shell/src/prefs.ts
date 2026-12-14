@@ -17,7 +17,10 @@ export interface Prefs {
 }
 
 const KEY = 'faro.prefs';
-const DEFAULTS: Prefs = { theme: 'auto', textSize: 'normal', enterSends: 'auto', startView: 'normal' };
+/** Inside Faro Phone (the Android app): its bridge is on the page from the start. */
+const inPhoneApp = () => typeof window !== 'undefined' && 'FaroPhone' in window;
+// Faro Phone opens in the simple view until the owner chooses otherwise; a computer opens the chat.
+const DEFAULTS: Prefs = { theme: 'auto', textSize: 'normal', enterSends: 'auto', startView: inPhoneApp() ? 'simple' : 'normal' };
 const SIZES: Record<TextSize, string> = { small: '15px', normal: '16px', large: '18px', larger: '20px' };
 
 export function prefs(): Prefs {
