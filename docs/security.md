@@ -94,7 +94,7 @@ Google Drive, Dropbox and OneDrive are connected with rclone by the agent, with 
 
 ## Phones (the engine's own app)
 
-The OpenClaw app for Android pairs with the engine as a node and lets the agent use the phone's location, notifications, calendar, contacts and camera. It has no screen control; that is Faro Phone's job (next section). Such an app has no Faro session, and in trusted-proxy mode the engine gives it no lasting credential of its own: the proxy must vouch for it on every connection. Faro does that through a **private address per phone**.
+Faro Phone now covers location, calendar and the camera itself (on request, never in the background), so the OpenClaw app is no longer needed; this section stays for servers where it is still linked. The OpenClaw app for Android pairs with the engine as a node and lets the agent use the phone's location, notifications, calendar, contacts and camera. It has no screen control; that is Faro Phone's job (next section). Such an app has no Faro session, and in trusted-proxy mode the engine gives it no lasting credential of its own: the proxy must vouch for it on every connection. Faro does that through a **private address per phone**.
 
 - **Off by default.** Nothing gets in until the owner turns on **Menu → Phones → Allow the phone app to connect**; turning it off closes every phone's connection within 30 seconds.
 - **The private address.** "Connect a phone" asks Faro for a random 256-bit key (stored hashed; the newest 20 are kept) and puts `wss://<domain>/faro-phone/<key>` in the engine's one-time pairing code in place of the plain address. A connection to that address is relayed to the engine as the owner, as a signed-in browser would be; the key itself never reaches the engine. Any other upgrade without a Faro session and the system's `Origin` is refused.
@@ -117,6 +117,12 @@ Faro Phone is a small Android app in `phone/`. It is an accessibility service: i
 - **What the app refuses.** It never reports the text of password fields and refuses to type into them; it does not look at or use authenticator, password-manager, wallet or banking apps (a fixed list plus package names containing bank, wallet, authenticator or password); it answers nothing while paused. Its notification shows that the agent can use the phone, the last command, and a Pause button.
 - **What is still possible.** Anything else on screen: messages, photos, mail, other apps. A steered agent could read or tap them. The `faro-phone` skill tells the agent to ask before anything that sends, posts, buys, pays, deletes or changes settings, but a skill is guidance, not a lock. Pause it, or turn it off in Accessibility, when not needed.
 - **Sideloaded.** Android 13 and later hide accessibility for sideloaded apps until the owner chooses **App info → ⋮ → Allow restricted settings**. That is Android protecting the owner from exactly this kind of app; it is expected.
+
+## My documents
+
+- Each document is sealed at rest (AES-256-GCM) in Faro's own data folder, which the agent's account cannot read. Titles and categories are listed; the file itself is served only after a fresh check of the owner's fingerprint or PIN (WebAuthn with user verification), and only for a few minutes, to that session.
+- A passkey device opens them with its own passkey. The administrator signed in with Google opens them only on a phone where Faro Phone made a **documents key**: a passkey whose origin must be Faro Phone's signing key (`android:apk-key-hash:`), so a stolen Google session in a browser cannot make one. It opens the documents and nothing else (it is not a sign-in credential and not a device). One key at a time; a new one replaces it. Members never see the documents.
+- The agent can only hand copies in, through a drop folder Faro empties after sealing; it has no way to read them back.
 
 ## Library deletions
 

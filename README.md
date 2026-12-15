@@ -27,11 +27,13 @@ Faro opens on its own chat with the agent, built for a phone first, with five se
 - **Chat.** The agent's conversations: create, rename, pin, archive and delete them. Answers stream in with the work behind them (tools, searches, pages). Pick the model and how hard it thinks, see how full the context is, type `/` for the agent's skills, or send a question aside to Grok or Gemini. Attach files up to 200 MB. Pictures, audio, video, PDFs, documents and **3D models (GLB/glTF)** open right in the chat.
 - **Voice.** Dictate into the composer, or hold a spoken conversation in the chat itself: the microphone button is a single switch (it closes while the agent speaks, and tapping it cuts the agent off and listens). The agent's voice, accent, pitch and speed are set in Faro, and the same voice is used everywhere it speaks.
 - **Modes.** Change how the agent talks, for fun: serious, spicy, unhinged, "therapist", storyteller, language tutor, meditation, two for children and more. Each mode has its own conversation and its own memory.
+- **Simple view and Companion.** For anyone who wants it plain (older people, children, people who see or move with difficulty): the simple view has big buttons and the last exchange in large letters; the **Companion** is the agent's animated face full screen (kaomoji that listen, think, work, talk, laugh), with its colours following the time of day and the weather, and a round home-screen widget that moves with it. Either can be the view Faro opens in. An answer with something to look at (a picture, a document, a link) opens over them with one big Back button.
 - **Car mode.** A dark, large screen for a dashboard tablet or a phone in a holder: one big button to talk, what the agent said in large letters, Maps, Waze, music and phone one tap away.
 - **Browser.** A Chrome on the server that you and the agent share. On a phone you see just the page, phone-shaped, with the mobile version of sites; on a computer, a desktop page. Touch, scroll and type go straight to it, and you sign in to sites yourself. When the agent opens a page while it works, Faro brings you to it. The agent's whole Linux desktop (XFCE) is one tap away.
 - **Plans.** Goals, ideas and notes you keep with the agent, **Expenses** (by month and category), **100-day challenges** (a habit a day, with a streak), all of them also by voice, and **Tasks**: everything it does on a schedule, the week ahead day by day, each task's last result, and switches to pause, run now, see the history, change or delete.
 - **Library.** The agent's files and a wall of its media. Files deleted here go to a trash on the server for 30 days.
 - **The agent's sheet.** What it did and is scheduled to do, a summary of your mail it keeps, the approvals it asked for, and the files that say who it is.
+- **My documents.** Your important papers (ID, driving licence, insurance, health card, receipts) sealed on your server and shown after your phone's fingerprint or PIN. Scan them with the camera, add a file, or ask the agent to bring a copy from your email: it can hand copies in but never reads them.
 
 Around the agent:
 
@@ -40,7 +42,7 @@ Around the agent:
 - **Secrets without the chat.** When the agent needs a password (a mail app password, say), you type it in a card or in the key vault; it never appears in the conversation.
 - **Your accounts.** A ChatGPT or Claude subscription, free tiers or API keys; the engine moves to the next model when one fails. A vault keeps API keys encrypted on the server.
 - **Your cloud storage.** Google Drive, Dropbox or OneDrive, connected by you through the shared browser (with [rclone](https://rclone.org)); the agent asks before deleting or overwriting anything.
-- **Your phone (Android).** Faro Phone, an app your server builds and signs for you alone: Faro itself, a real hands-free call with the agent (speech to text on your server, barge-in, mute, Bluetooth), the agent using the phone's apps when you ask (asking yes or no on the phone before anything that matters, or teaching you where to tap), and the phone's assistant on the power button. It stays out of passwords, authenticators, wallets and banks. Android 10 and newer. Guide: [docs/faro-phone.md](docs/faro-phone.md). The OpenClaw app adds location, calendar, contacts and camera.
+- **Your phone (Android).** Faro Phone, an app your server builds and signs for you alone: Faro itself, a real hands-free call with the agent (speech to text on your server, barge-in, mute, Bluetooth), the agent using the phone's apps when you ask (asking yes or no on the phone before anything that matters, or teaching you where to tap), and the phone's assistant on the power button. It stays out of passwords, authenticators, wallets and banks. Android 10 and newer. It also shares the phone's location, calendar and a photo when the agent asks for them, so no other app is needed. One QR code installs and links it, and a guide in the app walks through its permissions. Guide: [docs/faro-phone.md](docs/faro-phone.md).
 - **A brain shared by every AI.** Context, memory and skills in a private Git repository of yours, given to the agent and to every task Faro sends elsewhere.
 - **Light and dark themes, text size**, and **updates with one tap**.
 
@@ -81,7 +83,7 @@ cd faro-os
 sudo ./install/install.sh --domain faro.example.com
 ```
 
-The installer prints a one-time link. Open it on your phone or computer, name your system and your agent, and create your passkey. A short set-up guide follows: your agent's name, picture and personality, connecting a model account (a ChatGPT or Claude subscription, a free tier or an API key) so it can think, and installing Faro on your phone.
+The installer prints a one-time link. Open it on your phone or computer, name your system and your agent, and create your passkey. A short set-up guide follows: your agent's name, emoji, picture and personality, connecting a model account so it can think (it asks which you already have: ChatGPT, Claude, or none, which leads to a free Google Gemini key in three steps), and connecting Faro Phone with one QR code.
 
 Full guide, including what the installer changes on the machine: [docs/installation.md](docs/installation.md).
 
@@ -110,6 +112,9 @@ Full guide, including what the installer changes on the machine: [docs/installat
 | Faro Phone | Built on the live server and used daily by the owner on a Pixel (Android 17): the app, the native call, the agent using the phone's apps (calls, WhatsApp, Bluetooth, music, Maps), the assistant on the power button. Yes/no questions, teaching and notifications: **new**. Android 10 to 12: **not yet tried on a real device**. |
 | Separate data for each person | **Not built.** People you add ask through the single box (a thread each) and cannot open the agent's chat or engine, but they talk to the same agent, with its files and memory. See [docs/security.md](docs/security.md). |
 | Notifications when the app is closed | In Faro Phone (the agent finished, an approval is waiting). Web push for the browser: not built. |
+| Companion, its widget and sky colours | Used by the owner on his phone. The widget: **new, not yet seen on a real home screen**. |
+| My documents | Sealing, the agent's hand-in and the passkey check covered by automated tests. Opening them on a phone signed in with Google (the fingerprint key made in Faro Phone): **new**. |
+| Calls that behave naturally (a few seconds to add something, music after the call, standby on background voices or quiet, the microphone resting during long work but hearing the agent's name or "para", the wake phrase after calls) | **New**: built and tested in the build, not yet tried in real calls. |
 
 The plan is in [docs/roadmap.md](docs/roadmap.md).
 

@@ -493,8 +493,11 @@ elif ! compgen -G "/root/.ssh/authorized_keys" >/dev/null && ! compgen -G "/home
   rm -f /etc/ssh/sshd_config.d/60-faro.conf
   echo "WARNING: no SSH authorized_keys found, so password login was left enabled."
   echo "         Add an SSH key and re-run this installer to turn passwords off."
+elif sshd -t; then
+  systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
 else
-  sshd -t && systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+  # Never reload SSH with a configuration that does not pass its own test.
+  echo "WARNING: the SSH configuration did not pass 'sshd -t'; SSH was not reloaded."
 fi
 systemctl enable --now fail2ban >/dev/null 2>&1 || true
 cat > /etc/apt/apt.conf.d/20auto-upgrades <<'APT'

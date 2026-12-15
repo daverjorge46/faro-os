@@ -56,8 +56,8 @@ Afterwards the agent runs as `faro-agent` and cannot see `/home`, so files it ke
 
 1. The installer ends by printing a one-time link and code, valid for 30 minutes. Open the link on your phone or computer.
 2. Choose the system name and the agent's name, and create your passkey.
-3. A set-up guide opens: the system's language and look, the agent's name, picture and personality, a model account, and the phone. Connect at least one model account when it asks (it opens **Advanced → Settings → Models** in a new tab); until you do, the agent has nothing to think with. A model good at using tools (a ChatGPT or Claude subscription, or a comparable API model) makes the difference between an agent that does things and one that only talks.
-4. On an Android phone, install **Faro Phone** from **Menu → Phones** (built by your server): Faro as an app, calls with the agent, and the agent using the phone. Guide: [faro-phone.md](faro-phone.md). On other phones, add Faro to the home screen from the browser's menu.
+3. A set-up guide opens, all inside Faro: the system's language and look, the agent's name, emoji, picture and personality, its brain (a model account), and the phone. For the brain it asks which you already have: **ChatGPT** (the easiest: sign in), **Claude**, or **none of these**, which leads to a free Google Gemini key in three steps with a Paste button; API keys are under "Other ways". Until one is connected the agent has nothing to think with. A model good at using tools (a ChatGPT or Claude subscription, or a comparable API model) makes the difference between an agent that does things and one that only talks.
+4. On an Android phone, the guide's phone step shows **one QR code**: scanned with the phone, it opens a page that installs **Faro Phone** and links it in one go, and the app then walks through its permissions. Guide: [faro-phone.md](faro-phone.md). On other phones, add Faro to the home screen from the browser's menu.
 5. The menu holds devices, people, the key vault, voice, appearance and updates. The engine's own interface is under **Advanced**.
 6. To let the agent use the shared browser with its browser tool, ask it once: *"connect your browser tool to Faro's shared browser"*. Its notes tell it how.
 
@@ -123,7 +123,7 @@ journalctl -u faro-core -u faro-engine -u faro-root -u faro-browser -n 100 --no-
 - **The page does not load over HTTPS.** Check that the DNS record points at the server and that ports 80 and 443 are open; Caddy issues the certificate once the name resolves (`journalctl -u caddy`).
 - **"Reconnecting" in the interface.** `faro-engine` is not running or still starting; it takes around 20 seconds after boot.
 - **`npm warn install-scripts … esbuild` during install.** Harmless: the interface still builds.
-- **The agent answers with an authentication error.** No model account is connected: **Advanced → Settings → Models** (or run the set-up guide again from Menu → Settings).
+- **The agent answers with an authentication error.** No model account is connected: open the agent's sheet → **AI accounts** (or run the set-up guide again from Menu → Settings).
 - **Browser says the shared browser is not running.** `systemctl status faro-browser`; on ARM64 there is no Chrome to run.
 - **Deleting a file in the Library times out.** `systemctl status faro-trash.path faro-trash`.
 

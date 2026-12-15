@@ -13,13 +13,36 @@ The design goal is that someone who is not at ease with phones (older people, pe
 
 ## Install and link
 
-1. **Build it.** In Faro, **Menu → Phones → Faro Phone**: accept Google's Android SDK licence and press **Build**. The first build takes a few minutes; later ones happen by themselves when Faro is updated.
-2. **Install it.** Open Faro in the phone's browser, same page, **Download**, and install it (Android asks to allow installs from the browser once).
-3. **Link it.** In Faro press **Link** and open the link on the phone (or scan the QR code). The app asks you to confirm the server's name: say yes only for your own Faro.
-4. **Phone control (optional).** Android **Settings → Accessibility → Faro Phone → On**. Without it, calls still work; the agent just cannot use the phone. On Android 13 and newer, a sideloaded app first needs **App info → ⋮ → Allow restricted settings**.
-5. **As the assistant (optional).** Android **Settings → Apps → Default apps → Digital assistant app → Faro Phone** (it shows under your agent's name). On a Pixel also: **Settings → System → Gestures → Press and hold power button → Digital assistant**.
+**The easy way (one QR code).** In Faro's set-up guide (phone step), or **Menu → Settings → Faro Phone → Connect a phone**, Faro shows one QR code. Scan it with the phone's camera: a page opens that installs Faro Phone and links it to your Faro in one go (on the phone itself, **Continue on this phone** does the same). The app then opens a short guide, with drawings, that asks for each permission in turn: talking and calls; location and calendar (optional); Android's "restricted settings" (Android 13 and newer, for apps not installed from Google Play); and the phone-control switch in Accessibility. Each step says why, and can be skipped and done later.
+
+**By hand.** The same page in Faro keeps the manual way under "Other ways": download the app, then press **Link** and open the link on the phone. The app asks you to confirm the server's name: say yes only for your own Faro.
+
+- **On a self-installed Faro** the app is built and signed by your server: **Menu → Phones → Faro Phone**, accept Google's Android SDK licence and press **Build** (a few minutes the first time; later builds happen by themselves when Faro is updated).
+- **On YoYoClaw** everyone gets the same published app (below); there is nothing to build.
+- **As the assistant (optional).** Android **Settings → Apps → Default apps → Digital assistant app → Faro Phone** (it shows under your agent's name). On a Pixel also: **Settings → System → Gestures → Press and hold power button → Digital assistant**.
 
 **Updating.** When Faro has a newer build, **Menu → Phones** shows **Update**. The download opens Android's installer; install over the old one and nothing is lost.
+
+**What the agent can ask the phone for** (only when you ask it something that needs it): where the phone is (an address, never tracked in the background), what is on the calendar in the next days, and a photo with the camera (you take it; it goes to the agent like a screenshot). No other app is needed.
+
+## How a call behaves
+
+The first goal of a call is a natural, fluid conversation while the work happens behind it. What it does at each moment:
+
+| Moment | What happens |
+|---|---|
+| The call starts | With the button, the power button, the widget or "Oye <agent>". After the wake phrase the microphone opens once the greeting is said, so what was being said around the phone does not get in. With the Companion as Faro's view, a call shows its big face, never the small bubble. |
+| You talk | Everything goes to the realtime voice, which decides when you have finished. |
+| You talk over the agent | It stops at once and listens. While it speaks, only a voice clearly louder than the room (someone talking to the phone) gets through, so a TV or people around do not cut it off; the moments just before go along, so no word is lost. |
+| Something that takes time (email, the web, a task in the phone's apps) | One line ("I'm on it; I'll rest the microphone meanwhile and tell you"). The microphone rests, so no other voice gets in, but the **phone keeps listening by itself** for the agent's name or a word like "para", "espera", "cancela": the name opens the conversation, a stop word stops the work. Now and then it says what it is doing. When the answer is back the microphone opens and it tells you. |
+| An answer with something to look at (a picture, a document, a link) | It says the main point and that it leaves it on your screen. On Faro, the simple view and the Companion show it over themselves with one big Back button; when Faro is not in front, a notification says "Tap to see what you asked for". |
+| The last thing is done | One short line, no "anything else?". The call **keeps listening about 8 seconds** in case you add something; then it steps aside. |
+| Music | A song, artist or playlist named: one line ("it's starting; say Oye <agent> when you need me"), the call ends, the music starts in YouTube Music at a volume that is heard (raised to half if it was under a third), and the microphone stays off until the wake phrase. "Pon la música" with nothing named resumes what was playing. While the agent talks during a call the music is kept low. |
+| The volume ("sube la música", "habla más alto") | Changed, and the call goes on. |
+| Background voices in another language, talk not meant for it, or 45 s of quiet | One short line and it steps aside, waiting for the wake phrase. |
+| After any call | "Oye <agent>" stays on for a while, even outside the simple view and the Companion: three hours after music, background voices or quiet; fifteen minutes otherwise. |
+| A task that shows you something (the home screen, an app, a map) | The phone stays there. Faro and the Companion's face come back only when you open them or ask. |
+| You hang up | You stay where you are. When the agent ends the call with a task done, Faro comes back to the view you chose in Settings → Appearance (normal, simple, car or Companion). |
 
 ## Talking with the agent
 
@@ -29,7 +52,8 @@ The design goal is that someone who is not at ease with phones (older people, pe
 - **Mute** (🎙 in the bubble, or next to the phone button in Faro) to talk with someone else while the agent keeps working; tap again to be heard.
 - **Shortcuts instead of tapping.** Everyday things go in one step, without searching or typing on screen: a WhatsApp or SMS message (the chat opens with the text written; it is sent only after you say yes), a phone call, an alarm or a timer, and looking up a contact's number. The realtime voice does these itself. When the agent does have to use an app, it can send several steps at once (`run`) and the phone does them one after another, stopping at the first that fails, so the agent thinks once instead of once per tap. Each command's time is in the connection log, to see where a slow task spends it. Faro Phone asks for Contacts and Phone permissions for this.
 - **The phone's hands.** In Settings → Voice → *The phone's hands* you choose who does tasks inside the phone's apps: the agent step by step (careful, slow), or a fast model (Gemini Flash with the Gemini key, or Claude Haiku with a key named `anthropic` in the vault), recommended one marked. The fast model does the whole task by itself on this server: each step it reads the screen as a short list (a screenshot only when it asks), answers one action, the phone does it, and so on, up to 30 steps or two minutes; it asks the owner on the phone before sending, buying or booking, never types passwords, and the phone keeps its private apps closed to it. The agent passes it whole tasks (`task`), and the realtime voice can too (`phone_task`); the last tasks show their time per step, to compare.
-- **Widgets** on the home screen (hold the home screen → Widgets → Norton): the **bubble** (2×2), the floating bubble's closed circle with its state on top, the agent in the middle (a touch opens the chat), talk or hang up below, and music and "my day" either side (in a call, mute instead of music); the **button** (1×1), the agent's picture in its round bubble: a touch starts a call, and in a call hangs up; the ring is orange when ready, green in a call, grey when not linked. The **card** (4×2): the picture and its state, its last answer with when (a touch opens the chat in Faro), and three quick questions with short labels (My day, Music, Home) that start a call already asking them. Widgets cannot animate, so the state is the ring's colour and a line of text; they update as the state changes and when an answer arrives (the server sends the last one on every reconnect), and show only what the agent answered.
+- **The Companion widget** (round): the agent's kaomoji face, animated by the widget itself by state (blink, listen, think, work, talk, sleep), on the sky's colours of the moment (dawn, day, dusk, night, and the weather: Open-Meteo, position rounded, every 30 minutes) with a ☀/☂ temperature. A touch starts a call.
+- **Widgets** on the home screen (hold the home screen → Widgets → Norton): the **bubble** (2×2), the floating bubble's closed circle with its state on top, the agent in the middle (a touch opens the chat), talk or hang up below, and music and "my day" either side (in a call, mute instead of music); the **button** (1×1), the agent's picture in its round bubble: a touch starts a call, and in a call hangs up; the ring is orange when ready, green in a call, grey when not linked. The **card** (4×2): the picture and its state, its last answer with when (a touch opens the chat in Faro), and three quick questions with short labels (My day, Music, Home) that start a call already asking them. These three do not animate (the Companion widget does), so the state is the ring's colour and a line of text; they update as the state changes and when an answer arrives (the server sends the last one on every reconnect), and show only what the agent answered.
 - **One voice.** In a call only the agent's voice speaks: Gemini's in a realtime call (what the agent says on the phone while it works is said by Gemini too), Faro's otherwise. The phone's own text-to-speech never speaks in a call; if Faro's voice could not be made, the words only show.
 - **Music down while you talk.** When a call starts the phone's media volume (music, videos, podcasts) goes to the minimum, and comes back to where it was when the call ends, unless it was changed during the call. In the car, where the agent speaks through the media volume, the music pauses instead and comes back after.
 - **The bubble** is the agent itself floating over other apps: one round bubble with an orange border holding everything. At the top, what it is doing; in the middle its picture (the app's icon, made from the agent's avatar) with its state around it as in Faro: a breathing ring while it listens, dots turning while it thinks, a turning arc while it works, ripples while it speaks, red on a problem, a muted badge; round it, big buttons (talk or hang up, mute, close). Its last words show in a card just under the circle. Touch the picture to open the chat in Faro; hold it to call or hang up; drag the circle anywhere. Every control is at least 48 dp and named for TalkBack, and the effects stand still when the phone's animations are off (Accessibility → Remove animations).
@@ -43,7 +67,7 @@ How a turn works: the phone records your phrase and sends it to your server, whi
 
 ## The agent using the phone
 
-When you ask ("open WhatsApp and call Ana", "turn on Bluetooth"), the agent reads the screen, opens apps, taps and types, and brings Faro back when it is done (the app itself, never the browser). It also can:
+When you ask ("open WhatsApp and call Ana", "turn on Bluetooth"), the agent reads the screen, opens apps, taps and types. When it is done the phone stays on what the task left on screen; Faro comes back when you open it. It also can:
 
 - **Ask you yes or no on the phone** before anything that sends, pays, deletes or changes a setting: a big card over the app, read aloud; in a call just say "sí" or "no". No answer in a minute is a no.
 - **Teach instead of doing**: "show me how to send a photo" puts a pulsing ring and a big caption on each button for you to tap yourself.
@@ -54,13 +78,24 @@ It never looks at or uses banking, wallet, authenticator or password apps, never
 
 ## Simple view
 
-Settings → Appearance → **Faro opens in** chooses, on each device, whether Faro opens in the normal view or straight in the simple view.
+Settings → Appearance → **Faro opens in** chooses, on each device, which view Faro opens in: normal, simple, car or the Companion.
 
-For people who see, read or move with difficulty (or anyone who wants it plain): the four-squares button at the top of the chat (or `?simple=1`) opens a view with the last exchange in large letters (what you asked, and the agent's answer without links or markdown), the agent's face (tap it to talk, tap again to hang up), a **Today** card with the day's care reminders (pills, treatment, water, exercise, meals, measurements, appointments: the agent's scheduled tasks about care, with a big Done that also tells the agent; late ones are outlined; + starts a call to ask for a new one), and four big, colored buttons that each do one thing: Talk (Mute during a call), Music (play or pause), My day, and Messages (Hang up during a call). Every press vibrates, the focus ring is thick and white, animations stop when the phone asks for reduced motion, and leaving takes a second tap so nobody leaves by accident. The device remembers it, so it opens straight into it.
+For people who see, read or move with difficulty (or anyone who wants it plain): the four-squares button at the top of the chat (or `?simple=1` in a browser) opens a view with the last exchange in large letters (what you asked, and the agent's answer without links or markdown), the agent's face (tap it to talk, tap again to hang up), a **Today** card with the day's care reminders (pills, treatment, water, exercise, meals, measurements, appointments: the agent's scheduled tasks about care, with a big Done that also tells the agent; late ones are outlined; + starts a call to ask for a new one), and four big, colored buttons that each do one thing: Talk (Mute during a call), Music (play or pause), My day, and Messages (Hang up during a call). Every press vibrates, the focus ring is thick and white, animations stop when the phone asks for reduced motion, and leaving takes a second tap so nobody leaves by accident. The device remembers it, so it opens straight into it.
 
 **Incoming calls.** When the phone rings, the agent tells you who it is: in a call with it, its voice says who is calling and asks whether to answer ("sí" answers on the loudspeaker and the call with the agent ends; "no" declines); otherwise it says "Te está llamando …" out loud in its own voice, even with the ringer off. The simple view shows who is calling with two huge buttons, Answer and Decline. A number not in your contacts is said as such. Faro Phone asks for the Phone, Call log and Answer calls permissions for this. The agent can answer or decline too (`answer`, `decline`), only when you say so.
 
 In a realtime call you can also say "cuelga" or "adiós" to hang up (it says goodbye first) and "silencia el micrófono" to mute; the agent can do both too (`hangup`, `mute`).
+
+## Companion
+
+The agent's face, full screen, for anyone (children, older people, or whoever likes it): kaomoji faces that change with what it is doing and saying (resting, listening, thinking, working, talking, happy, surprised, dancing…), drawn with CSS only so they cost nothing to the conversation. Behind it, soft colours that follow the time of day and the weather. On the right, round buttons within reach of the thumb, upright or sideways: home (two taps to leave), more (story, sing, play, learn, today, music), mute in a call, and talk or hang up. What it says scrolls in a box that never covers the buttons. Open it from the robot icon in the simple view, or choose it in **Settings → Appearance → Faro opens in** (inside Faro Phone it is the default); leaving it lasts until Faro opens again and does not change that setting. A call made from it goes to its own conversation.
+
+## My documents
+
+**Menu → My documents** keeps your important papers (ID, driving licence, insurance, health card, car, home, bills) sealed on your server. They open after this phone's fingerprint or PIN, for a few minutes. Scan one with the camera, add a file, or ask the agent to find one in your email: it hands copies in (and says so only once Faro has sealed them) but can never read them.
+
+- On a device signed in with its passkey, **Open with my fingerprint** uses it.
+- On a phone signed in with Google, inside Faro Phone, the first time shows **Turn on my fingerprint**: the phone makes a key that opens the documents and nothing else (it cannot sign in, and only Faro Phone can make it). One phone holds it; turning it on on another phone replaces it.
 
 ## Car mode
 
