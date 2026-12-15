@@ -1,3 +1,4 @@
+import { prefs } from './prefs.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type React from 'react';
 import type { CarCall } from './CarMode.tsx';
@@ -132,7 +133,8 @@ export function Companion({
     app?.immersive?.(true);
     app?.companion?.(true);
     return () => {
-      app?.companion?.(false);
+      // Still the default view: Faro Phone keeps opening it for calls.
+      if (prefs().startView !== 'companion') app?.companion?.(false);
       app?.keepAwake?.(false);
       app?.immersive?.(false);
     };

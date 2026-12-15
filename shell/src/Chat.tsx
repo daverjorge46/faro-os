@@ -536,8 +536,12 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     } catch {
       /* private mode */
     }
-    if (!on && currentPrefs().startView === 'companion') setPrefs({ startView: 'simple' });
+    // Leaving it lasts until Faro opens again: the chosen start view stays as the owner set it.
   };
+  // Faro Phone keeps the Companion as the default, so a call or "Hey Norton" opens it, not the bubble.
+  useEffect(() => {
+    if (currentPrefs().startView === 'companion') (window as unknown as { FaroPhone?: { companion?(on: boolean): void } }).FaroPhone?.companion?.(true);
+  }, []);
   useEffect(() => {
     // The old way of remembering it (before the setting): moved into the setting once.
     try {
@@ -600,7 +604,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   };
   // Faro Phone ended a call whose task is done: back to the simple view (the car view stays on top if it is on).
   useEffect(() => {
-    const home = () => setSimple(true);
+    const home = () => (currentPrefs().startView === 'companion' ? setCompanion(true) : setSimple(true));
     window.addEventListener('faro:simple', home);
     return () => window.removeEventListener('faro:simple', home);
   }, []);

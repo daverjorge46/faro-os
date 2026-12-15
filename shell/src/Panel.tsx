@@ -250,6 +250,13 @@ function PeopleSection({ people, agentName, onChange, onError }: { people: Peopl
 function Appearance() {
   const [p, setP] = useState(currentPrefs());
   const set = (change: Parameters<typeof setPrefs>[0]) => setP(setPrefs(change));
+  // Faro Phone hears it at once, so the next call or "Hey Norton" opens the chosen view.
+  const pickStart = (view: StartView) => {
+    set({ startView: view });
+    const app = (window as unknown as { FaroPhone?: { companion?(on: boolean): void; simpleView?(on: boolean): void } }).FaroPhone;
+    app?.companion?.(view === 'companion');
+    if (view === 'simple') app?.simpleView?.(true);
+  };
   return (
     <>
       <label>
@@ -279,7 +286,7 @@ function Appearance() {
       </label>
       <label>
         <span>{t.prefStartView}</span>
-        <select value={p.startView} onChange={(e) => set({ startView: e.target.value as StartView })}>
+        <select value={p.startView} onChange={(e) => pickStart(e.target.value as StartView)}>
           <option value="normal">{t.prefStartNormal}</option>
           <option value="simple">{t.prefStartSimple}</option>
           <option value="car">{t.prefStartCar}</option>
