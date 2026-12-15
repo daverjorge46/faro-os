@@ -19,7 +19,7 @@ const FACES: Record<string, string[]> = {
   listening: ['(◉‿◉)', 'ʘ‿ʘ'],
   thinking: ['(◔_◔)', '(◑_◑)', '(◔_◔)', '(◐_◐)'],
   talking: ['(◕‿◕)', '(◕o◕)', '(◕▽◕)', '(◕ᴗ◕)', '(◕o◕)'],
-  muted: ['(◕‿◕)🤫'],
+  muted: ['(◕_◕)', '(◕ˍ◕)'],
   sleeping: ['(–_–) zZ', '(–_–) zZz'],
   happy: ['(◠‿◠)', '(✷‿✷)'],
   love: ['(♡‿♡)', '♡(◕‿◕)♡'],
@@ -73,6 +73,7 @@ export function Companion({
   muted,
   answer,
   onCall,
+  onMute,
   onSay,
   onExit,
 }: {
@@ -81,6 +82,7 @@ export function Companion({
   muted: boolean;
   answer: string;
   onCall: () => void;
+  onMute: () => void;
   onSay: (text: string) => void;
   onExit: () => void;
 }) {
@@ -187,8 +189,13 @@ export function Companion({
     },
   };
 
-  // The way out: a small corner button, then Leave (nothing to leave by accident).
-  const [menu, setMenu] = useState(false);
+  // The way out, like the simple view's: one tap asks, a second tap within a few seconds leaves.
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(() => setLeaving(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [leaving]);
 
   const caption = readable(answer).slice(0, 220);
   const glow = GLOW[face] ?? '#7fd3ff';
@@ -207,8 +214,8 @@ export function Companion({
 
   return (
     <div className="companion" style={{ '--glow': glow } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle} {...swipe}>
-      <button type="button" className="companion-corner" aria-label={t.compMenu} title={t.compMenu} onClick={() => setMenu(true)}>
-        ⋯
+      <button type="button" className={`simple-exit companion-exit${leaving ? ' sure' : ''}`} onClick={() => { touch(); if (leaving) onExit(); else setLeaving(true); }}>
+        {leaving ? t.simpleExitSure : t.compExit}
       </button>
       <button type="button" className={`companion-face face-${face}`} onClick={tapFace} aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent} style={{ '--len': [...shown].length } as React.CSSProperties}>
         <span aria-hidden="true">{shown}</span>
@@ -216,9 +223,14 @@ export function Companion({
       <p className="companion-line" aria-live="polite">{line}</p>
       {caption && call === 'off' && !asleep && <p className="companion-caption">{caption}</p>}
       {call !== 'off' && (
-        <button type="button" className="companion-hangup" onClick={() => { touch(); onCall(); }} aria-label={t.compHangUp}>
-          ✕ {t.compHangUp}
-        </button>
+        <div className="companion-call">
+          <button type="button" className={`companion-mute${muted ? ' on' : ''}`} onClick={() => { touch(); onMute(); }} aria-pressed={muted}>
+            {muted ? `🎙️ ${t.compUnmute}` : `🔇 ${t.compMute}`}
+          </button>
+          <button type="button" className="companion-hangup" onClick={() => { touch(); onCall(); }}>
+            ✕ {t.compHangUp}
+          </button>
+        </div>
       )}
 
       <button type="button" className="companion-more-bar" onClick={() => setMore(!more)} aria-expanded={more}>
@@ -244,19 +256,6 @@ export function Companion({
         </div>
       )}
 
-      {menu && (
-        <div className="companion-menu" role="dialog" aria-modal="true" onClick={() => setMenu(false)}>
-          <div className="companion-menu-card" onClick={(e) => e.stopPropagation()}>
-            <button type="button" className="companion-button leave" onClick={onExit}>
-              <span className="companion-button-icon" aria-hidden="true">🚪</span>
-              {t.compLeave}
-            </button>
-            <button type="button" className="companion-menu-close" onClick={() => setMenu(false)}>
-              {t.close}
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

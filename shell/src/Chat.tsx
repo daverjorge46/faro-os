@@ -1953,6 +1953,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           muted={nativeCall ? appMuted : muted}
           answer={withoutVoiceTags(chat.run?.text || [...chat.messages].reverse().find((m) => m.role === 'assistant')?.text || '')}
           onCall={() => (nativeCall ? toggleAppCall() : voice === 'off' ? startCall() : endVoice())}
+          onMute={() => (nativeCall ? toggleAppMute() : toggleMute())}
           onSay={(text) => send(text)}
           onExit={() => setCompanion(false)}
         />

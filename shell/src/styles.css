@@ -7322,17 +7322,32 @@ button.chat-title {
   user-select: none;
   touch-action: manipulation;
 }
-.companion-corner {
+.companion-exit {
   position: absolute;
   top: max(12px, env(safe-area-inset-top));
   right: 12px;
-  width: 44px;
-  height: 44px;
+  z-index: 1;
+  --s-line-strong: rgba(255, 255, 255, 0.22);
+  --s-muted: rgba(244, 247, 255, 0.75);
+}
+.companion-call {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.companion-mute {
   border: 0;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.55);
-  font-size: 22px;
+  padding: 14px 24px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+}
+.companion-mute.on {
+  background: #f0b429;
+  color: #111;
 }
 .companion-face {
   border: 0;
@@ -7476,30 +7491,4 @@ button.chat-title {
 }
 .companion-button-icon {
   font-size: 30px;
-}
-.companion-button.leave {
-  background: rgba(229, 72, 77, 0.22);
-}
-.companion-menu {
-  position: fixed;
-  inset: 0;
-  z-index: 61;
-  display: grid;
-  place-items: center;
-  background: rgba(0, 0, 0, 0.6);
-}
-.companion-menu-card {
-  display: grid;
-  gap: 10px;
-  width: min(92vw, 380px);
-  padding: 18px;
-  border-radius: 24px;
-  background: #121828;
-}
-.companion-menu-close {
-  border: 0;
-  background: none;
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 18px;
-  padding: 10px;
 }
