@@ -885,7 +885,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     private fun execute(cmd: String, args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         // Navigation away from a private app is always allowed; everything else is not.
         val free = cmd == "info" || cmd == "apps" || cmd == "key" || cmd == "open" || cmd == "done" || cmd == "confirm" || cmd == "notifications" ||
-            cmd == "contacts" || cmd == "whatsapp" || cmd == "sms" || cmd == "call" || cmd == "alarm" || cmd == "timer" || cmd == "run" || cmd == "hangup" || cmd == "mute" || cmd == "answer" || cmd == "decline"
+            cmd == "contacts" || cmd == "location" || cmd == "calendar" || cmd == "photo" || cmd == "whatsapp" || cmd == "sms" || cmd == "call" || cmd == "alarm" || cmd == "timer" || cmd == "run" || cmd == "hangup" || cmd == "mute" || cmd == "answer" || cmd == "decline"
         // Anything the agent does next takes the "tap here" ring away.
         if (cmd != "point" && cmd != "confirm") guide.clearPoint()
         if (!free) {
@@ -928,6 +928,9 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             "navigate" -> navigate(args, done)
             "media" -> media(args, done)
             "contacts" -> contacts(args, done)
+            "location" -> PhoneSenses.location(this, done)
+            "calendar" -> PhoneSenses.calendar(this, args, done)
+            "photo" -> PhoneSenses.photo(this, args, done)
             "whatsapp" -> whatsapp(args, done)
             "sms" -> sms(args, done)
             "call" -> call(args, done)

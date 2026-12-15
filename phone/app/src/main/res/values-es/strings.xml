@@ -198,4 +198,33 @@
     <string name="bubble_drop_here">Suelta aquí para ocultar la burbuja</string>
     <string name="more_settings">Más ajustes</string>
     <string name="fewer_settings">Menos ajustes</string>
+    <!-- First-run guide (SetupGuideActivity) -->
+    <string name="guide_title">Vamos a preparar a %1$s en este teléfono</string>
+    <string name="guide_lead">Unos pocos pasos, uno a uno. Cada uno se pone verde al terminar.</string>
+    <string name="guide_link_title">Vincúlalo con tu Faro</string>
+    <string name="guide_link_body">En Faro, en el ordenador, abre Teléfonos → Conectar un teléfono y escanea el código con la cámara de este teléfono. Se abre esta app ya vinculada. Si en lugar de eso copiaste el enlace, toca el botón.</string>
+    <string name="guide_paste">Pegar el enlace</string>
+    <string name="guide_paste_none">No hay ningún enlace de Faro Phone copiado. Cópialo en Faro (Teléfonos → Otras formas) y vuelve a intentarlo.</string>
+    <string name="guide_talk_title">Hablar y llamadas</string>
+    <string name="guide_talk_body">Para que puedas hablar con tu asistente y que llame o escriba a tus contactos cuando se lo pidas. Toca el botón y responde Permitir a cada pregunta.</string>
+    <string name="guide_places_title">Ubicación y calendario</string>
+    <string name="guide_places_body">Para que puedas preguntar «¿dónde estoy?» o «¿qué tengo hoy?». Solo se usa cuando tú lo pides.</string>
+    <string name="guide_allow">Permitir</string>
+    <string name="guide_open_settings">Abrir los ajustes de la app</string>
+    <string name="guide_blocked_hint">Android ya no pregunta: en la página que se abre, toca Permisos y permítelos allí; luego vuelve.</string>
+    <string name="guide_skip">Ahora no</string>
+    <string name="guide_restricted_title">Permite los ajustes restringidos</string>
+    <string name="guide_restricted_body">Android protege el siguiente interruptor en las apps que no vienen de Google Play. En la página que se abre, toca ⋮ arriba a la derecha y luego «Permitir ajustes restringidos», confirma con tu PIN o huella y vuelve aquí.</string>
+    <string name="guide_pic_app_info">Información de la app · Faro Phone</string>
+    <string name="guide_pic_restricted">Permitir ajustes restringidos</string>
+    <string name="guide_open_app_info">Abrir Información de la app</string>
+    <string name="guide_access_title">Deja que %1$s use la pantalla</string>
+    <string name="guide_access_body">El último interruptor: permite a tu asistente abrir apps y tocar por ti cuando se lo pides. En la página que se abre, toca Faro Phone, activa el interruptor y toca Permitir. Después vuelve.</string>
+    <string name="guide_pic_downloaded">Accesibilidad → Apps descargadas</string>
+    <string name="guide_pic_switch">Activar · Permitir</string>
+    <string name="guide_open_access">Abrir el interruptor</string>
+    <string name="guide_access_safe">Puedes pausarlo cuando quieras desde su notificación. Nunca toca contraseñas ni apps del banco.</string>
+    <string name="guide_ready">¡Listo! %1$s ya está en este teléfono</string>
+    <string name="guide_open_faro">Empezar</string>
+    <string name="guide_later">Más tarde</string>
 </resources>

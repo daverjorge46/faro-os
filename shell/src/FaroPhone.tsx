@@ -46,7 +46,7 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
   const [accept, setAccept] = useState(false);
   const [busy, setBusy] = useState('');
   const [log, setLog] = useState<string | null>(null);
-  const [link, setLink] = useState<{ link: string; qr: string } | null>(null);
+  const [link, setLink] = useState<{ link: string; page: string; qr: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [shot, setShot] = useState<{ id: string; src: string } | null>(null);
   const [problem, setProblem] = useState('');
@@ -63,9 +63,10 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
 
   useEffect(() => {
     load();
-    const timer = window.setInterval(load, build?.state === 'building' ? 5000 : 15000);
+    // Faster while a link is out, so the phone shows up as soon as it connects.
+    const timer = window.setInterval(load, build?.state === 'building' || link ? 4000 : 15000);
     return () => window.clearInterval(timer);
-  }, [load, build?.state]);
+  }, [load, build?.state, link]);
 
   useEffect(() => {
     if (log === null) return;
@@ -111,8 +112,10 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
         const saved = await saveNames({ engineDevices: true });
         onState({ ...state, engineDevices: saved.engineDevices });
       }
-      const r = await post<{ link: string }>('app-link');
-      setLink({ link: r.link, qr: await QRCode.toDataURL(r.link, { errorCorrectionLevel: 'M', margin: 1, width: 420 }) });
+      const r = await post<{ link: string; page?: string }>('app-link');
+      // The QR holds a web page (the ordinary camera opens it): it installs the app and links it.
+      const page = r.page ?? r.link;
+      setLink({ link: r.link, page, qr: await QRCode.toDataURL(page, { errorCorrectionLevel: 'M', margin: 1, width: 480 }) });
       setCopied(false);
     });
 
@@ -211,47 +214,52 @@ export function FaroPhoneCard({ state, onState, onError }: { state: SystemState;
       {log !== null && <pre className="fp-log">{log.split('\n').slice(-40).join('\n') || '…'}</pre>}
 
       {showSetup && ready && (
-        <>
-          <div className="fp-step">
-            <strong>1. {t.fpStepInstall}</strong>
-            <p className="muted small">{fill(t.fpInstallHint, { version: build?.version ?? '' })}</p>
-            <a className="phones-connect" href="/faro/api/phones/app/apk" download="faro-phone.apk">
-              ⬇️ {t.fpDownload}
-            </a>
-            {!android && <p className="muted small">{fill(t.fpOpenOnPhone, { host: location.host })}</p>}
-          </div>
-
-          <div className="fp-step">
-            <strong>2. {t.fpStepLink}</strong>
+        <div className="fp-step fp-connect">
+          <strong>{t.fpConnectTitle}</strong>
+          <p className="muted small">{android ? t.fpConnectPhone : t.fpConnectDesk}</p>
+          {!link && (
             <button type="button" className="phones-connect" disabled={busy === 'link'} onClick={() => void makeLink()}>
-              🔗 {busy === 'link' ? t.loading : t.fpLink}
+              📲 {busy === 'link' ? t.loading : t.fpConnect}
             </button>
-            {link && (
-              <div className="phones-setup">
-                {android ? (
-                  <a className="phones-connect" href={link.link}>
-                    {t.fpOpenLink}
-                  </a>
-                ) : (
-                  <img src={link.qr} alt={t.fpLinkQr} width={220} height={220} />
-                )}
-                <p className="muted small">{android ? t.fpLinkHintPhone : t.fpLinkHintDesk}</p>
+          )}
+          {link && (
+            <div className="phones-setup">
+              {android ? (
+                // On the phone itself: the same page the QR opens (install, then open linked).
+                <a className="phones-connect" href={link.page}>
+                  ➡️ {t.fpContinueHere}
+                </a>
+              ) : (
+                <>
+                  <img className="fp-qr" src={link.qr} alt={t.fpLinkQr} width={240} height={240} />
+                  <ol className="fp-mini-steps">
+                    <li>{t.fpScan1}</li>
+                    <li>{t.fpScan2}</li>
+                    <li>{t.fpScan3}</li>
+                  </ol>
+                </>
+              )}
+              <details className="small">
+                <summary>{t.fpManual}</summary>
                 <div className="profile-inline">
                   <input readOnly value={link.link} onFocus={(e) => e.target.select()} aria-label={t.fpLinkQr} />
                   <button type="button" className="desk-toggle" onClick={() => void copyText(link.link).then(setCopied)}>
                     {copied ? '✓' : t.phonesCopy}
                   </button>
                 </div>
-                <p className="muted small">{t.fpLinkPrivate}</p>
-              </div>
-            )}
-          </div>
-
-          <div className="fp-step">
-            <strong>3. {t.fpStepAccess}</strong>
-            <p className="muted small">{t.fpAccessHint}</p>
-          </div>
-        </>
+                <a href="/faro/api/phones/app/apk" download="faro-phone.apk">
+                  ⬇️ {t.fpDownload}
+                </a>
+              </details>
+              <p className="muted small">{t.fpLinkPrivate}</p>
+            </div>
+          )}
+          {link && phones.length === 0 && (
+            <p className="fp-waiting small">
+              <span className="fp-spinner" aria-hidden="true" /> {t.fpWaitingPhone}
+            </p>
+          )}
+        </div>
       )}
 
       {phones.length > 0 && (

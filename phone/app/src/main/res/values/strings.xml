@@ -200,4 +200,33 @@
     <string name="bubble_drop_here">Drop here to hide the bubble</string>
     <string name="more_settings">More settings</string>
     <string name="fewer_settings">Fewer settings</string>
+    <!-- First-run guide (SetupGuideActivity) -->
+    <string name="guide_title">Let\'s set up %1$s on this phone</string>
+    <string name="guide_lead">A few steps, one at a time. Each one turns green when it is done.</string>
+    <string name="guide_link_title">Link it to your Faro</string>
+    <string name="guide_link_body">In Faro on your computer, open Phones → Connect a phone and scan the code with this phone\'s camera. It opens this app already linked. If you copied the link instead, tap the button.</string>
+    <string name="guide_paste">Paste the link</string>
+    <string name="guide_paste_none">There is no Faro Phone link in the clipboard. Copy it in Faro (Phones → Other ways) and try again.</string>
+    <string name="guide_talk_title">Talk and calls</string>
+    <string name="guide_talk_body">So you can talk to your assistant and it can call and message your contacts when you ask. Tap the button and answer Allow to each question.</string>
+    <string name="guide_places_title">Location and calendar</string>
+    <string name="guide_places_body">So you can ask “where am I?” or “what do I have today?”. Used only when you ask.</string>
+    <string name="guide_allow">Allow</string>
+    <string name="guide_open_settings">Open the app\'s settings</string>
+    <string name="guide_blocked_hint">Android stopped asking: in the page that opens, tap Permissions and allow them there, then come back.</string>
+    <string name="guide_skip">Skip for now</string>
+    <string name="guide_restricted_title">Allow restricted settings</string>
+    <string name="guide_restricted_body">Android protects the next switch for apps not installed from Google Play. In the page that opens, tap ⋮ at the top right, then “Allow restricted settings”, confirm with your PIN or fingerprint, and come back here.</string>
+    <string name="guide_pic_app_info">App info · Faro Phone</string>
+    <string name="guide_pic_restricted">Allow restricted settings</string>
+    <string name="guide_open_app_info">Open App info</string>
+    <string name="guide_access_title">Let %1$s use the screen</string>
+    <string name="guide_access_body">The last switch: it lets your assistant open apps and tap for you when you ask. In the page that opens, tap Faro Phone, turn on the switch and tap Allow. Then come back.</string>
+    <string name="guide_pic_downloaded">Accessibility → Downloaded apps</string>
+    <string name="guide_pic_switch">Switch on · Allow</string>
+    <string name="guide_open_access">Open the switch</string>
+    <string name="guide_access_safe">You can pause it any time from its notification. It never touches passwords or banking apps.</string>
+    <string name="guide_ready">Done! %1$s is ready on this phone</string>
+    <string name="guide_open_faro">Start</string>
+    <string name="guide_later">Later</string>
 </resources>

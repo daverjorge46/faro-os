@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- The agent's shortcuts: find a contact's number, call them, set alarms and timers. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Asked for in Faro Phone's setup, used only when the owner asks the agent: where am I, my calendar. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- Calls are one feature among many: the app also installs on tablets without a phone line. -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
@@ -154,6 +158,30 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- The first-run guide: link, permissions, the screen switch, one step at a time. -->
+        <activity
+            android:name=".SetupGuideActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Faro" />
+
+        <!-- A photo the owner takes with the camera app when the agent asks for one. -->
+        <activity
+            android:name=".PhotoActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <provider
+            android:name=".PhotoFiles"
+            android:authorities="${applicationId}.photos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/photo_paths" />
+        </provider>
 
         <receiver
             android:name=".PowerReceiver"

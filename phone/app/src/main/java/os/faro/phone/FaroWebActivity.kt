@@ -46,8 +46,8 @@ class FaroWebActivity : Activity() {
         shown = this
         val url = Prefs.url(this)?.let { Uri.parse(it) }
         if (url?.host == null) {
-            // Not linked yet: the setup screen first.
-            startActivity(Intent(this, MainActivity::class.java))
+            // Not linked yet: the step-by-step guide first.
+            startActivity(Intent(this, SetupGuideActivity::class.java))
             finish()
             return
         }

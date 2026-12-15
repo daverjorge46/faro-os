@@ -34,6 +34,7 @@ import { GoogleError, googleAuthUrl, googleIdentity, newGoogleFlow } from './goo
 import type { GoogleFlow } from './google.ts';
 import { Brain, BrainError } from './brain.ts';
 import { Documents, MAX_DOCUMENT_BYTES, cleanCategory, cleanExpires, cleanTitle, mimeFor } from './documents.ts';
+import { phoneLinkLanguage, renderPhoneLinkPage } from './phone-link-page.ts';
 import type { BrainOptions } from './brain.ts';
 
 const CORE_AGENT_FILES = new Set(['SOUL.md', 'IDENTITY.md', 'USER.md', 'AGENTS.md', 'MEMORY.md', 'SKILLS.md', 'TOOLS.md', 'HEARTBEAT.md', 'DREAMS.md', 'BOOTSTRAP.md']);
@@ -905,7 +906,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       const key = randomBytes(32).toString('base64url');
       store.setMeta('phone_app_keys', JSON.stringify([...phoneAppKeys(), hashKey(key)].slice(-20)));
       const url = `${config.origin.replace(/^http/, 'ws')}/faro-phone-app/${key}`;
-      return sendJson(res, 201, { url, link: `farophone://pair?url=${encodeURIComponent(url)}` });
+      // page: what the QR code holds (the camera opens it; it installs the app and links it).
+      return sendJson(res, 201, { url, link: `farophone://pair?url=${encodeURIComponent(url)}`, page: `${config.origin}/faro/link/${key}` });
     }
     if (route === 'GET /api/phones/app/apk' || route === 'HEAD /api/phones/app/apk') {
       const apk = path.join(config.phoneBuildDir, 'faro-phone.apk');
@@ -1531,6 +1533,12 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       if (req.method === 'HEAD') return void res.end();
       return void fs.createReadStream(path.join(appIconDir, icon)).pipe(res);
     }
+    // The Faro Phone page a phone opens from the QR code (no sign-in: the key in the address is the link).
+    const linkPage = /^\/link\/([A-Za-z0-9_-]{20,})(\/faro-phone\.apk)?$/.exec(local);
+    if (linkPage && (req.method === 'GET' || req.method === 'HEAD')) {
+      if (!globalLimiter.take(clientIp(req))) return sendJson(res, 429, { error: 'Too many requests' });
+      return servePhoneLink(req, res, linkPage[1] as string, !!linkPage[2]);
+    }
     const run = local.startsWith('/api/')
       ? handleApi(req, res, local)
       : Promise.resolve().then(() => serveStatic(req, res, local));
@@ -1544,6 +1552,42 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       sendJson(res, 500, { error: 'Internal error' });
     });
   });
+
+  /** The page (or the app download) behind a Faro Phone QR code. */
+  function servePhoneLink(req: http.IncomingMessage, res: http.ServerResponse, key: string, apk: boolean): void {
+    const valid = phoneAppKeys().includes(hashKey(key));
+    const state = !phonesOn() ? 'off' : valid ? 'ok' : 'expired';
+    if (apk) {
+      if (state !== 'ok') return sendJson(res, 404, { error: 'This link has expired' });
+      const file = path.join(config.phoneBuildDir, 'faro-phone.apk');
+      if (!fs.existsSync(file) && config.phoneApp) {
+        res.writeHead(302, { Location: config.phoneApp.url, 'Cache-Control': 'no-store' });
+        return void res.end();
+      }
+      let size = 0;
+      try {
+        size = fs.statSync(file).size;
+      } catch {
+        return sendJson(res, 404, { error: 'The app is not ready yet' });
+      }
+      res.writeHead(200, { 'Content-Type': 'application/vnd.android.package-archive', 'Content-Length': String(size), 'Content-Disposition': 'attachment; filename="faro-phone.apk"', 'Cache-Control': 'no-store' });
+      if (req.method === 'HEAD') return void res.end();
+      return void fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
+    }
+    const socket = `${config.origin.replace(/^http/, 'ws')}/faro-phone-app/${key}`;
+    const html = renderPhoneLinkPage({
+      lang: phoneLinkLanguage(req.headers['accept-language']),
+      agent: agentName(),
+      host: new URL(config.origin).host,
+      state,
+      apkUrl: `/faro/link/${key}/faro-phone.apk`,
+      appLink: `farophone://pair?url=${encodeURIComponent(socket)}`,
+      selfUrl: `${config.origin}/faro/link/${key}`,
+      android: /Android/i.test(req.headers['user-agent'] ?? ''),
+    });
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' });
+    res.end(req.method === 'HEAD' ? undefined : html);
+  }
 
   const phones = new PhoneChannel({
     server,

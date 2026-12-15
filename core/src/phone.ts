@@ -19,7 +19,7 @@ const REVALIDATE_MS = 30_000;
 const UPGRADES_PER_MINUTE = 20;
 const KEEP_SHOTS = 40;
 
-export const PHONE_COMMANDS = ['info', 'apps', 'open', 'screenshot', 'tree', 'tap', 'longpress', 'swipe', 'scroll', 'type', 'key', 'say', 'done', 'confirm', 'wait', 'notifications', 'point', 'play', 'navigate', 'media', 'contacts', 'whatsapp', 'sms', 'call', 'alarm', 'timer', 'run', 'hangup', 'mute', 'answer', 'decline'] as const;
+export const PHONE_COMMANDS = ['info', 'apps', 'open', 'screenshot', 'tree', 'tap', 'longpress', 'swipe', 'scroll', 'type', 'key', 'say', 'done', 'confirm', 'wait', 'notifications', 'point', 'play', 'navigate', 'media', 'contacts', 'whatsapp', 'sms', 'call', 'alarm', 'timer', 'run', 'hangup', 'mute', 'answer', 'decline', 'location', 'calendar', 'photo'] as const;
 export type PhoneCommand = (typeof PHONE_COMMANDS)[number];
 
 export interface PhoneView {
@@ -464,7 +464,12 @@ export class PhoneChannel {
           ? (Math.min(25, Math.max(1, seconds ?? 10)) + 5) * 1000
           : body.cmd === 'run'
             ? 130_000
-            : // Sending and calling wait for the owner's Yes on the phone (up to 30 s).
+            : // A photo waits for the owner to take it with the camera; a location for a GPS fix.
+              body.cmd === 'photo'
+              ? 130_000
+              : body.cmd === 'location'
+              ? 40_000
+              : // Sending and calling wait for the owner's Yes on the phone (up to 30 s).
               body.cmd === 'call' || ((body.cmd === 'whatsapp' || body.cmd === 'sms') && args.send === true)
               ? 45_000
               : undefined;
@@ -477,7 +482,7 @@ export class PhoneChannel {
       if (voice) Object.assign(args, { audio: voice.data, mime: voice.mime });
     }
     const result = await this.command(typeof body.phone === 'string' ? body.phone : undefined, body.cmd, args, timeoutMs);
-    if (body.cmd === 'screenshot' && typeof result.data === 'string') {
+    if ((body.cmd === 'screenshot' || body.cmd === 'photo') && typeof result.data === 'string') {
       const { data, ...rest } = result;
       return { ...rest, file: this.saveShot(data) };
     }

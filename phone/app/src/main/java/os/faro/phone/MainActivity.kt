@@ -67,9 +67,7 @@ class MainActivity : Activity() {
             window.insetsController?.setSystemBarsAppearance(if (Style.dark) 0 else light, light)
         }
         setContentView(buildUi())
-        val wanted = mutableListOf("android.permission.RECORD_AUDIO", "android.permission.READ_CONTACTS", "android.permission.CALL_PHONE", "android.permission.READ_PHONE_STATE", "android.permission.READ_CALL_LOG", "android.permission.ANSWER_PHONE_CALLS")
-        if (Build.VERSION.SDK_INT >= 33) wanted += "android.permission.POST_NOTIFICATIONS"
-        requestPermissions(wanted.toTypedArray(), 1)
+        // Permissions are asked one group at a time, with the reason, by the first-run guide.
         handleLink(intent)
     }
 
@@ -131,8 +129,12 @@ class MainActivity : Activity() {
         linkInput.setText("")
         Toast.makeText(this, getString(R.string.link_saved, Uri.parse(url).host ?: "?"), Toast.LENGTH_SHORT).show()
         refresh()
-        // While the accessibility service is off, check the link right away so the owner knows it works.
-        if (!serviceEnabled()) testLink()
+        // While the accessibility service is off, check the link right away so the owner knows it works,
+        // and carry on with the guide (permissions, then the switch).
+        if (!serviceEnabled()) {
+            testLink()
+            SetupGuideActivity.open(this)
+        }
     }
 
     /** Opens the link once and reports whether Faro accepts this phone. */

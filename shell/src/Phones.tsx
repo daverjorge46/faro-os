@@ -169,6 +169,10 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
 
       <FaroPhoneCard state={state} onState={onState} onError={onError} />
 
+      {/* The engine's own phone app (OpenClaw): optional, for people who already use it. Faro Phone does it all. */}
+      <details className="phones-advanced" open={groups.length > 0}>
+        <summary>{t.phonesAdvanced}</summary>
+        <p className="muted small">{t.phonesAdvancedHint}</p>
       <h3>{t.phonesOpenclawTitle}</h3>
       <button type="button" className="phones-connect" onClick={() => void connectPhone()} disabled={busy === 'setup'}>
         📱 {busy === 'setup' ? t.loading : t.phonesConnect}
@@ -280,6 +284,7 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
         <li>{t.phonesHow4}</li>
         <li>{fill(t.phonesHow5, { agent: state.agentName })}</li>
       </ol>
+      </details>
       <p className="muted small">{t.phonesWarning}</p>
       <button
         type="button"
