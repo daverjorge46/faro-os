@@ -1,3 +1,4 @@
+import { EmojiPicker } from './EmojiPicker.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { saveNames } from './api.ts';
 import { ConnectAI } from './ConnectAI.tsx';
@@ -250,10 +251,11 @@ export function Setup({
               <span>{t.profileName}</span>
               <input value={agentName} maxLength={40} onChange={(e) => setAgentName(e.target.value)} placeholder="Lumen" />
             </label>
-            <label className="setup-field">
-              <span>{t.profileEmoji}</span>
-              <input value={emoji} maxLength={16} onChange={(e) => setEmoji(e.target.value)} placeholder="🦊 🌙 ⚡ 🧭" />
-            </label>
+            <div className="setup-field">
+              <label htmlFor="setup-emoji">{t.profileEmoji}</label>
+              <input id="setup-emoji" value={emoji} maxLength={16} onChange={(e) => setEmoji(e.target.value)} placeholder="🦊 🌙 ⚡ 🧭" />
+              <EmojiPicker value={emoji} onPick={setEmoji} />
+            </div>
             <p className="muted small">{t.setupAgentLater}</p>
           </>
         )}

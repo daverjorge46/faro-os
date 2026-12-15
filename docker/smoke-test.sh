@@ -59,6 +59,13 @@ check() {
     OPENCLAW_STATE_DIR=/var/lib/faro-agent/state PATH=/opt/faro/node/bin:/usr/bin:/bin \
     /opt/faro/engine/node_modules/.bin/openclaw plugins list --enabled 2>&1)"
   grep -q "faro-accounts" <<<"$plugins" || { echo "$plugins" | tail -40; fail "the faro-accounts engine plugin is not enabled"; }
+  # …and its method must exist on the running gateway (a bad token is refused, not "unknown method").
+  answer="$(docker exec "$NAME" setpriv --reuid=faro-agent --regid=faro-agent --init-groups env -i HOME=/var/lib/faro-agent \
+    OPENCLAW_STATE_DIR=/var/lib/faro-agent/state PATH=/opt/faro/node/bin:/usr/bin:/bin \
+    /opt/faro/engine/node_modules/.bin/openclaw gateway call faro.claudeToken.set --params '{"token":"not-a-token"}' 2>&1 || true)"
+  echo "faro.claudeToken.set → $(tail -1 <<<"$answer" | cut -c1-160)"
+  grep -qi "unknown method" <<<"$answer" && fail "the gateway does not have faro.claudeToken.set (the plugin is not loaded at start)"
+  grep -q "sk-ant-oat01" <<<"$answer" || { echo "$answer" | tail -20; fail "faro.claudeToken.set did not answer as expected"; }
 }
 
 docker volume rm -f "$VOLUME" >/dev/null 2>&1

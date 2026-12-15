@@ -1,3 +1,4 @@
+import { EmojiPicker } from './EmojiPicker.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { saveNames } from './api.ts';
 import type { SystemState } from './api.ts';
@@ -196,6 +197,7 @@ export function AgentProfile({
                 </button>
               </span>
             </label>
+            <EmojiPicker value={identity.emoji} onPick={(emoji) => setIdentity({ ...identity, emoji })} />
 
             {models.length > 0 && (
               <label className="profile-field">
