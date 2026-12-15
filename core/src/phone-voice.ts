@@ -161,6 +161,29 @@ export class PhoneVoice {
     return kept.trim() === previous.said.trim() ? message : `${previous.said} ${message}`.slice(0, 4000);
   }
 
+  /**
+   * The latest messages of the chat (this call's conversation and the main one): what the agent
+   * answered there (news, lists, results) is the voice's own doing, so it can tell it when asked.
+   */
+  private async recentChat(count: number, max: number): Promise<string> {
+    const keys = [...new Set([this.sessionKey, 'main'])];
+    const lines: string[] = [];
+    for (const key of keys) {
+      const history = (await this.request('chat.history', { sessionKey: key, limit: count * 2 }, 5000).catch(() => ({}))) as { messages?: Raw[] };
+      const picked = (history.messages ?? [])
+        .filter((m) => m.role === 'user' || m.role === 'assistant')
+        .map((m) => {
+          const text = m.role === 'assistant' ? speakable(textOf(m.content)) : textOf(m.content);
+          return text && !isSilentReply(text) ? `${m.role === 'user' ? 'Owner' : 'You'}: ${text.replace(/\s+/g, ' ').slice(0, 900)}` : '';
+        })
+        .filter(Boolean)
+        .slice(-count);
+      if (picked.length) lines.push(keys.length > 1 ? `(${key === 'main' ? 'main chat' : 'this conversation'})` : '', ...picked);
+    }
+    const all = lines.filter(Boolean).join('\n');
+    return all.length > max ? `…${all.slice(-max)}` : all;
+  }
+
   private async lastOwnerMessage(): Promise<string> {
     const history = (await this.request('chat.history', { sessionKey: this.sessionKey, limit: 6 }, 4000)) as { messages?: Raw[] };
     const mine = (history.messages ?? []).filter((m) => m.role === 'user');
@@ -876,7 +899,7 @@ export class PhoneVoice {
     const agentId = await this.agentId();
     const file = async (name: string) =>
       ((await this.request('agents.files.get', { agentId, name }, 6000).catch(() => ({}))) as { file?: { content?: string } }).file?.content ?? '';
-    const [soul, user, memory] = await Promise.all([file('SOUL.md'), file('USER.md'), file('MEMORY.md')]);
+    const [soul, user, memory, chat] = await Promise.all([file('SOUL.md'), file('USER.md'), file('MEMORY.md'), this.recentChat(8, 3500).catch(() => '')]);
     this.ownerNotes = user;
     const mode = modeOfSession(this.sessionKey);
     const english = lang.startsWith('en');
@@ -915,11 +938,13 @@ export class PhoneVoice {
       '- Two different volumes. The MUSIC (songs, videos, the web): "sube/baja la música", "más alto la música" → media_control volume-up / volume-down / volume. While you talk the music is kept low so you hear each other; the level they ask for is where it comes back when the call ends. YOUR OWN voice: "habla más alto", "no te oigo", "sube tu volumen" → media_control voice-up / voice-down. Never change one when they asked for the other.',
       '- navigate: directions in Google Maps.',
       '- search_memory: something they told you before that is not below.',
+      '- read_chat: the latest messages of your chat with the owner, where you also answer (news, lists, results, things you showed). The start of it is below; when they ask about something you wrote or showed in the chat ("léeme las noticias del chat", "lo que me pusiste"), call read_chat and read it to them. Never say the chat has nothing without calling it. You and the chat are the same agent: what is there, you said.',
       'Never say something is done, or that it failed, unless a tool\'s answer or a [result] message says so: while work is under way you only know that it is under way. Never say passwords, keys or codes.',
       mode ? `\nYou are in the mode "${mode.name[english ? 'en' : 'es']}". ${mode.prompt}` : '',
       soul ? `\n# Your character\n${soul.slice(0, 2500)}` : '',
       user ? `\n# The owner\n${user.slice(0, 6000)}` : '',
       memory ? `\n# What you remember\n${memory.slice(0, 8000)}` : '',
+      chat ? `\n# Your chat with them, lately (you wrote these; do not read them aloud unless asked)\n${chat}` : '',
     ]
       .filter(Boolean)
       .join('\n');
@@ -1085,6 +1110,10 @@ export class PhoneVoice {
         count,
       });
       return 'shown';
+    }
+    if (name === 'read_chat') {
+      const chat = await this.recentChat(10, 6000).catch(() => '');
+      return chat || 'The chat is empty.';
     }
     if (name === 'stop_task') return this.stopAll();
     if (name === 'go_standby') {
@@ -1444,6 +1473,11 @@ const LIVE_TOOLS: LiveTool[] = [
       text: 'For letter, number or word: what to show (up to 12 characters).',
     },
     required: ['thing'],
+  },
+  {
+    name: 'read_chat',
+    description: 'Reads the latest messages of your chat with the owner (this conversation and the main one), where you also answer: news, lists, results. Use it whenever they ask about something in the chat or something you told them there.',
+    parameters: {},
   },
   {
     name: 'stop_task',
