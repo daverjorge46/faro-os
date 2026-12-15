@@ -284,6 +284,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             "hands" -> {
                 // The phone's hands are doing a task: the bubble offers Stop meanwhile.
                 val on = msg.optBoolean("on")
+                handsOn = on
                 main.post { if (::bubble.isInitialized) bubble.setHandsBusy(on) }
                 // The Companion: the task is done in the background, its face comes back to the front.
                 if (!on && Prefs.companionOn(this)) main.postDelayed({ openFaro() }, 600)
@@ -469,14 +470,28 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             if (state.startsWith("🔊")) greetingSpoken = true
             else if (greetingSpoken && !state.startsWith("💭") && !state.startsWith("⚙️")) openAfterGreeting()
         }
+        // The Companion is the chosen way: a call shows its big face (Faro comes to the front),
+        // never the small pill; only while the phone's hands work in another app does it wait.
+        if (Prefs.companionOn(this)) {
+            bubble.remove()
+            // Once, when the call starts: after that the owner may go to another app freely.
+            if (!conversation.active) companionCallOpened = false
+            else if (!companionCallOpened && !handsOn) {
+                companionCallOpened = true
+                if (!FaroWebActivity.onScreen) openFaro()
+            }
+        }
         // Faro itself shows the call on screen: no pill on top of it.
-        if (FaroWebActivity.onScreen || onHomeWithWidget() || Prefs.companionOn(this)) bubble.remove() else bubble.show(state, line, conversation.active)
+        else if (FaroWebActivity.onScreen || onHomeWithWidget()) bubble.remove() else bubble.show(state, line, conversation.active)
         main.removeCallbacks(idle)
         // Outside a call the bubble goes by itself soon (it also has its ✕).
         if (!conversation.active) main.postDelayed(idle, 15_000L)
     }
 
     private var greeting = false
+    /** The phone's hands are doing a task in another app (the Companion waits to come forward). */
+    private var handsOn = false
+    private var companionCallOpened = false
     private var greetingSpoken = false
     private val greetingTimeout = Runnable { openAfterGreeting() }
 
