@@ -203,7 +203,8 @@ export function Companion({
   const [more, setMore] = useState(false);
   const startY = useRef<number | null>(null);
   const swipe = {
-    onTouchStart: (e: React.TouchEvent) => (startY.current = e.touches[0]?.clientY ?? null),
+    // A swipe inside the answer scrolls it; only swipes elsewhere open or close the buttons.
+    onTouchStart: (e: React.TouchEvent) => (startY.current = (e.target as HTMLElement).closest('.companion-caption') ? null : (e.touches[0]?.clientY ?? null)),
     onTouchEnd: (e: React.TouchEvent) => {
       if (startY.current === null) return;
       const moved = (e.changedTouches[0]?.clientY ?? startY.current) - startY.current;
@@ -221,7 +222,7 @@ export function Companion({
     return () => window.clearTimeout(timer);
   }, [leaving]);
 
-  const caption = readable(answer).slice(0, 220);
+  const caption = readable(answer);
   const glow = look.glow;
   const line =
     call === 'off'

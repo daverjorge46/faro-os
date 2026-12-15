@@ -7358,7 +7358,6 @@ button.chat-title {
   /* One soft glow, on its own layer: the motion below only moves that layer. */
   text-shadow: 0 0 26px var(--glow);
   will-change: transform;
-  contain: layout paint;
 }
 .companion-face > span {
   grid-area: 1 / 1;
@@ -7427,14 +7426,31 @@ button.chat-title {
   text-align: center;
 }
 .companion-caption {
-  margin: 0;
-  max-width: 34ch;
-  max-height: 22vh;
-  overflow: hidden;
-  font-size: clamp(17px, 4.2vw, 22px);
-  line-height: 1.35;
-  color: rgba(244, 247, 255, 0.62);
-  text-align: center;
+  flex: 0 1 auto;
+  min-height: 0;
+  align-self: stretch;
+  /* Clear of the button column on the right; the whole answer scrolls inside. */
+  margin: 0 76px 0 0;
+  max-height: 26vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 8px 2px 4px;
+  font-size: clamp(16px, 4vw, 20px);
+  line-height: 1.4;
+  color: rgba(244, 247, 255, 0.66);
+  text-align: start;
+  /* The edges fade so it reads as a box that scrolls. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%);
+}
+@media (orientation: landscape) {
+  .companion-caption {
+    margin-right: 0;
+    max-width: 60ch;
+    align-self: center;
+    max-height: 30vh;
+  }
 }
 .companion-sheet {
   position: absolute;
@@ -7482,7 +7498,7 @@ button.chat-title {
 .companion-rail-hint {
   padding: 6px 12px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--lamp) 18%, transparent);
+  background: #2a2112;
   color: var(--lamp);
   font-size: 14px;
   font-weight: 600;
