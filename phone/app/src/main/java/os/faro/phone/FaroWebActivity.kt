@@ -560,6 +560,14 @@ class FaroWebActivity : Activity() {
             runOnUiThread { WakeService.sync(this@FaroWebActivity) }
         }
 
+        /** The sky around the phone (part of the day, weather, temperature) for the Companion's colours. */
+        @JavascriptInterface
+        fun sky(): String {
+            if (!fromFaro()) return "{}"
+            Sky.refresh(this@FaroWebActivity) { NortonWidgets.refresh(this@FaroWebActivity) }
+            return Sky.json(this@FaroWebActivity)
+        }
+
         /** The Companion screen fills the whole screen: the phone's own bars hide while it is open. */
         @JavascriptInterface
         fun immersive(on: Boolean) {

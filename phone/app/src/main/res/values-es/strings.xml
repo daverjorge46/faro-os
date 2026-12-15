@@ -227,4 +227,6 @@
     <string name="guide_ready">¡Listo! %1$s ya está en este teléfono</string>
     <string name="guide_open_faro">Empezar</string>
     <string name="guide_later">Más tarde</string>
+    <string name="widget_face_label">Compañero</string>
+    <string name="widget_face_description">La carita de tu asistente: parpadea, escucha y piensa, con los colores del cielo de fuera. Tócala para hablar.</string>
 </resources>

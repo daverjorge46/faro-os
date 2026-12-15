@@ -229,4 +229,6 @@
     <string name="guide_ready">Done! %1$s is ready on this phone</string>
     <string name="guide_open_faro">Start</string>
     <string name="guide_later">Later</string>
+    <string name="widget_face_label">Companion</string>
+    <string name="widget_face_description">Your assistant\'s little face: it blinks, listens and thinks, with the colours of the sky outside. Tap to talk.</string>
 </resources>

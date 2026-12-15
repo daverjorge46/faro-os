@@ -42,6 +42,8 @@ object NortonWidgets {
             if (card.isNotEmpty()) manager.updateAppWidget(card, cardViews(c))
             val orb = manager.getAppWidgetIds(ComponentName(c, NortonOrbWidget::class.java))
             if (orb.isNotEmpty()) manager.updateAppWidget(orb, orbViews(c))
+            val face = manager.getAppWidgetIds(ComponentName(c, NortonFaceWidget::class.java))
+            if (face.isNotEmpty()) manager.updateAppWidget(face, faceViews(c))
         } catch (_: Exception) {
         }
     }
@@ -128,6 +130,53 @@ object NortonWidgets {
                 setContentDescription(R.id.widget_talk, c.getString(R.string.power_turn_on, agent(c)))
                 setOnClickPendingIntent(R.id.widget_talk, Power.toggleIntent(c, 81))
             }
+        }
+    }
+
+    // ---- The Companion widget: the kaomoji face on the sky's colours --------------------------
+    private const val R_FACE = "(◔‿◔)"
+
+    /** The face's four frames (shown in turn by the widget itself) and how long each stays. */
+    private fun faceFrames(c: Context, look: Look): Pair<List<String>, Int> = when {
+        look == Look.OFFLINE || look == Look.OFF -> listOf("(–‿–) z", "(–‿–) zZ", "(–‿–) zZz", "(–‿–) zZ") to 1400
+        look == Look.CALL && Conversation.muted -> listOf("(θ‿θ)", "(θ‿θ)", "(θ‿θ)", "(–‿–)") to 1200
+        look == Look.CALL -> when (Prefs.callState(c)) {
+            "thinking" -> listOf("(◔_◔)", "(◑_◑)", "(◒_◒)", "(◐_◐)") to 380
+            "working" -> listOf("ᕙ(◔‿◔)ᕗ", "ᕦ(◔‿◔)ᕤ", "ᕙ(◔‿◔)ᕗ", "ᕦ(◔‿◔)ᕤ") to 450
+            "speaking" -> listOf(R_FACE, "(◔◡◔)", R_FACE, "(◔▿◔)") to 260
+            else -> listOf("ʘ‿ʘ", "ʘ‿ʘ", "ʘ‿ʘ", "(–‿–)") to 900
+        }
+        Sky.part() == Sky.Part.NIGHT -> listOf(R_FACE, "(–‿–)", R_FACE, "(–‿–) z") to 1800
+        else -> listOf(R_FACE, "( ◔‿◔)", R_FACE, "(–‿–)") to 1500
+    }
+
+    fun faceViews(c: Context): RemoteViews {
+        val look = look(c)
+        val inCall = look == Look.CALL
+        val (frames, every) = faceFrames(c, look)
+        val ids = intArrayOf(R.id.face_1, R.id.face_2, R.id.face_3, R.id.face_4)
+        // Wider faces get smaller letters, so every frame fits in the circle.
+        val longest = frames.maxOf { it.length }
+        val size = when {
+            longest <= 5 -> 34f
+            longest <= 7 -> 28f
+            else -> 23f
+        }
+        return RemoteViews(c.packageName, R.layout.widget_face).apply {
+            setImageViewBitmap(R.id.face_sky, Sky.circle(c, Style.dp(c, 192f)))
+            frames.forEachIndexed { i, frame ->
+                setTextViewText(ids[i], frame)
+                setTextViewTextSize(ids[i], android.util.TypedValue.COMPLEX_UNIT_SP, size)
+            }
+            setInt(R.id.face_flipper, "setFlipInterval", every)
+            val sky = Sky.symbol(Sky.weather(c))
+            val temp = Sky.temperature(c)
+            setTextViewText(R.id.face_weather, listOfNotNull(sky.ifBlank { null }, temp?.let { "$it°" }).joinToString(" "))
+            setTextViewText(R.id.face_state, if (inCall && Conversation.muted) c.getString(R.string.conv_muted_short) else shortState(c, look))
+            setOnClickPendingIntent(R.id.face_flipper, callIntent(c, null, 31))
+            setImageViewResource(R.id.face_talk, if (inCall) R.drawable.ic_call_end else if (look == Look.OFF) R.drawable.ic_power else R.drawable.ic_mic)
+            setContentDescription(R.id.face_talk, c.getString(if (inCall) R.string.conv_end_with else R.string.orb_talk, agent(c)))
+            setOnClickPendingIntent(R.id.face_talk, if (look == Look.OFF) Power.toggleIntent(c, 82) else callIntent(c, null, 32))
         }
     }
 
@@ -222,5 +271,13 @@ class NortonOrbWidget : AppWidgetProvider() {
 
     companion object {
         const val ACTION_MUTE = "os.faro.phone.WIDGET_MUTE"
+    }
+}
+
+/** The Companion widget: refreshed on every state change, and every half hour for the sky. */
+class NortonFaceWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        NortonWidgets.refresh(context)
+        Sky.refresh(context) { NortonWidgets.refresh(context) }
     }
 }

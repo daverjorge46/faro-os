@@ -11,6 +11,7 @@ interface PhoneApp {
   immersive?(on: boolean): void;
   startCallIn?(session: string, ask: string): void;
   companion?(on: boolean): void;
+  sky?(): string;
 }
 
 /**
@@ -72,6 +73,18 @@ const buttons = (): Button[] => [
   { icon: '🎧', label: t.compMusic, say: t.compMusicSay },
 ];
 
+/** The part of the day, for the background's colours (the phone also gives the weather). */
+type Part = 'dawn' | 'day' | 'dusk' | 'night';
+const partNow = (hour = new Date().getHours()): Part => (hour >= 5 && hour < 8 ? 'dawn' : hour >= 8 && hour < 17 ? 'day' : hour >= 17 && hour < 21 ? 'dusk' : 'night');
+/** Dark enough that the face and its words stay easy to read: the centre and the edge of the glow. */
+const SKY: Record<Part, [string, string]> = {
+  dawn: ['#6a3326', '#140a0e'],
+  day: ['#14527e', '#061322'],
+  dusk: ['#5e1f52', '#120716'],
+  night: ['#18245c', '#03050b'],
+};
+const WEATHER_TINT: Record<string, string> = { rain: '#3a4656', storm: '#2a2f3c', cloudy: '#3a4250', fog: '#3e444d', snow: '#5a6f8c' };
+
 const FONT = "'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Kannada', 'Segoe UI Symbol', system-ui, sans-serif";
 let ruler: CanvasRenderingContext2D | null = null;
 /** How wide a face is at 100px: measured once per face, so it always fits on the screen. */
@@ -126,6 +139,25 @@ export function Companion({
   }, [app]);
 
   // A feeling the voice chose (or a tap), shown for a few seconds over the face of the moment.
+  // The sky outside: the part of the day here, and the weather from Faro Phone when it has it.
+  const [sky, setSky] = useState<{ part: Part; weather: string; symbol: string; temp: number | null }>(() => ({ part: partNow(), weather: '', symbol: '', temp: null }));
+  useEffect(() => {
+    const read = () => {
+      let from: Partial<{ weather: string; symbol: string; temp: number | null }> = {};
+      try {
+        from = JSON.parse(app?.sky?.() ?? '{}') as typeof from;
+      } catch {
+        /* no phone: the part of the day only */
+      }
+      setSky({ part: partNow(), weather: from.weather ?? '', symbol: from.symbol ?? '', temp: typeof from.temp === 'number' ? from.temp : null });
+    };
+    read();
+    const timer = window.setInterval(read, 5 * 60_000);
+    return () => window.clearInterval(timer);
+  }, [app]);
+  const [skyA, skyB] = SKY[sky.part];
+  const skyCentre = WEATHER_TINT[sky.weather] ? `color-mix(in srgb, ${skyA} 55%, ${WEATHER_TINT[sky.weather]})` : skyA;
+
   const [feeling, setFeeling] = useState('');
   const feelTimer = useRef(0);
   const feel = (face: string, ms = 4500) => {
@@ -248,7 +280,12 @@ export function Companion({
             : '';
 
   return (
-    <div className={`companion${more ? ' more' : ''}`} style={{ '--glow': glow } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle} {...swipe}>
+    <div className={`companion${more ? ' more' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle} {...swipe}>
+      {(sky.symbol || sky.temp !== null) && (
+        <div className="companion-sky" aria-hidden="true">
+          {sky.symbol} {sky.temp !== null ? `${sky.temp}°` : ''}
+        </div>
+      )}
       <div className="companion-stage" ref={stage}>
       <button type="button" className={`companion-face move-${look.move}`} onClick={tapFace} aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent} style={{ fontSize: `${Math.round(size)}px` }}>
         {look.frames.map((frame, i, all) => (

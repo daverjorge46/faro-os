@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Companion widget (2×2): the agent's kaomoji face on a glow of the sky's colours. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <FrameLayout
+        android:id="@+id/face_root"
+        android:layout_width="192dp"
+        android:layout_height="192dp"
+        android:layout_gravity="center">
+
+        <ImageView
+            android:id="@+id/face_sky"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="fitXY" />
+
+        <TextView
+            android:id="@+id/face_weather"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="22dp"
+            android:shadowColor="#80000000"
+            android:shadowRadius="4"
+            android:text=""
+            android:textColor="#FFF4F7FF"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <ViewFlipper
+            android:id="@+id/face_flipper"
+            android:layout_width="168dp"
+            android:layout_height="64dp"
+            android:layout_gravity="center"
+            android:layout_marginBottom="8dp"
+            android:autoStart="true"
+            android:flipInterval="1500">
+
+            <TextView android:id="@+id/face_1" style="@style/FaceFrame" />
+            <TextView android:id="@+id/face_2" style="@style/FaceFrame" />
+            <TextView android:id="@+id/face_3" style="@style/FaceFrame" />
+            <TextView android:id="@+id/face_4" style="@style/FaceFrame" />
+        </ViewFlipper>
+
+        <TextView
+            android:id="@+id/face_state"
+            android:layout_width="140dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="58dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:shadowColor="#80000000"
+            android:shadowRadius="4"
+            android:textColor="#E6F4F7FF"
+            android:textSize="11sp" />
+
+        <ImageView
+            android:id="@+id/face_talk"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="12dp"
+            android:background="@drawable/widget_orb_talk"
+            android:padding="12dp"
+            android:src="@drawable/ic_mic"
+            android:tint="#FF1A1206" />
+    </FrameLayout>
+</FrameLayout>

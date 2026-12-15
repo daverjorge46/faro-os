@@ -7315,7 +7315,9 @@ button.chat-title {
   justify-content: center;
   gap: 14px;
   padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
-  background: radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--glow) 22%, #0d1220) 0%, #070a12 70%);
+  /* The sky outside (part of the day, weather) under the face's own glow. */
+  background: radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--glow) 12%, var(--sky-a, #0d1220)) 0%, var(--sky-b, #070a12) 78%);
+  transition: background 1.2s ease;
   color: #f4f7ff;
   overflow: hidden;
   user-select: none;
@@ -7722,4 +7724,17 @@ button.chat-title {
 .setup-faro-phone {
   text-align: left;
   margin: 8px 0 16px;
+}
+
+.companion-sky {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  left: 16px;
+  z-index: 1;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(244, 247, 255, 0.85);
+  font-size: 16px;
+  font-weight: 600;
 }
