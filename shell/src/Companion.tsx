@@ -3,6 +3,7 @@ import type React from 'react';
 import type { CarCall } from './CarMode.tsx';
 import { fill, t } from './i18n.ts';
 import { readable } from './care.ts';
+import { Icon } from './Icons.tsx';
 import { modeSession } from './modes.ts';
 
 interface PhoneApp {
@@ -214,28 +215,43 @@ export function Companion({
 
   return (
     <div className="companion" style={{ '--glow': glow } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle} {...swipe}>
-      <button type="button" className={`simple-exit companion-exit${leaving ? ' sure' : ''}`} onClick={() => { touch(); if (leaving) onExit(); else setLeaving(true); }}>
-        {leaving ? t.simpleExitSure : t.compExit}
-      </button>
       <button type="button" className={`companion-face face-${face}`} onClick={tapFace} aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent} style={{ '--len': [...shown].length } as React.CSSProperties}>
         <span aria-hidden="true">{shown}</span>
       </button>
       <p className="companion-line" aria-live="polite">{line}</p>
       {caption && call === 'off' && !asleep && <p className="companion-caption">{caption}</p>}
-      {call !== 'off' && (
-        <div className="companion-call">
-          <button type="button" className={`companion-mute${muted ? ' on' : ''}`} onClick={() => { touch(); onMute(); }} aria-pressed={muted}>
-            {muted ? `🎙️ ${t.compUnmute}` : `🔇 ${t.compMute}`}
-          </button>
-          <button type="button" className="companion-hangup" onClick={() => { touch(); onCall(); }}>
-            ✕ {t.compHangUp}
-          </button>
-        </div>
-      )}
 
-      <button type="button" className="companion-more-bar" onClick={() => setMore(!more)} aria-expanded={more}>
-        {more ? '⌄' : '⌃'} <span>{more ? t.close : t.compMore}</span>
-      </button>
+      {/* The controls: one column of round buttons on the right, where the thumb is (lower right
+          when upright, middle right when sideways), so the face keeps the centre. */}
+      <nav className="companion-rail" aria-label={t.compTitle}>
+        <span className="companion-rail-item">
+          {leaving && <span className="companion-rail-hint">{t.simpleExitSure}</span>}
+          <button type="button" className={`companion-round${leaving ? ' sure' : ''}`} onClick={() => { touch(); if (leaving) onExit(); else setLeaving(true); }} aria-label={leaving ? t.simpleExitSure : t.compExit} title={t.compExit}>
+            <Icon name="home" size={24} />
+          </button>
+        </span>
+        <button type="button" className={`companion-round${more ? ' on' : ''}`} onClick={() => { touch(); setMore(!more); }} aria-expanded={more} aria-label={more ? t.close : t.compMore} title={t.compMore}>
+          <Icon name={more ? 'close' : 'sparkles'} size={24} />
+        </button>
+        {call !== 'off' && (
+          <button type="button" className={`companion-round${muted ? ' muted' : ''}`} onClick={() => { touch(); onMute(); }} aria-pressed={muted} aria-label={muted ? t.compUnmute : t.compMute} title={muted ? t.compUnmute : t.compMute}>
+            <Icon name={muted ? 'micOff' : 'mic'} size={24} />
+          </button>
+        )}
+        <button
+          type="button"
+          className={`companion-round ${call === 'off' ? 'talk' : 'hangup'}`}
+          onClick={() => {
+            touch();
+            if (call === 'off') talk();
+            else onCall();
+          }}
+          aria-label={call === 'off' ? fill(t.compTap, { agent }) : t.compHangUp}
+          title={call === 'off' ? fill(t.compTap, { agent }) : t.compHangUp}
+        >
+          <Icon name={call === 'off' ? 'phone' : 'hangup'} size={26} />
+        </button>
+      </nav>
       {more && (
         <div className="companion-sheet">
           {buttons().map((b) => (

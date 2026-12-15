@@ -7322,33 +7322,6 @@ button.chat-title {
   user-select: none;
   touch-action: manipulation;
 }
-.companion-exit {
-  position: absolute;
-  top: max(12px, env(safe-area-inset-top));
-  right: 12px;
-  z-index: 1;
-  --s-line-strong: rgba(255, 255, 255, 0.22);
-  --s-muted: rgba(244, 247, 255, 0.75);
-}
-.companion-call {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-.companion-mute {
-  border: 0;
-  border-radius: 999px;
-  padding: 14px 24px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
-  font-size: 20px;
-  font-weight: 700;
-}
-.companion-mute.on {
-  background: #f0b429;
-  color: #111;
-}
 .companion-face {
   border: 0;
   background: none;
@@ -7436,59 +7409,119 @@ button.chat-title {
   color: rgba(244, 247, 255, 0.62);
   text-align: center;
 }
-.companion-hangup {
-  border: 0;
-  border-radius: 999px;
-  padding: 14px 28px;
-  background: #e5484d;
-  color: #fff;
-  font-size: 20px;
-  font-weight: 700;
-}
-.companion-more-bar {
-  position: absolute;
-  bottom: max(10px, env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
-  border: 0;
-  border-radius: 999px;
-  padding: 8px 22px;
-  background: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 16px;
-}
 .companion-sheet {
   position: absolute;
   left: 12px;
-  right: 12px;
-  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 52px);
+  right: 88px;
+  bottom: max(16px, env(safe-area-inset-bottom));
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 10px;
-  padding: 12px;
-  border-radius: 24px;
-  background: rgba(16, 22, 38, 0.92);
+  gap: 8px;
+  padding: 10px;
+  border-radius: 22px;
+  background: color-mix(in srgb, #101626 88%, transparent);
   backdrop-filter: blur(10px);
   animation: companion-up 0.22s ease-out;
 }
+.companion-rail {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(9vh, calc(env(safe-area-inset-bottom) + 24px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+@media (orientation: landscape) {
+  .companion-rail {
+    bottom: auto;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .companion-sheet {
+    left: auto;
+    width: min(56vw, 440px);
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+  }
+}
+.companion-rail-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.companion-rail-hint {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--lamp) 18%, transparent);
+  color: var(--lamp);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.companion-round {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(244, 247, 255, 0.88);
+  backdrop-filter: blur(6px);
+  transition: background 0.2s ease, transform 0.12s ease;
+}
+.companion-round:active {
+  transform: scale(0.94);
+}
+.companion-round.on {
+  background: rgba(255, 255, 255, 0.18);
+}
+.companion-round.sure {
+  border-color: var(--lamp);
+  color: var(--lamp);
+}
+.companion-round.muted {
+  background: #f0b429;
+  border-color: #f0b429;
+  color: #111;
+}
+.companion-round.talk {
+  width: 64px;
+  height: 64px;
+  background: color-mix(in srgb, var(--glow) 30%, transparent);
+  border-color: color-mix(in srgb, var(--glow) 60%, transparent);
+}
+.companion-round.hangup {
+  width: 64px;
+  height: 64px;
+  background: #e5484d;
+  border-color: #e5484d;
+  color: #fff;
+}
+.companion-round:focus-visible {
+  outline: 3px solid var(--glow);
+  outline-offset: 2px;
+}
 @keyframes companion-up {
-  from { transform: translateY(20px); opacity: 0; }
-  to { transform: none; opacity: 1; }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .companion-button {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 64px;
-  padding: 10px 14px;
+  min-height: 56px;
+  padding: 8px 12px;
   border: 0;
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.08);
   color: #fff;
-  font-size: 20px;
-  font-weight: 700;
+  font-size: 18px;
+  font-weight: 650;
   text-align: left;
 }
 .companion-button-icon {
-  font-size: 30px;
+  font-size: 26px;
 }
