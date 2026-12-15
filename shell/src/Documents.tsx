@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { addDocument, documentUrl, listDocuments, lockDocuments, removeDocument, unlockDocuments, updateDocument } from './api.ts';
-import type { DocCategory, DocEntry } from './api.ts';
+import { addDocument, documentUrl, enableDocumentsFingerprint, listDocuments, lockDocuments, removeDocument, unlockDocuments, updateDocument } from './api.ts';
+import type { DocCategory, DocEntry, DocFingerprint } from './api.ts';
 import { fill, t, errorText } from './i18n.ts';
 import { Icon } from './Icons.tsx';
 import { Viewer } from './Viewer.tsx';
@@ -38,6 +38,9 @@ interface Draft {
 export function Documents({ agent, onClose, onAsk }: { agent: string; onClose: () => void; onAsk?: (text: string) => void }) {
   const [docs, setDocs] = useState<DocEntry[] | null>(null);
   const [unlocked, setUnlocked] = useState(false);
+  const [fingerprint, setFingerprint] = useState<DocFingerprint>('device');
+  /** Shown when this phone still has to turn on its fingerprint for the documents. */
+  const [needsKey, setNeedsKey] = useState(false);
   const [filter, setFilter] = useState<DocCategory | 'all'>('all');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -50,9 +53,11 @@ export function Documents({ agent, onClose, onAsk }: { agent: string; onClose: (
 
   const load = useCallback(() => {
     listDocuments()
-      .then(({ documents, unlocked: open }) => {
+      .then(({ documents, unlocked: open, fingerprint: how }) => {
         setDocs(documents);
         setUnlocked(open);
+        setFingerprint(how ?? 'device');
+        setNeedsKey(how === 'none');
       })
       .catch((e: unknown) => setError(errorText(e)));
   }, []);
@@ -62,15 +67,42 @@ export function Documents({ agent, onClose, onAsk }: { agent: string; onClose: (
     return () => void lockDocuments().catch(() => undefined);
   }, [load]);
 
+  const inPhoneApp = typeof window !== 'undefined' && 'FaroPhone' in window;
+
+  /** Turns on this phone's fingerprint for the documents, which also opens them. */
+  const enableKey = async (): Promise<boolean> => {
+    setError('');
+    if (!inPhoneApp) {
+      setError(t.docsKeyPhoneOnly);
+      return false;
+    }
+    setBusy(true);
+    try {
+      await enableDocumentsFingerprint();
+      setNeedsKey(false);
+      setFingerprint('ready');
+      setUnlocked(true);
+      return true;
+    } catch (e) {
+      setError(e instanceof Error && e.name !== 'NotAllowedError' ? errorText(e) : t.docsUnlockFailed);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const unlock = async (): Promise<boolean> => {
     if (unlocked) return true;
     setError('');
+    if (fingerprint === 'none') return enableKey();
     try {
       await unlockDocuments();
       setUnlocked(true);
       return true;
     } catch (e) {
-      setError(e instanceof Error && e.name !== 'NotAllowedError' ? e.message : t.docsUnlockFailed);
+      // The key lives on another phone (or was never made here): offer to make it on this one.
+      if (fingerprint === 'ready' && e instanceof Error && /not registered here/i.test(e.message)) setNeedsKey(true);
+      setError(e instanceof Error && e.name !== 'NotAllowedError' ? errorText(e) : t.docsUnlockFailed);
       return false;
     }
   };
@@ -166,6 +198,25 @@ export function Documents({ agent, onClose, onAsk }: { agent: string; onClose: (
           </button>
         ))}
       </div>
+
+      {docs && !unlocked && (
+        <div className="docs-unlock">
+          {needsKey ? (
+            <>
+              <p>{inPhoneApp ? t.docsKeyLead : t.docsKeyPhoneOnly}</p>
+              {inPhoneApp && (
+                <button type="button" className="docs-add" onClick={() => void enableKey()} disabled={busy}>
+                  <Icon name="lock" size={24} /> {t.docsKeyTurnOn}
+                </button>
+              )}
+            </>
+          ) : (
+            <button type="button" className="docs-add" onClick={() => void unlock()} disabled={busy}>
+              <Icon name="unlock" size={24} /> {t.docsOpenButton}
+            </button>
+          )}
+        </div>
+      )}
 
       {docs === null && !error && <p className="docs-empty">{t.loading}</p>}
       {docs && shown.length === 0 && <p className="docs-empty">{fill(t.docsEmpty, { agent })}</p>}

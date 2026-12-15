@@ -33,6 +33,7 @@ import type { User } from './users.ts';
 import { GoogleError, googleAuthUrl, googleIdentity, newGoogleFlow } from './google.ts';
 import type { GoogleFlow } from './google.ts';
 import { Brain, BrainError } from './brain.ts';
+import { DocumentKeys } from './document-keys.ts';
 import { Documents, MAX_DOCUMENT_BYTES, cleanCategory, cleanExpires, cleanTitle, mimeFor } from './documents.ts';
 import { phoneLinkLanguage, renderPhoneLinkPage } from './phone-link-page.ts';
 import type { BrainOptions } from './brain.ts';
@@ -50,7 +51,7 @@ const ATTACHMENT_DAYS = 30;
 const MAX_NAME_LENGTH = 40;
 
 interface Flow {
-  kind: 'enroll' | 'login' | 'google' | 'unlock';
+  kind: 'enroll' | 'login' | 'google' | 'unlock' | 'dockey';
   challenge: string;
   expiresAt: number;
   code?: string;
@@ -109,6 +110,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   const updater = new Updater({ versionFile: config.versionFile, flagFile: config.updateFlag, fetchLatest: options.fetchLatest ?? fetchLatestFromGitHub(config.updateApi), managedBy: config.managedBy });
   const vault = new Vault(store, config.dataDir);
   const documents = new Documents(store, config.dataDir);
+  const documentKeys = new DocumentKeys(store);
   // The agent hands in document copies here; Faro seals them and empties the folder.
   const documentsDrop = config.agentInboxDir ? path.join(config.agentInboxDir, 'documents-drop') : '';
   if (documentsDrop && fs.existsSync(config.agentInboxDir)) {
@@ -1099,15 +1101,68 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     // account carries out (faro-trash), moving the file to a trash kept for 30 days.
     // ---- documents: the owner's important papers, sealed, shown after a passkey check ----
     if (pathname === '/api/documents' || pathname.startsWith('/api/documents/')) {
-      if (!auth.credential) throw new HttpError(403, 'Documents open only on the owner\'s devices');
+      // The owner: a passkey device, or the administrator signed in with Google (whose phone
+      // opens them with its own fingerprint key, below). Members never see them.
+      if (!auth.credential && !(auth.user && auth.admin)) throw new HttpError(403, 'Documents open only on the owner\'s devices');
       const token = sessionToken(req) ?? '';
       const unlocked = () => (documentsUnlocked.get(token) ?? 0) > Date.now();
+      /** How this device opens them: its passkey, the documents key of a phone, or not yet. */
+      const fingerprint = () => (auth.credential ? 'device' : documentKeys.get() ? 'ready' : 'none');
       if (route === 'GET /api/documents') {
         documents.importDrop(documentsDrop, (line) => console.log(line));
-        return sendJson(res, 200, { documents: documents.list(), unlocked: unlocked() });
+        return sendJson(res, 200, { documents: documents.list(), unlocked: unlocked(), fingerprint: fingerprint() });
+      }
+      // Turning on the fingerprint for documents, from Faro Phone only (the key's origin is the
+      // app's signing key, so a stolen Google session in a browser cannot add one).
+      if (route === 'POST /api/documents/key/options') {
+        if (auth.credential) throw new HttpError(409, 'This device already opens them with its passkey');
+        if (!phoneAppFingerprint()) throw new HttpError(409, 'Open Faro inside Faro Phone to use your fingerprint');
+        const existing = documentKeys.get();
+        const options = await generateRegistrationOptions({
+          rpName: systemName(),
+          rpID: config.rpId,
+          userName: 'documents',
+          userDisplayName: `${systemName()} · documents`,
+          userID: store.ownerHandle(),
+          attestationType: 'none',
+          excludeCredentials: existing ? [{ id: existing.id, transports: existing.transports as AuthenticatorTransport[] }] : [],
+          authenticatorSelection: { residentKey: 'preferred', userVerification: 'required', authenticatorAttachment: 'platform' },
+        });
+        return sendJson(res, 200, { flowId: newFlow({ kind: 'dockey', challenge: options.challenge }), options });
+      }
+      if (route === 'POST /api/documents/key/verify') {
+        limitSecret(req);
+        if (auth.credential) throw new HttpError(409, 'This device already opens them with its passkey');
+        const fingerprintOfApp = phoneAppFingerprint();
+        if (!fingerprintOfApp) throw new HttpError(409, 'Open Faro inside Faro Phone to use your fingerprint');
+        const body = await readJson(req);
+        const flow = takeFlow(body.flowId, 'dockey');
+        let verification;
+        try {
+          verification = await verifyRegistrationResponse({
+            response: body.response as Parameters<typeof verifyRegistrationResponse>[0]['response'],
+            expectedChallenge: flow.challenge,
+            expectedOrigin: webAuthnOrigins().filter((origin) => origin.startsWith('android:apk-key-hash:')),
+            expectedRPID: config.rpId,
+            requireUserVerification: true,
+          });
+        } catch {
+          throw new HttpError(400, 'Open Faro inside Faro Phone to use your fingerprint');
+        }
+        if (!verification.verified || !verification.registrationInfo) throw new HttpError(400, 'The fingerprint could not be set up');
+        const { credential } = verification.registrationInfo;
+        documentKeys.set({ id: credential.id, publicKey: credential.publicKey, counter: credential.counter, transports: credential.transports ?? [] });
+        console.log(`documents: fingerprint key set on a phone (${auth.label})`);
+        documentsUnlocked.set(token, Date.now() + DOCUMENTS_UNLOCK_MS);
+        return sendJson(res, 200, { unlocked: true, fingerprint: 'ready' });
       }
       if (route === 'POST /api/documents/unlock/options') {
-        const options = await generateAuthenticationOptions({ rpID: config.rpId, userVerification: 'required' });
+        const keys = [...store.listCredentials(), ...(documentKeys.get() ? [documentKeys.get()!] : [])];
+        const options = await generateAuthenticationOptions({
+          rpID: config.rpId,
+          userVerification: 'required',
+          allowCredentials: keys.map((k) => ({ id: k.id, transports: k.transports as AuthenticatorTransport[] })),
+        });
         return sendJson(res, 200, { flowId: newFlow({ kind: 'unlock', challenge: options.challenge }), options });
       }
       if (route === 'POST /api/documents/unlock/verify') {
@@ -1115,7 +1170,9 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         const body = await readJson(req);
         const flow = takeFlow(body.flowId, 'unlock');
         const response = body.response as Parameters<typeof verifyAuthenticationResponse>[0]['response'];
-        const credential = typeof response?.id === 'string' ? store.getCredential(response.id) : undefined;
+        const id = typeof response?.id === 'string' ? response.id : '';
+        const docKey = id ? documentKeys.find(id) : undefined;
+        const credential = (id ? store.getCredential(id) : undefined) ?? docKey;
         if (!credential) throw new HttpError(401, 'This passkey is not registered here');
         let verified = false;
         try {
@@ -1128,7 +1185,10 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
             credential: { id: credential.id, publicKey: new Uint8Array(credential.publicKey), counter: credential.counter, transports: credential.transports as AuthenticatorTransport[] },
           });
           verified = check.verified;
-          if (verified) store.touchCredential(credential.id, check.authenticationInfo.newCounter);
+          if (verified) {
+            if (docKey) documentKeys.touch(docKey.id, check.authenticationInfo.newCounter);
+            else store.touchCredential(credential.id, check.authenticationInfo.newCounter);
+          }
         } catch {
           verified = false;
         }

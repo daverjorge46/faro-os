@@ -6867,6 +6867,16 @@ button.chat-title {
   background: var(--lamp);
   color: #10131b;
 }
+.docs-unlock {
+  display: grid;
+  gap: 10px;
+  margin: 4px 0 14px;
+}
+.docs-unlock p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
 .docs-empty {
   margin: 8px 0;
   color: var(--s-muted, var(--muted));

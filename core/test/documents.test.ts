@@ -48,3 +48,19 @@ test('copies handed in by the agent are sealed and the drop folder is emptied', 
   assert.equal(docs.read(doc!.id)?.toString(), '%PDF renewed');
   assert.equal(docs.get(doc!.id)?.expires, '2028-05-01');
 });
+
+test("a phone's documents key is kept alone, found by id, and replaced by a newer one", async () => {
+  const { DocumentKeys } = await import('../src/document-keys.ts');
+  const dir = tempDir();
+  const keys = new DocumentKeys(new Store(dir));
+  assert.equal(keys.get(), undefined);
+  keys.set({ id: 'first', publicKey: new Uint8Array([1, 2, 3]), counter: 0, transports: ['internal'] });
+  assert.deepEqual([...keys.find('first')!.publicKey], [1, 2, 3]);
+  keys.touch('first', 7);
+  assert.equal(keys.get()!.counter, 7);
+  keys.set({ id: 'second', publicKey: new Uint8Array([9]), counter: 0, transports: [] });
+  assert.equal(keys.find('first'), undefined);
+  assert.equal(keys.get()!.id, 'second');
+  keys.remove();
+  assert.equal(keys.get(), undefined);
+});

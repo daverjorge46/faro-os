@@ -318,7 +318,16 @@ export interface DocEntry {
   updatedAt: number;
 }
 
-export const listDocuments = () => call<{ documents: DocEntry[]; unlocked: boolean }>('GET', '/api/documents');
+/** How this device opens them: its own passkey, a phone's fingerprint key, or none set up yet. */
+export type DocFingerprint = 'device' | 'ready' | 'none';
+export const listDocuments = () => call<{ documents: DocEntry[]; unlocked: boolean; fingerprint?: DocFingerprint }>('GET', '/api/documents');
+
+/** Turns on this phone's fingerprint for the documents (Faro Phone, signed in with Google). */
+export async function enableDocumentsFingerprint(): Promise<void> {
+  const { flowId, options } = await call<{ flowId: string; options: RegistrationOptions }>('POST', '/api/documents/key/options', {});
+  const response = await startRegistration({ optionsJSON: options });
+  await call('POST', '/api/documents/key/verify', { flowId, response });
+}
 
 export async function unlockDocuments(): Promise<void> {
   const { flowId, options } = await call<{ flowId: string; options: AuthenticationOptions }>('POST', '/api/documents/unlock/options', {});
