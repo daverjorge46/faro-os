@@ -515,7 +515,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // Settings → Appearance says so on this device, or with ?simple=1; leaving it lasts for this visit.
   const [simple, setSimple] = useState(() => {
     try {
-      return new URLSearchParams(location.search).get('simple') === '1' || currentPrefs().startView === 'simple' || localStorage.getItem('faro.simple') === '1';
+      // Faro Phone opens ?simple=1 after a call: there the chosen start view decides, not the link.
+      return (new URLSearchParams(location.search).get('simple') === '1' && !('FaroPhone' in window)) || currentPrefs().startView === 'simple' || localStorage.getItem('faro.simple') === '1';
     } catch {
       return false;
     }
@@ -605,7 +606,13 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   };
   // Faro Phone ended a call whose task is done: back to the simple view (the car view stays on top if it is on).
   useEffect(() => {
-    const home = () => (currentPrefs().startView === 'companion' ? setCompanion(true) : setSimple(true));
+    // Back to the view chosen in Settings → Appearance (the normal chat stays as it is).
+    const home = () => {
+      const view = currentPrefs().startView;
+      if (view === 'companion') setCompanion(true);
+      else if (view === 'simple') setSimple(true);
+      else if (view === 'car') setCar(true);
+    };
     window.addEventListener('faro:simple', home);
     return () => window.removeEventListener('faro:simple', home);
   }, []);

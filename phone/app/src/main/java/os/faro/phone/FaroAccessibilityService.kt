@@ -286,8 +286,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
                 val on = msg.optBoolean("on")
                 handsOn = on
                 main.post { if (::bubble.isInitialized) bubble.setHandsBusy(on) }
-                // The Companion: the task is done in the background, its face comes back to the front.
-                if (!on && Prefs.companionOn(this)) main.postDelayed({ openFaro() }, 600)
+                // The phone stays on what the task left on screen (the home screen, an app, a map):
+                // the Companion's face comes back when the owner asks for it or opens Faro.
                 return
             }
             "car-menu" -> {
@@ -712,7 +712,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         homeAfterCall = null
         // Faro ended it because the task is done: back to Faro's simple view, unless an app was
         // opened for the owner. Ended by the owner: back to the simple view if they were in it.
-        val goHome = home ?: (Prefs.simpleOn(this) && !FaroWebActivity.onScreen)
+        // Ended by the owner: they stay where they are.
+        val goHome = home ?: false
         if (goHome) main.postDelayed({ if (!Prefs.talking(this)) openFaro(simple = true) }, 1500)
     }
 
@@ -739,7 +740,11 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     /** Ends the call when asked by voice or when the task is done, after the agent's last words (at most 8 s). */
     private fun hangUp(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         if (!conversation.active) { done(null, "no call"); return }
-        homeAfterCall = args.optBoolean("home", true)
+        homeAfterCall = args.optBoolean("home", false)
+        // "Oye Norton" stays on after the call (long after music or background voices, a while otherwise),
+        // started now while the call still holds the microphone, so Android lets it.
+        Prefs.setWakeUntil(this, System.currentTimeMillis() + if (args.optBoolean("standby")) 3 * 3_600_000L else 15 * 60_000L)
+        WakeService.sync(this)
         done(JSONObject().put("ending", true), null)
         val until = System.currentTimeMillis() + 8_000
         fun check() {
@@ -751,10 +756,11 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     }
 
     /** Mutes or unmutes the microphone during a call; the call goes on. */
-    fun setMuted(on: Boolean) {
+    fun setMuted(on: Boolean, work: Boolean = false) {
         main.post {
             if (!conversation.active) return@post
             Conversation.muted = on
+            Conversation.restingForWork = on && work
             if (!speakingNow) strip(listeningLine()) else strip(lastState)
             NortonWidgets.refresh(this)
         }
@@ -809,6 +815,10 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
 
     override fun hearingNote(note: String) {
         socket?.send(JSONObject().put("type", "note").put("text", note.take(120)).toString())
+    }
+
+    override fun sendAside(text: String) {
+        socket?.send(JSONObject().put("type", "aside").put("text", text.take(300)).toString())
     }
 
     override fun interruptRealtime() {
@@ -918,7 +928,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             "decline" -> IncomingCalls.decline(this).let { error -> if (error != null) done(null, error) else done(JSONObject().put("declined", true), null) }
             "mute" -> {
                 val on = args.optBoolean("on", true)
-                if (!conversation.active) done(null, "no call") else { setMuted(on); done(JSONObject().put("muted", on), null) }
+                if (!conversation.active) done(null, "no call") else { setMuted(on, args.optBoolean("work")); done(JSONObject().put("muted", on), null) }
             }
             "confirm" -> confirm(args, done)
             "wait" -> waitFor(args, done)

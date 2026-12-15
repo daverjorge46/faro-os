@@ -129,7 +129,7 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
 
     private fun resume() {
         val m = model ?: return
-        if (speech != null || phrases.isEmpty() || !Prefs.wakeOn(this) || !Prefs.simpleOn(this)) return
+        if (speech != null || phrases.isEmpty() || !Prefs.wakeOn(this) || !Prefs.wakeWanted(this)) return
         try {
             val grammar = JSONArray(phrases + "[unk]").toString()
             val recognizer = Recognizer(m, 16000f, grammar).apply { setWords(true) }
@@ -287,11 +287,19 @@ class WakeService : Service(), RecognitionListener, SharedPreferences.OnSharedPr
                 .replace(Regex("\\s+"), " ")
                 .trim()
 
-        /** On when the simple view is on and the owner did not turn the wake phrase off. */
+        private val expiry = android.os.Handler(android.os.Looper.getMainLooper())
+
+        /** On when the simple view (or the Companion) is on, or for a while after a call, and the owner did not turn the wake phrase off. */
         fun sync(c: Context) {
             val mic = c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            val want = Prefs.simpleOn(c) && Prefs.wakeOn(c) && !Prefs.paused(c) && mic
-            if (Prefs.simpleOn(c) && Prefs.wakeOn(c) && !mic) Prefs.setWakeState(c, c.getString(R.string.wake_needs_mic))
+            val want = Prefs.wakeWanted(c) && Prefs.wakeOn(c) && !Prefs.paused(c) && mic
+            if (Prefs.wakeWanted(c) && Prefs.wakeOn(c) && !mic) Prefs.setWakeState(c, c.getString(R.string.wake_needs_mic))
+            // On only for a while after a call: it turns itself off when that time is up.
+            val left = Prefs.wakeUntil(c) - System.currentTimeMillis()
+            if (want && !Prefs.simpleOn(c) && left > 0) {
+                expiry.removeCallbacksAndMessages(null)
+                expiry.postDelayed({ sync(c.applicationContext) }, left + 1000)
+            }
             try {
                 if (want) c.startForegroundService(Intent(c, WakeService::class.java))
                 else c.stopService(Intent(c, WakeService::class.java))

@@ -1736,6 +1736,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     if (phoneAppKeys().length !== 1 || phoneAppKeys()[0] !== keyHash) store.setMeta('phone_app_keys', JSON.stringify([keyHash]));
   };
   phones.onInterrupt = (id) => phoneVoice.interrupted(id);
+  phones.onAside = (id, text) => phoneVoice.asideWhileWorking(id, text);
   if (options.phoneVoice ?? !config.dev) phoneVoice.start();
   const browserBridge = attachBrowserBridge({
     server,

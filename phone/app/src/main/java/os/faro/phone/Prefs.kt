@@ -65,6 +65,11 @@ object Prefs {
     fun setCompanionOn(c: Context, on: Boolean) = of(c).edit().putBoolean("companion-on", on).apply()
     /** The wake phrase ("hey Norton") listens in the simple view, unless the owner turned it off. */
     fun wakeOn(c: Context): Boolean = of(c).getBoolean("wake-on", true)
+    /** After a call the wake phrase stays on until then (also outside the simple view and the Companion). */
+    fun wakeUntil(c: Context): Long = of(c).getLong("wake-until", 0L)
+    fun setWakeUntil(c: Context, at: Long) = of(c).edit().putLong("wake-until", at).apply()
+    /** Whether the wake phrase should listen now: the simple view or the Companion, or a call that just stepped aside. */
+    fun wakeWanted(c: Context): Boolean = simpleOn(c) || System.currentTimeMillis() < wakeUntil(c)
     fun setWakeOn(c: Context, on: Boolean) = of(c).edit().putBoolean("wake-on", on).apply()
     /** The phrase that starts a call; by default "hey" and the agent's name. */
     fun wakePhrase(c: Context): String = of(c).getString(WAKE_PHRASE, null)?.takeIf { it.isNotBlank() }

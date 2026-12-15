@@ -136,6 +136,8 @@ export class PhoneChannel {
   onAudio: ((phoneId: string, pcm: string) => void) | undefined;
   /** The owner spoke over the agent in a realtime call: its voice stops. */
   onInterrupt: ((phoneId: string) => void) | undefined;
+  /** Words the phone heard while the call's microphone rested for work (text only). */
+  onAside: ((phoneId: string, text: string) => void) | undefined;
   private readonly recent: Array<{ at: number; result: string }> = [];
 
   /** The last connection attempts, so the owner can see why a phone does not connect. */
@@ -232,6 +234,10 @@ export class PhoneChannel {
         // How the phone turned the last phrase into text (on the phone, or why not).
         this.note(`hearing: ${str(msg.text, 120)}`);
         phone.view.hearing = str(msg.text, 120);
+        return;
+      }
+      if (msg.type === 'aside' && typeof msg.text === 'string') {
+        if (phone.view.inCall) this.onAside?.(id, str(msg.text, 300));
         return;
       }
       if (msg.type === 'pcm-cancel') {

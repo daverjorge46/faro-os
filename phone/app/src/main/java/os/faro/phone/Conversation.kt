@@ -37,6 +37,8 @@ class Conversation(private val host: CallHost) {
     companion object {
         /** The owner muted the microphone: the call goes on (the agent keeps working and talking), nothing is heard. */
         @Volatile var muted = false
+        /** Muted by Faro while it works (not by the owner): the phone still listens, by itself, for the agent's name or "para". */
+        @Volatile var restingForWork = false
         /** The next call starts with the microphone off (the wake phrase: the agent greets first). */
         @Volatile var startMuted = false
         const val REALTIME_RATE = 24_000
@@ -71,6 +73,8 @@ class Conversation(private val host: CallHost) {
         if (!active) return
         active = false
         streaming = false
+        restingForWork = false
+        asideReset()
         Prefs.setCallSaid(host.ctx, "")
         hearing?.cancel()
         hearing = null
@@ -406,6 +410,10 @@ class Conversation(private val host: CallHost) {
                             live.clear()
                         }
                     }
+                    // Resting while Faro works: the phone listens by itself for the agent's name or "para".
+                    if (restingForWork) asideFrame(frame.copyOf(n), n, rate) else asideReset()
+                    overTalk = false
+                    held.clear()
                     inPhrase = false
                     loud = 0
                     hearing?.cancel()
@@ -431,16 +439,31 @@ class Conversation(private val host: CallHost) {
                     if (playing && inCar) {
                         loud = 0
                         java.util.Arrays.fill(slice, 0.toShort())
-                    } else if (playing) {
+                    } else if (playing && !overTalk) {
+                        // While the agent speaks, only a voice clearly louder than the room (someone
+                        // talking to the phone, not a TV or people around) reaches the voice and stops
+                        // it; until then it hears silence. The moments before go along, so no word is lost.
+                        held.addLast(slice.copyOf())
+                        if (held.size > 12) held.removeFirst()
                         if (level > maxOf(floor * 3.0, 220.0) * 2.4) loud++ else loud = 0
                         if (loud >= 9) {
                             loud = 0
+                            overTalk = true
                             main.post {
                                 clearPcm()
                                 host.interruptRealtime()
                             }
+                            held.removeLast()
+                            live.addAll(held)
+                            held.clear()
+                        } else {
+                            java.util.Arrays.fill(slice, 0.toShort())
                         }
+                    } else if (playing) {
+                        loud = 0
                     } else {
+                        overTalk = false
+                        held.clear()
                         loud = 0
                         if (level < maxOf(floor * 3.0, 220.0)) floor = minOf(1500.0, floor * 0.98 + level * 0.02)
                     }
@@ -562,6 +585,63 @@ class Conversation(private val host: CallHost) {
     // on the usual way, phrase by phrase.
 
     @Volatile private var streaming = false
+    /** The owner is talking over the agent (its voice is going through to the provider now). */
+    private var overTalk = false
+    /** The last moments heard while the agent spoke, held back until someone talks over it. */
+    private val held = ArrayDeque<ShortArray>()
+
+    // ---- listening by itself while the microphone rests for work -----------------------
+    private var asideFloor = 150.0
+    private var asideLoud = 0
+    private var asideIn = false
+    private var asideQuiet = 0
+    private var asideMs = 0
+    private var asideHearing: LocalHearing? = null
+    private val asidePre = ArrayDeque<ShortArray>()
+
+    /** One frame while resting: a phrase is found, turned into text on the phone, and sent as text. */
+    private fun asideFrame(slice: ShortArray, n: Int, rate: Int) {
+        val level = rms(slice, n)
+        val threshold = maxOf(asideFloor * 3.0, 220.0)
+        if (!asideIn) {
+            asidePre.addLast(slice)
+            if (asidePre.size > 15) asidePre.removeFirst()
+            if (level > threshold) asideLoud++ else {
+                asideLoud = 0
+                asideFloor = minOf(1500.0, asideFloor * 0.98 + level * 0.02)
+            }
+            if (asideLoud >= 5) {
+                val h = LocalHearing.begin(host.ctx, rate)
+                if (h == null) { asideLoud = 0; asidePre.clear(); return }
+                asideIn = true
+                asideHearing = h
+                for (f in asidePre) h.write(f)
+                asidePre.clear()
+                asideQuiet = 0
+                asideMs = 0
+            }
+            return
+        }
+        asideHearing?.write(slice)
+        asideMs += 20
+        asideQuiet = if (level > threshold * 0.8) 0 else asideQuiet + 20
+        if (asideQuiet >= 700 || asideMs >= 6000) {
+            val h = asideHearing
+            asideHearing = null
+            asideIn = false
+            asideLoud = 0
+            h?.finish { text -> if (active && restingForWork && !text.isNullOrBlank()) host.sendAside(text) }
+        }
+    }
+
+    private fun asideReset() {
+        asideHearing?.cancel()
+        asideHearing = null
+        asideIn = false
+        asideLoud = 0
+        asidePre.clear()
+    }
+
     /** The phone hearing the phrase being said (null: it goes to the server). */
     private var hearing: LocalHearing? = null
     private var pcm: PcmStream? = null

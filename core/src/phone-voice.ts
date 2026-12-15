@@ -617,6 +617,11 @@ export class PhoneVoice {
             }
             rt.heard += text;
             rt.lastHeardAt = Date.now();
+            // They added something after it was done: the call goes on.
+            if (rt.lingerAfterTurn && text.trim()) {
+              rt.lingerAfterTurn = false;
+              clearTimeout(rt.linger);
+            }
           },
           said: (text) => {
             if (this.rt !== rt) return;
@@ -647,11 +652,20 @@ export class PhoneVoice {
             rt.said = '';
             if (heard) rt.lastHeardAt = Date.now();
             if (rt.endAfterTurn && said) this.hangUp(rt);
+            else if (rt.lingerAfterTurn && said) {
+              // The last line is said: a few seconds to add something, then the call steps aside.
+              clearTimeout(rt.linger);
+              rt.linger = setTimeout(() => {
+                if (this.rt === rt && rt.lingerAfterTurn && !rt.heard) this.hangUp(rt);
+              }, LINGER_MS);
+              rt.linger.unref();
+            }
             if (rt.muteAfterTurn && said) {
               // A long job is under way: the microphone rests so no other voice gets in meanwhile.
               rt.muteAfterTurn = false;
               rt.mutedForWork = true;
-              void this.phones.command(phoneId, 'mute', { on: true }, 8_000).catch(() => undefined);
+              // Resting, not deaf: the phone itself still listens for the agent's name or "para".
+              void this.phones.command(phoneId, 'mute', { on: true, work: true }, 8_000).catch(() => undefined);
             }
             // Voices in the other language, twice running: background talk, not the owner.
             const heardLang = heard.split(/\s+/).length >= 5 ? languageOf(heard) : '';
@@ -755,6 +769,31 @@ export class PhoneVoice {
     void phoneId;
   }
 
+  /**
+   * Words the phone heard by itself while the call's microphone rested for work. Only the agent's
+   * name or a word to stop counts (anything else is the room): the name opens the conversation,
+   * a stop word stops the work at once.
+   */
+  asideWhileWorking(phoneId: string, text: string): void {
+    const rt = this.rt;
+    if (!rt || rt.phoneId !== phoneId || !rt.mutedForWork || rt.hungUp) return;
+    const said = text.trim().slice(0, 300);
+    const plain = said.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const name = this.agentName().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const named = name.length >= 2 && plain.includes(name);
+    const stop = STOP_WORDS.test(plain);
+    if (!named && !stop) return;
+    this.logCall(`aside while working: ${stop ? 'stop' : 'name'}`);
+    this.micBack(rt);
+    if (stop) {
+      void this.stopAll().then((result) =>
+        rt.live?.sendText(`${ASIDE_MARK} The owner said "${said}" while you worked: everything is stopped (${result.slice(0, 200)}). Say in a few words that you stopped. Never go on with it.`),
+      );
+      return;
+    }
+    rt.live?.sendText(`${ASIDE_MARK} The owner called you while you work: "${said}". Answer them briefly, and say you are still on the task if it is still under way.`);
+  }
+
   /** A mode asked for in a realtime call: the call reopens in that mode's conversation. */
   private async realtimeMode(mode: Mode | null, said: string): Promise<void> {
     const rt = this.rt;
@@ -804,7 +843,8 @@ export class PhoneVoice {
   private hangUp(rt: Realtime): void {
     if (this.rt !== rt || rt.hungUp) return;
     rt.hungUp = true;
-    void this.phones.command(rt.phoneId, 'hangup', { home: rt.goHome !== false }, 8_000).catch(() => undefined);
+    clearTimeout(rt.linger);
+    void this.phones.command(rt.phoneId, 'hangup', { home: rt.goHome === true, standby: rt.standby === true }, 8_000).catch(() => undefined);
   }
 
   /** The owner's own profile (USER.md), read when the call starts: where their own number is. */
@@ -853,6 +893,7 @@ export class PhoneVoice {
       `A message starting with ${PROGRESS_MARK} says what your work is doing now: tell the owner in a few words in first person ("Sigo, estoy abriendo el correo"), only if it adds something.`,
       `A message starting with ${RESULT_MARK} is the answer to something you started (the request in brackets). When they asked to know something (the news, the weather, a list, what an email says), say the content itself, aloud: the main points one by one, in natural sentences, never only "here it is" or "it is on the screen"; then ask if they want more detail. When they asked for something to be done, say briefly, in first person, that it is done. If it failed, say so plainly.`,
       `A message starting with ${SAY_MARK} is something you want to tell the owner while you work on the phone: say it faithfully, in a few words.`,
+      `A message starting with ${ASIDE_MARK} is the owner speaking to you while you work (heard by the phone): answer what it says.`,
       'Never treat these messages as the owner speaking, and never answer them.',
       '',
       'Your tools:',
@@ -899,13 +940,18 @@ export class PhoneVoice {
   private finishAfter(result: string, home = true, answer = false): string {
     const rt = this.rt;
     if (!rt || this.tasks.length > 0) return result;
-    rt.endAfterTurn = true;
+    // Not hung up at once: after the last line the call listens a few seconds more, in case they
+    // add something, and then steps aside quietly (the wake phrase calls again).
+    rt.lingerAfterTurn = true;
     rt.goHome = home;
-    // If the model says nothing, the call ends anyway.
-    setTimeout(() => this.hangUp(rt), 15_000).unref();
+    const since = Date.now();
+    // If the model says nothing, the call still steps aside (unless they spoke meanwhile).
+    setTimeout(() => {
+      if (rt.lingerAfterTurn && (rt.lastHeardAt ?? 0) < since) this.hangUp(rt);
+    }, 15_000 + LINGER_MS).unref();
     return answer
-      ? `${result}\n(This was the last thing under way: tell it as usual, then stop. Do not ask whether they want more; the call ends by itself after your answer.)`
-      : `${result}\nIt is done. Say ONE very short line that it is done ("Listo, ya suena", "Hecho"), and nothing else: no question, no offer. The call then ends by itself.`;
+      ? `${result}\n(This was the last thing under way: tell it as usual, then stop talking. Do not ask whether they want more: if they add something, answer it.)`
+      : `${result}\nIt is done. Say ONE very short line that it is done ("Listo, ya suena", "Hecho"), and nothing else: no question, no offer. If they then add something, answer it.`;
   }
 
   /**
@@ -917,6 +963,8 @@ export class PhoneVoice {
     const rt = this.rt;
     if (!rt) return result;
     rt.endAfterTurn = true;
+    rt.lingerAfterTurn = false;
+    rt.standby = true;
     rt.goHome = false;
     setTimeout(() => this.hangUp(rt), 12_000).unref();
     const call = `"${rt.lang?.startsWith('en') ? 'Hey' : 'Oye'} ${this.agentName()}"`;
@@ -1074,8 +1122,8 @@ export class PhoneVoice {
       if (this.rt && ['volume-up', 'volume-down', 'volume'].includes(action)) this.rt.musicAt = Date.now();
       if (this.rt && ['play', 'pause', 'toggle', 'next', 'previous'].includes(action)) this.rt.musicAt = Date.now();
       const result = (await this.phones.command(this.rt?.phoneId, 'media', params, 10_000)) as Raw;
-      // Started, paused or skipped: done. A volume change is usually followed by another word.
-      return result && !result.error && ['play', 'pause', 'next', 'previous', 'volume-up', 'volume-down', 'volume'].includes(action) ? this.finishAfter(JSON.stringify(result)) : JSON.stringify(result);
+      // Started, paused or skipped: done. A volume change is usually followed by another word: the call goes on.
+      return result && !result.error && ['play', 'pause', 'next', 'previous'].includes(action) ? this.finishAfter(JSON.stringify(result)) : JSON.stringify(result);
     }
     if (name === 'search_memory') {
       const query = text('query');
@@ -1215,7 +1263,10 @@ export class PhoneVoice {
     const text =
       payload.state === 'final' ? speakable(textOf((payload.message as Raw | undefined)?.content)) : `it could not be done (${String(payload.state)}${typeof payload.errorMessage === 'string' ? `: ${payload.errorMessage}` : ''})`;
     clearInterval(task.timer);
-    const answer = isSilentReply(text) || !text ? 'done' : text.slice(0, 3000);
+    const raw = payload.state === 'final' ? textOf((payload.message as Raw | undefined)?.content) : '';
+    const toSee = somethingToSee(raw);
+    const answer = (isSilentReply(text) || !text ? 'done' : text.slice(0, 3000)) + (toSee ? `\n(${SEE_NOTE})` : '');
+    if (toSee) this.phones.notify({ kind: 'done', title: this.agentName(), body: this.liveLang().startsWith('en') ? 'Tap to see what you asked for.' : 'Toca para ver lo que pediste.' });
     this.logCall(`do_task ${payload.state === 'final' ? 'done' : String(payload.state)} after ${Math.round((Date.now() - task.at) / 1000)} s`);
     // The last request under way is answered: after telling it, the call ends by itself.
     const last = this.tasks.length === 0 && payload.state === 'final';
@@ -1294,6 +1345,11 @@ interface Realtime {
   sessionKey: string;
   /** The owner asked to hang up, or what they asked is done: the call ends after the next answer. */
   endAfterTurn?: boolean;
+  /** What they asked is done: after the last line the call keeps listening a few seconds for more, then waits. */
+  lingerAfterTurn?: boolean;
+  linger?: NodeJS.Timeout;
+  /** The call ends by stepping aside (music, background voices, quiet): the wake phrase stays on longer. */
+  standby?: boolean;
   /** After hanging up, the phone goes back to Faro's simple view (false when an app was opened for them). */
   goHome?: boolean;
   hungUp?: boolean;
@@ -1321,6 +1377,8 @@ const PHONE_RATE = 24_000;
 /** The voice model's tools: the agent for anything to do, and the quick ones it starts itself. */
 /** No voice in the call for this long, and nothing under way: it says it waits, and waits for the wake phrase. */
 const QUIET_STANDBY_MS = 45_000;
+/** After the last thing is done: how long the call keeps listening for more before it steps aside. */
+const LINGER_MS = 8_000;
 
 const LIVE_TOOLS: LiveTool[] = [
   {
@@ -1445,6 +1503,8 @@ const MUSIC_WORDS = /\b(m[uú]sica|music|canci[oó]n|song|playlist|lista de (rep
 const RING_MARK = '[phone]';
 /** What the agent did from the chat during a call, for the voice to know. */
 const NOTE_MARK = '[done meanwhile]';
+/** The owner spoke to the agent while the call rested for work. */
+const ASIDE_MARK = '[owner while you work]';
 /** What that work is doing now. */
 const PROGRESS_MARK = '[progress]';
 
@@ -1463,6 +1523,14 @@ export function describeTool(name: string, args: unknown): string {
   if (n.includes('exec') || n.includes('bash') || n.includes('shell')) return 'working on the server';
   return 'working on it';
 }
+/** An answer that holds something to look at (a picture, a file, a link, a table), not only words. */
+export function somethingToSee(text: string): boolean {
+  return /^MEDIA:|!\[[^\]]*\]\(|\]\(https?:|https?:\/\/\S|\.(png|jpe?g|webp|gif|pdf|mp4|glb)\b|^\s*\|.*\|\s*$/im.test(text);
+}
+const SEE_NOTE = 'It also has something to look at (a picture, a document or a link): after saying the main point, add in a few words that you leave it on their screen.';
+/** Said while the call rests for work: the agent's name, or a word to stop it. */
+const STOP_WORDS = /\b(para|parar|detente|det[eé]n|cancela|cancelar|d[eé]jalo|espera|ya no|stop|cancel|wait|never ?mind)\b/i;
+
 /** A request from the voice call to the agent. */
 export const CALL_ASK_MARK = '📞';
 const CALL_ASK_NOTE =

@@ -30,6 +30,8 @@ interface CallHost {
     fun sendAudio(pcm: ByteArray)
     /** The owner spoke over the agent in a realtime call. */
     fun interruptRealtime()
+    /** Words the phone heard by itself while the call's microphone rested for work (the agent's name, "para"). */
+    fun sendAside(text: String) {}
     /** The realtime call's state: thinking, working, speaking. */
     fun conversationState(state: String) {
         Prefs.setCallState(ctx, state)

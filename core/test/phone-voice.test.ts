@@ -230,3 +230,12 @@ test('the phone ringing: in a call the voice asks; otherwise the agent says who 
   assert.equal(cmds[1]![0], 'say');
   assert.equal(cmds[1]![1].text, 'Te está llamando un número que no tienes guardado.');
 });
+
+test('an answer with a picture, a file, a link or a table has something to see; words alone do not', async () => {
+  const { somethingToSee } = await import('../src/phone-voice.ts');
+  assert.equal(somethingToSee('MEDIA:/tmp/cat.png'), true);
+  assert.equal(somethingToSee('Aquí tienes: ![gato](x.png)'), true);
+  assert.equal(somethingToSee('Mira https://example.com/a'), true);
+  assert.equal(somethingToSee('| a | b |\n|---|---|'), true);
+  assert.equal(somethingToSee('Mañana llueve por la tarde, 18 grados.'), false);
+});
