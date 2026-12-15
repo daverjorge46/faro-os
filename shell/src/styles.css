@@ -2239,7 +2239,8 @@ audio.chat-media {
 .viewer {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  /* Above the simple view, the Companion and an answer shown over them. */
+  z-index: 66;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   background: color-mix(in srgb, var(--bg-sunken) 96%, transparent);
@@ -7747,4 +7748,44 @@ button.chat-title {
   color: rgba(244, 247, 255, 0.85);
   font-size: 16px;
   font-weight: 600;
+}
+
+/* ---- an answer to look at, over the simple view and the Companion ---------------- */
+
+.mode-result {
+  position: fixed;
+  inset: 0;
+  z-index: 64;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+.mode-result-head h2 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+.mode-result-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 1.1rem;
+  max-width: none;
+}
+.mode-result-body img {
+  max-width: 100%;
+  border-radius: 14px;
+}
+.mode-result-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 64px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: 1.25rem;
+  font-weight: 700;
 }

@@ -40,6 +40,7 @@ const PATHS: Record<string, string> = {
   lock: 'M6 11h12v10H6Z M8.5 11V8a3.5 3.5 0 0 1 7 0v3 M12 15v2',
   unlock: 'M6 11h12v10H6Z M8.5 11V8a3.5 3.5 0 0 1 6.8-1.2 M12 15v2',
   plus: 'M12 5v14 M5 12h14',
+  back: 'M15 5l-7 7 7 7',
   close: 'M6 6l12 12 M18 6L6 18',
   up: 'M6 15l6-6 6 6',
   down: 'M6 9l6 6 6-6',

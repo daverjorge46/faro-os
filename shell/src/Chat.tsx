@@ -30,6 +30,7 @@ import { Documents } from './Documents.tsx';
 import type { PlansTab } from './Plans.tsx';
 import { enterSends, prefs as currentPrefs, setPrefs } from './prefs.ts';
 import { FileCards, FileSourceContext } from './ChatFiles.tsx';
+import { ModeResult, hasSomethingToSee } from './ModeResult.tsx';
 import type { FileSource } from './ChatFiles.tsx';
 import { Gateway } from './gateway.ts';
 import type { GatewayStatus } from './gateway.ts';
@@ -1488,6 +1489,22 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // What other AIs answered is kept beside the conversation and shown in its place in time.
   const shown = aside.length ? [...chat.messages, ...aside].sort((a, b) => a.at - b.at) : chat.messages;
   const lastAnswerId = [...chat.messages].reverse().find((m) => m.role === 'assistant')?.id;
+  // In the simple view and the Companion, a finished answer with something to look at (a picture,
+  // a document, a link) opens over them, so the person sees it instead of hunting for it.
+  const [resultId, setResultId] = useState<string | null>(null);
+  const resultSeen = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!loaded) return;
+    // What was already there when Faro opened is not news.
+    if (resultSeen.current === undefined) {
+      resultSeen.current = lastAnswerId ?? null;
+      return;
+    }
+    if (chat.run || !lastAnswerId || lastAnswerId === resultSeen.current) return;
+    resultSeen.current = lastAnswerId;
+    if ((simple || companion) && hasSomethingToSee(chat.messages.find((m) => m.id === lastAnswerId))) setResultId(lastAnswerId);
+  }, [loaded, lastAnswerId, chat.run, simple, companion, chat.messages]);
+  const resultMessage = resultId ? chat.messages.find((m) => m.id === resultId) : undefined;
   // The simple view reads an answer aloud only when asked ("Read it to me"): reading every new
   // answer by itself spoke over the call's own voice (two voices at once).
   const plainForVoice = (text: string) =>
@@ -1963,6 +1980,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           onExit={() => setCompanion(false)}
         />
       )}
+      {resultMessage && (simple || companion) && <ModeResult message={resultMessage} agent={agent} onClose={() => setResultId(null)} />}
       {(simple || car || companion) && (asks.length > 0 || approvals.length > 0) && (
         // The simple and car views cover the chat, where these cards live: they come over
         // everything there, or the agent waits for an answer nobody can see.
