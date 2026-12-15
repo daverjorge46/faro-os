@@ -148,6 +148,15 @@ class FaroWebActivity : Activity() {
             savedInstanceState != null -> web.restoreState(savedInstanceState)
             else -> web.loadUrl(intent?.data?.takeIf { it.host == host && it.scheme == "https" }?.toString() ?: "https://$host/faro/" + if (intent?.getBooleanExtra(EXTRA_SIMPLE, false) == true) "?simple=1" else "")
         }
+        callIfAsked(intent)
+    }
+
+    /** Opened from the Companion widget's face: Faro in its chosen view, and a call with the agent. */
+    private fun callIfAsked(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_CALL, false) != true) return
+        intent.removeExtra(EXTRA_CALL)
+        if (FaroAccessibilityService.instance?.inCall() == true) return
+        web.postDelayed({ startNativeCall() }, 900)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -159,9 +168,10 @@ class FaroWebActivity : Activity() {
             web.evaluateJavascript("window.dispatchEvent(new Event('faro:car'))", null)
             return
         }
-        // A call ended with its task done: back to the simple view (the car view stays if it is on).
+        // A call ended with its task done, or the widget's face: back to the chosen view (the car view stays if it is on).
         if (intent.getBooleanExtra(EXTRA_SIMPLE, false) && showing.host == host) {
             web.evaluateJavascript("window.dispatchEvent(new Event('faro:simple'))", null)
+            callIfAsked(intent)
             return
         }
         intent.data?.takeIf { it.host == host && it.scheme == "https" }?.let { web.loadUrl(it.toString()) }
@@ -773,6 +783,8 @@ class FaroWebActivity : Activity() {
         private const val UPDATE_FROM = "update-downloaded-from"
         /** Open in the simple view (after a call whose task is done). */
         const val EXTRA_SIMPLE = "os.faro.phone.SIMPLE"
+        /** Also start a call once Faro is open (the Companion widget's face). */
+        const val EXTRA_CALL = "os.faro.phone.CALL"
         private const val PICK_FILES = 11
         private const val ASK_MIC = 12
         private const val ASK_CALL = 13

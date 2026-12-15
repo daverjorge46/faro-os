@@ -364,6 +364,9 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     private var pendingSpeech: Pair<String, String>? = null
     private val agentName: String get() = Prefs.agent(this) ?: getString(R.string.agent_default)
     lateinit var conversation: Conversation
+
+    /** Whether a call with the agent is on now. */
+    fun inCall(): Boolean = ::conversation.isInitialized && conversation.active
         private set
     private lateinit var bubble: Bubble
     private val guide by lazy { Guide(this) }

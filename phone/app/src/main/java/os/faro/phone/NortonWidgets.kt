@@ -85,6 +85,14 @@ object NortonWidgets {
         return PendingIntent.getActivity(c, code, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
+    private fun openAndCallIntent(c: Context): PendingIntent {
+        val intent = Intent(c, FaroWebActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            .putExtra(FaroWebActivity.EXTRA_SIMPLE, true)
+            .putExtra(FaroWebActivity.EXTRA_CALL, true)
+        return PendingIntent.getActivity(c, 91, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
     private fun chatIntent(c: Context): PendingIntent {
         val intent = Intent(c, FaroWebActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         return PendingIntent.getActivity(c, 90, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -173,7 +181,8 @@ object NortonWidgets {
             val temp = Sky.temperature(c)
             setTextViewText(R.id.face_weather, listOfNotNull(sky.ifBlank { null }, temp?.let { "$it°" }).joinToString(" "))
             setTextViewText(R.id.face_state, if (inCall && Conversation.muted) c.getString(R.string.conv_muted_short) else shortState(c, look))
-            setOnClickPendingIntent(R.id.face_flipper, callIntent(c, null, 31))
+            // The face opens Faro in its chosen view (the Companion, as set) and calls the agent there.
+            setOnClickPendingIntent(R.id.face_flipper, openAndCallIntent(c))
             setImageViewResource(R.id.face_talk, if (inCall) R.drawable.ic_call_end else if (look == Look.OFF) R.drawable.ic_power else R.drawable.ic_mic)
             setContentDescription(R.id.face_talk, c.getString(if (inCall) R.string.conv_end_with else R.string.orb_talk, agent(c)))
             setOnClickPendingIntent(R.id.face_talk, if (look == Look.OFF) Power.toggleIntent(c, 82) else callIntent(c, null, 32))
