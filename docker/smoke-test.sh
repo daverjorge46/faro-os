@@ -66,7 +66,7 @@ check() {
     /opt/faro/engine/node_modules/.bin/openclaw gateway call faro.claudeToken.set --params "{\"token\":\"not-a-token\"}"' 2>&1 || true)"
   echo "faro.claudeToken.set → $(tail -1 <<<"$answer" | cut -c1-160)"
   grep -qi "unknown method" <<<"$answer" && fail "the gateway does not have faro.claudeToken.set (the plugin is not loaded at start)"
-  grep -q "sk-ant-oat01" <<<"$answer" || { echo "$answer" | tail -20; fail "faro.claudeToken.set did not answer as expected"; }
+  grep -q "The token starts with" <<<"$answer" || { echo "$answer" | tail -20; fail "faro.claudeToken.set did not answer as expected"; }
 }
 
 docker volume rm -f "$VOLUME" >/dev/null 2>&1
