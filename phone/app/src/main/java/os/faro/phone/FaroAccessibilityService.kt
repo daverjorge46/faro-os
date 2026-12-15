@@ -1080,6 +1080,24 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         val query = args.optString("query").trim().take(200)
         if (query.isEmpty()) { done(null, "say what to play"); return }
         conversation.ownerChoseMusic()
+        // Asked in a call: the call holds the sound, so the music starts once it has ended (the
+        // call says one line and hangs up), never by hunting for a play button on the screen.
+        if (args.optBoolean("afterCall") && conversation.active) {
+            val since = android.os.SystemClock.uptimeMillis()
+            lateinit var wait: Runnable
+            wait = Runnable {
+                if (conversation.active && android.os.SystemClock.uptimeMillis() - since < 20_000) main.postDelayed(wait, 250)
+                else main.postDelayed({ playNow(query, done) }, 900)
+            }
+            main.postDelayed(wait, 250)
+            return
+        }
+        playNow(query, done)
+    }
+
+    /** Starts the music now, loud enough to be heard, and checks that sound really comes out. */
+    private fun playNow(query: String, done: (JSONObject?, String?) -> Unit) {
+        audibleMusic()
         val music = "com.google.android.apps.youtube.music"
         val installed = packageManager.getLaunchIntentForPackage(music) != null
         if (installed && isPrivate(music)) { done(null, "$music is on the private list"); return }
@@ -1099,7 +1117,17 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
                     mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
                     checkPlaying(2500) { now ->
                         if (now) done(JSONObject().put("playing", query).put("app", app).put("sound", true).put("note", "pressed play"), null)
-                        else done(JSONObject().put("opened", app).put("query", query).put("sound", false).put("note", "the app opened but nothing is playing yet: look at the screen and tap the result or play"), null)
+                        else {
+                            // A cold app sometimes shows the results instead of playing: once more, now that it is open.
+                            try { startActivity(intent) } catch (_: Exception) {}
+                            checkPlaying(3500) { again ->
+                                if (!again) mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+                                checkPlaying(if (again) 0 else 2000) { last ->
+                                    if (last) done(JSONObject().put("playing", query).put("app", app).put("sound", true).put("note", "second try"), null)
+                                    else done(JSONObject().put("opened", app).put("query", query).put("sound", false).put("note", "the app opened but nothing is playing"), null)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1115,6 +1143,16 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     }
 
     private val audio by lazy { getSystemService(android.media.AudioManager::class.java) }
+
+    /** Music asked for by name must be heard: a music volume under a third goes up to half. */
+    private fun audibleMusic() {
+        try {
+            val stream = android.media.AudioManager.STREAM_MUSIC
+            val max = audio.getStreamMaxVolume(stream)
+            if (audio.isStreamMute(stream)) audio.adjustStreamVolume(stream, android.media.AudioManager.ADJUST_UNMUTE, 0)
+            if (audio.getStreamVolume(stream) < max / 3) audio.setStreamVolume(stream, max / 2, 0)
+        } catch (_: Exception) {}
+    }
 
     /** Whether sound is playing after [delayMs] (any app's music, video or podcast). */
     private fun checkPlaying(delayMs: Long, then: (Boolean) -> Unit) {

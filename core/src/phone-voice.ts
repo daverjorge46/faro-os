@@ -616,10 +616,12 @@ export class PhoneVoice {
               this.seen.turns = [rt.turn, ...this.seen.turns].slice(0, 12);
             }
             rt.heard += text;
+            rt.lastHeardAt = Date.now();
           },
           said: (text) => {
             if (this.rt !== rt) return;
             rt.said += text;
+            rt.lastSaidAt = Date.now();
             // The Companion's face follows what the voice says (no tool call, so no delay).
             if (modeOfSession(rt.sessionKey)?.companion || modeOfSession(this.sessionKey)?.companion) {
               const face = faceFor(text);
@@ -643,7 +645,19 @@ export class PhoneVoice {
             }
             rt.heard = '';
             rt.said = '';
+            if (heard) rt.lastHeardAt = Date.now();
             if (rt.endAfterTurn && said) this.hangUp(rt);
+            if (rt.muteAfterTurn && said) {
+              // A long job is under way: the microphone rests so no other voice gets in meanwhile.
+              rt.muteAfterTurn = false;
+              rt.mutedForWork = true;
+              void this.phones.command(phoneId, 'mute', { on: true }, 8_000).catch(() => undefined);
+            }
+            // Voices in the other language, twice running: background talk, not the owner.
+            const heardLang = heard.split(/\s+/).length >= 5 ? languageOf(heard) : '';
+            const callLang = rt.lang?.startsWith('en') ? 'en-US' : 'es-ES';
+            rt.foreign = heardLang && heardLang !== callLang ? (rt.foreign ?? 0) + 1 : 0;
+            if (rt.foreign >= 2 && !rt.endAfterTurn && this.tasks.length === 0) this.standbyNow(rt, 'noise');
             // "Modo picante", "sal del modo": the call moves to that conversation.
             const asked = heard ? modeAskedFor(heard) : undefined;
             if (asked !== undefined) void this.realtimeMode(asked, heard);
@@ -669,6 +683,14 @@ export class PhoneVoice {
       );
       rt.live = live;
       live.open();
+      // Nobody has talked for a while and nothing is under way: the call says so and waits for the wake phrase.
+      const watch = setInterval(() => {
+        if (this.rt !== rt || rt.hungUp) return clearInterval(watch);
+        if (!rt.ready || rt.ringing || rt.endAfterTurn || rt.mutedForWork || this.tasks.length > 0) return;
+        const last = Math.max(rt.lastHeardAt ?? 0, rt.lastSaidAt ?? 0, rt.openedAt ?? 0);
+        if (last && Date.now() - last > QUIET_STANDBY_MS) this.standbyNow(rt, 'quiet');
+      }, 5_000);
+      watch.unref();
       rt.timer = setTimeout(() => {
         if (this.rt === rt && !rt.ready) this.fallBack('Gemini Live did not start');
       }, 12_000);
@@ -823,7 +845,7 @@ export class PhoneVoice {
       english ? 'Speak English unless they speak another language.' : 'Habla siempre en español (el de la persona: natural, cercano), salvo que te hablen en otro idioma.',
       this.liveTone(),
       'Talk like on the phone: short, warm, natural sentences; one idea at a time; no lists, no markdown, no emoji, never read out links or code. Let them interrupt you.',
-      'If something you hear is plainly not said to you (a TV, a video, other people talking), say nothing.',
+      'If something you hear is plainly not said to you (a TV, a video, other people talking among themselves, another language than the owner\'s, talk unrelated to your conversation), say nothing; if it goes on, call go_standby with why "noise". Never answer background talk.',
       '',
       'You are ONE assistant. Everything you do through your tools is you doing it: never mention another assistant, an agent, a colleague, "the system" or passing a task to anyone, and never say your own name as if it were someone else. Speak in first person: "Lo miro", "Estoy revisando tu correo", "Ya está".',
       'You CAN read and handle their email, calendar, reminders, WhatsApp and messages, the web, files, their accounts and the phone, through your tools. Never say you cannot or have no access before trying with a tool; only say it if the tool\'s answer says so.',
@@ -846,7 +868,7 @@ export class PhoneVoice {
       `- end_call: when they say goodbye or ask you to hang up ("cuelga", "termina la llamada", "adiós ${agent}"). mute_mic: when they ask you to mute or turn off the microphone.`,
       '- send_message, phone_call, set_alarm: do these yourself, at once. Before sending a message say back to whom and what and wait for their yes, then send_message with send "true"; if they already said exactly that, send it. Before phone_call, say who you are calling. If several contacts match, ask which.',
       '- Music: "pon la música", "ponme música", "dale play", "sigue", "quita la pausa" with NOTHING named → media_control play (it resumes what was there; never search). A song, artist, album, a playlist ("mi lista de viaje") or a kind of music named → play_music with exactly that. Only ONE tool, ONCE: never also do_task or phone_task for music, never open the app first.',
-      '- play_music: music in YouTube Music. "sound": true means it is really playing; with "sound": false say it opened but is not playing yet and offer to try again.',
+      '- play_music: music in YouTube Music, started by the phone itself (never look for a play button). In a call it starts right after the call: say the one line its answer asks for, nothing more.',
       '- media_control: play, pause, next or previous song, the volume. "toggle" only if they literally say pause-or-play.',
       '- Two different volumes. The MUSIC (songs, videos, the web): "sube/baja la música", "más alto la música" → media_control volume-up / volume-down / volume. While you talk the music is kept low so you hear each other; the level they ask for is where it comes back when the call ends. YOUR OWN voice: "habla más alto", "no te oigo", "sube tu volumen" → media_control voice-up / voice-down. Never change one when they asked for the other.',
       '- navigate: directions in Google Maps.',
@@ -886,6 +908,42 @@ export class PhoneVoice {
       : `${result}\nIt is done. Say ONE very short line that it is done ("Listo, ya suena", "Hecho"), and nothing else: no question, no offer. The call then ends by itself.`;
   }
 
+  /**
+   * The call steps aside and waits for the wake phrase: after one short line (what is going on,
+   * and how to call again) it ends, the microphone stays off and the phone listens only for the
+   * wake phrase. For music, background talk, or nobody talking any more.
+   */
+  private standbyAfter(result: string, why: 'music' | 'noise' | 'quiet'): string {
+    const rt = this.rt;
+    if (!rt) return result;
+    rt.endAfterTurn = true;
+    rt.goHome = false;
+    setTimeout(() => this.hangUp(rt), 12_000).unref();
+    const call = `"${rt.lang?.startsWith('en') ? 'Hey' : 'Oye'} ${this.agentName()}"`;
+    const line = {
+      music: `Say ONE short line: the music is starting now, and they can call you any time by saying ${call}. Nothing else.`,
+      noise: `Say ONE short line: you hear other voices, so you will wait quietly; they can call you by saying ${call}. Nothing else.`,
+      quiet: `Say ONE short line: you will wait quietly; they can call you by saying ${call}. Nothing else.`,
+    }[why];
+    return `${result}\n${line} The call then ends by itself and the microphone stays off.`.trim();
+  }
+
+  /** The work is back: the microphone opens again (if it was rested for the work) to hear the answer's follow-up. */
+  private micBack(rt: Realtime): void {
+    rt.muteAfterTurn = false;
+    if (!rt.mutedForWork) return;
+    rt.mutedForWork = false;
+    void this.phones.command(rt.phoneId, 'mute', { on: false }, 8_000).catch(() => undefined);
+  }
+
+  /** The call itself decides to wait (background voices, or nobody talking): one line, then standby. */
+  private standbyNow(rt: Realtime, why: 'noise' | 'quiet'): void {
+    if (this.rt !== rt || rt.endAfterTurn || rt.hungUp) return;
+    this.logCall(`standby: ${why}`);
+    const ask = this.standbyAfter('', why);
+    rt.live?.sendText(`${SAY_MARK} (${why === 'noise' ? 'background voices' : 'nobody has talked for a while'}) ${ask}`);
+  }
+
   /** Music was just started or controlled in this call: asking for it again elsewhere would make two actors. */
   private musicJustHandled(): boolean {
     return !!this.rt?.musicAt && Date.now() - this.rt.musicAt < 20_000;
@@ -900,9 +958,25 @@ export class PhoneVoice {
       // Nothing named ("pon la música"): play what was there, never a search.
       if (GENERIC_MUSIC.test(query)) return this.runLiveTool('media_control', { action: 'play' });
       if (this.musicJustHandled()) return 'The music was already started a moment ago: do not start it again. Say in a few words that it is on.';
-      if (this.rt) this.rt.musicAt = Date.now();
-      const result = (await this.phones.command(this.rt?.phoneId, 'play', { query }, 15_000)) as Raw;
-      return result?.sound === true ? this.finishAfter(JSON.stringify(result)) : JSON.stringify(result);
+      const rt = this.rt;
+      if (rt) {
+        // In a call the call holds the sound: the music could not start (or would be kept low) and
+        // the hands went hunting for a play button. So the call steps aside: one short line, the
+        // call ends, and then the phone starts the music, at a volume that is heard, with the
+        // microphone off until the wake phrase.
+        rt.musicAt = Date.now();
+        const agent = this.agentName();
+        void (this.phones.command(rt.phoneId, 'play', { query, afterCall: true }, 45_000) as Promise<Raw>).then(
+          (result) => {
+            this.logCall(`play after call: ${JSON.stringify(result).slice(0, 120)}`);
+            if (result?.sound !== true) this.phones.notify({ kind: 'done', title: agent, body: rt.lang?.startsWith('en') ? `I could not start “${query}”. Open YouTube Music and press play.` : `No pude poner «${query}». Abre YouTube Music y dale a play.` });
+          },
+          () => undefined,
+        );
+        return this.standbyAfter(`Starting "${query}" as soon as this call ends.`, 'music');
+      }
+      const result = (await this.phones.command(undefined, 'play', { query }, 15_000)) as Raw;
+      return JSON.stringify(result);
     }
     if (name === 'navigate') {
       const to = text('destination');
@@ -920,6 +994,7 @@ export class PhoneVoice {
       const tell = (text: string) => {
         // Stopped by the owner meanwhile: nothing to report.
         if (this.stoppedAt >= startedAt) return;
+        if (rt) this.micBack(rt);
         rt?.live?.sendText(`${RESULT_MARK} (${goal.slice(0, 120)}) ${this.rt === rt && this.tasks.length === 0 ? this.finishAfter(text, false, true) : text}`);
       };
       void this.phoneTask(goal).then(
@@ -927,7 +1002,8 @@ export class PhoneVoice {
         (e: unknown) => tell(`it could not be done: ${e instanceof Error ? e.message : 'error'}`),
       );
       this.logCall(`phone_task start: ${goal.slice(0, 80)}`);
-      return `Started on the phone. Say ONE short line in first person that you are on it, then WAIT: it is NOT done yet. The result comes as a ${RESULT_MARK} message.`;
+      if (this.rt) this.rt.muteAfterTurn = true;
+      return `Started on the phone. Say ONE short line in first person that you are on it and that you mute the microphone meanwhile and will tell them when it is done (e.g. "Me pongo con ello; silencio el micro mientras tanto y te aviso"), then WAIT: it is NOT done yet. The result comes as a ${RESULT_MARK} message.`;
     }
     if (name === 'send_message') {
       const to = text('to');
@@ -946,6 +1022,10 @@ export class PhoneVoice {
       return result?.sent === true ? this.finishAfter(JSON.stringify(result)) : JSON.stringify(result);
     }
     if (name === 'stop_task') return this.stopAll();
+    if (name === 'go_standby') {
+      this.logCall('standby asked by the voice');
+      return this.standbyAfter('', text('why') === 'noise' ? 'noise' : 'quiet');
+    }
     if (name === 'end_call') {
       const rt = this.rt;
       if (!rt) return 'no call';
@@ -1072,7 +1152,8 @@ export class PhoneVoice {
       this.progress(task, 'still working on it');
     }, 5_000);
     task.timer.unref();
-    return `Started. You are doing it now; it takes from a few seconds to a couple of minutes. Say ONE short line in first person that you are on it (e.g. "Dame un momento, lo estoy mirando") and then WAIT: do not answer the request yourself, do not guess, do not say it is done or that you cannot. Progress comes as ${PROGRESS_MARK} messages and the answer as a ${RESULT_MARK} message.`;
+    if (this.rt) this.rt.muteAfterTurn = true;
+    return `Started. You are doing it now; it takes from a few seconds to a couple of minutes. Say ONE short line in first person that you are on it and that you mute the microphone meanwhile and will tell them when it is ready (e.g. "Dame un momento, lo miro; silencio el micro y te aviso") and then WAIT: do not answer the request yourself, do not guess, do not say it is done or that you cannot. Progress comes as ${PROGRESS_MARK} messages and the answer as a ${RESULT_MARK} message.`;
   }
 
   /** A word about what the work is doing now, for the voice to say in first person. */
@@ -1138,6 +1219,7 @@ export class PhoneVoice {
     this.logCall(`do_task ${payload.state === 'final' ? 'done' : String(payload.state)} after ${Math.round((Date.now() - task.at) / 1000)} s`);
     // The last request under way is answered: after telling it, the call ends by itself.
     const last = this.tasks.length === 0 && payload.state === 'final';
+    if (this.rt) this.micBack(this.rt);
     this.rt?.live?.sendText(`${RESULT_MARK} (${task.request.slice(0, 120)}) ${last ? this.finishAfter(answer, true, true) : answer}`);
     return true;
   }
@@ -1184,6 +1266,14 @@ export function sentencesReady(text: string, first = true): string {
 /** "main" and "agent:norton:main" are the same conversation. */
 /** One turn of a call, in milliseconds after the owner's words reached the server (already in text). */
 interface Realtime {
+  /** When the owner (or anyone) was last heard, and the voice last spoke: for the quiet standby. */
+  lastHeardAt?: number;
+  lastSaidAt?: number;
+  /** Lines in the other language heard in a row (background voices). */
+  foreign?: number;
+  /** A long job started: the microphone rests after this turn, until its answer is back. */
+  muteAfterTurn?: boolean;
+  mutedForWork?: boolean;
   /** When the Companion's face last changed (it changes at most every few seconds). */
   faceAt?: number;
   phoneId: string;
@@ -1229,6 +1319,9 @@ interface Realtime {
 const PHONE_RATE = 24_000;
 
 /** The voice model's tools: the agent for anything to do, and the quick ones it starts itself. */
+/** No voice in the call for this long, and nothing under way: it says it waits, and waits for the wake phrase. */
+const QUIET_STANDBY_MS = 45_000;
+
 const LIVE_TOOLS: LiveTool[] = [
   {
     name: 'do_task',
@@ -1269,6 +1362,12 @@ const LIVE_TOOLS: LiveTool[] = [
     name: 'stop_task',
     description: 'Stops at once everything you are doing for the owner: tasks under way and the phone\'s hands. Use it the moment they say stop, para, déjalo, cancela, ya no, espera.',
     parameters: {},
+  },
+  {
+    name: 'go_standby',
+    description: 'Stops listening and waits for the wake phrase, after one short line. Use it when what you hear is not said to you and goes on (a TV, a video, other people talking, another language than the owner\'s, talk unrelated to your conversation), or when the owner is plainly done or gone.',
+    parameters: { why: 'noise (other voices, TV) or quiet (nothing more to do)' },
+    required: [],
   },
   {
     name: 'end_call',
