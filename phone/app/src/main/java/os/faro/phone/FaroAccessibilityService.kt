@@ -1126,24 +1126,22 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             // Opening the app is not playing: after a moment the phone checks that sound comes out,
             // and presses play if it does not; the answer says what really happened.
             val app = if (installed) music else "the phone's music app"
-            checkPlaying(4000) { playing ->
-                if (playing) done(JSONObject().put("playing", query).put("app", app).put("sound", true), null)
-                else {
-                    mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
-                    checkPlaying(2500) { now ->
-                        if (now) done(JSONObject().put("playing", query).put("app", app).put("sound", true).put("note", "pressed play"), null)
-                        else {
-                            // A cold app sometimes shows the results instead of playing: once more, now that it is open.
-                            try { startActivity(intent) } catch (_: Exception) {}
-                            checkPlaying(3500) { again ->
-                                if (!again) mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
-                                checkPlaying(if (again) 0 else 2000) { last ->
-                                    if (last) done(JSONObject().put("playing", query).put("app", app).put("sound", true).put("note", "second try"), null)
-                                    else done(JSONObject().put("opened", app).put("query", query).put("sound", false).put("note", "the app opened but nothing is playing"), null)
-                                }
-                            }
+            checkPlaying(3500) { playing ->
+                if (playing) { done(JSONObject().put("playing", query).put("app", app).put("sound", true), null); return@checkPlaying }
+                // YouTube Music often opens the results instead of playing them: the phone's hands
+                // press its Play button (or the first result), as a person would.
+                val tapped = pressPlayOnScreen(query)
+                checkPlaying(if (tapped != null) 3000 else 0) { now ->
+                    if (now) { done(JSONObject().put("playing", query).put("app", app).put("sound", true).put("note", "tapped $tapped"), null); return@checkPlaying }
+                    // A cold app may not have drawn its results yet: once more, a little later.
+                    android.os.Handler(mainLooper).postDelayed({
+                        val again = pressPlayOnScreen(query)
+                        if (again == null) mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+                        checkPlaying(3000) { last ->
+                            if (last) done(JSONObject().put("playing", query).put("app", app).put("sound", true).put("note", if (again != null) "tapped $again" else "pressed play"), null)
+                            else done(JSONObject().put("opened", app).put("query", query).put("sound", false).put("note", "the app opened but nothing is playing"), null)
                         }
-                    }
+                    }, 2000)
                 }
             }
         } catch (_: Exception) {
@@ -1155,6 +1153,33 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
                 done(null, "could not play: ${e.javaClass.simpleName}")
             }
         }
+    }
+
+    /**
+     * In YouTube Music (or YouTube) on screen: presses Play (Reproducir, Play all, Shuffle) or, if
+     * there is none, the first result that carries the words asked for, below the search box.
+     * Returns what it pressed, or null.
+     */
+    private fun pressPlayOnScreen(query: String): String? {
+        val pkg = foreground() ?: return null
+        if (pkg != "com.google.android.apps.youtube.music" && pkg != "com.google.android.youtube") return null
+        val nodes = visibleNodes(800)
+        val top = screenSize().second * 0.16
+        val playWords = listOf("play", "reproducir", "play all", "reproducir todo", "shuffle", "aleatorio", "reproducir aleatoriamente")
+        val words = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }
+        val button = nodes.firstOrNull { f -> f.bounds.top > top && f.label.lowercase().split(" · ").any { it in playWords } }
+        val result = button ?: nodes.firstOrNull { f ->
+            val label = f.label.lowercase()
+            !f.node.isEditable && f.bounds.top > top && words.isNotEmpty() && words.count { label.contains(it) } * 2 >= words.size
+        } ?: return null
+        var target: AccessibilityNodeInfo? = result.node
+        while (target != null && !target.isClickable) target = target.parent
+        if (target == null || !target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            val x = result.bounds.exactCenterX()
+            val y = result.bounds.exactCenterY()
+            dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(Path().apply { moveTo(x, y) }, 0, 60)).build(), null, null)
+        }
+        return result.label.take(60)
     }
 
     private val audio by lazy { getSystemService(android.media.AudioManager::class.java) }
