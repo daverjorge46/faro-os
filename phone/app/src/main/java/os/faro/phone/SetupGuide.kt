@@ -184,15 +184,18 @@ class SetupGuideActivity : Activity() {
         return box
     }
 
-    private fun bigButton(label: String, onClick: () -> Unit): View = Style.button(this, label, "primary", onClick).apply {
-        textSize = 18f
-        gravity = Gravity.CENTER
-        val v = Style.dp(this@SetupGuideActivity, 14f)
-        setPadding(v, v, v, v)
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Style.dp(this@SetupGuideActivity, 12f) }
+    private fun bigButton(label: String, onClick: () -> Unit): View {
+        val button: TextView = Style.button(this, label, "primary", onClick)
+        button.textSize = 18f
+        button.gravity = Gravity.CENTER
+        val v = Style.dp(this, 14f)
+        button.setPadding(v, v, v, v)
+        button.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = Style.dp(this@SetupGuideActivity, 12f) }
         // The one thing to tap now breathes gently.
-        pulses += ObjectAnimator.ofFloat(this, "scaleX", 1f, 1.03f).apply { duration = 900; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE; start() }
-        pulses += ObjectAnimator.ofFloat(this, "scaleY", 1f, 1.03f).apply { duration = 900; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE; start() }
+        for (axis in listOf(View.SCALE_X, View.SCALE_Y)) {
+            pulses += ObjectAnimator.ofFloat(button, axis, 1f, 1.03f).apply { duration = 900; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE; start() }
+        }
+        return button
     }
 
     private fun text(box: LinearLayout, res: Int, vararg args: Any) =
@@ -214,7 +217,7 @@ class SetupGuideActivity : Activity() {
         val host = Uri.parse(url).host ?: "?"
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.link_confirm_title))
-            .setMessage(getString(R.string.link_confirm, host, ""))
+            .setMessage(getString(R.string.link_confirm, host))
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(getString(R.string.link_save)) { _, _ ->
                 Prefs.setUrl(this, url)
@@ -315,8 +318,8 @@ class SetupGuideActivity : Activity() {
         }
         col.addView(last)
         frame.addView(col)
-        target?.let { pulses += ObjectAnimator.ofFloat(it, "alpha", 1f, 0.45f).apply { duration = 700; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE; start() } }
-        pulses += ObjectAnimator.ofFloat(last, "translationX", 0f, Style.dp(c, 8f).toFloat()).apply { duration = 600; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE; start() }
+        target?.let { pulses += ObjectAnimator.ofFloat(it, View.ALPHA, 1f, 0.45f).apply { duration = 700; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE; start() } }
+        pulses += ObjectAnimator.ofFloat(last, View.TRANSLATION_X, 0f, Style.dp(c, 8f).toFloat()).apply { duration = 600; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE; start() }
         return frame
     }
 }
