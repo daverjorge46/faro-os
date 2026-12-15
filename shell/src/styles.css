@@ -6089,8 +6089,12 @@ button.chat-title {
   .simple-grid {
     grid-column: 2;
   }
+  /* Row 1 holds the top buttons (power, companion, theme on the left; Normal view on the right),
+     so the answer card starts under them instead of under the buttons. */
   .simple-talk {
-    grid-row: 1 / 3;
+    grid-row: 2;
+    min-height: 0;
+    overflow: hidden;
   }
   .simple-care {
     grid-row: 2;
@@ -7313,7 +7317,6 @@ button.chat-title {
   padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
   background: radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--glow) 22%, #0d1220) 0%, #070a12 70%);
   color: #f4f7ff;
-  transition: background 0.8s ease;
   overflow: hidden;
   user-select: none;
   touch-action: manipulation;
@@ -7342,6 +7345,8 @@ button.chat-title {
   }
 }
 .companion-face {
+  position: relative;
+  display: grid;
   border: 0;
   background: none;
   color: #fff;
@@ -7349,66 +7354,69 @@ button.chat-title {
   max-width: 100%;
   font-family: 'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Kannada', 'Segoe UI Symbol', system-ui, sans-serif;
   line-height: 1.15;
-  transition: font-size 0.25s ease;
   white-space: nowrap;
-  text-shadow: 0 0 28px var(--glow), 0 0 70px color-mix(in srgb, var(--glow) 55%, transparent);
-  animation: companion-float 4.5s ease-in-out infinite;
-  transition: text-shadow 0.6s ease;
+  /* One soft glow, on its own layer: the motion below only moves that layer. */
+  text-shadow: 0 0 26px var(--glow);
+  will-change: transform;
+  contain: layout paint;
 }
-.companion-face span {
-  display: inline-block;
+.companion-face > span {
+  grid-area: 1 / 1;
+  justify-self: center;
+  animation: companion-in 0.25s ease-out;
 }
-.face-talking span {
-  animation: companion-bob 0.46s ease-in-out infinite alternate;
+/* A second face shown now and then (a blink, a glance): only its opacity changes. */
+.face-main.has-alt {
+  animation: companion-main 4.6s steps(1, end) infinite;
 }
-.face-dance span {
-  animation: companion-dance 0.9s ease-in-out infinite;
+.face-alt {
+  opacity: 0;
+  animation: companion-alt 4.6s steps(1, end) infinite;
 }
-.face-excited span,
-.face-tickle span {
-  animation: companion-jump 0.5s ease-in-out infinite alternate;
+@keyframes companion-main {
+  0%, 94% { opacity: 1; }
+  95%, 100% { opacity: 0; }
 }
-.face-sad span,
-.face-sleeping span,
-.face-sleepy span {
-  opacity: 0.75;
-  transform: translateY(6%);
+@keyframes companion-alt {
+  0%, 94% { opacity: 0; }
+  95%, 100% { opacity: 1; }
 }
-.face-love span,
-.face-hug span {
-  animation: companion-beat 0.8s ease-in-out infinite;
+@keyframes companion-in {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: none; }
 }
-.face-surprised span {
-  animation: companion-pop 0.35s ease-out;
-}
+.move-float { animation: companion-float 5s ease-in-out infinite; }
+.move-bob { animation: companion-bob 0.5s ease-in-out infinite alternate; }
+.move-sway { animation: companion-sway 1s ease-in-out infinite; }
+.move-bounce { animation: companion-bounce 0.6s ease-in-out infinite alternate; }
+.move-beat { animation: companion-beat 0.9s ease-in-out infinite; }
 @keyframes companion-float {
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-2.5vh); }
+  50% { transform: translateY(-2vh); }
 }
 @keyframes companion-bob {
   from { transform: translateY(0); }
-  to { transform: translateY(-1.5%); }
+  to { transform: translateY(-2%); }
 }
-@keyframes companion-dance {
-  0%, 100% { transform: rotate(-7deg) translateX(-3%); }
-  50% { transform: rotate(7deg) translateX(3%); }
+@keyframes companion-sway {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(6deg); }
 }
-@keyframes companion-jump {
+@keyframes companion-bounce {
   from { transform: translateY(0); }
-  to { transform: translateY(-8%); }
+  to { transform: translateY(-6%); }
 }
 @keyframes companion-beat {
   0%, 100% { transform: scale(1); }
-  30% { transform: scale(1.08); }
-}
-@keyframes companion-pop {
-  from { transform: scale(0.7); }
-  to { transform: scale(1); }
+  30% { transform: scale(1.06); }
 }
 @media (prefers-reduced-motion: reduce) {
   .companion-face,
-  .companion-face span {
+  .companion-face > span {
     animation: none !important;
+  }
+  .face-alt {
+    display: none;
   }
 }
 .companion-line {
@@ -7438,8 +7446,7 @@ button.chat-title {
   gap: 8px;
   padding: 10px;
   border-radius: 22px;
-  background: color-mix(in srgb, #101626 88%, transparent);
-  backdrop-filter: blur(10px);
+  background: #111827;
   animation: companion-up 0.22s ease-out;
 }
 .companion-rail {
@@ -7490,7 +7497,6 @@ button.chat-title {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.07);
   color: rgba(244, 247, 255, 0.88);
-  backdrop-filter: blur(6px);
   transition: background 0.2s ease, transform 0.12s ease;
 }
 .companion-round:active {

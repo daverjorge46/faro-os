@@ -126,12 +126,31 @@ export const MODES: Mode[] = [
   },
 ];
 
-/** The faces the companion's screen can show (kaomoji); the voice picks one with set_face. */
-export const FACES = ['happy', 'love', 'surprised', 'sad', 'wink', 'thinking', 'excited', 'dance', 'proud', 'hug', 'shrug', 'confused', 'sleepy', 'unimpressed'] as const;
+/** The faces the Companion's screen can show (kaomoji, drawn by Faro's screen). */
+export const FACES = ['happy', 'love', 'amazed', 'surprised', 'wink', 'excited', 'dance', 'proud', 'hug', 'shrug', 'confused', 'cheer', 'thinking', 'unimpressed', 'sleepy'] as const;
 export type Face = (typeof FACES)[number];
 
+/** What the voice says, read for a feeling: the Companion's face follows it at no cost (no tool call). */
+const FACE_WORDS: Array<[Face, RegExp]> = [
+  ['dance', /♪|♫|(?<!\p{L})(la la|lalala|canto|cantemos|let's sing|sing along|dance|bailar|bailemos)(?!\p{L})/iu],
+  ['love', /♡|❤|(?<!\p{L})(te quiero|love you|qué bonito|que bonito|precios[oa]|cariño|sweet)(?!\p{L})/iu],
+  ['amazed', /(?<!\p{L})(wow|guau|increíble|incredible|amazing|asombroso|impresionante)(?!\p{L})/iu],
+  ['surprised', /(¡oh|(?<!\p{L})oh!|(?<!\p{L})vaya(?!\p{L})|(?<!\p{L})whoa(?!\p{L})|(?<!\p{L})really\?|¿en serio)/iu],
+  ['happy', /(?<!\p{L})(ja ?ja|je ?je|haha|hehe|genial|great|qué bien|que bien|perfecto|awesome|estupendo)(?!\p{L})/iu],
+  ['cheer', /(?<!\p{L})(bravo|muy bien|well done|good job|lo lograste|you did it|felicidades|congrat)/iu],
+  ['proud', /(?<!\p{L})(campeón|campeona|champion|lo hice|i did it)(?!\p{L})/iu],
+  ['hug', /(?<!\p{L})(abrazo|hug)(?!\p{L})/iu],
+  ['shrug', /(?<!\p{L})(no sé|no lo sé|i don't know|ni idea|quién sabe|who knows)(?!\p{L})/iu],
+  ['confused', /(?<!\p{L})(no entiendo|i don't understand|cómo dices|qué dijiste|pardon)(?!\p{L})/iu],
+  ['thinking', /(?<!\p{L})(hmm+|mmm+|déjame pensar|let me think|veamos)(?!\p{L})/iu],
+  ['wink', /(?<!\p{L})(secreto|secret|just kidding|es broma)(?!\p{L})/iu],
+  ['sleepy', /(?<!\p{L})(buenas noches|good night|a dormir|sleep tight|dulces sueños)(?!\p{L})/iu],
+  ['excited', /!{2,}|(?<!\p{L})(vamos|let's go|yay|hurra)(?!\p{L})/iu],
+];
+export const faceFor = (text: string): Face | null => FACE_WORDS.find(([, words]) => words.test(text))?.[0] ?? null;
+
 const FACE_HINT =
-  'You also have a face on the screen in front of them: use set_face often and silently to show what you feel (happy, love, surprised, sad, wink, thinking, excited, dance when singing or playing music, proud, hug, shrug, confused, sleepy, unimpressed as a joke). Never say that you changed your face. ';
+  'You have a face on the screen in front of them that follows what you say: laugh, sing, say wow, hmm or bravo naturally and it reacts. Never mention the face. ';
 
 /** The Companion screen (the agent's animated face, full screen, mostly by voice): for anyone. */
 MODES.push({

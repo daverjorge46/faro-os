@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
 import { DEFAULT_LIVE_VOICE, GeminiLive, pickLiveModel, type LiveTool } from './gemini-live.ts';
-import { FACES, MODES, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession } from './modes.ts';
+import { MODES, faceFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
 import type { Config } from './config.ts';
@@ -618,7 +618,16 @@ export class PhoneVoice {
             rt.heard += text;
           },
           said: (text) => {
-            if (this.rt === rt) rt.said += text;
+            if (this.rt !== rt) return;
+            rt.said += text;
+            // The Companion's face follows what the voice says (no tool call, so no delay).
+            if (modeOfSession(rt.sessionKey)?.companion || modeOfSession(this.sessionKey)?.companion) {
+              const face = faceFor(text);
+              if (face && Date.now() - (rt.faceAt ?? 0) > 2500) {
+                rt.faceAt = Date.now();
+                this.phones.toPhone(phoneId, { type: 'face', expression: face });
+              }
+            }
           },
           turnDone: () => {
             if (this.rt !== rt) return;
@@ -885,12 +894,6 @@ export class PhoneVoice {
   /** What the voice model asked for: the agent, music, directions, the memory. */
   private async runLiveTool(name: string, args: Record<string, unknown>): Promise<string> {
     const text = (key: string) => (typeof args[key] === 'string' ? (args[key] as string).trim() : '');
-    if (name === 'set_face') {
-      const expression = text('expression');
-      if (!(FACES as readonly string[]).includes(expression)) return `unknown face; one of ${FACES.join(', ')}`;
-      if (this.rt) this.phones.toPhone(this.rt.phoneId, { type: 'face', expression });
-      return 'shown (say nothing about it)';
-    }
     if (name === 'play_music') {
       const query = text('query');
       if (!query) return 'say what to play';
@@ -1181,6 +1184,8 @@ export function sentencesReady(text: string, first = true): string {
 /** "main" and "agent:norton:main" are the same conversation. */
 /** One turn of a call, in milliseconds after the owner's words reached the server (already in text). */
 interface Realtime {
+  /** When the Companion's face last changed (it changes at most every few seconds). */
+  faceAt?: number;
   phoneId: string;
   live: GeminiLive | null;
   ready: boolean;
@@ -1315,12 +1320,6 @@ const LIVE_TOOLS: LiveTool[] = [
       value: 'For volume: the level 0-100. For volume-up / volume-down: how many steps (default 2).',
     },
     required: ['action'],
-  },
-  {
-    name: 'set_face',
-    description: 'Changes your face on the screen in front of the owner (the Companion screen) to show a feeling. Silent: never say you did it.',
-    parameters: { expression: `One of: ${FACES.join(', ')}.` },
-    required: ['expression'],
   },
   {
     name: 'search_memory',

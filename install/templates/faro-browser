@@ -15,9 +15,16 @@ UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrom
 # there the container is the boundary and the browser runs without its own sandbox.
 extra=()
 [[ "${FARO_BROWSER_SANDBOX:-on}" == "off" ]] && extra+=(--no-sandbox)
+PROFILE=/var/lib/faro-agent/faro-browser
+# A lock left by a Chrome that is gone (the container was recreated with a new name, or the
+# machine stopped hard) makes every start fail at once and the browser restart in a loop that
+# eats the CPU. Nothing else uses this profile, so when no Chrome of ours runs, the lock goes.
+if ! pgrep -u "$(id -u)" -f -- "--user-data-dir=$PROFILE" >/dev/null 2>&1; then
+  rm -f "$PROFILE/SingletonLock" "$PROFILE/SingletonSocket" "$PROFILE/SingletonCookie"
+fi
 exec "$CHROME" --headless=new "${extra[@]}" \
   --remote-debugging-address=127.0.0.1 --remote-debugging-port=9333 \
-  --user-data-dir=/var/lib/faro-agent/faro-browser \
+  --user-data-dir="$PROFILE" \
   --no-first-run --no-default-browser-check --password-store=basic \
   --window-size=1280,800 --user-agent="$UA" --lang=es-ES \
   --disable-features=Translate,MediaRouter \

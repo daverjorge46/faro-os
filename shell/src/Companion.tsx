@@ -13,36 +13,41 @@ interface PhoneApp {
   companion?(on: boolean): void;
 }
 
-/** The faces, as kaomoji: each is one or more frames shown in turn (blinking, talking, dancing). */
-const FACES: Record<string, string[]> = {
-  rest: ['(◕‿◕)'],
-  blink: ['(–‿–)'],
-  listening: ['(◉‿◉)'],
-  thinking: ['(◔_◔)', '(◕_◕)'],
-  talking: ['(◕‿◕)', '(◕▿◕)'],
-  muted: ['(◕_◕)', '(◕ˍ◕)'],
-  sleeping: ['(–_–) zZ', '(–_–) zZz'],
-  happy: ['(◠‿◠)', '(✷‿✷)'],
-  love: ['(♡‿♡)', '♡(◕‿◕)♡'],
-  surprised: ['(☉｡☉)!', 'O_o'],
-  sad: ['(╥_╥)', '(╥﹏╥)'],
-  wink: ['(◠‿◕)', '(◕‿◕)', '(◠‿◕)'],
-  excited: ['＼(°o°)／', '＼(◕▽◕)／'],
-  dance: ['ƪ(˘⌣˘)ʃ', 'ʃ(˘⌣˘)ƪ'],
-  proud: ['٩(◕‿◕)۶', 'ᕙ(◕‿◕)ᕗ'],
-  hug: ['⊂(◉‿◉)つ'],
-  shrug: ['¯\\_(ツ)_/¯'],
-  confused: ['¯\\(°_o)/¯', '(°_o)?'],
-  sleepy: ['(–_–) zZ', '(–_–) zZz'],
-  unimpressed: ['ಠ_ಠ', 'ಠ‿ಠ'],
-  tickle: ['(≧▽≦)', '(✷‿✷)'],
-};
-/** How fast each face moves (ms per frame). */
-const SPEED: Record<string, number> = { talking: 230, dance: 450, thinking: 700, listening: 1400, sleeping: 1600, sleepy: 1600 };
-/** Each feeling has its own soft colour around the face. */
-const GLOW: Record<string, string> = {
-  happy: '#ffd36e', love: '#ff8fb8', surprised: '#8fd8ff', sad: '#8fa8ff', excited: '#ffb347', dance: '#c99bff',
-  proud: '#7fe0a8', hug: '#ffa8c8', tickle: '#ffd36e', listening: '#6fe3c4', thinking: '#b9a6ff', talking: '#7fd3ff',
+/**
+ * The faces: a chosen set of kaomoji. Each has a main face and, for a few, a second one it shows
+ * now and then (a blink, eyes that look around). The motion is all in CSS (one layer for the face,
+ * no timers redrawing the page), so the Companion costs almost nothing while the voice works.
+ */
+interface Face {
+  face: string;
+  /** Shown briefly in turn with the main face (a blink, a glance), by CSS. */
+  alt?: string;
+  /** The face's movement (a CSS class): calm float, bob while talking, sway, bounce, beat. */
+  move: 'float' | 'bob' | 'sway' | 'bounce' | 'beat' | 'still';
+  glow: string;
+}
+const FACES: Record<string, Face> = {
+  rest: { face: '(◔‿◔)', alt: '(–‿–)', move: 'float', glow: '#7fd3ff' },
+  listening: { face: 'ʘ‿ʘ', move: 'float', glow: '#6fe3c4' },
+  thinking: { face: 'O_o', alt: 'o_O', move: 'still', glow: '#b9a6ff' },
+  talking: { face: '(◔‿◔)', move: 'bob', glow: '#7fd3ff' },
+  muted: { face: '(θ‿θ)', move: 'still', glow: '#9aa4b8' },
+  sleeping: { face: '(–‿–) zZ', move: 'float', glow: '#6c7894' },
+  happy: { face: '(✷‿✷)', move: 'bounce', glow: '#ffd36e' },
+  love: { face: '( ◜‿◝ )♡', move: 'beat', glow: '#ff8fb8' },
+  amazed: { face: '(*_*)', move: 'beat', glow: '#ffd36e' },
+  surprised: { face: '(☉｡☉)!', move: 'still', glow: '#8fd8ff' },
+  wink: { face: '(◠‿◕)', move: 'float', glow: '#ffd36e' },
+  excited: { face: '＼(°o°)／', move: 'bounce', glow: '#ffb347' },
+  dance: { face: 'ƪ(˘⌣˘)ʃ', move: 'sway', glow: '#c99bff' },
+  proud: { face: 'ᕙ(͡°‿ ͡°)ᕗ', move: 'bounce', glow: '#7fe0a8' },
+  hug: { face: '⊂(◉‿◉)つ', move: 'beat', glow: '#ffa8c8' },
+  shrug: { face: '¯\\_(ツ)_/¯', move: 'still', glow: '#c9d3e6' },
+  confused: { face: '¯\\(°_o)/¯', move: 'still', glow: '#b9a6ff' },
+  cheer: { face: '¯\\(◉‿◉)/¯', move: 'bounce', glow: '#ffd36e' },
+  unimpressed: { face: 'ಠ_ಠ', alt: 'ಠ‿ಠ', move: 'still', glow: '#ff9d7a' },
+  sleepy: { face: '(–‿–) zZ', move: 'float', glow: '#6c7894' },
+  tickle: { face: '(✷‿✷)', move: 'bounce', glow: '#ffd36e' },
 };
 
 interface Button {
@@ -111,75 +116,61 @@ export function Companion({
   }, [app]);
 
   // A feeling the voice chose (or a tap), shown for a few seconds over the face of the moment.
-  const [feeling, setFeeling] = useState<{ face: string; until: number } | null>(null);
-  const feel = (face: string, ms = 4500) => setFeeling({ face, until: Date.now() + ms });
+  const [feeling, setFeeling] = useState('');
+  const feelTimer = useRef(0);
+  const feel = (face: string, ms = 4500) => {
+    window.clearTimeout(feelTimer.current);
+    setFeeling(face);
+    feelTimer.current = window.setTimeout(() => setFeeling(''), ms);
+  };
   useEffect(() => {
     const onFace = (e: Event) => {
       const face = String((e as CustomEvent).detail ?? '');
       if (FACES[face]) feel(face, face === 'dance' ? 9000 : 4500);
     };
     window.addEventListener('faro:face', onFace);
-    return () => window.removeEventListener('faro:face', onFace);
+    return () => {
+      window.removeEventListener('faro:face', onFace);
+      window.clearTimeout(feelTimer.current);
+    };
   }, []);
 
-  // Nobody has talked to it for a while: it falls asleep (a tap wakes it up).
+  // Nobody has talked to it for two minutes: it falls asleep (a tap wakes it up).
+  const [asleep, setAsleep] = useState(false);
   const [lastActive, setLastActive] = useState(Date.now());
   useEffect(() => {
-    if (call !== 'off') setLastActive(Date.now());
-  }, [call]);
-  const [now, setNow] = useState(Date.now());
-  const [frame, setFrame] = useState(0);
-  const [blink, setBlink] = useState(false);
+    if (call !== 'off') {
+      setAsleep(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setAsleep(true), Math.max(0, 120_000 - (Date.now() - lastActive)));
+    return () => window.clearTimeout(timer);
+  }, [call, lastActive]);
 
-  const showing = feeling && feeling.until > now ? feeling.face : null;
-  const asleep = call === 'off' && now - lastActive > 120_000;
   const resting = call === 'off' ? (asleep ? 'sleeping' : 'rest') : muted ? 'muted' : call === 'speaking' ? 'talking' : call;
-  const face = showing ?? resting;
-  const frames: string[] = FACES[face] ?? ['(◕‿◕)'];
-
-  useEffect(() => {
-    const tick = window.setInterval(() => {
-      setNow(Date.now());
-      setFrame((f) => f + 1);
-    }, SPEED[face] ?? 600);
-    return () => window.clearInterval(tick);
-  }, [face]);
-  // Blinks now and then while resting or listening.
-  useEffect(() => {
-    if (face !== 'rest') return;
-    let off = 0;
-    const timer = window.setInterval(() => {
-      setBlink(true);
-      off = window.setTimeout(() => setBlink(false), 170);
-    }, 3800 + Math.random() * 1500);
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(off);
-    };
-  }, [face]);
-
-  const shown = (blink && face === 'rest' ? '(–‿–)' : frames[frame % frames.length]) ?? '(◕‿◕)';
+  const face = feeling || resting;
+  const look: Face = FACES[face] ?? (FACES.rest as Face);
 
   // The face's size: as big as the resting face fits (70% of the width, a third of the height),
-  // and smaller only for a wider face, so every face stays whole on the screen and none jumps.
+  // and smaller only for a wider face, so every face stays whole on the screen.
   const stage = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState({ w: 360, h: 640 });
   useLayoutEffect(() => {
     const el = stage.current;
     if (!el) return;
     // The room inside the padding (it changes when the buttons open and the face moves aside).
-    const look = () => {
+    const measure = () => {
       const st = getComputedStyle(el);
       const px = (v: string) => Number.parseFloat(v) || 0;
       setRoom({ w: el.clientWidth - px(st.paddingLeft) - px(st.paddingRight), h: el.clientHeight - px(st.paddingTop) - px(st.paddingBottom) });
     };
-    look();
-    const watch = new ResizeObserver(look);
+    measure();
+    const watch = new ResizeObserver(measure);
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
-  const widest = Math.max(...frames.map(widthAt100));
-  const base = Math.min((room.w * 0.7 * 100) / widthAt100('(◕‿◕)'), room.h * 0.34);
+  const widest = Math.max(widthAt100(look.face), look.alt ? widthAt100(look.alt) : 0);
+  const base = Math.min((room.w * 0.7 * 100) / widthAt100('(◔‿◔)'), room.h * 0.34);
   const size = Math.max(28, Math.min(base, (room.w * 0.86 * 100) / widest));
 
   const touch = () => navigator.vibrate?.(30);
@@ -231,7 +222,7 @@ export function Companion({
   }, [leaving]);
 
   const caption = readable(answer).slice(0, 220);
-  const glow = GLOW[face] ?? '#7fd3ff';
+  const glow = look.glow;
   const line =
     call === 'off'
       ? asleep
@@ -248,8 +239,15 @@ export function Companion({
   return (
     <div className={`companion${more ? ' more' : ''}`} style={{ '--glow': glow } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle} {...swipe}>
       <div className="companion-stage" ref={stage}>
-      <button type="button" className={`companion-face face-${face}`} onClick={tapFace} aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent} style={{ fontSize: `${Math.round(size)}px` }}>
-        <span aria-hidden="true">{shown}</span>
+      <button type="button" className={`companion-face move-${look.move}`} onClick={tapFace} aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent} style={{ fontSize: `${Math.round(size)}px` }}>
+        <span className={look.alt ? 'face-main has-alt' : 'face-main'} aria-hidden="true" key={face}>
+          {look.face}
+        </span>
+        {look.alt && (
+          <span className="face-alt" aria-hidden="true">
+            {look.alt}
+          </span>
+        )}
       </button>
       <p className="companion-line" aria-live="polite">{line}</p>
       {caption && call === 'off' && !asleep && <p className="companion-caption">{caption}</p>}
