@@ -1985,6 +1985,10 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           onMute={() => (nativeCall ? toggleAppMute() : toggleMute())}
           onSay={(text) => send(text)}
           onExit={() => setCompanion(false)}
+          onChat={() => {
+            setCompanion(false);
+            setSimple(false);
+          }}
         />
       )}
       {resultMessage && (simple || companion) && <ModeResult message={resultMessage} agent={agent} onClose={() => setResultId(null)} />}

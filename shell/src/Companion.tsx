@@ -120,6 +120,7 @@ export function Companion({
   onMute,
   onSay,
   onExit,
+  onChat,
 }: {
   agent: string;
   call: CarCall;
@@ -131,6 +132,8 @@ export function Companion({
   onMute: () => void;
   onSay: (text: string) => void;
   onExit: () => void;
+  /** Straight to the chat (leaving the Companion until Faro opens again). */
+  onChat: () => void;
 }) {
   const app = (window as unknown as { FaroPhone?: PhoneApp }).FaroPhone;
   const session = modeSession('companion');
@@ -284,20 +287,8 @@ export function Companion({
     } else feel('tickle', 1800);
   };
 
-  // Big buttons under the face: swipe up (or tap the bar) to bring them, swipe down to put them away.
+  // The games, music and the rest: only from the options button (no swipes, so nothing opens by accident).
   const [more, setMore] = useState(false);
-  const startY = useRef<number | null>(null);
-  const swipe = {
-    // A swipe inside the answer scrolls it; only swipes elsewhere open or close the buttons.
-    onTouchStart: (e: React.TouchEvent) => (startY.current = (e.target as HTMLElement).closest('.companion-caption') ? null : (e.touches[0]?.clientY ?? null)),
-    onTouchEnd: (e: React.TouchEvent) => {
-      if (startY.current === null) return;
-      const moved = (e.changedTouches[0]?.clientY ?? startY.current) - startY.current;
-      startY.current = null;
-      if (moved < -50 && !more) setMore(true);
-      else if (moved > 50 && more) setMore(false);
-    },
-  };
 
   // The way out, like the simple view's: one tap asks, a second tap within a few seconds leaves.
   const [leaving, setLeaving] = useState(false);
@@ -323,7 +314,7 @@ export function Companion({
             : '';
 
   return (
-    <div className={`companion${more ? ' more' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle} {...swipe}>
+    <div className={`companion${more ? ' more' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
       {(sky.symbol || sky.temp !== null) && (
         <div className="companion-sky" aria-hidden="true">
           {sky.symbol} {sky.temp !== null ? `${sky.temp}°` : ''}
@@ -363,6 +354,9 @@ export function Companion({
             <Icon name="home" size={24} />
           </button>
         </span>
+        <button type="button" className="companion-round" onClick={() => { touch(); onChat(); }} aria-label={t.compChat} title={t.compChat}>
+          <Icon name="messages" size={24} />
+        </button>
         <button type="button" className={`companion-round${more ? ' on' : ''}`} onClick={() => { touch(); setMore(!more); }} aria-expanded={more} aria-label={more ? t.close : t.compMore} title={t.compMore}>
           <Icon name={more ? 'close' : 'sparkles'} size={24} />
         </button>

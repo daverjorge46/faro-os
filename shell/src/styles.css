@@ -7344,12 +7344,17 @@ button.chat-title {
   gap: 14px;
   padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
 }
-/* The buttons open: the face moves out of their way (above them upright, left of them sideways). */
+/* Upright the buttons sit in a row at the bottom; the face keeps the room above them. */
+.companion-stage {
+  padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 92px);
+}
+/* The options open: the face moves out of their way (above them upright, left of them sideways). */
 .companion.more .companion-stage {
-  padding-bottom: 300px;
+  padding-bottom: 380px;
 }
 @media (orientation: landscape) {
   .companion-stage {
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
     padding-right: 96px;
   }
   .companion.more .companion-stage {
@@ -7491,8 +7496,8 @@ button.chat-title {
   flex: 0 1 auto;
   min-height: 0;
   align-self: stretch;
-  /* Clear of the button column on the right; the whole answer scrolls inside. */
-  margin: 0 76px 0 0;
+  /* The whole answer scrolls inside (clear of the buttons: below upright, right sideways). */
+  margin: 0;
   max-height: 26vh;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -7517,8 +7522,9 @@ button.chat-title {
 .companion-sheet {
   position: absolute;
   left: 12px;
-  right: 88px;
-  bottom: max(16px, env(safe-area-inset-bottom));
+  right: 12px;
+  /* Above the row of buttons. */
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 84px);
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 8px;
@@ -7529,18 +7535,27 @@ button.chat-title {
 }
 .companion-rail {
   position: absolute;
-  right: max(14px, env(safe-area-inset-right));
-  bottom: max(9vh, calc(env(safe-area-inset-bottom) + 24px));
+  /* Upright: one row along the bottom edge, centred, within the thumb's reach. */
+  left: 0;
+  right: 0;
+  bottom: max(16px, calc(env(safe-area-inset-bottom) + 10px));
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
 }
 @media (orientation: landscape) {
+  /* Sideways: a column on the right, as before. */
   .companion-rail {
+    left: auto;
+    right: max(14px, env(safe-area-inset-right));
     bottom: auto;
     top: 50%;
     transform: translateY(-50%);
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 12px;
   }
   .companion-sheet {
     left: auto;
@@ -7553,9 +7568,18 @@ button.chat-title {
   }
 }
 .companion-rail-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
+}
+/* Upright, "tap again to leave" floats above the home button. */
+@media (orientation: portrait) {
+  .companion-rail-hint {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+  }
 }
 .companion-rail-hint {
   padding: 6px 12px;
