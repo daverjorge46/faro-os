@@ -7362,29 +7362,63 @@ button.chat-title {
 .companion-face > span {
   grid-area: 1 / 1;
   justify-self: center;
+}
+.companion-face > .face-frame:not([class*=' n']) {
   animation: companion-in 0.25s ease-out;
 }
-/* A second face shown now and then (a blink, a glance): only its opacity changes. */
-.face-main.has-alt {
-  animation: companion-main 4.6s steps(1, end) infinite;
-}
-.face-alt {
+/* The frames of a face, shown in turn: each is visible 1/n of the loop (only opacity changes). */
+.face-frame.n2, .face-frame.n3, .face-frame.n4, .face-frame.n5, .face-frame.n6, .face-frame.n7, .face-frame.n8, .face-frame.n9 {
   opacity: 0;
-  animation: companion-alt 4.6s steps(1, end) infinite;
+  animation-name: none;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
 }
-@keyframes companion-main {
-  0%, 94% { opacity: 1; }
-  95%, 100% { opacity: 0; }
+.face-frame.n2 { animation-name: companion-frame2; }
+@keyframes companion-frame2 {
+  0%, 50.00% { opacity: 1; }
+  50.60%, 100% { opacity: 0; }
 }
-@keyframes companion-alt {
-  0%, 94% { opacity: 0; }
-  95%, 100% { opacity: 1; }
+.face-frame.n3 { animation-name: companion-frame3; }
+@keyframes companion-frame3 {
+  0%, 33.33% { opacity: 1; }
+  33.93%, 100% { opacity: 0; }
+}
+.face-frame.n4 { animation-name: companion-frame4; }
+@keyframes companion-frame4 {
+  0%, 25.00% { opacity: 1; }
+  25.60%, 100% { opacity: 0; }
+}
+.face-frame.n5 { animation-name: companion-frame5; }
+@keyframes companion-frame5 {
+  0%, 20.00% { opacity: 1; }
+  20.60%, 100% { opacity: 0; }
+}
+.face-frame.n6 { animation-name: companion-frame6; }
+@keyframes companion-frame6 {
+  0%, 16.67% { opacity: 1; }
+  17.27%, 100% { opacity: 0; }
+}
+.face-frame.n7 { animation-name: companion-frame7; }
+@keyframes companion-frame7 {
+  0%, 14.29% { opacity: 1; }
+  14.89%, 100% { opacity: 0; }
+}
+.face-frame.n8 { animation-name: companion-frame8; }
+@keyframes companion-frame8 {
+  0%, 12.50% { opacity: 1; }
+  13.10%, 100% { opacity: 0; }
+}
+.face-frame.n9 { animation-name: companion-frame9; }
+@keyframes companion-frame9 {
+  0%, 11.11% { opacity: 1; }
+  11.71%, 100% { opacity: 0; }
 }
 @keyframes companion-in {
   from { opacity: 0; transform: scale(0.92); }
   to { opacity: 1; transform: none; }
 }
 .move-float { animation: companion-float 5s ease-in-out infinite; }
+.move-lean { animation: companion-lean 3s ease-in-out infinite; }
 .move-bob { animation: companion-bob 0.5s ease-in-out infinite alternate; }
 .move-sway { animation: companion-sway 1s ease-in-out infinite; }
 .move-bounce { animation: companion-bounce 0.6s ease-in-out infinite alternate; }
@@ -7392,6 +7426,10 @@ button.chat-title {
 @keyframes companion-float {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-2vh); }
+}
+@keyframes companion-lean {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(-4deg) scale(1.04); }
 }
 @keyframes companion-bob {
   from { transform: translateY(0); }
@@ -7414,8 +7452,12 @@ button.chat-title {
   .companion-face > span {
     animation: none !important;
   }
-  .face-alt {
-    display: none;
+  .face-frame[class*=' n'] {
+    animation: none !important;
+    opacity: 0;
+  }
+  .face-frame[class*=' n']:first-child {
+    opacity: 1;
   }
 }
 .companion-line {

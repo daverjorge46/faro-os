@@ -14,40 +14,47 @@ interface PhoneApp {
 }
 
 /**
- * The faces: a chosen set of kaomoji. Each has a main face and, for a few, a second one it shows
- * now and then (a blink, eyes that look around). The motion is all in CSS (one layer for the face,
- * no timers redrawing the page), so the Companion costs almost nothing while the voice works.
+ * The faces: a chosen set of kaomoji. Each is a short sequence of frames (eyes that roll while
+ * thinking, arms that flex while working, a blink now and then). All frames are drawn once and the
+ * phone's own animation shows them in turn (only their opacity changes, on the face's own layer):
+ * no timers and no redrawing, so the face is lively without slowing the voice down.
  */
 interface Face {
-  face: string;
-  /** Shown briefly in turn with the main face (a blink, a glance), by CSS. */
-  alt?: string;
+  frames: string[];
+  /** Seconds each frame stays (the whole loop is frames × this). */
+  beat: number;
   /** The face's movement (a CSS class): calm float, bob while talking, sway, bounce, beat. */
-  move: 'float' | 'bob' | 'sway' | 'bounce' | 'beat' | 'still';
+  move: 'float' | 'bob' | 'sway' | 'bounce' | 'beat' | 'still' | 'lean';
   glow: string;
 }
+const R = '(◔‿◔)';
 const FACES: Record<string, Face> = {
-  rest: { face: '(◔‿◔)', alt: '(–‿–)', move: 'float', glow: '#7fd3ff' },
-  listening: { face: 'ʘ‿ʘ', move: 'float', glow: '#6fe3c4' },
-  thinking: { face: 'O_o', alt: 'o_O', move: 'still', glow: '#b9a6ff' },
-  talking: { face: '(◔‿◔)', move: 'bob', glow: '#7fd3ff' },
-  muted: { face: '(θ‿θ)', move: 'still', glow: '#9aa4b8' },
-  sleeping: { face: '(–‿–) zZ', move: 'float', glow: '#6c7894' },
-  happy: { face: '(✷‿✷)', move: 'bounce', glow: '#ffd36e' },
-  love: { face: '( ◜‿◝ )♡', move: 'beat', glow: '#ff8fb8' },
-  amazed: { face: '(*_*)', move: 'beat', glow: '#ffd36e' },
-  surprised: { face: '(☉｡☉)!', move: 'still', glow: '#8fd8ff' },
-  wink: { face: '(◠‿◕)', move: 'float', glow: '#ffd36e' },
-  excited: { face: '＼(°o°)／', move: 'bounce', glow: '#ffb347' },
-  dance: { face: 'ƪ(˘⌣˘)ʃ', move: 'sway', glow: '#c99bff' },
-  proud: { face: 'ᕙ(͡°‿ ͡°)ᕗ', move: 'bounce', glow: '#7fe0a8' },
-  hug: { face: '⊂(◉‿◉)つ', move: 'beat', glow: '#ffa8c8' },
-  shrug: { face: '¯\\_(ツ)_/¯', move: 'still', glow: '#c9d3e6' },
-  confused: { face: '¯\\(°_o)/¯', move: 'still', glow: '#b9a6ff' },
-  cheer: { face: '¯\\(◉‿◉)/¯', move: 'bounce', glow: '#ffd36e' },
-  unimpressed: { face: 'ಠ_ಠ', alt: 'ಠ‿ಠ', move: 'still', glow: '#ff9d7a' },
-  sleepy: { face: '(–‿–) zZ', move: 'float', glow: '#6c7894' },
-  tickle: { face: '(✷‿✷)', move: 'bounce', glow: '#ffd36e' },
+  // At rest: looks around, blinks now and then.
+  rest: { frames: [R, R, R, '( ◔‿◔)', R, R, '(◔‿◔ )', R, '(–‿–)'], beat: 0.7, move: 'float', glow: '#7fd3ff' },
+  // Listening: wide eyes, leaning in, a slow blink.
+  listening: { frames: ['ʘ‿ʘ', 'ʘ‿ʘ', 'ʘ‿ʘ', 'ʘ‿ʘ', 'ʘ‿ʘ', '(–‿–)'], beat: 0.6, move: 'lean', glow: '#6fe3c4' },
+  // Waiting for the answer: eyes rolling round, then a puzzled glance.
+  thinking: { frames: ['(◔_◔)', '(◑_◑)', '(◒_◒)', '(◐_◐)', '(◓_◓)', 'O_o', 'o_O'], beat: 0.32, move: 'still', glow: '#b9a6ff' },
+  // Doing a task: flexing, busy.
+  working: { frames: ['ᕙ(◔‿◔)ᕗ', 'ᕦ(◔‿◔)ᕤ', 'ᕙ(◔‿◔)ᕗ', 'ᕦ(◔‿◔)ᕤ', '( •̀ᴗ•́ )و'], beat: 0.38, move: 'bounce', glow: '#7fe0a8' },
+  talking: { frames: [R, '(◔◡◔)', R, '(◔▿◔)'], beat: 0.22, move: 'bob', glow: '#7fd3ff' },
+  muted: { frames: ['(θ‿θ)', '(θ‿θ)', '(θ‿θ)', '(–‿–)'], beat: 0.8, move: 'still', glow: '#9aa4b8' },
+  sleeping: { frames: ['(–‿–) z', '(–‿–) zZ', '(–‿–) zZz'], beat: 0.9, move: 'float', glow: '#6c7894' },
+  happy: { frames: ['(✷‿✷)', '(◠‿◠)'], beat: 0.4, move: 'bounce', glow: '#ffd36e' },
+  love: { frames: ['( ◜‿◝ )♡', '( ◜‿◝ ) ♡'], beat: 0.45, move: 'beat', glow: '#ff8fb8' },
+  amazed: { frames: ['(*_*)', '(*o*)'], beat: 0.4, move: 'beat', glow: '#ffd36e' },
+  surprised: { frames: ['(☉｡☉)!', 'O_o', '(☉｡☉)!'], beat: 0.35, move: 'still', glow: '#8fd8ff' },
+  wink: { frames: ['(◠‿◕)', R], beat: 0.5, move: 'float', glow: '#ffd36e' },
+  excited: { frames: ['＼(°o°)／', '／(°o°)＼'], beat: 0.25, move: 'bounce', glow: '#ffb347' },
+  dance: { frames: ['ƪ(˘⌣˘)ʃ', 'ʃ(˘⌣˘)ƪ'], beat: 0.45, move: 'sway', glow: '#c99bff' },
+  proud: { frames: ['ᕙ(͡°‿ ͡°)ᕗ', 'ᕦ(͡°‿ ͡°)ᕤ'], beat: 0.4, move: 'bounce', glow: '#7fe0a8' },
+  hug: { frames: ['⊂(◉‿◉)つ', '⊂(◕‿◕)つ'], beat: 0.5, move: 'beat', glow: '#ffa8c8' },
+  shrug: { frames: ['¯\\_(ツ)_/¯', '_/(ツ)\\_'], beat: 0.5, move: 'still', glow: '#c9d3e6' },
+  confused: { frames: ['¯\\(°_o)/¯', '¯\\(o_°)/¯'], beat: 0.5, move: 'still', glow: '#b9a6ff' },
+  cheer: { frames: ['¯\\(◉‿◉)/¯', '＼(◉‿◉)／'], beat: 0.3, move: 'bounce', glow: '#ffd36e' },
+  unimpressed: { frames: ['ಠ_ಠ', 'ಠ_ಠ', 'ಠ‿ಠ'], beat: 0.6, move: 'still', glow: '#ff9d7a' },
+  sleepy: { frames: ['(–‿–) z', '(–‿–) zZ', '(–‿–) zZz'], beat: 0.9, move: 'float', glow: '#6c7894' },
+  tickle: { frames: ['(≧▽≦)', '(✷‿✷)'], beat: 0.18, move: 'bounce', glow: '#ffd36e' },
 };
 
 interface Button {
@@ -87,6 +94,7 @@ export function Companion({
   agent,
   call,
   muted,
+  working = false,
   answer,
   onCall,
   onMute,
@@ -96,6 +104,8 @@ export function Companion({
   agent: string;
   call: CarCall;
   muted: boolean;
+  /** The agent is doing a task (its face shows it busy). */
+  working?: boolean;
   answer: string;
   onCall: () => void;
   onMute: () => void;
@@ -147,7 +157,7 @@ export function Companion({
     return () => window.clearTimeout(timer);
   }, [call, lastActive]);
 
-  const resting = call === 'off' ? (asleep ? 'sleeping' : 'rest') : muted ? 'muted' : call === 'speaking' ? 'talking' : call;
+  const resting = call === 'off' ? (working ? 'working' : asleep ? 'sleeping' : 'rest') : muted ? 'muted' : call === 'speaking' ? 'talking' : working && call !== 'listening' ? 'working' : call;
   const face = feeling || resting;
   const look: Face = FACES[face] ?? (FACES.rest as Face);
 
@@ -169,8 +179,8 @@ export function Companion({
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
-  const widest = Math.max(widthAt100(look.face), look.alt ? widthAt100(look.alt) : 0);
-  const base = Math.min((room.w * 0.7 * 100) / widthAt100('(◔‿◔)'), room.h * 0.34);
+  const widest = Math.max(...look.frames.map(widthAt100));
+  const base = Math.min((room.w * 0.7 * 100) / widthAt100(R), room.h * 0.34);
   const size = Math.max(28, Math.min(base, (room.w * 0.86 * 100) / widest));
 
   const touch = () => navigator.vibrate?.(30);
@@ -241,14 +251,18 @@ export function Companion({
     <div className={`companion${more ? ' more' : ''}`} style={{ '--glow': glow } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle} {...swipe}>
       <div className="companion-stage" ref={stage}>
       <button type="button" className={`companion-face move-${look.move}`} onClick={tapFace} aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent} style={{ fontSize: `${Math.round(size)}px` }}>
-        <span className={look.alt ? 'face-main has-alt' : 'face-main'} aria-hidden="true" key={face}>
-          {look.face}
-        </span>
-        {look.alt && (
-          <span className="face-alt" aria-hidden="true">
-            {look.alt}
+        {look.frames.map((frame, i, all) => (
+          <span
+            key={`${face}-${i}`}
+            className={all.length > 1 ? `face-frame n${all.length}` : 'face-frame'}
+            aria-hidden="true"
+            // Frame i shows during the i-th beat of the loop.
+            style={all.length > 1 ? { animationDuration: `${look.beat * all.length}s`, animationDelay: `${-((all.length - i) % all.length) * look.beat}s` } : undefined}
+          >
+            {frame}
           </span>
-        )}
+        ))}
+
       </button>
       <p className="companion-line" aria-live="polite">{line}</p>
       {caption && call === 'off' && !asleep && <p className="companion-caption">{caption}</p>}

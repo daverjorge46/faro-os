@@ -1951,6 +1951,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             ? (['listening', 'thinking', 'speaking'].includes(appCall) ? appCall : appCall === 'off' ? 'off' : 'thinking')
             : voice === 'off' ? 'off' : voice === 'waiting' ? 'thinking' : voice) as CarCall}
           muted={nativeCall ? appMuted : muted}
+          working={!!chat.run}
           answer={withoutVoiceTags(chat.run?.text || [...chat.messages].reverse().find((m) => m.role === 'assistant')?.text || '')}
           onCall={() => (nativeCall ? toggleAppCall() : voice === 'off' ? startCall() : endVoice())}
           onMute={() => (nativeCall ? toggleAppMute() : toggleMute())}
