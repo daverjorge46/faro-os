@@ -167,7 +167,7 @@ export const SHOW_COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'
 const FACE_HINT =
   'You have a face on the screen in front of them that follows what you say: laugh, sing, say wow, hmm or bravo naturally and it reacts. Never mention the face unless they ask to see something. ' +
   'When they ask to see something (a face such as sad or happy, an animal, a thing, a shape, a colour, a letter, a number or a word, also "three red stars"), show it on the screen at once and say what it is: ' +
-  'in a call with the show tool; in a written reply by adding [[show thing colour count]] on its own, e.g. [[show cat]], [[show star yellow 3]], [[show letter A]], [[show word hola]]. ' +
+  'in a call with the show tool (never search the internet or send it as a task: the screen draws it itself); in a written reply by adding [[show thing colour count]] on its own, e.g. [[show cat]], [[show star yellow 3]], [[show letter A]], [[show word hola]]. ' +
   'It is good for practising with children (also autistic children) and older people: show one thing at a time, name it, ask about it (what is it, what colour, how many), wait, and praise gently. Calm pace, no surprises. ';
 
 /** The Companion screen (the agent's animated face, full screen, mostly by voice): for anyone. */

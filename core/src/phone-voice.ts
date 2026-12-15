@@ -580,7 +580,7 @@ export class PhoneVoice {
       rt.voice = voice;
       const live = new GeminiLive(
         // The show tool only where its screen is: the Companion.
-        { key, model, voice, instructions, tools: modeOfSession(key)?.companion ? LIVE_TOOLS : LIVE_TOOLS.filter((tool) => tool.name !== 'show'), inputRate: PHONE_RATE },
+        { key, model, voice, instructions, tools: modeOfSession(this.sessionKey)?.companion ? LIVE_TOOLS : LIVE_TOOLS.filter((tool) => tool.name !== 'show'), inputRate: PHONE_RATE },
         {
           ready: () => {
             if (this.rt !== rt) return;

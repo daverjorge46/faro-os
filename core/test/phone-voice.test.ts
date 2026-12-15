@@ -239,3 +239,9 @@ test('an answer with a picture, a file, a link or a table has something to see; 
   assert.equal(somethingToSee('| a | b |\n|---|---|'), true);
   assert.equal(somethingToSee('Mañana llueve por la tarde, 18 grados.'), false);
 });
+
+test('the show tool is offered by the Companion conversation, not by the Gemini key', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../src/phone-voice.ts', import.meta.url), 'utf8');
+  assert.match(source, /tools: modeOfSession\(this\.sessionKey\)\?\.companion \? LIVE_TOOLS/);
+});
