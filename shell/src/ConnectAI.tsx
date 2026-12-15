@@ -308,8 +308,11 @@ export function ConnectAI({
     <div className="connect-ai">
       {view.kind === 'pick' && (
         <>
-          <div className="setup-tones">
-            <button type="button" onClick={() => void startLogin(CHATGPT_DEVICE_LOGIN, 'openai')} disabled={busy}>
+          {/* One plain question: what do you already pay for? The easiest answer is marked. */}
+          <p className="connect-ask">{t.connectAsk}</p>
+          <div className="setup-tones connect-choices">
+            <button type="button" className="connect-best" onClick={() => void startLogin(CHATGPT_DEVICE_LOGIN, 'openai')} disabled={busy}>
+              <span className="connect-badge">{t.connectEasiest}</span>
               <strong>{t.connectChatGPT}</strong>
               <span>{t.connectChatGPTHint}</span>
             </button>
@@ -317,19 +320,25 @@ export function ConnectAI({
               <strong>{t.connectClaude}</strong>
               <span>{t.connectClaudeHint}</span>
             </button>
-            <button type="button" onClick={() => setView({ kind: 'key', provider: 'anthropic' })} disabled={busy}>
-              <strong>{t.connectClaudeKey}</strong>
-              <span>{t.connectClaudeKeyHint}</span>
-            </button>
-            <button type="button" onClick={() => setView({ kind: 'key', provider: 'openai' })} disabled={busy}>
-              <strong>{t.connectOpenAIKey}</strong>
-              <span>{t.connectOpenAIKeyHint}</span>
-            </button>
             <button type="button" onClick={() => setView({ kind: 'key', provider: 'google' })} disabled={busy}>
-              <strong>{t.connectGeminiKey}</strong>
-              <span>{t.connectGeminiKeyHint}</span>
+              <span className="connect-badge free">{t.connectFree}</span>
+              <strong>{t.connectNone}</strong>
+              <span>{t.connectNoneHint}</span>
             </button>
           </div>
+          <details className="connect-more small">
+            <summary>{t.connectKeys}</summary>
+            <div className="setup-tones">
+              <button type="button" onClick={() => setView({ kind: 'key', provider: 'anthropic' })} disabled={busy}>
+                <strong>{t.connectClaudeKey}</strong>
+                <span>{t.connectClaudeKeyHint}</span>
+              </button>
+              <button type="button" onClick={() => setView({ kind: 'key', provider: 'openai' })} disabled={busy}>
+                <strong>{t.connectOpenAIKey}</strong>
+                <span>{t.connectOpenAIKeyHint}</span>
+              </button>
+            </div>
+          </details>
           <p className="muted small">{t.connectPrivacy}</p>
         </>
       )}
@@ -505,13 +514,38 @@ export function ConnectAI({
             void saveKey(view.provider);
           }}
         >
+          {view.provider === 'google' && (
+            // The free way, spelled out: three taps at Google, then paste here.
+            <ol className="connect-howto">
+              <li>
+                <a className="desk-write" href={KEY_PAGES.google} target="_blank" rel="noopener noreferrer">
+                  ↗ {t.connectGeminiOpen}
+                </a>
+                <span className="muted small">{t.connectGeminiStep1}</span>
+              </li>
+              <li>{t.connectGeminiStep2}</li>
+              <li>{t.connectGeminiStep3}</li>
+            </ol>
+          )}
           <label className="setup-field">
             <span>{fill(t.connectKeyLabel, { provider: { openai: 'OpenAI', anthropic: 'Anthropic (Claude)', google: 'Google (Gemini)' }[view.provider] })}</span>
-            <input type="password" value={key} autoComplete="off" onChange={(event) => setKey(event.target.value)} disabled={busy} />
+            <span className="profile-inline">
+              <input type="password" value={key} autoComplete="off" onChange={(event) => setKey(event.target.value)} disabled={busy} />
+              <button
+                type="button"
+                className="desk-toggle"
+                disabled={busy}
+                onClick={() => void navigator.clipboard?.readText().then((text) => text.trim() && setKey(text.trim()), () => undefined)}
+              >
+                {t.connectPaste}
+              </button>
+            </span>
           </label>
-          <a className="muted small" href={KEY_PAGES[view.provider]} target="_blank" rel="noopener noreferrer">
-            {t.connectKeyWhere}
-          </a>
+          {view.provider !== 'google' && (
+            <a className="muted small" href={KEY_PAGES[view.provider]} target="_blank" rel="noopener noreferrer">
+              {t.connectKeyWhere}
+            </a>
+          )}
           <div className="setup-choice">
             <button type="button" onClick={() => setView({ kind: 'pick' })} disabled={busy}>
               {t.setupBack}

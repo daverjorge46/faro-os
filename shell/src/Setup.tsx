@@ -9,6 +9,7 @@ import { Orb } from './Orb.tsx';
 import { prefs, setPrefs } from './prefs.ts';
 import { withBlock } from './setup-block.ts';
 import { FARO_SOUL, identityFile, lacksBody } from './agent-files.ts';
+import { FaroPhoneCard } from './FaroPhone.tsx';
 import type { Theme } from './prefs.ts';
 
 type Request = <T>(method: string, params: Record<string, unknown>, timeoutMs?: number) => Promise<T>;
@@ -68,6 +69,8 @@ export function Setup({
   const [error, setError] = useState('');
   const [modelsReady, setModelsReady] = useState<string[] | null>(null);
   const [connectMore, setConnectMore] = useState(false);
+  // The phone step's own copy of the system state (switching phones on changes it).
+  const [phoneState, setPhoneState] = useState<SystemState>(state);
   const [install, setInstall] = useState<InstallPrompt | null>(null);
   const [installed, setInstalled] = useState(() => matchMedia('(display-mode: standalone)').matches);
   const [theme, setTheme] = useState<Theme>(prefs().theme);
@@ -316,6 +319,12 @@ export function Setup({
         {step === 'phone' && (
           <>
             <h1>{t.setupPhoneTitle}</h1>
+            {/* Android: Faro Phone, connected with one scan (it installs and links itself). */}
+            {!/iPhone|iPad/i.test(navigator.userAgent) && (
+              <div className="setup-faro-phone">
+                <FaroPhoneCard state={phoneState} onState={setPhoneState} onError={(cause) => setError(cause instanceof Error ? cause.message : String(cause))} />
+              </div>
+            )}
             <p className="setup-lead">{t.setupPhoneLead}</p>
             {installed ? (
               <div className="setup-ok">

@@ -7627,17 +7627,17 @@ button.chat-title {
   height: 44px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--panel);
+  background: var(--raised);
   font-size: 22px;
   line-height: 1;
   cursor: pointer;
 }
 .emoji-choice:hover {
-  border-color: var(--accent);
+  border-color: var(--brand);
 }
 .emoji-choice.picked {
-  border: 2px solid var(--accent);
-  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  border: 2px solid var(--brand);
+  background: color-mix(in srgb, var(--brand) 16%, var(--raised));
 }
 
 /* ── Phones: one QR that installs and links Faro Phone ── */
@@ -7669,4 +7669,57 @@ button.chat-title {
   cursor: pointer;
   font-weight: 600;
   color: var(--muted);
+}
+
+/* ── Setup: the brain question and the free path ── */
+.connect-ask {
+  font-weight: 700;
+  font-size: 1.05rem;
+  margin: 4px 0 10px;
+}
+.connect-choices > button {
+  position: relative;
+}
+.connect-best {
+  border-color: var(--brand) !important;
+}
+.setup-tones button .connect-badge {
+  position: absolute;
+  top: -10px;
+  right: 12px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: 12px;
+  font-weight: 700;
+}
+.setup-tones button .connect-badge.free {
+  background: var(--ok);
+  color: #0b1a12;
+}
+.connect-more {
+  margin-top: 12px;
+}
+.connect-more > summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.connect-howto {
+  display: grid;
+  gap: 12px;
+  padding-left: 1.3em;
+  margin: 4px 0 14px;
+  text-align: start;
+}
+.connect-howto li > a {
+  display: inline-block;
+  margin-bottom: 4px;
+}
+.connect-howto li > span {
+  display: block;
+}
+.setup-faro-phone {
+  text-align: left;
+  margin: 8px 0 16px;
 }
