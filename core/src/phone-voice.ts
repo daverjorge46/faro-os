@@ -277,7 +277,13 @@ export class PhoneVoice {
   /** A call chosen on the car screen: a mode (opened as when asked for aloud) or a conversation. */
   private async useSession(key: string): Promise<void> {
     const mode = modeOfSession(key);
-    if (mode) { await this.switchMode(mode, '').catch(() => undefined); return; }
+    if (mode) {
+      // The call opens at once in the mode's conversation; preparing it (its name, its opening
+      // message the first time) goes on meanwhile, and nothing is said about it: the screen shows it.
+      this.sessionKey = modeSession(mode.id);
+      void this.switchMode(mode, '', false).catch(() => undefined);
+      return;
+    }
     this.setSession(sameSession(key, 'main') ? 'main' : key);
   }
 

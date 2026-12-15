@@ -7040,8 +7040,10 @@ button.chat-title {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 44px;
-  padding: 8px 16px;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border: 2px solid var(--danger);
   border-radius: 999px;
   background: transparent;
@@ -7298,27 +7300,6 @@ button.chat-title {
 }
 
 /* ── The Companion: the agent's kaomoji face, full screen ── */
-.simple-side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  min-width: 0;
-}
-.simple-companion {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 6px 16px;
-  border: 2px solid var(--s-line-strong);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--s-text);
-  font-size: 1rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
 .companion {
   position: fixed;
   inset: 0;
@@ -7337,6 +7318,29 @@ button.chat-title {
   user-select: none;
   touch-action: manipulation;
 }
+.companion-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+}
+/* The buttons open: the face moves out of their way (above them upright, left of them sideways). */
+.companion.more .companion-stage {
+  padding-bottom: 300px;
+}
+@media (orientation: landscape) {
+  .companion-stage {
+    padding-right: 96px;
+  }
+  .companion.more .companion-stage {
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+    padding-right: 440px;
+  }
+}
 .companion-face {
   border: 0;
   background: none;
@@ -7344,8 +7348,8 @@ button.chat-title {
   padding: 0;
   max-width: 100%;
   font-family: 'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Kannada', 'Segoe UI Symbol', system-ui, sans-serif;
-  font-size: min(calc(128vw / var(--len, 7)), 32vh);
-  line-height: 1.1;
+  line-height: 1.15;
+  transition: font-size 0.25s ease;
   white-space: nowrap;
   text-shadow: 0 0 28px var(--glow), 0 0 70px color-mix(in srgb, var(--glow) 55%, transparent);
   animation: companion-float 4.5s ease-in-out infinite;
@@ -7355,7 +7359,7 @@ button.chat-title {
   display: inline-block;
 }
 .face-talking span {
-  animation: companion-bob 0.34s ease-in-out infinite alternate;
+  animation: companion-bob 0.46s ease-in-out infinite alternate;
 }
 .face-dance span {
   animation: companion-dance 0.9s ease-in-out infinite;
@@ -7382,8 +7386,8 @@ button.chat-title {
   50% { transform: translateY(-2.5vh); }
 }
 @keyframes companion-bob {
-  from { transform: scale(1, 1); }
-  to { transform: scale(1.03, 0.97); }
+  from { transform: translateY(0); }
+  to { transform: translateY(-1.5%); }
 }
 @keyframes companion-dance {
   0%, 100% { transform: rotate(-7deg) translateX(-3%); }
@@ -7455,7 +7459,9 @@ button.chat-title {
   }
   .companion-sheet {
     left: auto;
-    width: min(56vw, 440px);
+    right: 88px;
+    width: 330px;
+    grid-template-columns: 1fr 1fr;
     top: 50%;
     bottom: auto;
     transform: translateY(-50%);

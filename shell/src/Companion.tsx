@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type React from 'react';
 import type { CarCall } from './CarMode.tsx';
 import { fill, t } from './i18n.ts';
@@ -17,9 +17,9 @@ interface PhoneApp {
 const FACES: Record<string, string[]> = {
   rest: ['(◕‿◕)'],
   blink: ['(–‿–)'],
-  listening: ['(◉‿◉)', 'ʘ‿ʘ'],
-  thinking: ['(◔_◔)', '(◑_◑)', '(◔_◔)', '(◐_◐)'],
-  talking: ['(◕‿◕)', '(◕o◕)', '(◕▽◕)', '(◕ᴗ◕)', '(◕o◕)'],
+  listening: ['(◉‿◉)'],
+  thinking: ['(◔_◔)', '(◕_◕)'],
+  talking: ['(◕‿◕)', '(◕▿◕)'],
   muted: ['(◕_◕)', '(◕ˍ◕)'],
   sleeping: ['(–_–) zZ', '(–_–) zZz'],
   happy: ['(◠‿◠)', '(✷‿✷)'],
@@ -38,7 +38,7 @@ const FACES: Record<string, string[]> = {
   tickle: ['(≧▽≦)', '(✷‿✷)'],
 };
 /** How fast each face moves (ms per frame). */
-const SPEED: Record<string, number> = { talking: 170, dance: 450, thinking: 700, listening: 1400, sleeping: 1600, sleepy: 1600 };
+const SPEED: Record<string, number> = { talking: 230, dance: 450, thinking: 700, listening: 1400, sleeping: 1600, sleepy: 1600 };
 /** Each feeling has its own soft colour around the face. */
 const GLOW: Record<string, string> = {
   happy: '#ffd36e', love: '#ff8fb8', surprised: '#8fd8ff', sad: '#8fa8ff', excited: '#ffb347', dance: '#c99bff',
@@ -59,6 +59,16 @@ const buttons = (): Button[] => [
   { icon: '📅', label: t.compToday, say: t.compTodaySay },
   { icon: '🎧', label: t.compMusic, say: t.compMusicSay },
 ];
+
+const FONT = "'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Kannada', 'Segoe UI Symbol', system-ui, sans-serif";
+let ruler: CanvasRenderingContext2D | null = null;
+/** How wide a face is at 100px: measured once per face, so it always fits on the screen. */
+const widthAt100 = (text: string) => {
+  ruler ??= document.createElement('canvas').getContext('2d');
+  if (!ruler) return text.length * 60;
+  ruler.font = `100px ${FONT}`;
+  return ruler.measureText(text).width || text.length * 60;
+};
 
 /**
  * The Companion: the whole screen is the agent's face, drawn with kaomoji, for anyone (children,
@@ -123,8 +133,8 @@ export function Companion({
 
   const showing = feeling && feeling.until > now ? feeling.face : null;
   const asleep = call === 'off' && now - lastActive > 120_000;
-  const base = call === 'off' ? (asleep ? 'sleeping' : 'rest') : muted ? 'muted' : call === 'speaking' ? 'talking' : call;
-  const face = showing ?? base;
+  const resting = call === 'off' ? (asleep ? 'sleeping' : 'rest') : muted ? 'muted' : call === 'speaking' ? 'talking' : call;
+  const face = showing ?? resting;
   const frames: string[] = FACES[face] ?? ['(◕‿◕)'];
 
   useEffect(() => {
@@ -149,6 +159,28 @@ export function Companion({
   }, [face]);
 
   const shown = (blink && face === 'rest' ? '(–‿–)' : frames[frame % frames.length]) ?? '(◕‿◕)';
+
+  // The face's size: as big as the resting face fits (70% of the width, a third of the height),
+  // and smaller only for a wider face, so every face stays whole on the screen and none jumps.
+  const stage = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState({ w: 360, h: 640 });
+  useLayoutEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    // The room inside the padding (it changes when the buttons open and the face moves aside).
+    const look = () => {
+      const st = getComputedStyle(el);
+      const px = (v: string) => Number.parseFloat(v) || 0;
+      setRoom({ w: el.clientWidth - px(st.paddingLeft) - px(st.paddingRight), h: el.clientHeight - px(st.paddingTop) - px(st.paddingBottom) });
+    };
+    look();
+    const watch = new ResizeObserver(look);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const widest = Math.max(...frames.map(widthAt100));
+  const base = Math.min((room.w * 0.7 * 100) / widthAt100('(◕‿◕)'), room.h * 0.34);
+  const size = Math.max(28, Math.min(base, (room.w * 0.86 * 100) / widest));
 
   const touch = () => navigator.vibrate?.(30);
   // Talking first, then saying: sent once the call has started (outside Faro Phone).
@@ -214,12 +246,14 @@ export function Companion({
             : '';
 
   return (
-    <div className="companion" style={{ '--glow': glow } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle} {...swipe}>
-      <button type="button" className={`companion-face face-${face}`} onClick={tapFace} aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent} style={{ '--len': [...shown].length } as React.CSSProperties}>
+    <div className={`companion${more ? ' more' : ''}`} style={{ '--glow': glow } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle} {...swipe}>
+      <div className="companion-stage" ref={stage}>
+      <button type="button" className={`companion-face face-${face}`} onClick={tapFace} aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent} style={{ fontSize: `${Math.round(size)}px` }}>
         <span aria-hidden="true">{shown}</span>
       </button>
       <p className="companion-line" aria-live="polite">{line}</p>
       {caption && call === 'off' && !asleep && <p className="companion-caption">{caption}</p>}
+      </div>
 
       {/* The controls: one column of round buttons on the right, where the thumb is (lower right
           when upright, middle right when sideways), so the face keeps the centre. */}

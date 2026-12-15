@@ -245,6 +245,12 @@ export function SimpleMode({
     <div className={`simple simple-${state}`} role="dialog" aria-modal="true" aria-label={t.simpleTitle}>
       <div className="simple-tools">
         <PowerButton agent={agent} variant="simple" />
+        {onCompanion && (
+          // The Companion: the agent's animated face, full screen.
+          <button type="button" className="simple-theme" onClick={() => { feel(); onCompanion(); }} aria-label={t.compOpen} title={t.compOpen}>
+            <Icon name="robot" size={24} />
+          </button>
+        )}
         {onTheme && (
           <button type="button" className="simple-theme" onClick={() => { feel(); onTheme(); }} aria-label={dark ? t.themeToDay : t.themeToNight} title={dark ? t.themeToDay : t.themeToNight}>
             <Icon name={dark ? 'sun' : 'moon'} size={22} />
@@ -319,18 +325,10 @@ export function SimpleMode({
         <Orb avatar={avatar} className={call === 'speaking' ? 'speaking' : call === 'listening' && !muted ? 'listening' : call !== 'off' || working ? 'working' : 'online'} />
         <span className="simple-ring" aria-hidden="true" />
       </button>
-      <div className="simple-side">
-        <p className="simple-line" aria-live="polite">
-          {line}
-          {call === 'off' && wakeState && <span className={`simple-wake${wakeState.startsWith('⚠') ? ' problem' : ''}`}>{wakeState}</span>}
-        </p>
-        {onCompanion && (
-          // The Companion: the agent's animated face, full screen.
-          <button type="button" className="simple-companion" onClick={() => { feel(); onCompanion(); }}>
-            <span aria-hidden="true">(◕‿◕)</span> {t.compOpen}
-          </button>
-        )}
-      </div>
+      <p className="simple-line" aria-live="polite">
+        {line}
+        {call === 'off' && wakeState && <span className={`simple-wake${wakeState.startsWith('⚠') ? ' problem' : ''}`}>{wakeState}</span>}
+      </p>
       </div>
 
       {ringing && (

@@ -56,8 +56,8 @@ export function PowerButton({ agent, variant }: { agent: string; variant: 'simpl
     );
   }
   return (
-    <button type="button" className={`simple-power${off ? ' off' : ''}`} onClick={click} aria-label={label}>
-      <Icon name="power" size={22} /> {off ? t.powerOnShort : t.powerOffShort}
+    <button type="button" className={`simple-power${off ? ' off' : ''}`} onClick={click} aria-label={label} title={label}>
+      <Icon name="power" size={22} />
     </button>
   );
 }
