@@ -7296,3 +7296,210 @@ button.chat-title {
 .nav-group:first-child {
   margin-top: 0;
 }
+
+/* ── The Companion: the agent's kaomoji face, full screen ── */
+.simple-companion {
+  width: auto;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.companion {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--glow) 22%, #0d1220) 0%, #070a12 70%);
+  color: #f4f7ff;
+  transition: background 0.8s ease;
+  overflow: hidden;
+  user-select: none;
+  touch-action: manipulation;
+}
+.companion-corner {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: 12px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 22px;
+}
+.companion-face {
+  border: 0;
+  background: none;
+  color: #fff;
+  padding: 0;
+  max-width: 100%;
+  font-family: 'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Kannada', 'Segoe UI Symbol', system-ui, sans-serif;
+  font-size: min(calc(128vw / var(--len, 7)), 32vh);
+  line-height: 1.1;
+  white-space: nowrap;
+  text-shadow: 0 0 28px var(--glow), 0 0 70px color-mix(in srgb, var(--glow) 55%, transparent);
+  animation: companion-float 4.5s ease-in-out infinite;
+  transition: text-shadow 0.6s ease;
+}
+.companion-face span {
+  display: inline-block;
+}
+.face-talking span {
+  animation: companion-bob 0.34s ease-in-out infinite alternate;
+}
+.face-dance span {
+  animation: companion-dance 0.9s ease-in-out infinite;
+}
+.face-excited span,
+.face-tickle span {
+  animation: companion-jump 0.5s ease-in-out infinite alternate;
+}
+.face-sad span,
+.face-sleeping span,
+.face-sleepy span {
+  opacity: 0.75;
+  transform: translateY(6%);
+}
+.face-love span,
+.face-hug span {
+  animation: companion-beat 0.8s ease-in-out infinite;
+}
+.face-surprised span {
+  animation: companion-pop 0.35s ease-out;
+}
+@keyframes companion-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.5vh); }
+}
+@keyframes companion-bob {
+  from { transform: scale(1, 1); }
+  to { transform: scale(1.03, 0.97); }
+}
+@keyframes companion-dance {
+  0%, 100% { transform: rotate(-7deg) translateX(-3%); }
+  50% { transform: rotate(7deg) translateX(3%); }
+}
+@keyframes companion-jump {
+  from { transform: translateY(0); }
+  to { transform: translateY(-8%); }
+}
+@keyframes companion-beat {
+  0%, 100% { transform: scale(1); }
+  30% { transform: scale(1.08); }
+}
+@keyframes companion-pop {
+  from { transform: scale(0.7); }
+  to { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .companion-face,
+  .companion-face span {
+    animation: none !important;
+  }
+}
+.companion-line {
+  margin: 0;
+  min-height: 1.4em;
+  font-size: clamp(18px, 4.6vw, 26px);
+  color: rgba(244, 247, 255, 0.8);
+  text-align: center;
+}
+.companion-caption {
+  margin: 0;
+  max-width: 34ch;
+  max-height: 22vh;
+  overflow: hidden;
+  font-size: clamp(17px, 4.2vw, 22px);
+  line-height: 1.35;
+  color: rgba(244, 247, 255, 0.62);
+  text-align: center;
+}
+.companion-hangup {
+  border: 0;
+  border-radius: 999px;
+  padding: 14px 28px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+}
+.companion-more-bar {
+  position: absolute;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 22px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 16px;
+}
+.companion-sheet {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 52px);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  padding: 12px;
+  border-radius: 24px;
+  background: rgba(16, 22, 38, 0.92);
+  backdrop-filter: blur(10px);
+  animation: companion-up 0.22s ease-out;
+}
+@keyframes companion-up {
+  from { transform: translateY(20px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.companion-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: left;
+}
+.companion-button-icon {
+  font-size: 30px;
+}
+.companion-button.leave {
+  background: rgba(229, 72, 77, 0.22);
+}
+.companion-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 61;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.6);
+}
+.companion-menu-card {
+  display: grid;
+  gap: 10px;
+  width: min(92vw, 380px);
+  padding: 18px;
+  border-radius: 24px;
+  background: #121828;
+}
+.companion-menu-close {
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 18px;
+  padding: 10px;
+}

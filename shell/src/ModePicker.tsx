@@ -25,7 +25,7 @@ export function ModePicker({ current, onPick, onClose }: { current: string | nul
         <p className="muted small">{t.modesIntro}</p>
         <div className="mode-grid">
           {card(null, '🤖', t.modesAssistant, t.modesAssistantHint)}
-          {MODES.map((m) => card(m.id, m.icon, m.name[lang], m.hint[lang], m.kids))}
+          {MODES.filter((m) => !m.companion).map((m) => card(m.id, m.icon, m.name[lang], m.hint[lang], m.kids))}
         </div>
       </div>
     </div>

@@ -285,6 +285,8 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
                 // The phone's hands are doing a task: the bubble offers Stop meanwhile.
                 val on = msg.optBoolean("on")
                 main.post { if (::bubble.isInitialized) bubble.setHandsBusy(on) }
+                // The Companion: the task is done in the background, its face comes back to the front.
+                if (!on && Prefs.companionOn(this)) main.postDelayed({ openFaro() }, 600)
                 return
             }
             "car-menu" -> {
@@ -298,6 +300,11 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             }
             "notify" -> {
                 notifyOwner(msg.optString("kind"), msg.optString("body"))
+                return
+            }
+            "face" -> {
+                // The call's voice changed its face: the Companion screen shows it.
+                FaroWebActivity.face(msg.optString("expression"))
                 return
             }
             "voice" -> {
@@ -463,7 +470,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             else if (greetingSpoken && !state.startsWith("💭") && !state.startsWith("⚙️")) openAfterGreeting()
         }
         // Faro itself shows the call on screen: no pill on top of it.
-        if (FaroWebActivity.onScreen || onHomeWithWidget()) bubble.remove() else bubble.show(state, line, conversation.active)
+        if (FaroWebActivity.onScreen || onHomeWithWidget() || Prefs.companionOn(this)) bubble.remove() else bubble.show(state, line, conversation.active)
         main.removeCallbacks(idle)
         // Outside a call the bubble goes by itself soon (it also has its ✕).
         if (!conversation.active) main.postDelayed(idle, 15_000L)

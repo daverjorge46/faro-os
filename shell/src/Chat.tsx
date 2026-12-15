@@ -1,3 +1,4 @@
+import { Companion } from './Companion.tsx';
 import { useTranslated } from './translate.ts';
 import { Icon } from './Icons.tsx';
 import { useUpdatesAvailable } from './UpdateAll.tsx';
@@ -14,7 +15,7 @@ import { splitMedia } from './chat-files.ts';
 import { AgentSheet } from './AgentSheet.tsx';
 import { LiveBrowser } from './LiveBrowser.tsx';
 import { Orb } from './Orb.tsx';
-import { CarMode } from './CarMode.tsx';
+import { CarMode, type CarCall } from './CarMode.tsx';
 import { SimpleMode } from './SimpleMode.tsx';
 import { ModePicker } from './ModePicker.tsx';
 import { modeById, modeMemoryPath, modeOfSession, modeOpening, modeSession } from './modes.ts';
@@ -518,6 +519,25 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       return false;
     }
   });
+  // The Companion (the agent's animated face, full screen): opened from the simple view, or Faro opens in it.
+  const [companion, setCompanionState] = useState(() => {
+    try {
+      return new URLSearchParams(location.search).get('companion') === '1' || currentPrefs().startView === 'companion' || localStorage.getItem('faro.companion') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const setCompanion = (on: boolean) => {
+    setCompanionState(on);
+    try {
+      // Remembered on this device until it is left: Faro reopening (after a task) finds it again.
+      if (on) localStorage.setItem('faro.companion', '1');
+      else localStorage.removeItem('faro.companion');
+    } catch {
+      /* private mode */
+    }
+    if (!on && currentPrefs().startView === 'companion') setPrefs({ startView: 'simple' });
+  };
   useEffect(() => {
     // The old way of remembering it (before the setting): moved into the setting once.
     try {
@@ -1915,6 +1935,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             reading={!!lastAnswer && listening === lastAnswer.id}
             onRead={() => lastAnswer && listenTo(lastAnswer.id, plainForVoice(lastAnswer.text))}
             onExit={() => setSimple(false)}
+            onCompanion={() => setCompanion(true)}
             dark={darkNow}
             onTheme={() => {
               setPrefs({ theme: darkNow ? 'light' : 'dark' });
@@ -1923,7 +1944,20 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           />
         );
       })()}
-      {(simple || car) && (asks.length > 0 || approvals.length > 0) && (
+      {companion && (
+        <Companion
+          agent={agent}
+          call={(nativeCall
+            ? (['listening', 'thinking', 'speaking'].includes(appCall) ? appCall : appCall === 'off' ? 'off' : 'thinking')
+            : voice === 'off' ? 'off' : voice === 'waiting' ? 'thinking' : voice) as CarCall}
+          muted={nativeCall ? appMuted : muted}
+          answer={withoutVoiceTags(chat.run?.text || [...chat.messages].reverse().find((m) => m.role === 'assistant')?.text || '')}
+          onCall={() => (nativeCall ? toggleAppCall() : voice === 'off' ? startCall() : endVoice())}
+          onSay={(text) => send(text)}
+          onExit={() => setCompanion(false)}
+        />
+      )}
+      {(simple || car || companion) && (asks.length > 0 || approvals.length > 0) && (
         // The simple and car views cover the chat, where these cards live: they come over
         // everything there, or the agent waits for an answer nobody can see.
         <div className="requests-over" role="alertdialog" aria-modal="true" aria-label={fill(t.requestsOverTitle, { agent })}>

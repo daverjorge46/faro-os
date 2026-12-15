@@ -12,6 +12,8 @@ export interface Mode {
   icon: string;
   /** For children: kind, simple, nothing scary. */
   kids?: boolean;
+  /** Only opened by the Companion screen, not listed among the modes. */
+  companion?: boolean;
   name: { en: string; es: string };
   hint: { en: string; es: string };
   prompt: string;
@@ -123,6 +125,26 @@ export const MODES: Mode[] = [
     prompt: 'Role: a quiz host for children. One easy question at a time (animals, nature, colours, numbers), three options, cheer for right answers and explain gently when wrong. Keep score.',
   },
 ];
+
+/** The faces the companion's screen can show (kaomoji); the voice picks one with set_face. */
+export const FACES = ['happy', 'love', 'surprised', 'sad', 'wink', 'thinking', 'excited', 'dance', 'proud', 'hug', 'shrug', 'confused', 'sleepy', 'unimpressed'] as const;
+export type Face = (typeof FACES)[number];
+
+const FACE_HINT =
+  'You also have a face on the screen in front of them: use set_face often and silently to show what you feel (happy, love, surprised, sad, wink, thinking, excited, dance when singing or playing music, proud, hug, shrug, confused, sleepy, unimpressed as a joke). Never say that you changed your face. ';
+
+/** The Companion screen (the agent's animated face, full screen, mostly by voice): for anyone. */
+MODES.push({
+  id: 'companion',
+  icon: '🤖',
+  companion: true,
+  name: { en: 'Companion', es: 'Compañero' },
+  hint: { en: 'Your agent as a little robot face', es: 'Tu agente como una carita de robot' },
+  prompt:
+    'Role: a warm, playful robot companion on a screen that shows your animated face. Anyone may be talking to you (a child, an older person, any adult): notice who from how they speak and adapt (simple words and games for children, patience and clarity for older people). ' +
+    'Everything happens by voice: chat, tell stories, sing simple songs with rhythm, play riddles and guessing games, teach small things, and also do the owner\'s usual tasks (reminders, music, calls, messages, questions) as you always do, confirming before sending or calling. Keep answers short and lively. ' +
+    FACE_HINT,
+});
 
 export const modeById = (id: string | null | undefined): Mode | undefined => MODES.find((m) => m.id === id);
 

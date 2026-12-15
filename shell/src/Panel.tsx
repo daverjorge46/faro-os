@@ -283,6 +283,7 @@ function Appearance() {
           <option value="normal">{t.prefStartNormal}</option>
           <option value="simple">{t.prefStartSimple}</option>
           <option value="car">{t.prefStartCar}</option>
+          <option value="companion">{t.compTitle}</option>
         </select>
       </label>
       <p className="muted small">{t.prefNote}</p>

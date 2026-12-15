@@ -47,6 +47,8 @@ object Prefs {
         val key = of(c).getString("call-target", null)
         val ask = of(c).getString("call-ask", null)
         if (key != null || ask != null) of(c).edit().remove("call-target").remove("call-ask").apply()
+        // With the Companion open, a call with no chosen conversation (the wake phrase, a tap) goes to it.
+        if (key == null && companionOn(c)) return "faro-mode-companion" to ask
         return key to ask
     }
     /** In a call, the phone turns what the owner says into text itself (else the server does). */
@@ -58,6 +60,9 @@ object Prefs {
     /** Faro's simple view is on (it says so from the screen): the wake phrase listens meanwhile. */
     fun simpleOn(c: Context): Boolean = of(c).getBoolean("simple-on", false)
     fun setSimpleOn(c: Context, on: Boolean) = of(c).edit().putBoolean("simple-on", on).apply()
+    /** The Companion (the agent's face, full screen) is open: calls go to it, with no bubble. */
+    fun companionOn(c: Context): Boolean = of(c).getBoolean("companion-on", false)
+    fun setCompanionOn(c: Context, on: Boolean) = of(c).edit().putBoolean("companion-on", on).apply()
     /** The wake phrase ("hey Norton") listens in the simple view, unless the owner turned it off. */
     fun wakeOn(c: Context): Boolean = of(c).getBoolean("wake-on", true)
     fun setWakeOn(c: Context, on: Boolean) = of(c).edit().putBoolean("wake-on", on).apply()

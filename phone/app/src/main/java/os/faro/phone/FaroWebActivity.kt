@@ -542,6 +542,44 @@ class FaroWebActivity : Activity() {
             runOnUiThread { startNativeCall() }
         }
 
+        /** The Companion screen: the call goes to its own conversation (children's or older people's), with an optional first request. */
+        @JavascriptInterface
+        fun startCallIn(session: String, ask: String) {
+            if (!fromFaro()) return
+            if (!Regex("^faro-mode-[a-z-]{2,40}$").matches(session)) return
+            Prefs.setCallTarget(this@FaroWebActivity, session, null, ask.trim().take(800).ifEmpty { null })
+            runOnUiThread { startNativeCall() }
+        }
+
+        /** The Companion screen is open (or closed): calls go to it, and no bubble covers anything. */
+        @JavascriptInterface
+        fun companion(on: Boolean) {
+            if (!fromFaro()) return
+            Prefs.setCompanionOn(this@FaroWebActivity, on)
+            Prefs.setSimpleOn(this@FaroWebActivity, on)
+            runOnUiThread { WakeService.sync(this@FaroWebActivity) }
+        }
+
+        /** The Companion screen fills the whole screen: the phone's own bars hide while it is open. */
+        @JavascriptInterface
+        fun immersive(on: Boolean) {
+            if (!fromFaro()) return
+            runOnUiThread {
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    val bars = android.view.WindowInsets.Type.systemBars()
+                    window.insetsController?.let {
+                        if (on) {
+                            it.hide(bars)
+                            it.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                        } else it.show(bars)
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    window.decorView.systemUiVisibility = if (on) (android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION) else 0
+                }
+            }
+        }
+
         @JavascriptInterface
         fun endCall() {
             if (!fromFaro()) return
@@ -738,6 +776,15 @@ class FaroWebActivity : Activity() {
 
         @Volatile
         private var shown: FaroWebActivity? = null
+
+        /** The call's voice chose a face (happy, love…): the Companion screen shows it. */
+        fun face(expression: String) {
+            if (!Regex("^[a-z]{2,20}$").matches(expression)) return
+            val activity = shown ?: return
+            activity.runOnUiThread {
+                if (activity::web.isInitialized) activity.web.evaluateJavascript("window.dispatchEvent(new CustomEvent('faro:face',{detail:'$expression'}))", null)
+            }
+        }
 
         /** The phone started or stopped ringing: Faro's page (the simple view) looks again. */
         fun ringingChanged() {

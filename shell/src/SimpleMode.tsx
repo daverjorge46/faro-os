@@ -62,6 +62,7 @@ export function SimpleMode({
   dark,
   onTheme,
   onExit,
+  onCompanion,
 }: {
   agent: string;
   avatar: string;
@@ -82,6 +83,8 @@ export function SimpleMode({
   dark?: boolean;
   onTheme?: () => void;
   onExit: () => void;
+  /** Opens the Companion (the agent's animated face, full screen). */
+  onCompanion?: () => void;
 }) {
   const app = (window as unknown as { FaroPhone?: PhoneApp }).FaroPhone;
   // The screen stays on while this view is open.
@@ -245,6 +248,11 @@ export function SimpleMode({
         {onTheme && (
           <button type="button" className="simple-theme" onClick={() => { feel(); onTheme(); }} aria-label={dark ? t.themeToDay : t.themeToNight} title={dark ? t.themeToDay : t.themeToNight}>
             <Icon name={dark ? 'sun' : 'moon'} size={22} />
+          </button>
+        )}
+        {onCompanion && (
+          <button type="button" className="simple-theme simple-companion" onClick={() => { feel(); onCompanion(); }} aria-label={t.compOpen} title={t.compOpen}>
+            <span aria-hidden="true">(◕‿◕)</span>
           </button>
         )}
       </div>
