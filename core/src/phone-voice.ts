@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
 import { DEFAULT_LIVE_VOICE, GeminiLive, pickLiveModel, type LiveTool } from './gemini-live.ts';
-import { MODES, faceFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession } from './modes.ts';
+import { MODES, SHOW_COLORS, SHOW_THINGS, faceFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
 import type { Config } from './config.ts';
@@ -579,7 +579,8 @@ export class PhoneVoice {
       const voice = process.env.FARO_LIVE_VOICE || this.liveVoice();
       rt.voice = voice;
       const live = new GeminiLive(
-        { key, model, voice, instructions, tools: LIVE_TOOLS, inputRate: PHONE_RATE },
+        // The show tool only where its screen is: the Companion.
+        { key, model, voice, instructions, tools: modeOfSession(key)?.companion ? LIVE_TOOLS : LIVE_TOOLS.filter((tool) => tool.name !== 'show'), inputRate: PHONE_RATE },
         {
           ready: () => {
             if (this.rt !== rt) return;
@@ -1069,6 +1070,22 @@ export class PhoneVoice {
       const result = (await this.phones.command(this.rt?.phoneId, app, { to, text: message, send: text('send') === 'true' }, 45_000)) as Raw;
       return result?.sent === true ? this.finishAfter(JSON.stringify(result)) : JSON.stringify(result);
     }
+    if (name === 'show') {
+      const rt = this.rt;
+      if (!rt) return 'no call';
+      const thing = text('thing').toLowerCase();
+      if (!(SHOW_THINGS as readonly string[]).includes(thing)) return `unknown thing; one of: ${SHOW_THINGS.join(', ')}`;
+      const color = text('color').toLowerCase();
+      const count = Math.max(1, Math.min(10, Number.parseInt(text('count'), 10) || 1));
+      this.phones.toPhone(rt.phoneId, {
+        type: 'show',
+        thing,
+        color: (SHOW_COLORS as readonly string[]).includes(color) ? color : '',
+        text: text('text').slice(0, 12),
+        count,
+      });
+      return 'shown';
+    }
     if (name === 'stop_task') return this.stopAll();
     if (name === 'go_standby') {
       this.logCall('standby asked by the voice');
@@ -1415,6 +1432,18 @@ const LIVE_TOOLS: LiveTool[] = [
       send: '"true" to send it now (only after the owner said yes to exactly this), "false" to leave it written for them.',
     },
     required: ['to', 'text'],
+  },
+  {
+    name: 'show',
+    description:
+      'Shows something on the Companion screen, in its glowing style, for about ten seconds: a face (happy, sad, angry, scared, shy, silly, calm, crying, love, surprised…), an animal, a thing, a shape, a colour, or a letter, number or short word. Call it at once when they ask to see something, and say what it is.',
+    parameters: {
+      thing: `One of: ${SHOW_THINGS.join(', ')}. For a colour alone use color; for text use letter, number or word with text.`,
+      color: `Optional: ${SHOW_COLORS.join(', ')}.`,
+      count: 'Optional: how many (1 to 10), e.g. 3 for "three stars".',
+      text: 'For letter, number or word: what to show (up to 12 characters).',
+    },
+    required: ['thing'],
   },
   {
     name: 'stop_task',

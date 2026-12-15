@@ -785,6 +785,19 @@ class FaroWebActivity : Activity() {
         @Volatile
         private var shown: FaroWebActivity? = null
 
+        /** The call's voice shows something on the Companion screen (only these fields, quoted as JSON). */
+        fun show(msg: org.json.JSONObject) {
+            val clean = org.json.JSONObject()
+                .put("thing", msg.optString("thing").take(20))
+                .put("color", msg.optString("color").take(12))
+                .put("text", msg.optString("text").take(12))
+                .put("count", msg.optInt("count", 1))
+            val activity = shown ?: return
+            activity.runOnUiThread {
+                if (activity::web.isInitialized) activity.web.evaluateJavascript("window.dispatchEvent(new CustomEvent('faro:show',{detail:JSON.parse(${org.json.JSONObject.quote(clean.toString())})}))", null)
+            }
+        }
+
         /** The call's voice chose a face (happy, love…): the Companion screen shows it. */
         fun face(expression: String) {
             if (!Regex("^[a-z]{2,20}$").matches(expression)) return

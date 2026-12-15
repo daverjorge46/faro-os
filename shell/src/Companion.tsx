@@ -1,3 +1,4 @@
+import { type ShowSpec, type Shown, showsIn, shownFor } from './companion-shows.ts';
 import { prefs } from './prefs.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type React from 'react';
@@ -21,14 +22,8 @@ interface PhoneApp {
  * phone's own animation shows them in turn (only their opacity changes, on the face's own layer):
  * no timers and no redrawing, so the face is lively without slowing the voice down.
  */
-interface Face {
-  frames: string[];
-  /** Seconds each frame stays (the whole loop is frames × this). */
-  beat: number;
-  /** The face's movement (a CSS class): calm float, bob while talking, sway, bounce, beat. */
-  move: 'float' | 'bob' | 'sway' | 'bounce' | 'beat' | 'still' | 'lean';
-  glow: string;
-}
+/** Frames shown in turn, seconds per frame, the face's movement (a CSS class), its glow (and ink). */
+type Face = Shown;
 const R = '(◔‿◔)';
 const FACES: Record<string, Face> = {
   // At rest: looks around, blinks now and then.
@@ -57,6 +52,14 @@ const FACES: Record<string, Face> = {
   unimpressed: { frames: ['ಠ_ಠ', 'ಠ_ಠ', 'ಠ‿ಠ'], beat: 0.6, move: 'still', glow: '#ff9d7a' },
   sleepy: { frames: ['(–‿–) z', '(–‿–) zZ', '(–‿–) zZz'], beat: 0.9, move: 'float', glow: '#6c7894' },
   tickle: { frames: ['(≧▽≦)', '(✷‿✷)'], beat: 0.18, move: 'bounce', glow: '#ffd36e' },
+  // Asked for ("put a sad face"), also for practising feelings.
+  sad: { frames: ['(︶︹︶)', '(︶︹︶)', '(–︹–)'], beat: 0.9, move: 'still', glow: '#6f9cff' },
+  crying: { frames: ['(╥﹏╥)', '(T_T)'], beat: 0.6, move: 'still', glow: '#6fb8ff' },
+  angry: { frames: ['(╬ಠ益ಠ)', '(ಠ益ಠ╬)'], beat: 0.35, move: 'bob', glow: '#ff5c5c' },
+  scared: { frames: ['(°ロ°)', '(⊙_⊙;)'], beat: 0.25, move: 'bob', glow: '#b9a6ff' },
+  shy: { frames: ['(⁄ ⁄•⁄ω⁄•⁄ ⁄)', '(⁄ ⁄–⁄ω⁄–⁄ ⁄)'], beat: 0.7, move: 'lean', glow: '#ff9ec7' },
+  silly: { frames: ['(◔ڡ◔)', '(◕ڡ◔)', '(◔ڡ◕)'], beat: 0.35, move: 'sway', glow: '#ffd36e' },
+  calm: { frames: ['(︶‿︶)', '(︶‿︶)', '(–‿–)'], beat: 1.2, move: 'float', glow: '#8fe3d0' },
 };
 
 interface Button {
@@ -72,6 +75,8 @@ const buttons = (): Button[] => [
   { icon: '🔤', label: t.compLearn, say: t.compLearnSay },
   { icon: '📅', label: t.compToday, say: t.compTodaySay },
   { icon: '🎧', label: t.compMusic, say: t.compMusicSay },
+  { icon: '🎨', label: t.compShapes, say: t.compShapesSay },
+  { icon: '🐾', label: t.compAnimals, say: t.compAnimalsSay },
 ];
 
 /** The part of the day, for the background's colours (the phone also gives the weather). */
@@ -89,10 +94,11 @@ const WEATHER_TINT: Record<string, string> = { rain: '#3a4656', storm: '#2a2f3c'
 const FONT = "'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Kannada', 'Segoe UI Symbol', system-ui, sans-serif";
 let ruler: CanvasRenderingContext2D | null = null;
 /** How wide a face is at 100px: measured once per face, so it always fits on the screen. */
-const widthAt100 = (text: string) => {
+const MONO = "'Noto Sans Mono', 'DejaVu Sans Mono', ui-monospace, monospace";
+const widthAt100 = (text: string, mono = false) => {
   ruler ??= document.createElement('canvas').getContext('2d');
   if (!ruler) return text.length * 60;
-  ruler.font = `100px ${FONT}`;
+  ruler.font = `100px ${mono ? MONO : FONT}`;
   return ruler.measureText(text).width || text.length * 60;
 };
 
@@ -179,6 +185,34 @@ export function Companion({
     };
   }, []);
 
+  // Something asked to be seen (a cat, three red stars, the letter A, a sad face), for a while:
+  // from the call's voice (faro:show) or from a [[show …]] mark in a written answer.
+  const [shownSpec, setShownSpec] = useState<ShowSpec | null>(null);
+  const showTimer = useRef(0);
+  const showNow = (spec: ShowSpec | null) => {
+    if (!spec || !shownFor(spec, FACES)) return;
+    window.clearTimeout(showTimer.current);
+    setShownSpec(spec);
+    showTimer.current = window.setTimeout(() => setShownSpec(null), spec.count || spec.text ? 14_000 : 10_000);
+  };
+  useEffect(() => {
+    const onShow = (e: Event) => {
+      const d = (e as CustomEvent).detail as Partial<ShowSpec> | undefined;
+      if (d && typeof d.thing === 'string') showNow({ thing: d.thing, color: d.color || undefined, text: d.text || undefined, count: Number(d.count) || 1 });
+    };
+    window.addEventListener('faro:show', onShow);
+    return () => {
+      window.removeEventListener('faro:show', onShow);
+      window.clearTimeout(showTimer.current);
+    };
+  }, []);
+  const written = showsIn(answer ?? '');
+  const writtenKey = written.spec ? JSON.stringify(written.spec) : '';
+  useEffect(() => {
+    if (written.spec) showNow(written.spec);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [writtenKey]);
+
   // Nobody has talked to it for two minutes: it falls asleep (a tap wakes it up).
   const [asleep, setAsleep] = useState(false);
   const [lastActive, setLastActive] = useState(Date.now());
@@ -193,7 +227,9 @@ export function Companion({
 
   const resting = call === 'off' ? (working ? 'working' : asleep ? 'sleeping' : 'rest') : muted ? 'muted' : call === 'speaking' ? 'talking' : working && call !== 'listening' ? 'working' : call;
   const face = feeling || resting;
-  const look: Face = FACES[face] ?? (FACES.rest as Face);
+  const shownLook = shownSpec ? shownFor(shownSpec, FACES) : null;
+  const look: Face = shownLook ?? FACES[face] ?? (FACES.rest as Face);
+  const lookKey = shownSpec ? `show-${JSON.stringify(shownSpec)}` : face;
 
   // The face's size: as big as the resting face fits (70% of the width, a third of the height),
   // and smaller only for a wider face, so every face stays whole on the screen.
@@ -213,9 +249,14 @@ export function Companion({
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
-  const widest = Math.max(...look.frames.map(widthAt100));
+  const lines = Math.max(...look.frames.map((f) => f.split('\n').length));
+  const art = !!look.art || lines > 1;
+  const widest = Math.max(...look.frames.flatMap((f) => f.split('\n')).map((line) => widthAt100(line, art)));
   const base = Math.min((room.w * 0.7 * 100) / widthAt100(R), room.h * 0.34);
-  const size = Math.max(28, Math.min(base, (room.w * 0.86 * 100) / widest));
+  // What is shown fills more of the screen (one big star, a little cat of several lines).
+  const size = shownLook
+    ? Math.max(28, Math.min((room.w * 0.82 * 100) / widest, (room.h * 0.58) / (lines * 1.15)))
+    : Math.max(28, Math.min(base, (room.w * 0.86 * 100) / widest));
 
   const touch = () => navigator.vibrate?.(30);
   // Talking first, then saying: sent once the call has started (outside Faro Phone).
@@ -266,7 +307,7 @@ export function Companion({
     return () => window.clearTimeout(timer);
   }, [leaving]);
 
-  const caption = readable(answer);
+  const caption = readable(written.text);
   const glow = look.glow;
   const line =
     call === 'off'
@@ -289,10 +330,16 @@ export function Companion({
         </div>
       )}
       <div className="companion-stage" ref={stage}>
-      <button type="button" className={`companion-face move-${look.move}`} onClick={tapFace} aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent} style={{ fontSize: `${Math.round(size)}px` }}>
+      <button
+        type="button"
+        className={`companion-face move-${look.move}${art ? ' art' : ''}`}
+        onClick={tapFace}
+        aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent}
+        style={{ fontSize: `${Math.round(size)}px`, ...(look.ink ? { color: look.ink } : {}) }}
+      >
         {look.frames.map((frame, i, all) => (
           <span
-            key={`${face}-${i}`}
+            key={`${lookKey}-${i}`}
             className={all.length > 1 ? `face-frame n${all.length}` : 'face-frame'}
             aria-hidden="true"
             // Frame i shows during the i-th beat of the loop.

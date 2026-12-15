@@ -303,6 +303,11 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
                 notifyOwner(msg.optString("kind"), msg.optString("body"))
                 return
             }
+            "show" -> {
+                // Something asked to be seen (a cat, a red star, the letter A): the Companion shows it.
+                FaroWebActivity.show(msg)
+                return
+            }
             "face" -> {
                 // The call's voice changed its face: the Companion screen shows it.
                 FaroWebActivity.face(msg.optString("expression"))

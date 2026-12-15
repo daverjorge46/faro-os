@@ -127,7 +127,7 @@ export const MODES: Mode[] = [
 ];
 
 /** The faces the Companion's screen can show (kaomoji, drawn by Faro's screen). */
-export const FACES = ['happy', 'love', 'amazed', 'surprised', 'wink', 'excited', 'dance', 'proud', 'hug', 'shrug', 'confused', 'cheer', 'thinking', 'unimpressed', 'sleepy'] as const;
+export const FACES = ['happy', 'love', 'amazed', 'surprised', 'wink', 'excited', 'dance', 'proud', 'hug', 'shrug', 'confused', 'cheer', 'thinking', 'unimpressed', 'sleepy', 'sad', 'angry', 'scared', 'shy', 'silly', 'calm', 'crying'] as const;
 export type Face = (typeof FACES)[number];
 
 /** What the voice says, read for a feeling: the Companion's face follows it at no cost (no tool call). */
@@ -145,12 +145,30 @@ const FACE_WORDS: Array<[Face, RegExp]> = [
   ['thinking', /(?<!\p{L})(hmm+|mmm+|déjame pensar|let me think|veamos)(?!\p{L})/iu],
   ['wink', /(?<!\p{L})(secreto|secret|just kidding|es broma)(?!\p{L})/iu],
   ['sleepy', /(?<!\p{L})(buenas noches|good night|a dormir|sleep tight|dulces sueños)(?!\p{L})/iu],
+  ['sad', /(?<!\p{L})(qué pena|que pena|lo siento mucho|so sorry|qué triste|que triste)(?!\p{L})/iu],
+  ['calm', /(?<!\p{L})(respira|breathe|tranquil[oa]|calma|relax)(?!\p{L})/iu],
   ['excited', /!{2,}|(?<!\p{L})(vamos|let's go|yay|hurra)(?!\p{L})/iu],
 ];
 export const faceFor = (text: string): Face | null => FACE_WORDS.find(([, words]) => words.test(text))?.[0] ?? null;
 
+/**
+ * What the Companion's screen can show when asked (drawn in its own glowing style): feelings,
+ * animals, things, shapes, colours, and a letter, a number or a short word. The shell draws them.
+ */
+export const SHOW_THINGS = [
+  ...FACES,
+  'cat', 'dog', 'bear', 'rabbit', 'mouse', 'pig', 'cow', 'fish', 'bird', 'owl', 'frog', 'monkey', 'butterfly',
+  'sun', 'moon', 'cloud', 'rain', 'snow', 'flower', 'tree', 'house', 'music', 'ball',
+  'circle', 'square', 'triangle', 'star', 'heart', 'diamond',
+  'color', 'letter', 'number', 'word',
+] as const;
+export const SHOW_COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'white', 'brown', 'black', 'gray'] as const;
+
 const FACE_HINT =
-  'You have a face on the screen in front of them that follows what you say: laugh, sing, say wow, hmm or bravo naturally and it reacts. Never mention the face. ';
+  'You have a face on the screen in front of them that follows what you say: laugh, sing, say wow, hmm or bravo naturally and it reacts. Never mention the face unless they ask to see something. ' +
+  'When they ask to see something (a face such as sad or happy, an animal, a thing, a shape, a colour, a letter, a number or a word, also "three red stars"), show it on the screen at once and say what it is: ' +
+  'in a call with the show tool; in a written reply by adding [[show thing colour count]] on its own, e.g. [[show cat]], [[show star yellow 3]], [[show letter A]], [[show word hola]]. ' +
+  'It is good for practising with children (also autistic children) and older people: show one thing at a time, name it, ask about it (what is it, what colour, how many), wait, and praise gently. Calm pace, no surprises. ';
 
 /** The Companion screen (the agent's animated face, full screen, mostly by voice): for anyone. */
 MODES.push({

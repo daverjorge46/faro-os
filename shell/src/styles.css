@@ -7372,6 +7372,13 @@ button.chat-title {
   text-shadow: 0 0 26px var(--glow);
   will-change: transform;
 }
+/* Something shown that is drawn in several lines (a little cat, a tree): kept as drawn. */
+.companion-face.art {
+  font-family: 'Noto Sans Mono', 'DejaVu Sans Mono', ui-monospace, monospace;
+  white-space: pre;
+  line-height: 1.05;
+  text-align: left;
+}
 .companion-face > span {
   grid-area: 1 / 1;
   justify-self: center;
