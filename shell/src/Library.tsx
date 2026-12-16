@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react';
+import { fileLink } from './file-link.ts';
 import { isText, kindOf, mediaKind, nameOf } from './chat-files.ts';
 import { FileSourceContext } from './ChatFiles.tsx';
 import { fill, t, lang, errorText } from './i18n.ts';
@@ -46,9 +47,8 @@ function Thumb({ entry, onOpen, selecting, selected, onHold }: { entry: Entry; o
   useEffect(() => {
     if (kind !== 'image' || !source) return;
     let live = true;
-    source
-      .request<{ url?: string }>('sessions.files.download', { sessionKey: source.sessionKey(), path: entry.path })
-      .then((file) => live && file.url && setUrl(file.url))
+    fileLink(source, entry.path)
+      .then((link) => live && setUrl(link))
       .catch(() => undefined);
     return () => {
       live = false;
@@ -190,7 +190,7 @@ export function Library({ agent }: { agent: string }) {
         : undefined,
       name: entry.name,
       mime: isText(entry.path) ? 'text/plain' : '',
-      url: () => source.request<{ url: string }>('sessions.files.download', { sessionKey: source.sessionKey(), path: entry.path }).then((file) => file.url),
+      url: () => fileLink(source, entry.path),
     });
   };
   const crumbs = path ? path.split('/') : [];

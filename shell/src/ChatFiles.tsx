@@ -3,6 +3,7 @@ import { kindOf, nameOf } from './chat-files.ts';
 import type { Media } from './chat-state.ts';
 import { t } from './i18n.ts';
 import { ViewerContext } from './Viewer.tsx';
+import { fileLink } from './file-link.ts';
 
 /** How a file card reaches the engine: the chat's own live channel and conversation. */
 export interface FileSource {
@@ -11,11 +12,6 @@ export interface FileSource {
 }
 
 export const FileSourceContext = createContext<FileSource | null>(null);
-
-interface Download {
-  url: string;
-  filename?: string;
-}
 
 /**
  * One file the agent made, shown where it is mentioned: pictures, sound and
@@ -33,9 +29,7 @@ function FileCard({ path }: { path: string }) {
 
   const fetchUrl = useCallback(async (): Promise<string> => {
     if (!source) throw new Error('offline');
-    const file = await source.request<Download>('sessions.files.download', { sessionKey: source.sessionKey(), path });
-    if (!file.url) throw new Error('no link');
-    return file.url;
+    return fileLink(source, path);
   }, [source, path]);
 
   useEffect(() => {
