@@ -25,7 +25,7 @@ export function lacksBody(content: string): boolean {
 }
 
 /** Reads `- Label: value` lines, the way the engine reads IDENTITY.md. */
-function identityValue(content: string, label: string): string {
+export function identityValue(content: string, label: string): string {
   for (const match of content.matchAll(new RegExp(`^\\s*[-*]\\s*\\*{0,2}${label}:?\\*{0,2}:?\\s*(.+)$`, 'gim'))) {
     const value = match[1]?.trim() ?? '';
     if (value && !/^[_(]/.test(value)) return value;

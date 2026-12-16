@@ -3,12 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { saveNames } from './api.ts';
 import { ConnectAI } from './ConnectAI.tsx';
 import type { SystemState } from './api.ts';
-import { fill, lang, languageChoice, setLanguageChoice, t, errorText } from './i18n.ts';
+import { fill, lang, languageChoice, setLanguageChoice, t, errorText, toneTextsAll } from './i18n.ts';
 import type { LanguageChoice } from './i18n.ts';
 import { Orb } from './Orb.tsx';
 import { prefs, setPrefs } from './prefs.ts';
-import { withBlock } from './setup-block.ts';
-import { FARO_SOUL, identityFile, lacksBody } from './agent-files.ts';
+import { previousAnswers, withBlock } from './setup-block.ts';
+import { FARO_SOUL, identityFile, identityValue, lacksBody } from './agent-files.ts';
 import { FaroPhoneCard } from './FaroPhone.tsx';
 import type { Theme } from './prefs.ts';
 
@@ -79,6 +79,25 @@ export function Setup({
   const index = STEPS.indexOf(step);
 
   useEffect(() => sessionStorage.setItem(PROGRESS, step), [step]);
+  // Run again from the menu: start from what was saved (to correct it), not from blank.
+  const preloaded = useRef(false);
+  useEffect(() => {
+    if (preloaded.current) return;
+    preloaded.current = true;
+    const read = (name: string) =>
+      request<{ file?: { content?: string } }>('agents.files.get', { agentId, name })
+        .then((r) => r.file?.content ?? '')
+        .catch(() => '');
+    void Promise.all([read('SOUL.md'), read('USER.md'), read('IDENTITY.md')]).then(([soul, user, identity]) => {
+      const before = previousAnswers({ soul, user }, toneTextsAll);
+      const savedEmoji = identityValue(identity, 'Emoji');
+      // Only fill what the owner has not started typing in the meantime.
+      if (before.tone) setTone(before.tone as Tone);
+      if (before.callMe) setCallMe((now) => now || before.callMe);
+      if (before.about) setAbout((now) => now || before.about);
+      if (savedEmoji) setEmoji((now) => now || savedEmoji);
+    });
+  }, [agentId, request]);
   useEffect(() => {
     const keep = (event: Event) => {
       event.preventDefault();

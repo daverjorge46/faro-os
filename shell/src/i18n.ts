@@ -1853,6 +1853,8 @@ function resolve(choice: LanguageChoice): Language {
 
 export const lang: Language = resolve(languageChoice());
 export const t = lang === 'es' ? es : en;
+/** The tone texts in both languages (reading back answers given in the other one). */
+export const toneTextsAll = [en.setupToneText, es.setupToneText];
 
 export function fill(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
