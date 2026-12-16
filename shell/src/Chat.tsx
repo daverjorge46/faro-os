@@ -1,4 +1,5 @@
 import { Companion } from './Companion.tsx';
+import { aiLimit, providerOf } from './ai-limit.ts';
 import { useTranslated } from './translate.ts';
 import { Icon } from './Icons.tsx';
 import { useUpdatesAvailable } from './UpdateAll.tsx';
@@ -694,6 +695,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const [profile, setProfile] = useState(false);
   /** The agent has no AI account to think with yet. */
   const [brainless, setBrainless] = useState(false);
+  /** A reply that has shown nothing for a long while (the engine retrying a refusing AI account). */
+  const [slow, setSlow] = useState(false);
   // The installed app wears the agent's picture: redrawn whenever the picture changes.
   const iconFor = useRef('');
   useEffect(() => {
@@ -1502,6 +1505,15 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // What other AIs answered is kept beside the conversation and shown in its place in time.
   const shown = aside.length ? [...chat.messages, ...aside].sort((a, b) => a.at - b.at) : chat.messages;
   const lastAnswerId = [...chat.messages].reverse().find((m) => m.role === 'assistant')?.id;
+  // The AI account refused (out of requests, or overloaded): say what is going on and what to do.
+  const limited = chat.run ? null : aiLimit(chat.messages.find((m) => m.id === lastAnswerId)?.text);
+  const quietRun = chat.run && !chat.run.text && chat.run.tools.length === 0 ? chat.run.runId : '';
+  useEffect(() => {
+    setSlow(false);
+    if (!quietRun) return;
+    const timer = window.setTimeout(() => setSlow(true), 45_000);
+    return () => window.clearTimeout(timer);
+  }, [quietRun]);
   // In the simple view and the Companion, a finished answer with something to look at (a picture,
   // a document, a link) opens over them, so the person sees it instead of hunting for it.
   const [resultId, setResultId] = useState<string | null>(null);
@@ -1703,6 +1715,21 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       <div className="chat-requests">
         <Requests asks={asks} approvals={approvals} request={fileSource.request} onDone={loadRequests} />
       </div>
+      {limited && !brainless && (
+        <div className="chat-brainless" role="status">
+          <span>
+            {fill(limited === 'busy' ? t.chatBusy : providerOf(session?.model) === 'google' ? t.chatLimitGemini : t.chatLimit, { agent })}
+          </span>
+          <button type="button" onClick={() => setProfile(true)}>
+            {t.chatLimitAccounts}
+          </button>
+        </div>
+      )}
+      {slow && !brainless && (
+        <div className="chat-brainless" role="status">
+          <span>{fill(t.chatSlow, { agent })}</span>
+        </div>
+      )}
       {brainless && (
         <div className="chat-brainless" role="status">
           <span>{fill(t.chatBrainless, { agent })}</span>

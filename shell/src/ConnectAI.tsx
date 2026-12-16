@@ -567,6 +567,7 @@ export function ConnectAI({
               <li>{t.connectGeminiStep3}</li>
             </ol>
           )}
+          {view.provider === 'google' && <p className="muted small connect-note">{t.connectGeminiFreeTier}</p>}
           <label className="setup-field">
             <span>{fill(t.connectKeyLabel, { provider: { openai: 'OpenAI', anthropic: 'Anthropic (Claude)', google: 'Google (Gemini)' }[view.provider] })}</span>
             <span className="profile-inline">
