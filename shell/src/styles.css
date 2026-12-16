@@ -7898,3 +7898,100 @@ button.chat-title {
   color: var(--muted);
   font-size: 1.4rem;
 }
+
+/* ── Key vault: groups by what each key is for, one card per key ─────────────────── */
+.vault {
+  display: grid;
+  gap: 22px;
+}
+.vault-group {
+  display: grid;
+  gap: 8px;
+}
+.vault-group h4 {
+  margin: 0;
+  font-size: 1.02rem;
+}
+.vault-group > p {
+  margin: 0 0 4px;
+}
+.vault-cards {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vault-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+}
+.vault-card p {
+  margin: 2px 0 0;
+}
+.vault-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.vault-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.vault-chip {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.vault-chip.ok {
+  border-color: color-mix(in srgb, var(--ok) 50%, transparent);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  color: var(--ok);
+}
+.vault-chip.missing {
+  border-color: color-mix(in srgb, var(--warning) 50%, transparent);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  color: var(--warning);
+}
+.vault-steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 22px;
+}
+.vault-steps a {
+  color: var(--brand);
+  font-weight: 600;
+}
+.vault-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+}
+.vault-paste {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.vault-model code {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+.vault-model select {
+  margin-top: 6px;
+  width: 100%;
+}
+.vault-brain {
+  justify-self: start;
+  text-decoration: none;
+}

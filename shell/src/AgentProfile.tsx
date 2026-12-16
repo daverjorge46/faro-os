@@ -44,8 +44,11 @@ export function AgentProfile({
   onOpenSheet,
   models,
   onModelsChanged,
+  startConnecting,
 }: {
   onModelsChanged?: () => void;
+  /** Opened from the key vault's "AI accounts" button: go straight to connecting. */
+  startConnecting?: boolean;
   models: Array<{ value: string; label: string }>;
   state: SystemState;
   agentId: string;
@@ -60,7 +63,7 @@ export function AgentProfile({
   const [error, setError] = useState('');
   const [prompt, setPrompt] = useState('');
   const [creating, setCreating] = useState(false);
-  const [connecting, setConnecting] = useState(false);
+  const [connecting, setConnecting] = useState(!!startConnecting);
   const picker = useRef<HTMLInputElement>(null);
   const admin = state.admin;
 

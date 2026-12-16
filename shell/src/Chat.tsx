@@ -692,7 +692,12 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // Which model answers here, how hard it thinks, and how full its context is.
   // The agent's own picture, as its identity says; the Faro orb until it has one.
   const [avatar, setAvatar] = useState('');
-  const [profile, setProfile] = useState(false);
+  // The key vault's "AI accounts" button lands here with ?ai=1: the agent's profile opens on connecting.
+  const [askedAi] = useState(() => new URLSearchParams(location.search).has('ai'));
+  const [profile, setProfile] = useState(askedAi);
+  useEffect(() => {
+    if (askedAi) history.replaceState(null, '', location.pathname);
+  }, [askedAi]);
   /** The agent has no AI account to think with yet. */
   const [brainless, setBrainless] = useState(false);
   /** A reply that has shown nothing for a long while (the engine retrying a refusing AI account). */
@@ -1573,6 +1578,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           avatar={avatar}
           models={models}
           onModelsChanged={loadModels}
+          startConnecting={askedAi}
           request={(method, params, timeoutMs) => gateway.current!.request(method, params, timeoutMs)}
           onClose={() => setProfile(false)}
           onChanged={(next) => {
