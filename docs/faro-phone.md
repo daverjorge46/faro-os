@@ -1,6 +1,6 @@
 # Faro Phone
 
-Faro Phone is the Android app of Faro OS. One app does four things:
+Faro Phone is the Android app of Faro OS (Android only: on an iPhone, Faro works as a web app added from Safari; see what each can do at [yoyo-claw.com](https://yoyo-claw.com/#devices)). One app does four things:
 
 1. **Faro itself**, full screen, exactly as in the browser (the same pages, inside the app).
 2. **A real call with the agent**: hands-free, with barge-in, that keeps going while you use other apps.

@@ -1,5 +1,7 @@
 # Faro OS as a container (YoYoClaw)
 
+This is how [YoYoClaw](https://yoyo-claw.com) runs a private Faro for each person (try it there: 7 days free, then $12/month).
+
 One container per person. The image holds only code; everything the person owns lives in one
 volume mounted at `/data`. A new version is a new image started on the same volume.
 

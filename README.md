@@ -8,6 +8,8 @@
 
 [Español](README.es.md)
 
+> **Don't want to run a server?** [**YoYoClaw**](https://yoyo-claw.com) hosts a private Faro for you, with Faro Phone for Android, ready in minutes: **7 days free, then $12/month**. Try it at [yoyo-claw.com](https://yoyo-claw.com).
+
 Faro OS turns a stock Ubuntu server into a personal, agent-first system. You open it from a phone, tablet or desktop browser (it installs as an app) and work with an agent that does what you would otherwise do at a computer: run commands, write and run code, browse and sign in to sites, install software, manage files, mail and cloud storage, and run tasks on a schedule.
 
 It is not a new Linux distribution. It is a small layer on top of Ubuntu and the [OpenClaw](https://github.com/openclaw/openclaw) agent engine that answers the question a personal agent raises once it has a whole machine: who authorizes it, with which accounts, and through which door.
