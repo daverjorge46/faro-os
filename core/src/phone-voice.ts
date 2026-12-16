@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
 import { DEFAULT_LIVE_VOICE, GeminiLive, pickLiveModel, type LiveTool } from './gemini-live.ts';
-import { MODES, SHOW_COLORS, SHOW_THINGS, faceFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession } from './modes.ts';
+import { MODES, SHOW_COLORS, SHOW_THINGS, faceFor, showMarkIn, showThingFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
 import type { Config } from './config.ts';
@@ -343,6 +343,11 @@ export class PhoneVoice {
     if (key && !sameSession(key, this.sessionKey)) return;
     if (key) this.sessionKey = key;
     const finished = payload.state === 'final' || payload.state === 'error' || payload.state === 'aborted';
+    // A [[show …]] in a written answer (also the server's own voice in a call): the Companion screen draws it.
+    if (payload.state === 'final') {
+      const mark = showMarkIn(textOf((payload.message as Raw | undefined)?.content));
+      if (mark) this.phones.toAll({ type: 'show', ...mark });
+    }
     // The agent finished: a notification on the phone (shown only when Faro is not on screen).
     if (payload.state === 'final' && !this.phones.inCall()) {
       const said = speakable(textOf((payload.message as Raw | undefined)?.content));
@@ -602,8 +607,9 @@ export class PhoneVoice {
       const voice = process.env.FARO_LIVE_VOICE || this.liveVoice();
       rt.voice = voice;
       const live = new GeminiLive(
-        // The show tool only where its screen is: the Companion.
-        { key, model, voice, instructions, tools: modeOfSession(this.sessionKey)?.companion ? LIVE_TOOLS : LIVE_TOOLS.filter((tool) => tool.name !== 'show'), inputRate: PHONE_RATE },
+        // The show tool in every call: it draws on the Companion screen when it is open (the owner may
+        // have it open whatever conversation the call is in), and does nothing elsewhere.
+        { key, model, voice, instructions, tools: LIVE_TOOLS, inputRate: PHONE_RATE },
         {
           ready: () => {
             if (this.rt !== rt) return;
@@ -710,7 +716,7 @@ export class PhoneVoice {
           closed: (reason) => {
             if (this.rt !== rt) return;
             // Google ends a voice session after some minutes: a long call goes on in a new one.
-            if (/time limit|inactivity|1011|unavailable/i.test(reason) && rt.ready && this.phones.inCall() && (rt.reopened ?? 0) < 3) {
+            if (/time limit|inactivity|1011|1007|not supported|unavailable/i.test(reason) && rt.ready && this.phones.inCall() && (rt.reopened ?? 0) < 3) {
               const reopened = (rt.reopened ?? 0) + 1;
               void this.closeRealtime().then(() => this.openRealtime(phoneId, lang, key, undefined, reopened));
               return;
@@ -938,6 +944,7 @@ export class PhoneVoice {
       '- Two different volumes. The MUSIC (songs, videos, the web): "sube/baja la música", "más alto la música" → media_control volume-up / volume-down / volume. While you talk the music is kept low so you hear each other; the level they ask for is where it comes back when the call ends. YOUR OWN voice: "habla más alto", "no te oigo", "sube tu volumen" → media_control voice-up / voice-down. Never change one when they asked for the other.',
       '- navigate: directions in Google Maps.',
       '- search_memory: something they told you before that is not below.',
+      '- show: draws on the owner\'s screen (the Companion: your face, full screen), in its glowing style, for a few seconds: a face (happy, sad, love, dance…), an animal or a thing (cat, dog, dinosaur, whale, car, rocket, cake…), a shape or colour, a letter, number or word, or the weather (thing weather, text "rain 18"). Use it at once whenever they ask to see, show or draw something, also "pon una cara de…", "enséñame un…", "¿qué tiempo hace?" (say the weather and show it), and for each animal or thing as it appears in a story. Never search the web or send a task for it.',
       '- read_chat: the latest messages of your chat with the owner, where you also answer (news, lists, results, things you showed). The start of it is below; when they ask about something you wrote or showed in the chat ("léeme las noticias del chat", "lo que me pusiste"), call read_chat and read it to them. Never say the chat has nothing without calling it. You and the chat are the same agent: what is there, you said.',
       'Never say something is done, or that it failed, unless a tool\'s answer or a [result] message says so: while work is under way you only know that it is under way. Never say passwords, keys or codes.',
       mode ? `\nYou are in the mode "${mode.name[english ? 'en' : 'es']}". ${mode.prompt}` : '',
@@ -1098,8 +1105,8 @@ export class PhoneVoice {
     if (name === 'show') {
       const rt = this.rt;
       if (!rt) return 'no call';
-      const thing = text('thing').toLowerCase();
-      if (!(SHOW_THINGS as readonly string[]).includes(thing)) return `unknown thing; one of: ${SHOW_THINGS.join(', ')}`;
+      const thing = showThingFor(text('thing'));
+      if (!thing) return `unknown thing; use one of: ${SHOW_THINGS.join(', ')}`;
       const color = text('color').toLowerCase();
       const count = Math.max(1, Math.min(10, Number.parseInt(text('count'), 10) || 1));
       this.phones.toPhone(rt.phoneId, {

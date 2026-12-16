@@ -167,6 +167,64 @@ export const SHOW_THINGS = [
   'robot', 'fire', 'lightning', 'leaf', 'mushroom', 'mountain', 'wave', 'planet', 'smile',
   'color', 'letter', 'number', 'word', 'weather',
 ] as const;
+/** Names the voice may use in Spanish (or loosely in English) for what the screen draws. */
+const SHOW_ALIASES: Record<string, string> = {
+  gato: 'cat', perro: 'dog', perrito: 'dog', oso: 'bear', conejo: 'rabbit', raton: 'mouse', ratón: 'mouse', cerdo: 'pig', cerdito: 'pig', vaca: 'cow',
+  pez: 'fish', pescado: 'fish', pajaro: 'bird', pájaro: 'bird', buho: 'owl', búho: 'owl', rana: 'frog', mono: 'monkey', mariposa: 'butterfly',
+  pato: 'duck', pollito: 'chick', gallina: 'chicken', pollo: 'chicken', pinguino: 'penguin', pingüino: 'penguin', tortuga: 'turtle', caracol: 'snail',
+  abeja: 'bee', mariquita: 'ladybug', araña: 'spider', arana: 'spider', ballena: 'whale', pulpo: 'octopus', cangrejo: 'crab', tiburon: 'shark', tiburón: 'shark',
+  delfin: 'dolphin', delfín: 'dolphin', serpiente: 'snake', culebra: 'snake', dinosaurio: 'dinosaur', caballo: 'horse', oveja: 'sheep', elefante: 'elephant',
+  leon: 'lion', león: 'lion', tigre: 'tiger', zorro: 'fox', lobo: 'wolf', oso_panda: 'panda', panda: 'panda', koala: 'koala', erizo: 'hedgehog', ardilla: 'squirrel',
+  murcielago: 'bat', murciélago: 'bat', loro: 'parrot', unicornio: 'unicorn', gusano: 'worm',
+  coche: 'car', carro: 'car', auto: 'car', autobus: 'bus', autobús: 'bus', tren: 'train', avion: 'plane', avión: 'plane', barco: 'boat', cohete: 'rocket',
+  bici: 'bike', bicicleta: 'bike', paraguas: 'umbrella', arcoiris: 'rainbow', arcoíris: 'rainbow', manzana: 'apple', platano: 'banana', plátano: 'banana',
+  tarta: 'cake', pastel: 'cake', helado: 'icecream', galleta: 'cookie', cafe: 'coffee', café: 'coffee', regalo: 'gift', globo: 'balloon', reloj: 'clock',
+  libro: 'book', lapiz: 'pencil', lápiz: 'pencil', telefono: 'phone', teléfono: 'phone', llave: 'key', corona: 'crown', fantasma: 'ghost', robot: 'robot',
+  fuego: 'fire', rayo: 'lightning', hoja: 'leaf', seta: 'mushroom', hongo: 'mushroom', montaña: 'mountain', ola: 'wave', planeta: 'planet', sonrisa: 'smile',
+  sol: 'sun', luna: 'moon', nube: 'cloud', lluvia: 'rain', nieve: 'snow', flor: 'flower', arbol: 'tree', árbol: 'tree', casa: 'house', musica: 'music', música: 'music',
+  pelota: 'ball', circulo: 'circle', círculo: 'circle', cuadrado: 'square', triangulo: 'triangle', triángulo: 'triangle', estrella: 'star', corazon: 'heart', corazón: 'heart',
+  rombo: 'diamond', letra: 'letter', numero: 'number', número: 'number', palabra: 'word', tiempo: 'weather', clima: 'weather',
+  feliz: 'happy', contento: 'happy', triste: 'sad', enfadado: 'angry', enojado: 'angry', miedo: 'scared', asustado: 'scared', timido: 'shy', tímido: 'shy',
+  tonto: 'silly', tranquilo: 'calm', llorando: 'crying', amor: 'love', sorprendido: 'surprised', sueño: 'sleepy', dormido: 'sleepy', baile: 'dance', bailando: 'dance',
+  kitty: 'cat', puppy: 'dog', bunny: 'rabbit', dino: 'dinosaur', plane_: 'plane',
+};
+
+/**
+ * The last [[show thing colour count]] mark in a written answer, ready for the phone ("[[show cat]]",
+ * "[[show star yellow 3]]", "[[show weather rain 18]]", "[[show word hola]]"), or null.
+ */
+export function showMarkIn(text: string): { thing: string; color: string; text: string; count: number } | null {
+  let found: { thing: string; color: string; text: string; count: number } | null = null;
+  for (const match of text.matchAll(/\[\[\s*show\s+([^\]]{1,60})\]\]/giu)) {
+    const words = (match[1] ?? '').trim().split(/\s+/);
+    const thing = showThingFor(words.shift() ?? '');
+    if (!thing) continue;
+    let color = '';
+    let count = 1;
+    const rest: string[] = [];
+    for (const word of words) {
+      const w = word.toLowerCase();
+      if (thing !== 'weather' && thing !== 'word' && !color && (SHOW_COLORS as readonly string[]).includes(w)) color = w;
+      else if (thing !== 'weather' && thing !== 'number' && thing !== 'word' && /^\d{1,2}$/.test(w)) count = Math.max(1, Math.min(10, Number(w)));
+      else rest.push(word);
+    }
+    found = { thing, color, text: rest.join(' ').slice(0, 12), count };
+  }
+  return found;
+}
+
+/** The thing the voice asked for, as the screen names it (Spanish and plurals too), or null. */
+export function showThingFor(name: string): string | null {
+  const w = name.toLowerCase().trim().replace(/\s+/g, '_');
+  const known = SHOW_THINGS as readonly string[];
+  if (known.includes(w)) return w;
+  if (SHOW_ALIASES[w]) return SHOW_ALIASES[w]!;
+  const single = w.replace(/(es|s)$/, '');
+  if (known.includes(single)) return single;
+  if (SHOW_ALIASES[single]) return SHOW_ALIASES[single]!;
+  return null;
+}
+
 export const SHOW_COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'white', 'brown', 'black', 'gray'] as const;
 
 const FACE_HINT =

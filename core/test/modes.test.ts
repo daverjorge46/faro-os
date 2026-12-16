@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { modeAskedFor, modeOpening, MODES, MODE_MARK } from '../src/modes.ts';
+import { modeAskedFor, modeOpening, MODES, MODE_MARK, showMarkIn, showThingFor } from '../src/modes.ts';
 
 test('a mode asked for by voice', () => {
   assert.equal(modeAskedFor('Norton, modo picante')?.id, 'spicy');
@@ -24,4 +24,17 @@ test('a mode opens with its memory, hidden, and keeps it apart', () => {
   const later = modeOpening(mode, 'es', '- 2026-12-04: the dragon is called Lumo');
   assert.match(later, /Lumo/);
   assert.match(later, /Never write anything from this mode into your main memory/);
+});
+
+test('what the screen shows is understood in Spanish, in plural and from marks in an answer', () => {
+  assert.equal(showThingFor('perro'), 'dog');
+  assert.equal(showThingFor('Dinosaurio'), 'dinosaur');
+  assert.equal(showThingFor('estrellas'), 'star');
+  assert.equal(showThingFor('cats'), 'cat');
+  assert.equal(showThingFor('tiempo'), 'weather');
+  assert.equal(showThingFor('nave nodriza'), null);
+  assert.deepEqual(showMarkIn('Mira, un gato:\n[[show cat]]'), { thing: 'cat', color: '', text: '', count: 1 });
+  assert.deepEqual(showMarkIn('Tres estrellas [[show star yellow 3]]'), { thing: 'star', color: 'yellow', text: '', count: 3 });
+  assert.deepEqual(showMarkIn('Hoy llueve [[show weather rain 18]]'), { thing: 'weather', color: '', text: 'rain 18', count: 1 });
+  assert.equal(showMarkIn('Sin nada que mostrar'), null);
 });
