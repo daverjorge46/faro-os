@@ -69,12 +69,29 @@ const newSessionId = () =>
   typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `faro-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 async function configuredModels(request: ConnectRequest, provider?: Provider): Promise<ModelChoice[]> {
-  const list = await request<{ models?: Array<Record<string, unknown>> }>('models.list', {});
+  type Raw = Record<string, unknown>;
+  const list = await request<{ models?: Raw[] }>('models.list', {});
+  let raw = list.models ?? [];
+  // A key (Gemini, OpenAI, Anthropic) is saved without adding any model to the agent's list, so the
+  // account just connected is shown from the engine's catalog: its models, not only the "configured" ones.
+  const fromProvider = (m: Raw) => !!provider && String(m.provider ?? '') === provider;
+  if (provider && !raw.some((m) => fromProvider(m) && m.available !== false)) {
+    const all = await request<{ models?: Raw[] }>('models.list', { view: 'all' }).catch(() => ({ models: [] as Raw[] }));
+    raw = [...raw, ...(all.models ?? []).filter(fromProvider)];
+  }
   const out: ModelChoice[] = [];
-  for (const m of list.models ?? []) {
+  const seen = new Set<string>();
+  let fromCatalog = 0;
+  for (const m of raw) {
     const tags = Array.isArray(m.tags) ? m.tags.map(String) : [];
-    if (m.available === false || !tags.includes('configured')) continue;
+    if (m.available === false) continue;
+    const configured = tags.includes('configured');
+    if (!configured && !fromProvider(m)) continue;
     const value = `${String(m.provider ?? '')}/${String(m.id)}`;
+    if (seen.has(value)) continue;
+    // A provider's whole catalog can be long: the first dozen is plenty to choose from.
+    if (!configured && ++fromCatalog > 12) continue;
+    seen.add(value);
     out.push({
       value,
       label: String(m.name ?? m.id),
@@ -89,6 +106,15 @@ async function configuredModels(request: ConnectRequest, provider?: Provider): P
   // If the engine no longer offers the model we know, its own pick for this account is the recommended one.
   const top = sorted[0];
   if (top && provider && mine(top) && !top.recommended && top.preferred) top.recommended = true;
+  // Gemini with no pick of the engine's: a Flash model (fast, in the free tier) is the one to start with.
+  if (provider === 'google' && !sorted.some((c) => c.recommended && mine(c))) {
+    const flash = sorted.find((c) => mine(c) && /flash/i.test(c.value) && !/lite|preview|exp/i.test(c.value)) ?? sorted.find((c) => mine(c) && /flash/i.test(c.value));
+    if (flash) {
+      flash.recommended = true;
+      sorted.splice(sorted.indexOf(flash), 1);
+      sorted.unshift(flash);
+    }
+  }
   return sorted;
 }
 
