@@ -5,7 +5,7 @@
  * number or word is written large. Nothing here is a picture: it stays light and calm.
  */
 
-export type Move = 'float' | 'bob' | 'sway' | 'bounce' | 'beat' | 'still' | 'lean';
+export type Move = 'float' | 'bob' | 'sway' | 'bounce' | 'beat' | 'still' | 'lean' | 'fly' | 'swim' | 'spin';
 
 export interface Shown {
   frames: string[];
@@ -70,6 +70,72 @@ const THINGS: Record<string, Shown> = {
   star: { frames: ['★', '☆', '★', '✦'], beat: 0.5, move: 'beat', glow: '#ffe066' },
   heart: { frames: ['♥', '♡'], beat: 0.5, move: 'beat', glow: '#ff5c5c' },
   diamond: { frames: ['◆', '◇'], beat: 0.8, move: 'beat', glow: '#b48cff' },
+  // More animals.
+  duck: { frames: ['  __\n<(o )___\n ( ._> /\n  `---´', '  __\n<(- )___\n ( ._> /\n  `---´'], beat: 0.6, move: 'swim', glow: '#ffe066', art: true },
+  chick: { frames: ['(・ө・)', '(・ө・)ﾉ', '(–ө–)'], beat: 0.4, move: 'bounce', glow: '#ffe066' },
+  chicken: { frames: ['  ,~.\n ,-\'__ `-,\n{,-\'  `. }\n  `,  \'\'', '  ,~.\n ,-\'__ `-,\n{,-\'  `. } ʬ\n  `,  \'\''], beat: 0.5, move: 'bob', glow: '#ffffff', art: true },
+  penguin: { frames: ['  (o>\n //\\\n V_/_', '  (o>\n //\\\n V_/_ ', '  (->\n //\\\n V_/_'], beat: 0.5, move: 'sway', glow: '#dff4ff', art: true },
+  turtle: { frames: ['   _____\n _/ ° ° \\_\n(_|_____|_)', '   _____\n _/ ° ° \\_ \n(_|_____|_)'], beat: 0.9, move: 'swim', glow: '#7fe07f', art: true },
+  snail: { frames: ['  @/\n_/__)', ' @/\n_/__)'], beat: 1, move: 'swim', glow: '#d9b27a', art: true },
+  bee: { frames: ['ƸӜƷ●', 'ƸӜƷ ●', '|Ӝ|●'], beat: 0.15, move: 'fly', glow: '#ffd36e' },
+  ladybug: { frames: ['(•ㅅ•)⊛', '(•ㅅ•) ⊛'], beat: 0.5, move: 'bob', glow: '#ff5c5c' },
+  spider: { frames: ['/╲/\\╭(ఠఠ益ఠఠ)╮/\\╱\\', '/╲/\\╭(ఠఠ益ఠఠ)╮/\\╱\\'], beat: 0.6, move: 'bob', glow: '#b48cff' },
+  whale: { frames: ['     .\n   ":"\n ___:____\n/  o     \\_/\n\\________/', '    . .\n   ":"\n ___:____\n/  o     \\_/\n\\________/'], beat: 0.8, move: 'swim', glow: '#5aa9ff', art: true },
+  octopus: { frames: ['  ___\n (o o)\n /|||\\', '  ___\n (o o)\n \\|||/', '  ___\n (- -)\n /|||\\'], beat: 0.6, move: 'float', glow: '#ff8fc8', art: true },
+  crab: { frames: ['(\\/)(°,,,°)(\\/)', '(\\/)(°,,,°)(\\/) ', '(\\/)(–,,,–)(\\/)'], beat: 0.4, move: 'sway', glow: '#ff7b5c' },
+  shark: { frames: ['    /|\n___/ |___\n~~~~~~~~~~', '   /|\n__/ |____\n~~~~~~~~~~'], beat: 0.7, move: 'swim', glow: '#a7b0c0', art: true },
+  dolphin: { frames: ['    __\n  _/  \\_\n<_______)~', '    __\n  _/  \\_ \n<_______)~~'], beat: 0.6, move: 'swim', glow: '#6fd6ff', art: true },
+  snake: { frames: ['~~~~(°>', ' ~~~~(°>', '~~~~(°>ﾞ'], beat: 0.5, move: 'sway', glow: '#7fe07f' },
+  dinosaur: { frames: ['        __\n       / _)\n _.---/ /\n(_    \\ \\\n  `-^-^-´', '        __\n       / o)\n _.---/ /\n(_    \\ \\\n  `-^-^-´'], beat: 0.7, move: 'bob', glow: '#7fe0a8', art: true },
+  horse: { frames: ['  ,\n /|__\n(  _ )~\n //  \\\\', '  ,\n /|__\n(  _ )~~\n \\\\  //'], beat: 0.4, move: 'bounce', glow: '#c98b5a', art: true },
+  sheep: { frames: ['  ___\n (@@@@)\n( ·.· )\n  ‖ ‖', '  ___\n (@@@@)\n( -.- )\n  ‖ ‖'], beat: 0.8, move: 'float', glow: '#f4f7ff', art: true },
+  elephant: { frames: ['  __     __\n /  \\~~~/  \\\n(  o     o  )\n \\    ∪    /\n  `\\_____/´', '  __     __\n /  \\~~~/  \\\n(  -     -  )\n \\    ∪    /\n  `\\_____/´'], beat: 0.9, move: 'sway', glow: '#a7b0c0', art: true },
+  lion: { frames: ['  ʕ⊙ᴥ⊙ʔ\n /≋≋≋≋≋\\', '  ʕ•ᴥ•ʔ\n /≋≋≋≋≋\\'], beat: 0.7, move: 'float', glow: '#ffb347', art: true },
+  tiger: { frames: ['ʕ≋ᴥ≋ʔ', 'ʕ≋ᴥ≋ʔノ', 'ʕ–ᴥ–ʔ'], beat: 0.5, move: 'float', glow: '#ff9f43' },
+  fox: { frames: ['/\\_/\\\n(=^･^=)\n  \\/ ~', '/\\_/\\\n(=-･-=)\n  \\/ ~~'], beat: 0.6, move: 'lean', glow: '#ff9f43', art: true },
+  wolf: { frames: ['  /\\  /\\\n ( °  ° )\n  \\ ▽ /\n   \\_/  awoo', '  /\\  /\\\n ( °  ° )\n  \\ ▽ /\n   \\_/'], beat: 0.8, move: 'still', glow: '#c9d3e6', art: true },
+  panda: { frames: ['ʕ◉ᴥ◉ʔ', 'ʕ◉ᴥ◉ʔ', 'ʕ–ᴥ–ʔ'], beat: 0.7, move: 'float', glow: '#f4f7ff' },
+  koala: { frames: ['ʕ ·(エ)· ʔ', 'ʕ –(エ)– ʔ'], beat: 0.9, move: 'lean', glow: '#c9d3e6' },
+  hedgehog: { frames: ['  ^^^^\n<(·  ·)>', '  ^^^^\n<(–  –)>'], beat: 0.7, move: 'bob', glow: '#d9a066', art: true },
+  squirrel: { frames: ['  ,;:,\n (·ω·)\n ∪∪ ~', '  ,;:,\n (·ω·)ﾉ\n ∪∪ ~'], beat: 0.4, move: 'bounce', glow: '#c98b5a', art: true },
+  bat: { frames: ['/\\(◣_◢)/\\', '\\/(◣_◢)\\/'], beat: 0.25, move: 'fly', glow: '#b48cff' },
+  parrot: { frames: [' (o>\n//)\n ^^ ', ' (o>\n//) ¡hola!\n ^^ '], beat: 0.6, move: 'bob', glow: '#5fe08a', art: true },
+  unicorn: { frames: ['   \\\n  ,/)\n (·  )~\n  /|  |\\', '   \\\n  ,/)\n (-  )~~\n  /|  |\\'], beat: 0.6, move: 'float', glow: '#ff8fc8', art: true },
+  worm: { frames: ['~(°)', ' ~(°)', '~(-)'], beat: 0.5, move: 'swim', glow: '#ff9ec7' },
+  // Things around us.
+  car: { frames: ['  ______\n_/_|[]_\\_\n(o)----(o)', '  ______\n_/_|[]_\\_ \n(o)----(o)'], beat: 0.3, move: 'swim', glow: '#ff5c5c', art: true },
+  bus: { frames: [' ___________\n|[][][][]|_\\\n|_____o___|_|\n (o)    (o)'], beat: 0.4, move: 'swim', glow: '#ffe066', art: true },
+  train: { frames: ['   o O\n  _[]___\n |_|___|_|\n  oo  oo', '  O o\n  _[]___\n |_|___|_|\n  oo  oo'], beat: 0.4, move: 'swim', glow: '#5aa9ff', art: true },
+  plane: { frames: ['  __|__\n--o--o--\n  \\_|_/', '  __|__\n--o--o-- \n  \\_|_/'], beat: 0.5, move: 'fly', glow: '#e8ecf5', art: true },
+  boat: { frames: ['   |\\\n   | \\\n___|__\\_\n\\______/\n~~~~~~~~', '   |\\\n   | \\\n___|__\\_\n\\______/\n ~~~~~~~'], beat: 0.7, move: 'sway', glow: '#ffffff', art: true },
+  rocket: { frames: ['  /\\\n |  |\n |()|\n/|  |\\\n  ww', '  /\\\n |  |\n |()|\n/|  |\\\n  WW'], beat: 0.15, move: 'bob', glow: '#ff9f43', art: true },
+  bike: { frames: ['   __o\n _ \\<_\n(_)/(_)', '   __o\n _ \\<_ \n(_)/(_)'], beat: 0.3, move: 'swim', glow: '#5fe08a', art: true },
+  umbrella: { frames: ['  _____\n /     \\\n/_______\\\n    |\n   _|'], beat: 1, move: 'sway', glow: '#b48cff', art: true },
+  rainbow: { frames: ['  ___________\n /  _______  \\\n/  /  ___  \\  \\\n  /  /   \\  \\'], beat: 1, move: 'float', glow: '#ff8fc8', art: true },
+  apple: { frames: ['  ,\n .-.\n(   )\n `-´'], beat: 1, move: 'float', glow: '#ff5c5c', art: true },
+  banana: { frames: ['  _\n //\n((\n \\\\___/'], beat: 1, move: 'sway', glow: '#ffe066', art: true },
+  cake: { frames: ['   i i i\n  |~~~~~|\n  |_____|', '   ¡ ¡ ¡\n  |~~~~~|\n  |_____|'], beat: 0.5, move: 'float', glow: '#ff8fc8', art: true },
+  icecream: { frames: ['  (@)\n  \\ /\n   V'], beat: 1, move: 'float', glow: '#ff9ec7', art: true },
+  cookie: { frames: ['(•∴•)', '(•∵•)'], beat: 0.8, move: 'beat', glow: '#c98b5a' },
+  coffee: { frames: ['  ) )\n ( (\n|___|D', ' ( (\n  ) )\n|___|D'], beat: 0.8, move: 'still', glow: '#c98b5a', art: true },
+  gift: { frames: [' _\\/_\n|  |  |\n|__|__|'], beat: 0.6, move: 'bounce', glow: '#ff5c5c', art: true },
+  balloon: { frames: [' ___\n(   )\n \\_/\n  |\n  |'], beat: 1, move: 'float', glow: '#ff5c5c', art: true },
+  clock: { frames: ['◷', '◶', '◵', '◴'], beat: 0.7, move: 'still', glow: '#e8ecf5' },
+  book: { frames: [' ____ ____\n|    |    |\n|____|____|', ' ____ ____\n| ~~ | ~~ |\n|____|____|'], beat: 1, move: 'float', glow: '#ffb86b', art: true },
+  pencil: { frames: ['✎', '✏︎'], beat: 1, move: 'sway', glow: '#ffe066' },
+  phone: { frames: ['☎︎', '☏'], beat: 0.4, move: 'bob', glow: '#7fe0a8' },
+  key: { frames: ['⚷', '⚿'], beat: 1, move: 'sway', glow: '#ffd36e' },
+  crown: { frames: ['♔', '♚'], beat: 1, move: 'beat', glow: '#ffd36e' },
+  ghost: { frames: [' .-.\n(o o)\n| O |\n|   |\n`~~~´', ' .-.\n(o o)\n| o |\n|   |\n`~~~´'], beat: 0.7, move: 'float', glow: '#e6e9ff', art: true },
+  robot: { frames: [' [o_o]\n/|___|\\\n  | |', ' [-_-]\n/|___|\\\n  | |'], beat: 0.7, move: 'bob', glow: '#7fd3ff', art: true },
+  fire: { frames: ['  (\n )\\)\n(  ))', '   )\n (( \n ( )) '], beat: 0.25, move: 'still', glow: '#ff9f43', art: true },
+  lightning: { frames: ['ϟ', '⚡︎'], beat: 0.25, move: 'still', glow: '#ffe066' },
+  leaf: { frames: ['❦', '❧'], beat: 1, move: 'sway', glow: '#5fe08a' },
+  mushroom: { frames: ['  .-""-.\n /  o o \\\n`--|  |--´\n   |__|'], beat: 1, move: 'float', glow: '#ff5c5c', art: true },
+  mountain: { frames: ['     /\\\n    /  \\  /\\\n   /    \\/  \\\n  /          \\'], beat: 1, move: 'still', glow: '#c9d3e6', art: true },
+  wave: { frames: ['~~~~~~~~', ' ~~~~~~~~', '~~~~~~~~ '], beat: 0.5, move: 'sway', glow: '#5aa9ff' },
+  planet: { frames: ['  ___\n-(___)-\n', '  ___\n—(___)—\n'], beat: 1, move: 'float', glow: '#ffb86b', art: true },
+  smile: { frames: ['☺︎', '☻'], beat: 0.8, move: 'beat', glow: '#ffd36e' },
   color: { frames: ['●', '◉'], beat: 1, move: 'beat', glow: '#5aa9ff' },
 };
 
@@ -115,11 +181,12 @@ export function parseShow(inside: string): ShowSpec | null {
   for (const word of words) {
     const w = word.toLowerCase();
     const color = Object.entries(COLORS).find(([id, c]) => id === w || c.es.includes(w) || c.en.includes(w))?.[0];
-    if (color && !spec.color && thing !== 'word') spec.color = color;
+    if (thing === 'weather') rest.push(word);
+    else if (color && !spec.color && thing !== 'word') spec.color = color;
     else if (/^\d{1,2}$/.test(w) && thing !== 'number' && thing !== 'word' && !spec.count) spec.count = Number(w);
     else rest.push(word);
   }
-  if (thing === 'letter' || thing === 'number' || thing === 'word') spec.text = rest.join(' ');
+  if (thing === 'letter' || thing === 'number' || thing === 'word' || thing === 'weather') spec.text = rest.join(' ');
   return spec;
 }
 

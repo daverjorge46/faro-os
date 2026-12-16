@@ -3,10 +3,11 @@ import { prefs } from './prefs.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type React from 'react';
 import type { CarCall } from './CarMode.tsx';
-import { fill, t } from './i18n.ts';
+import { fill, lang, t } from './i18n.ts';
 import { readable } from './care.ts';
 import { Icon } from './Icons.tsx';
 import { modeSession } from './modes.ts';
+import { MusicLayer, WeatherScene, parseWeather, weatherFromSky } from './companion-scenes.tsx';
 
 interface PhoneApp {
   keepAwake?(on: boolean): void;
@@ -14,6 +15,8 @@ interface PhoneApp {
   startCallIn?(session: string, ask: string): void;
   companion?(on: boolean): void;
   sky?(): string;
+  musicPlaying?(): boolean;
+  media?(action: string): void;
 }
 
 /**
@@ -199,10 +202,10 @@ export function Companion({
   const [shownSpec, setShownSpec] = useState<ShowSpec | null>(null);
   const showTimer = useRef(0);
   const showNow = (spec: ShowSpec | null) => {
-    if (!spec || !shownFor(spec, FACES)) return;
+    if (!spec || (spec.thing !== 'weather' && !shownFor(spec, FACES))) return;
     window.clearTimeout(showTimer.current);
     setShownSpec(spec);
-    showTimer.current = window.setTimeout(() => setShownSpec(null), spec.count || spec.text ? 14_000 : 10_000);
+    showTimer.current = window.setTimeout(() => setShownSpec(null), spec.thing === 'weather' ? 16_000 : spec.count || spec.text ? 14_000 : 10_000);
   };
   useEffect(() => {
     const onShow = (e: Event) => {
@@ -234,9 +237,35 @@ export function Companion({
     return () => window.clearTimeout(timer);
   }, [call, lastActive]);
 
+  // Music playing on the phone (any app): notes and bars behind a dancing face, and big controls.
+  const [music, setMusic] = useState(() => !!app?.musicPlaying?.());
+  useEffect(() => {
+    if (!app?.musicPlaying) return;
+    const tick = window.setInterval(() => setMusic(!!app.musicPlaying?.()), 2000);
+    return () => window.clearInterval(tick);
+  }, [app]);
+  const mediaKey = (action: string) => {
+    touch();
+    app?.media?.(action);
+    window.setTimeout(() => setMusic(!!app?.musicPlaying?.()), 700);
+  };
+  const dancing = music && call === 'off';
+
+  // The time and the day, big, for anyone who looks at the screen from across the room.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const tick = window.setInterval(() => setNow(new Date()), 20_000);
+    return () => window.clearInterval(tick);
+  }, []);
+
+  // The weather asked for (or a tap on the sky): what the phone knows, unless the agent said otherwise.
+  const weatherAsked = shownSpec?.thing === 'weather' ? parseWeather(shownSpec.text) : null;
+  const weatherKind = weatherAsked ? (weatherAsked.kind ?? weatherFromSky(sky.weather, sky.part === 'night')) : null;
+  const weatherTemp = weatherAsked ? (weatherAsked.temp ?? sky.temp) : null;
+
   const resting = call === 'off' ? (working ? 'working' : asleep ? 'sleeping' : 'rest') : muted ? 'muted' : call === 'speaking' ? 'talking' : working && call !== 'listening' ? 'working' : call;
-  const face = feeling || resting;
-  const shownLook = shownSpec ? shownFor(shownSpec, FACES) : null;
+  const face = feeling || (dancing && resting === 'rest' ? 'dance' : resting);
+  const shownLook = shownSpec && shownSpec.thing !== 'weather' ? shownFor(shownSpec, FACES) : null;
   const look: Face = shownLook ?? FACES[face] ?? (FACES.rest as Face);
   const lookKey = shownSpec ? `show-${JSON.stringify(shownSpec)}` : face;
 
@@ -321,12 +350,22 @@ export function Companion({
 
   return (
     <div className={`companion${more ? ' more' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
+      {dancing && <MusicLayer />}
+      <div className="companion-clock" aria-hidden="true">
+        <strong>{now.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' })}</strong>
+        <span>{now.toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+      </div>
       {(sky.symbol || sky.temp !== null) && (
-        <div className="companion-sky" aria-hidden="true">
+        <button type="button" className="companion-sky" onClick={() => { touch(); showNow({ thing: 'weather' }); }} aria-label={t.compWeatherShow}>
           {sky.symbol} {sky.temp !== null ? `${sky.temp}°` : ''}
-        </div>
+        </button>
       )}
       <div className="companion-stage" ref={stage}>
+      {weatherKind ? (
+        <button type="button" className="companion-scene-button" onClick={() => { touch(); setShownSpec(null); }} aria-label={t.close}>
+          <WeatherScene kind={weatherKind} temp={weatherTemp} label={t.compWeather[weatherKind]} />
+        </button>
+      ) : (
       <button
         type="button"
         className={`companion-face move-${look.move}${art ? ' art' : ''}`}
@@ -347,12 +386,20 @@ export function Companion({
         ))}
 
       </button>
+      )}
       <p className="companion-line" aria-live="polite">{line}</p>
       {caption && call === 'off' && !asleep && <p className="companion-caption">{caption}</p>}
       </div>
 
       {/* The controls: one column of round buttons on the right, where the thumb is (lower right
           when upright, middle right when sideways), so the face keeps the centre. */}
+      {dancing && (
+        <div className="companion-media" role="group" aria-label={t.compMusic}>
+          <button type="button" onClick={() => mediaKey('previous')} aria-label={t.mediaPrevious}>⏮︎</button>
+          <button type="button" className="main" onClick={() => mediaKey('toggle')} aria-label={t.mediaPause}>⏸︎</button>
+          <button type="button" onClick={() => mediaKey('next')} aria-label={t.mediaNext}>⏭︎</button>
+        </div>
+      )}
       <nav className="companion-rail" aria-label={t.compTitle}>
         <span className="companion-rail-item">
           {leaving && <span className="companion-rail-hint">{t.simpleExitSure}</span>}

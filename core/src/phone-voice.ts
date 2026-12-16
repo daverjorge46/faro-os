@@ -1465,12 +1465,12 @@ const LIVE_TOOLS: LiveTool[] = [
   {
     name: 'show',
     description:
-      'Shows something on the Companion screen, in its glowing style, for about ten seconds: a face (happy, sad, angry, scared, shy, silly, calm, crying, love, surprised…), an animal, a thing, a shape, a colour, or a letter, number or short word. Call it at once when they ask to see something, and say what it is.',
+      'Shows something on the Companion screen, in its glowing style, for about ten seconds: a face (happy, sad, angry, scared, shy, silly, calm, crying, love, surprised…), an animal, a thing, a shape, a colour, a letter, number or short word, or the weather (thing weather). Call it at once when they ask to see something, and say what it is; when telling a story, show its animals and things as they appear.',
     parameters: {
       thing: `One of: ${SHOW_THINGS.join(', ')}. For a colour alone use color; for text use letter, number or word with text.`,
       color: `Optional: ${SHOW_COLORS.join(', ')}.`,
       count: 'Optional: how many (1 to 10), e.g. 3 for "three stars".',
-      text: 'For letter, number or word: what to show (up to 12 characters).',
+      text: 'For letter, number or word: what to show (up to 12 characters). For weather: the sky and the temperature, e.g. "rain 18", "sun 25", "snow -2" (sky: sun, partly, cloudy, rain, storm, snow, fog, wind, night).',
     },
     required: ['thing'],
   },

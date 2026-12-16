@@ -157,16 +157,22 @@ export const faceFor = (text: string): Face | null => FACE_WORDS.find(([, words]
  */
 export const SHOW_THINGS = [
   ...FACES,
-  'cat', 'dog', 'bear', 'rabbit', 'mouse', 'pig', 'cow', 'fish', 'bird', 'owl', 'frog', 'monkey', 'butterfly',
-  'sun', 'moon', 'cloud', 'rain', 'snow', 'flower', 'tree', 'house', 'music', 'ball',
-  'circle', 'square', 'triangle', 'star', 'heart', 'diamond',
-  'color', 'letter', 'number', 'word',
+  'cat', 'dog', 'bear', 'rabbit', 'mouse', 'pig', 'cow', 'fish', 'bird', 'owl', 'frog', 'monkey',
+  'butterfly', 'sun', 'moon', 'cloud', 'rain', 'snow', 'flower', 'tree', 'house', 'music', 'ball', 'circle',
+  'square', 'triangle', 'star', 'heart', 'diamond', 'duck', 'chick', 'chicken', 'penguin', 'turtle', 'snail', 'bee',
+  'ladybug', 'spider', 'whale', 'octopus', 'crab', 'shark', 'dolphin', 'snake', 'dinosaur', 'horse', 'sheep', 'elephant',
+  'lion', 'tiger', 'fox', 'wolf', 'panda', 'koala', 'hedgehog', 'squirrel', 'bat', 'parrot', 'unicorn', 'worm',
+  'car', 'bus', 'train', 'plane', 'boat', 'rocket', 'bike', 'umbrella', 'rainbow', 'apple', 'banana', 'cake',
+  'icecream', 'cookie', 'coffee', 'gift', 'balloon', 'clock', 'book', 'pencil', 'phone', 'key', 'crown', 'ghost',
+  'robot', 'fire', 'lightning', 'leaf', 'mushroom', 'mountain', 'wave', 'planet', 'smile',
+  'color', 'letter', 'number', 'word', 'weather',
 ] as const;
 export const SHOW_COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'white', 'brown', 'black', 'gray'] as const;
 
 const FACE_HINT =
   'You have a face on the screen in front of them that follows what you say: laugh, sing, say wow, hmm or bravo naturally and it reacts. Never mention the face unless they ask to see something. ' +
   'When they ask to see something (a face such as sad or happy, an animal, a thing, a shape, a colour, a letter, a number or a word, also "three red stars"), show it on the screen at once and say what it is: ' +
+  'When they ask about the weather, say it and show the weather scene: thing weather with text = sun, partly, cloudy, rain, storm, snow, fog, wind or night, plus the temperature, e.g. "rain 18" (it draws the sky, the temperature and a short tip). While telling a story, show its animals and things as they appear (one at a time). ' +
   'in a call with the show tool (never search the internet or send it as a task: the screen draws it itself); in a written reply by adding [[show thing colour count]] on its own, e.g. [[show cat]], [[show star yellow 3]], [[show letter A]], [[show word hola]]. ' +
   'It is good for practising with children (also autistic children) and older people: show one thing at a time, name it, ask about it (what is it, what colour, how many), wait, and praise gently. Calm pace, no surprises. ';
 
