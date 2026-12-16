@@ -4,7 +4,7 @@
 
 [English](README.md)
 
-> **¿No quieres montar un servidor?** [**YoYoClaw**](https://yoyo-claw.com) te aloja un Faro privado, con Faro Phone para Android, listo en minutos: **7 días gratis y después 12 $/mes**. Pruébalo en [yoyo-claw.com](https://yoyo-claw.com).
+> **¿No quieres montar un servidor?** [**YoYoClaw**](https://yoyo-claw.com) te aloja un Faro privado, con Faro Phone para Android, listo en minutos: **7 días gratis y después 15 $/mes**. Pruébalo en [yoyo-claw.com](https://yoyo-claw.com).
 
 Faro OS convierte un servidor Ubuntu corriente en un sistema personal donde el agente es la interfaz. Lo abres desde el navegador del móvil, la tablet o el ordenador (se instala como aplicación) y trabajas con un agente que hace lo que harías sentado frente a un PC: ejecutar comandos, escribir y ejecutar código, navegar e iniciar sesión en webs, instalar software, gestionar archivos, correo y almacenamiento en la nube, y hacer tareas programadas.
 

@@ -1,6 +1,6 @@
 # Faro OS as a container (YoYoClaw)
 
-This is how [YoYoClaw](https://yoyo-claw.com) runs a private Faro for each person (try it there: 7 days free, then $12/month).
+This is how [YoYoClaw](https://yoyo-claw.com) runs a private Faro for each person (try it there: 7 days free, then $15/month).
 
 One container per person. The image holds only code; everything the person owns lives in one
 volume mounted at `/data`. A new version is a new image started on the same volume.
@@ -90,7 +90,7 @@ the next one waits up to 90 seconds before its engine starts.
 The host can put a notice on top of the person's Faro (every view, the owner only), for example that the trial ends soon, with a button to its own page:
 
 ```bash
-docker exec <container> faro notice '{"level":"warning","title":"Your trial ends in 2 days","body":"Keep your Faro for $12/month.","actionLabel":"Activate","actionUrl":"https://yoyo-claw.com/subscribe"}'
+docker exec <container> faro notice '{"level":"warning","title":"Your trial ends in 2 days","body":"Keep your Faro for $15/month.","actionLabel":"Activate","actionUrl":"https://yoyo-claw.com/subscribe"}'
 docker exec <container> faro notice clear
 ```
 

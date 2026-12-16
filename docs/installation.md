@@ -1,6 +1,6 @@
 # Installation
 
-> Prefer not to run a server? [YoYoClaw](https://yoyo-claw.com) hosts a private Faro for you (7 days free, then $12/month).
+> Prefer not to run a server? [YoYoClaw](https://yoyo-claw.com) hosts a private Faro for you (7 days free, then $15/month).
 
 > The installer runs on one real server, where every update from the interface re-runs it. **A clean install of the current version on a fresh machine has not been done yet.** Expect rough edges, and please [open an issue](https://github.com/daverjorge46/faro-os/issues) with the output if something fails.
 
