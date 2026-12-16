@@ -1,3 +1,4 @@
+import { ManagedNotice } from './ManagedNotice.tsx';
 import { useCallback, useEffect, useState } from 'react';
 import { UpdateFlow } from './UpdateAll.tsx';
 import { getState, logout } from './api.ts';
@@ -66,6 +67,7 @@ function Control({ state, onStateChange, onSignedOut }: { state: SystemState; on
     return (
       <>
         <Chat state={state} onStateChange={onStateChange} pendingApprovals={root?.pending.length ?? 0} />
+        {state.managedNotice && <ManagedNotice notice={state.managedNotice} />}
         <UpdateFlow admin={state.admin} agent={state.agentName} />
         <RootApproval requests={root?.pending ?? []} agentName={state.agentName} onAnswered={refreshRoot} />
       </>

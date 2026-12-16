@@ -4,6 +4,7 @@ import readline from 'node:readline';
 import { Store } from './store.ts';
 import { Vault } from './vault.ts';
 import { Users, normalizeEmail } from './users.ts';
+import { parseManagedNotice, writeManagedNotice } from './managed-notice.ts';
 
 const SETUP_TTL_MS = 30 * 60 * 1000;
 
@@ -16,6 +17,8 @@ const USAGE = `faro: local administration for Faro OS (run on the machine itself
   faro google           Set up sign-in with Google and name the administrator
   faro google off       Turn Google sign-in off and sign everyone out
   faro users            List the people who may sign in with Google
+  faro notice '<json>'  Show a notice from the host on top of Faro (title, body, level, actionLabel, actionUrl)
+  faro notice clear     Remove it
 `;
 
 /** Asks on the terminal. A secret is not echoed, so it stays out of the scrollback. */
@@ -76,6 +79,15 @@ async function main(argv: string[]): Promise<number> {
           return 1;
         }
         console.log('Device removed.');
+        return 0;
+      }
+      case 'notice': {
+        if (!arg) {
+          console.error("Usage: faro notice '<json>' | faro notice clear");
+          return 2;
+        }
+        writeManagedNotice(store, arg === 'clear' ? null : parseManagedNotice(arg));
+        console.log(arg === 'clear' ? 'Notice cleared.' : 'Notice set.');
         return 0;
       }
       case 'status': {

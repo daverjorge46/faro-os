@@ -84,3 +84,14 @@ Backing up a person is backing up their volume (with the container stopped, or a
 Stop it gracefully first (`docker stop -t 60`, or `--stop-timeout 60` when it is created): the
 engine then releases its lock on the volume. A container that is killed leaves the lock held, and
 the next one waits up to 90 seconds before its engine starts.
+
+## Notices from the host
+
+The host can put a notice on top of the person's Faro (every view, the owner only), for example that the trial ends soon, with a button to its own page:
+
+```bash
+docker exec <container> faro notice '{"level":"warning","title":"Your trial ends in 2 days","body":"Keep your Faro for $12/month.","actionLabel":"Activate","actionUrl":"https://yoyo-claw.com/subscribe"}'
+docker exec <container> faro notice clear
+```
+
+Plain text only; the button opens https pages only. The person can put it away for that visit; it shows again until the host clears it.

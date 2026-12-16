@@ -14,6 +14,8 @@ export interface SystemState {
   /** Set on a hosted Faro (YoYoClaw): who issues its sign-in links, and where. */
   managedBy?: string | null;
   managedUrl?: string | null;
+  /** A notice from that host (the trial, the payment), shown on top of every view. */
+  managedNotice?: { level: 'info' | 'warning'; title: string; body: string; actionLabel?: string; actionUrl?: string } | null;
   /** Calls from Faro Phone go through the engine's realtime voice (FARO_REALTIME_VOICE=on). */
   realtimeVoice?: boolean;
   claimed: boolean;

@@ -34,6 +34,7 @@ import { GoogleError, googleAuthUrl, googleIdentity, newGoogleFlow } from './goo
 import type { GoogleFlow } from './google.ts';
 import { Brain, BrainError } from './brain.ts';
 import { DocumentKeys } from './document-keys.ts';
+import { readManagedNotice } from './managed-notice.ts';
 import { Documents, MAX_DOCUMENT_BYTES, cleanCategory, cleanExpires, cleanTitle, mimeFor } from './documents.ts';
 import { phoneLinkLanguage, renderPhoneLinkPage } from './phone-link-page.ts';
 import type { BrainOptions } from './brain.ts';
@@ -463,6 +464,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         setupDone: setupDone(),
         appIconSource: auth?.admin ? (store.getMeta('app_icon_source') ?? '') : '',
         engineDevices: !!auth?.admin && store.getMeta('engine_devices') === 'on',
+        // A notice from the host (YoYoClaw: the trial, the payment), for the owner only.
+        managedNotice: auth?.admin ? readManagedNotice(store) : null,
       });
     }
 
