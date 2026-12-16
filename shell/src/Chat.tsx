@@ -1607,14 +1607,28 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           {mode && <span className="chat-dot mode-on" />}
         </button>
         <PowerButton agent={agent} variant="head" />
-        <button type="button" className="chat-head-button head-simple" onClick={() => setSimple(true)} aria-label={t.simpleTitle} title={t.simpleTitle}>
-          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <rect x="3" y="3" width="8" height="8" rx="2" />
-            <rect x="13" y="3" width="8" height="8" rx="2" />
-            <rect x="3" y="13" width="8" height="8" rx="2" />
-            <rect x="13" y="13" width="8" height="8" rx="2" />
-          </svg>
-        </button>
+        {/* One view button: it opens the view chosen in Settings → Appearance (simple, Companion or car); from the normal chat as the start view, the simple one. */}
+        {(() => {
+          const target = currentPrefs().startView;
+          const title = target === 'companion' ? t.compOpen : target === 'car' ? t.carTitle : t.simpleTitle;
+          const go = () => (target === 'companion' ? setCompanion(true) : target === 'car' ? setCar(true) : setSimple(true));
+          return (
+            <button type="button" className="chat-head-button head-simple" onClick={go} aria-label={title} title={title}>
+              {target === 'companion' ? (
+                <Icon name="robot" size={21} />
+              ) : target === 'car' ? (
+                <Icon name="car" size={21} />
+              ) : (
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="8" height="8" rx="2" />
+                  <rect x="13" y="3" width="8" height="8" rx="2" />
+                  <rect x="3" y="13" width="8" height="8" rx="2" />
+                  <rect x="13" y="13" width="8" height="8" rx="2" />
+                </svg>
+              )}
+            </button>
+          );
+        })()}
         {/* Day or night at a touch (the car view opens by itself in Android Auto and on a car tablet). */}
         <button
           type="button"
@@ -2010,7 +2024,6 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             reading={!!lastAnswer && listening === lastAnswer.id}
             onRead={() => lastAnswer && listenTo(lastAnswer.id, plainForVoice(lastAnswer.text))}
             onExit={() => setSimple(false)}
-            onCompanion={() => setCompanion(true)}
             dark={darkNow}
             onTheme={() => {
               setPrefs({ theme: darkNow ? 'light' : 'dark' });
