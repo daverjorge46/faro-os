@@ -121,6 +121,8 @@ export function Companion({
   onSay,
   onExit,
   onChat,
+  onModes,
+  modeIcon,
 }: {
   agent: string;
   call: CarCall;
@@ -134,6 +136,10 @@ export function Companion({
   onExit: () => void;
   /** Straight to the chat (leaving the Companion until Faro opens again). */
   onChat: () => void;
+  /** Opens the behaviour modes (as the chat header's button). */
+  onModes?: () => void;
+  /** The emoji of the mode in use, if any. */
+  modeIcon?: string;
 }) {
   const app = (window as unknown as { FaroPhone?: PhoneApp }).FaroPhone;
   const session = modeSession('companion');
@@ -357,8 +363,13 @@ export function Companion({
         <button type="button" className="companion-round" onClick={() => { touch(); onChat(); }} aria-label={t.compChat} title={t.compChat}>
           <Icon name="messages" size={24} />
         </button>
+        {onModes && (
+          <button type="button" className={`companion-round${modeIcon ? ' on' : ''}`} onClick={() => { touch(); setMore(false); onModes(); }} aria-label={t.modesTitle} title={t.modesTitle}>
+            {modeIcon ? <span className="companion-mode-icon" aria-hidden="true">{modeIcon}</span> : <Icon name="sparkles" size={24} />}
+          </button>
+        )}
         <button type="button" className={`companion-round${more ? ' on' : ''}`} onClick={() => { touch(); setMore(!more); }} aria-expanded={more} aria-label={more ? t.close : t.compMore} title={t.compMore}>
-          <Icon name={more ? 'close' : 'sparkles'} size={24} />
+          <Icon name={more ? 'close' : 'sliders'} size={24} />
         </button>
         {call !== 'off' && (
           <button type="button" className={`companion-round${muted ? ' muted' : ''}`} onClick={() => { touch(); onMute(); }} aria-pressed={muted} aria-label={muted ? t.compUnmute : t.compMute} title={muted ? t.compUnmute : t.compMute}>

@@ -2049,6 +2049,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             setCompanion(false);
             setSimple(false);
           }}
+          onModes={() => setModesOpen(true)}
+          modeIcon={mode?.icon}
         />
       )}
       {resultMessage && (simple || companion) && <ModeResult message={resultMessage} agent={agent} onClose={() => setResultId(null)} />}
