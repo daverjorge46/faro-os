@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { backupModel } from './model-backup.ts';
 import { copyText } from './copy.ts';
 import { fill, t } from './i18n.ts';
 
@@ -319,6 +320,19 @@ export function ConnectAI({
     setError('');
     try {
       await request('agents.update', { agentId, model });
+      // A second model of the same account for when the chosen one is busy (best effort).
+      const backup = backupModel(model, models.map((m) => m.value));
+      if (backup) {
+        try {
+          const { hash } = await request<{ hash?: string }>('config.get', {});
+          await request('config.patch', {
+            raw: JSON.stringify({ agents: { entries: { [agentId]: { model: { primary: model, fallbacks: [backup] } } } } }),
+            ...(hash ? { baseHash: hash } : {}),
+          });
+        } catch {
+          /* the agent works without it */
+        }
+      }
       onConnected(models.map((m) => m.label));
       setView({ kind: 'pick' });
     } catch (e) {
