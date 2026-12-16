@@ -158,6 +158,7 @@ function Provider({ provider, onChange, onError }: { provider: ProviderState; on
           {t.vaultGetKey} ↗
         </a>
       </div>
+      {id === 'gemini' && <p className="muted small">{t.vaultGeminiNote}</p>}
       {!provider.configured || replacing ? (
         <KeyForm
           name={id}

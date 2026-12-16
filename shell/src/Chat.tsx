@@ -692,6 +692,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // The agent's own picture, as its identity says; the Faro orb until it has one.
   const [avatar, setAvatar] = useState('');
   const [profile, setProfile] = useState(false);
+  /** The agent has no AI account to think with yet. */
+  const [brainless, setBrainless] = useState(false);
   // The installed app wears the agent's picture: redrawn whenever the picture changes.
   const iconFor = useRef('');
   useEffect(() => {
@@ -752,6 +754,10 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           choices.push({ value: `${provider}/${String(m.id)}`, label: String(m.name ?? m.id).replace(/^Claude /, ''), group: provider === 'anthropic' ? 'Claude' : provider === 'openai' ? 'ChatGPT' : provider });
         }
         setModels(choices);
+        // No account the agent can think with (every model in the catalogue says it is unavailable):
+        // the chat says so plainly instead of "working…" forever.
+        const all = list.models ?? [];
+        setBrainless(all.length > 0 && all.every((m) => m.available === false));
         // Just after a restart the engine has not read its catalogue yet: ask again shortly.
         if (choices.length === 0) window.setTimeout(loadModels, 8000);
       })
@@ -1697,6 +1703,14 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       <div className="chat-requests">
         <Requests asks={asks} approvals={approvals} request={fileSource.request} onDone={loadRequests} />
       </div>
+      {brainless && (
+        <div className="chat-brainless" role="status">
+          <span>{fill(t.chatBrainless, { agent })}</span>
+          <button type="button" onClick={() => setProfile(true)}>
+            {t.chatBrainlessConnect}
+          </button>
+        </div>
+      )}
       <form className="chat-composer" onSubmit={submit}>
         {(notice || dictating) && (
           <p className={`chat-voice-status${notice ? ' warning' : ''}`} aria-live="polite">
