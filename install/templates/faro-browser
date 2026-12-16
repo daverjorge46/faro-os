@@ -23,7 +23,7 @@ if ! pgrep -u "$(id -u)" -f -- "--user-data-dir=$PROFILE" >/dev/null 2>&1; then
   rm -f "$PROFILE/SingletonLock" "$PROFILE/SingletonSocket" "$PROFILE/SingletonCookie"
 fi
 exec "$CHROME" --headless=new "${extra[@]}" \
-  --remote-debugging-address=127.0.0.1 --remote-debugging-port=9333 \
+  --remote-debugging-address=127.0.0.1 --remote-debugging-port="${FARO_BROWSER_PORT:-9333}" \
   --user-data-dir="$PROFILE" \
   --no-first-run --no-default-browser-check --password-store=basic \
   --window-size=1280,800 --user-agent="$UA" --lang=es-ES \
