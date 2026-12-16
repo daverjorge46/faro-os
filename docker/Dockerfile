@@ -96,6 +96,7 @@ COPY install/templates/faro-browser install/templates/faro-trash install/templat
 COPY docker/faro /usr/local/bin/faro
 COPY phone/published.json /opt/faro/phone-published.json
 COPY docker/bin/ /opt/faro/bin/
+COPY docker/browser-gate.mjs /opt/faro/bin/browser-gate.mjs
 COPY docker/supervisord.conf /etc/supervisor/faro.conf
 COPY docker/Caddyfile /etc/caddy/Caddyfile
 COPY docker/entrypoint.sh /usr/local/sbin/faro-entrypoint
