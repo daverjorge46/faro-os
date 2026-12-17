@@ -2069,6 +2069,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           }}
           onModes={() => setModesOpen(true)}
           modeIcon={mode?.icon}
+          lines={chat.messages.slice(-40).map((m) => ({ id: m.id, role: m.role, text: withoutVoiceTags(m.text) }))}
+          live={withoutVoiceTags(chat.run?.text ?? '')}
         />
       )}
       {resultMessage && (simple || companion) && <ModeResult message={resultMessage} agent={agent} onClose={() => setResultId(null)} />}

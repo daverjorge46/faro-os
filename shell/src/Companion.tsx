@@ -10,6 +10,7 @@ import { Icon } from './Icons.tsx';
 import { modeSession } from './modes.ts';
 import { MusicLayer, WeatherScene, parseWeather, weatherFromSky } from './companion-scenes.tsx';
 import { LiveFace, type Move } from './companion-face.tsx';
+import { CompanionChat, type CompanionLine } from './companion-chat.tsx';
 
 interface PhoneApp {
   keepAwake?(on: boolean): void;
@@ -108,6 +109,8 @@ export function Companion({
   onChat,
   onModes,
   modeIcon,
+  lines = [],
+  live = '',
 }: {
   agent: string;
   call: CarCall;
@@ -119,8 +122,12 @@ export function Companion({
   onMute: () => void;
   onSay: (text: string) => void;
   onExit: () => void;
-  /** Straight to the chat (leaving the Companion until Faro opens again). */
+  /** The full chat (the normal view), from the chat drawn in the Companion. */
   onChat: () => void;
+  /** The latest messages, for the chat inside the Companion. */
+  lines?: CompanionLine[];
+  /** The answer being written right now. */
+  live?: string;
   /** Opens the behaviour modes (as the chat header's button). */
   onModes?: () => void;
   /** The emoji of the mode in use, if any. */
@@ -343,6 +350,8 @@ export function Companion({
 
   // The games, music and the rest: only from the options button (no swipes, so nothing opens by accident).
   const [more, setMore] = useState(false);
+  // The chat inside the animated screen: the face moves up, the conversation slides in below.
+  const [chatting, setChatting] = useState(false);
 
   // The way out, like the simple view's: one tap asks, a second tap within a few seconds leaves.
   const [leaving, setLeaving] = useState(false);
@@ -368,7 +377,7 @@ export function Companion({
             : '';
 
   return (
-    <div className={`companion${more ? ' more' : ''}${staged ? ' staged' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
+    <div className={`companion${more ? ' more' : ''}${staged ? ' staged' : ''}${chatting ? ' chatting' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
       {dancing && <MusicLayer />}
       {staged && (
         <button type="button" className="companion-mini" onClick={tapFace} aria-label={agent}>
@@ -420,7 +429,7 @@ export function Companion({
             <Icon name="home" size={24} />
           </button>
         </span>
-        <button type="button" className="companion-round" onClick={() => { touch(); onChat(); }} aria-label={t.compChat} title={t.compChat}>
+        <button type="button" className={`companion-round${chatting ? ' on' : ''}`} onClick={() => { touch(); setMore(false); setChatting(!chatting); }} aria-label={t.compChat} title={t.compChat} aria-expanded={chatting}>
           <Icon name="messages" size={24} />
         </button>
         {onModes && (
@@ -450,6 +459,23 @@ export function Companion({
           <Icon name={call === 'off' ? 'phone' : 'hangup'} size={26} />
         </button>
       </nav>
+      {chatting && (
+        <CompanionChat
+          agent={agent}
+          lines={lines}
+          working={working}
+          live={live}
+          onSend={(text) => {
+            setLastActive(Date.now());
+            onSay(text);
+          }}
+          onClose={() => setChatting(false)}
+          onFull={() => {
+            setChatting(false);
+            onChat();
+          }}
+        />
+      )}
       {more && (
         <div className="companion-sheet">
           {buttons().map((b) => (
