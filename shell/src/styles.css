@@ -7401,6 +7401,16 @@ button.chat-title {
   text-shadow: 0 0 26px var(--glow);
   will-change: transform;
 }
+/* The living face: drawn on a canvas, which glows by itself (no text shadow, no CSS motion). */
+.companion-face.live {
+  text-shadow: none;
+  will-change: auto;
+  cursor: pointer;
+}
+.live-face {
+  display: block;
+  max-width: 100%;
+}
 /* Something shown that is drawn in several lines (a little cat, a tree): kept as drawn. */
 .companion-face.art {
   font-family: 'Noto Sans Mono', 'DejaVu Sans Mono', ui-monospace, monospace;

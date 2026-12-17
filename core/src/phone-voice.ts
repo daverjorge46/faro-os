@@ -1310,6 +1310,7 @@ export class PhoneVoice {
     task.at = Date.now();
     task.lastNote = Date.now();
     this.logCall(`do_task start: ${task.request.slice(0, 80)}`);
+    this.showTask(task.request);
     try {
       const sent = (await this.request('chat.send', { sessionKey: rt?.sessionKey ?? this.sessionKey, message, deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') }, 10_000)) as { runId?: string } | undefined;
       if (typeof sent?.runId === 'string') task.runId = sent.runId;
@@ -1337,6 +1338,12 @@ export class PhoneVoice {
     });
   }
 
+  /** The Companion shows what the work is about (a small sign circling the face). */
+  private showTask(about: string): void {
+    const kind = taskKind(about);
+    if (this.rt) this.phones.toPhone(this.rt.phoneId, { type: 'face', expression: `task${kind}` });
+  }
+
   /** A word about what the work is doing now, for the voice to say in first person. */
   private progress(task: (typeof this.tasks)[number], what: string): void {
     task.lastNote = Date.now();
@@ -1352,8 +1359,11 @@ export class PhoneVoice {
     if (data.phase !== 'start' || typeof data.name !== 'string') return;
     const runId = typeof payload.runId === 'string' ? payload.runId : '';
     const task = this.tasks.find((t) => t.runId && t.runId === runId) ?? (runId ? undefined : this.tasks[0]);
-    if (!task || Date.now() - task.lastNote < 12_000 || task.notes >= 6) return;
-    this.progress(task, describeTool(data.name, data.args));
+    if (!task) return;
+    const what = describeTool(data.name, data.args);
+    if (taskKind(what) !== 'work') this.showTask(what);
+    if (Date.now() - task.lastNote < 12_000 || task.notes >= 6) return;
+    this.progress(task, what);
   }
 
   /**
@@ -1407,6 +1417,7 @@ export class PhoneVoice {
     const last = this.tasks.length === 0 && this.phoneJobs === 0 && payload.state === 'final';
     if (this.rt) this.micBack(this.rt);
     this.tell(this.rt, `${RESULT_MARK} (${task.request.slice(0, 120)}) ${last ? this.finishAfter(answer, true, true) : answer}`);
+    if (this.rt && !this.tasks.some((t) => !t.queued)) this.phones.toPhone(this.rt.phoneId, { type: 'face', expression: this.tasks.length ? 'taskwork' : 'taskdone' });
     this.startQueued();
     return true;
   }
@@ -1650,6 +1661,21 @@ const CALL_NOTE = 'Voice call (transcript, for your memory; reply NO_REPLY unles
 const LINE_GRACE_MS = 45_000;
 /** Words from the agent for the call's voice to say. */
 const SAY_MARK = '[say]';
+/** What a request or a step is about, for the sign the Companion shows while it works. */
+export function taskKind(text: string): string {
+  const t = text.toLowerCase();
+  if (/correo|email|e-mail|mail|inbox|bandeja/.test(t)) return 'mail';
+  if (/tiempo|clima|weather|lluvia|temperatura|forecast|pron[oó]stico/.test(t)) return 'weather';
+  if (/calendario|calendar|agenda|cita|reuni[oó]n|evento|event|meeting/.test(t)) return 'calendar';
+  if (/whatsapp|mensaje|message|sms|chat|telegram/.test(t)) return 'message';
+  if (/m[uú]sica|music|canci[oó]n|song|spotify|youtube/.test(t)) return 'music';
+  if (/archivo|file|documento|document|pdf|excel|word/.test(t)) return 'file';
+  if (/tel[eé]fono|phone|app\b|aplicaci[oó]n|screen|pantalla/.test(t)) return 'phone';
+  if (/luces|light|casa|home|termostato|thermostat/.test(t)) return 'home';
+  if (/busca|search|web|internet|google|noticias|news|navega|browse|p[aá]gina|page/.test(t)) return 'web';
+  return 'work';
+}
+
 /** The call so far, given to a renewed voice session. */
 const SO_FAR_MARK = '[call so far]';
 /** The answer to something the voice started (do_task, phone_task). */

@@ -684,6 +684,10 @@ class FaroWebActivity : Activity() {
         @JavascriptInterface
         fun musicPlaying(): Boolean = getSystemService(android.media.AudioManager::class.java).isMusicActive
 
+        /** How loud the agent's voice is right now (0..1): the Companion's mouth follows it. */
+        @JavascriptInterface
+        fun voiceLevel(): Float = if (fromFaro()) Conversation.voiceLevel else 0f
+
         /** Whether Faro is this tablet's home screen (then the car view has no "exit"). */
         @JavascriptInterface
         fun isHome(): Boolean = CarHomeActivity.isHome(this@FaroWebActivity)

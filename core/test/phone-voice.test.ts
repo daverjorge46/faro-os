@@ -246,3 +246,12 @@ test('the show tool is offered in every call (the Companion screen may be open i
   assert.match(source, /tools: LIVE_TOOLS,/);
   assert.match(source, /1007\|not supported/);
 });
+
+test('taskKind names what a request is about', async () => {
+  const { taskKind } = await import('../src/phone-voice.ts');
+  assert.equal(taskKind('revisar y resumir los correos recientes'), 'mail');
+  assert.equal(taskKind('Buscar el estado del tiempo de hoy en Clewiston'), 'weather');
+  assert.equal(taskKind('qué tengo en el calendario mañana'), 'calendar');
+  assert.equal(taskKind('busca las noticias de hoy'), 'web');
+  assert.equal(taskKind('haz algo raro'), 'work');
+});

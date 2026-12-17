@@ -8,6 +8,7 @@ import { readable } from './care.ts';
 import { Icon } from './Icons.tsx';
 import { modeSession } from './modes.ts';
 import { MusicLayer, WeatherScene, parseWeather, weatherFromSky } from './companion-scenes.tsx';
+import { LiveFace, type Move } from './companion-face.tsx';
 
 interface PhoneApp {
   keepAwake?(on: boolean): void;
@@ -185,10 +186,16 @@ export function Companion({
     setFeeling(face);
     feelTimer.current = window.setTimeout(() => setFeeling(''), ms);
   };
+  // What the agent works on (mail, weather…): a small sign circles the face until it is done.
+  const [task, setTask] = useState('');
   useEffect(() => {
     const onFace = (e: Event) => {
       const face = String((e as CustomEvent).detail ?? '');
-      if (FACES[face]) feel(face, face === 'dance' ? 9000 : 4500);
+      if (face === 'taskdone') {
+        setTask('');
+        feel('happy', 1800);
+      } else if (face.startsWith('task')) setTask(face.slice(4));
+      else if (FACES[face]) feel(face, face === 'dance' ? 9000 : 4500);
     };
     window.addEventListener('faro:face', onFace);
     return () => {
@@ -263,6 +270,9 @@ export function Companion({
   const weatherKind = weatherAsked ? (weatherAsked.kind ?? weatherFromSky(sky.weather, sky.part === 'night')) : null;
   const weatherTemp = weatherAsked ? (weatherAsked.temp ?? sky.temp) : null;
 
+  useEffect(() => {
+    if (!working && call === 'off') setTask('');
+  }, [working, call]);
   const resting = call === 'off' ? (working ? 'working' : asleep ? 'sleeping' : 'rest') : muted ? 'muted' : call === 'speaking' ? 'talking' : working && call !== 'listening' ? 'working' : call;
   const face = feeling || (dancing && resting === 'rest' ? 'dance' : resting);
   const shownLook = shownSpec && shownSpec.thing !== 'weather' ? shownFor(shownSpec, FACES) : null;
@@ -364,6 +374,10 @@ export function Companion({
       {weatherKind ? (
         <button type="button" className="companion-scene-button" onClick={() => { touch(); setShownSpec(null); }} aria-label={t.close}>
           <WeatherScene kind={weatherKind} temp={weatherTemp} label={t.compWeather[weatherKind]} />
+        </button>
+      ) : !shownLook ? (
+        <button type="button" className="companion-face live" onClick={tapFace} aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent}>
+          <LiveFace face={face} move={(look.move as Move) || 'float'} color={glow} talking={call === 'speaking' && !muted} task={working || call === 'thinking' ? task : ''} width={Math.round(room.w)} height={Math.round(Math.min(room.h * 0.62, room.w / 1.25))} />
         </button>
       ) : (
       <button

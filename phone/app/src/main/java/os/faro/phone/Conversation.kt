@@ -41,6 +41,8 @@ class Conversation(private val host: CallHost) {
         @Volatile var restingForWork = false
         /** The next call starts with the microphone off (the wake phrase: the agent greets first). */
         @Volatile var startMuted = false
+        /** How loud the agent's voice is right now (0..1), for the Companion's mouth. */
+        @Volatile var voiceLevel = 0f
         const val REALTIME_RATE = 24_000
     }
 
@@ -749,13 +751,31 @@ class PcmStream(private val rate: Int, private val attributes: AudioAttributes, 
             track.play()
         } catch (_: Exception) {}
         endsAt = 0
+        Conversation.voiceLevel = 0f
         if (playing) {
             playing = false
             onDrained()
         }
     }
 
+    /** Loudness of 16-bit samples, 0..1 (speech peaks near 1). */
+    private fun loudness(bytes: ByteArray, from: Int, to: Int): Float {
+        var sum = 0.0
+        var n = 0
+        var i = from
+        while (i + 1 < to) {
+            val v = ((bytes[i + 1].toInt() shl 8) or (bytes[i].toInt() and 0xff)).toShort().toDouble()
+            sum += v * v
+            n++
+            i += 4 // every other sample is plenty
+        }
+        if (n == 0) return 0f
+        val rms = kotlin.math.sqrt(sum / n) / 32768.0
+        return (rms * 5.0).coerceIn(0.0, 1.0).toFloat()
+    }
+
     fun release() {
+        Conversation.voiceLevel = 0f
         alive = false
         queue.clear()
         thread.interrupt()
@@ -768,6 +788,7 @@ class PcmStream(private val rate: Int, private val attributes: AudioAttributes, 
         while (alive) {
             val chunk = try { queue.poll(120, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { break }
             if (chunk == null) {
+                if (System.currentTimeMillis() > endsAt) Conversation.voiceLevel = 0f
                 if (playing && System.currentTimeMillis() > endsAt + 150) {
                     playing = false
                     onDrained()
@@ -780,8 +801,13 @@ class PcmStream(private val rate: Int, private val attributes: AudioAttributes, 
                 onStart()
             }
             var offset = 0
+            // Written in slices of about 40 ms, each with its loudness, so the Companion's mouth
+            // moves with the words as they are heard.
+            val slice = maxOf(2, rate * 2 / 25) and 1.inv()
             while (offset < chunk.size && alive && gen == generation) {
-                val n = try { track.write(chunk, offset, chunk.size - offset) } catch (_: Exception) { -1 }
+                val end = minOf(chunk.size, offset + slice)
+                Conversation.voiceLevel = loudness(chunk, offset, end)
+                val n = try { track.write(chunk, offset, end - offset) } catch (_: Exception) { -1 }
                 if (n <= 0) break
                 offset += n
             }
