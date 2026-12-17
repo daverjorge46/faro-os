@@ -11,7 +11,7 @@ import { modeSession } from './modes.ts';
 import { MusicLayer, WeatherScene, parseWeather, weatherFromSky } from './companion-scenes.tsx';
 import { LiveFace, type Move } from './companion-face.tsx';
 import { CompanionChat, type CompanionLine } from './companion-chat.tsx';
-import { familyFaces, look as lookOnce, startEye, stopEye, whoIs } from './face-family.ts';
+import { closest, familyFaces, look as lookOnce, SAME_PERSON, startEye, stopEye } from './face-family.ts';
 
 interface PhoneApp {
   keepAwake?(on: boolean): void;
@@ -412,8 +412,10 @@ export function Companion({
   const gazeNow = useRef('');
   const [person, setPerson] = useState<{ name: string; minor: boolean } | null>(null);
   const [hello, setHello] = useState('');
+  // What the camera is doing, shown small under the face while it is on (so it never fails silently).
+  const [eyeState, setEyeState] = useState('');
   useEffect(() => {
-    if (!recognising) return;
+    if (!recognising) return void setEyeState('');
     let stopped = false;
     let candidate = '';
     let streak = 0;
@@ -424,11 +426,14 @@ export function Companion({
     const tell = (p: { name: string; minor: boolean; note: string } | null) =>
       void fetch('/faro/api/voice/who', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p ?? { name: '' }) }).catch(() => undefined);
     void (async () => {
+      setEyeState(t.eyeStarting);
       try {
         await startEye();
       } catch {
+        setEyeState(t.eyeFailed);
         return;
       }
+      setEyeState(t.eyeNobody);
       while (!stopped) {
         if (!document.hidden) {
           const sight = await lookOnce().catch(() => null);
@@ -441,8 +446,10 @@ export function Companion({
             }
             present = true;
             setLastActive(Date.now());
-            const found = sight.print ? whoIs(sight.print, family) : null;
+            const near = sight.print ? closest(sight.print, family) : { person: null, score: 0 };
+            const found = near.score >= SAME_PERSON ? near.person : null;
             const id = found?.id ?? '';
+            setEyeState(found ? fill(t.eyeKnown, { name: found.name }) : sight.print ? fill(t.eyeStranger, { pct: String(Math.round(near.score * 100)) }) : t.eyeFace);
             streak = id === candidate ? streak + 1 : 1;
             candidate = id;
             // The same person twice in a row: it is them.
@@ -457,6 +464,7 @@ export function Companion({
           } else {
             if (present) away = Date.now();
             present = false;
+            setEyeState(t.eyeNobody);
             // Nobody in front for a minute: nobody known is there any more.
             if (current && Date.now() - lastSeen > 60_000) {
               current = '';
@@ -621,6 +629,11 @@ export function Companion({
         </button>
       )}
       <p className="companion-line" aria-live="polite">{staged ? '' : hello || line}</p>
+      {lookAtMe && app?.watchFaces && (
+        <p className="companion-eye-state">
+          📷 {family.length === 0 ? t.eyeNoFamily : eyeState || t.eyeFollow}
+        </p>
+      )}
       {caption && call === 'off' && !asleep && !staged && <p className="companion-caption">{caption}</p>}
       </div>
 
@@ -645,7 +658,7 @@ export function Companion({
         </button>}
         {app?.watchFaces && (
           <button type="button" className={`companion-round${lookAtMe ? ' on' : ''}`} onClick={() => { touch(); toggleLook(); }} aria-pressed={lookAtMe} aria-label={lookAtMe ? t.compCamera : t.compCameraOff} title={lookAtMe ? t.compCamera : t.compCameraOff}>
-            <Icon name="eye" size={24} />
+            <Icon name={lookAtMe ? 'camera' : 'cameraOff'} size={24} />
           </button>
         )}
         {onModes && (

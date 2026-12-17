@@ -36,34 +36,48 @@ export function saveFamilyFaces(list: FamilyFace[]): void {
   }
 }
 
-/** How alike two fingerprints are (cosine), 0 … 1. */
+/**
+ * How alike two fingerprints are, 0 … 1: the face library's own measure (its match.similarity,
+ * the distance the fingerprints were trained for), so the same person scores well across light
+ * and angle and two different people do not.
+ */
 export function likeness(a: number[], b: number[]): number {
-  let dot = 0;
-  let na = 0;
-  let nb = 0;
   const n = Math.min(a.length, b.length);
+  if (!n) return 0;
+  let sum = 0;
   for (let i = 0; i < n; i++) {
-    dot += a[i]! * b[i]!;
-    na += a[i]! * a[i]!;
-    nb += b[i]! * b[i]!;
+    const d = a[i]! - b[i]!;
+    sum += d * d;
   }
-  return na && nb ? Math.max(0, dot / Math.sqrt(na * nb)) : 0;
+  const dist = 25 * sum;
+  if (dist === 0) return 1;
+  const norm = (1 - Math.sqrt(dist) / 100 - 0.2) / (0.8 - 0.2);
+  return Math.max(0, Math.min(1, norm));
 }
 
-/** The person this fingerprint belongs to, when it is clearly one of them. */
-export function whoIs(print: number[], people: FamilyFace[], threshold = 0.62): FamilyFace | null {
-  let best: FamilyFace | null = null;
+/** The closest saved person and how alike (0 … 1), whoever it is. */
+export function closest(print: number[], people: FamilyFace[]): { person: FamilyFace | null; score: number } {
+  let person: FamilyFace | null = null;
   let score = 0;
-  for (const person of people) {
-    for (const p of person.prints) {
-      const s = likeness(print, p);
+  for (const p of people) {
+    for (const saved of p.prints) {
+      const s = likeness(print, saved);
       if (s > score) {
         score = s;
-        best = person;
+        person = p;
       }
     }
   }
-  return score >= threshold ? best : null;
+  return { person, score };
+}
+
+/** Likeness from which it is that person (the library's usual mark for its face fingerprints). */
+export const SAME_PERSON = 0.5;
+
+/** The person this fingerprint belongs to, when it is clearly one of them. */
+export function whoIs(print: number[], people: FamilyFace[], threshold = SAME_PERSON): FamilyFace | null {
+  const { person, score } = closest(print, people);
+  return score >= threshold ? person : null;
 }
 
 /** What the camera sees now: where the face is (-1…1), and its fingerprint. */
@@ -103,7 +117,12 @@ async function openEye(): Promise<Eye> {
     video.muted = true;
     video.playsInline = true;
     video.srcObject = stream;
+    // In the page but unseen: some phones give no frames from a video that is not in the page.
+    video.setAttribute('aria-hidden', 'true');
+    video.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+    document.body.appendChild(video);
     await video.play().catch(() => undefined);
+    if (!video.videoWidth) await new Promise((r) => { video.onloadeddata = r; setTimeout(r, 1500); });
     if (cachedHuman) {
       const reopened: Eye = { video, human: cachedHuman, stream, users: 0 };
       eye = reopened;
@@ -171,6 +190,7 @@ export function stopEye(): void {
   if (eye.users > 0) return;
   for (const track of eye.stream.getTracks()) track.stop();
   eye.video.srcObject = null;
+  eye.video.remove();
   // The models stay loaded (a second start is quick); the camera is off.
   eye = null;
 }
