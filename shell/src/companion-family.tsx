@@ -7,7 +7,9 @@ import { fill, t } from './i18n.ts';
  * few looks at the camera, whether they are a child, and how to be with them. One plain consent to
  * start; everything stays on this phone.
  */
-export function FamilyPanel({ agent, onClose, onChange }: { agent: string; onClose: () => void; onChange: () => void }) {
+export function FamilyPanel({ agent, onClose, onChange, embedded = false }: { agent: string; onClose?: () => void; onChange?: () => void; embedded?: boolean }) {
+  // The camera that recognises them is the phone's: added from Faro Phone only.
+  const onPhone = 'FaroPhone' in window;
   const [people, setPeople] = useState<FamilyFace[]>(() => familyFaces());
   const [consent, setConsent] = useState(() => {
     try {
@@ -26,7 +28,8 @@ export function FamilyPanel({ agent, onClose, onChange }: { agent: string; onClo
   const store = (next: FamilyFace[]) => {
     setPeople(next);
     saveFamilyFaces(next);
-    onChange();
+    onChange?.();
+    window.dispatchEvent(new Event('faro:family'));
   };
   const accept = () => {
     try {
@@ -68,14 +71,20 @@ export function FamilyPanel({ agent, onClose, onChange }: { agent: string; onClo
   useEffect(() => () => stopEye(), []);
 
   return (
-    <section className="companion-family" aria-label={t.famTitle}>
-      <header>
-        <strong>{t.famTitle}</strong>
-        <button type="button" className="companion-chat-close" onClick={onClose} aria-label={t.close}>
-          ✕
-        </button>
-      </header>
-      {!consent ? (
+    <section className={embedded ? 'family-embedded' : 'companion-family'} aria-label={t.famTitle}>
+      {!embedded && (
+        <header>
+          <strong>{t.famTitle}</strong>
+          <button type="button" className="companion-chat-close" onClick={onClose} aria-label={t.close}>
+            ✕
+          </button>
+        </header>
+      )}
+      {!onPhone ? (
+        <div className="companion-family-body">
+          <p>{fill(t.famPhoneOnly, { agent })}</p>
+        </div>
+      ) : !consent ? (
         <div className="companion-family-body">
           <p>{fill(t.famConsent, { agent })}</p>
           <button type="button" className="companion-family-main" onClick={accept}>

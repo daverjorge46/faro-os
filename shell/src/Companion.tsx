@@ -11,7 +11,6 @@ import { modeSession } from './modes.ts';
 import { MusicLayer, WeatherScene, parseWeather, weatherFromSky } from './companion-scenes.tsx';
 import { LiveFace, type Move } from './companion-face.tsx';
 import { CompanionChat, type CompanionLine } from './companion-chat.tsx';
-import { FamilyPanel } from './companion-family.tsx';
 import { familyFaces, look as lookOnce, startEye, stopEye, whoIs } from './face-family.ts';
 
 interface PhoneApp {
@@ -378,11 +377,16 @@ export function Companion({
     }
   };
   // The family this phone recognises (Options → Family), and who is in front now.
-  const [familyOpen, setFamilyOpen] = useState(false);
   const [family, setFamily] = useState(() => familyFaces());
+  useEffect(() => {
+    const again = () => setFamily(familyFaces());
+    window.addEventListener('faro:family', again);
+    return () => window.removeEventListener('faro:family', again);
+  }, []);
+  // The camera button on: with family added (menu → Family faces), it also recognises them.
   const recognising = (() => {
     try {
-      return !!app?.watchFaces && family.length > 0 && localStorage.getItem('faro.family.consent') === '1';
+      return lookAtMe && !!app?.watchFaces && family.length > 0 && localStorage.getItem('faro.family.consent') === '1';
     } catch {
       return false;
     }
@@ -391,7 +395,7 @@ export function Companion({
   const [person, setPerson] = useState<{ name: string; minor: boolean } | null>(null);
   const [hello, setHello] = useState('');
   useEffect(() => {
-    if (!recognising || familyOpen) return;
+    if (!recognising) return;
     let stopped = false;
     let candidate = '';
     let streak = 0;
@@ -452,7 +456,7 @@ export function Companion({
       stopEye();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recognising, familyOpen, family]);
+  }, [recognising, family]);
   const childHere = !!person?.minor;
 
   useEffect(() => {
@@ -621,6 +625,11 @@ export function Companion({
         {!childHere && <button type="button" className={`companion-round${chatting ? ' on' : ''}`} onClick={() => { touch(); setMore(false); setChatting(!chatting); }} aria-label={t.compChat} title={t.compChat} aria-expanded={chatting}>
           <Icon name="messages" size={24} />
         </button>}
+        {app?.watchFaces && (
+          <button type="button" className={`companion-round${lookAtMe ? ' on' : ''}`} onClick={() => { touch(); toggleLook(); }} aria-pressed={lookAtMe} aria-label={lookAtMe ? t.compCamera : t.compCameraOff} title={lookAtMe ? t.compCamera : t.compCameraOff}>
+            <Icon name="eye" size={24} />
+          </button>
+        )}
         {onModes && (
           <button type="button" className={`companion-round${modeIcon ? ' on' : ''}`} onClick={() => { touch(); setMore(false); onModes(); }} aria-label={t.modesTitle} title={t.modesTitle}>
             {modeIcon ? <span className="companion-mode-icon" aria-hidden="true">{modeIcon}</span> : <Icon name="sparkles" size={24} />}
@@ -648,7 +657,6 @@ export function Companion({
           <Icon name={call === 'off' ? 'phone' : 'hangup'} size={26} />
         </button>
       </nav>
-      {familyOpen && <FamilyPanel agent={agent} onClose={() => setFamilyOpen(false)} onChange={() => setFamily(familyFaces())} />}
       {chatting && !childHere && (
         <CompanionChat
           agent={agent}
@@ -683,18 +691,6 @@ export function Companion({
               {b.label}
             </button>
           ))}
-          {app?.watchFaces && (
-            <button type="button" className="companion-button" onClick={() => { touch(); setMore(false); setFamilyOpen(true); }}>
-              <span className="companion-button-icon" aria-hidden="true">👨‍👩‍👧</span>
-              {t.compFamily}
-            </button>
-          )}
-          {app?.watchFaces && (
-            <button type="button" className={`companion-button${lookAtMe ? ' on' : ''}`} onClick={() => { touch(); toggleLook(); }} aria-pressed={lookAtMe}>
-              <span className="companion-button-icon" aria-hidden="true">👀</span>
-              {lookAtMe ? t.compLookOff : t.compLookOn}
-            </button>
-          )}
           <a className="companion-button" href="/faro/?section=manual" onClick={() => touch()}>
             <span className="companion-button-icon" aria-hidden="true">📘</span>
             {t.manualShort}
