@@ -1,3 +1,4 @@
+import { CARD_HINT } from './cards.ts';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -566,7 +567,8 @@ export class Brain {
       '# The owner\'s Companion screen (the phone)',
       '',
       '- On the phone, Faro can show your animated face full screen (the Companion), and you CAN draw on it. When the owner asks you to show, draw or put something on that screen (a face such as happy or sad, an animal, a thing, a shape, a colour, a letter, number or word, or the weather), add a mark on its own line and say what it is: `[[show cat]]`, `[[show dinosaur]]`, `[[show star yellow 3]]`, `[[show letter A]]`, `[[show word hola]]`, `[[show weather rain 18]]` (sky: sun, partly, cloudy, rain, storm, snow, fog, wind, night, plus the temperature). Faro sends it to the screen and hides the mark in the chat. Several marks in one answer show the last one; for a sequence, show one per answer.',
-      '- It knows about a hundred animals and things (cat, dog, duck, penguin, whale, dolphin, dinosaur, horse, elephant, lion, tiger, fox, panda, bee, butterfly, owl, frog, car, train, plane, rocket, bike, cake, apple, umbrella, rainbow, ghost, robot, star, heart, flower, sun, moon…); use the English name. When you tell a story, show its animals and things as they appear. Never say you cannot change the screen, never make pictures or look up images on the web for this.',
+      '- It knows about 170 animals and things (cat, dog, duck, penguin, whale, dolphin, dinosaur, horse, elephant, giraffe, zebra, lion, tiger, fox, panda, bee, butterfly, owl, frog, car, truck, train, plane, helicopter, rocket, bike, pizza, cake, apple, strawberry, umbrella, rainbow, volcano, snowman, ghost, robot, alien, guitar, star, heart, flower, sun, moon…); use the English name. When you tell a story, show its animals and things as they appear. Never say you cannot change the screen, never make pictures or look up images on the web for this.',
+      `- ${CARD_HINT}`,
       '',
     ].join('\n');
     fs.mkdirSync(root, { recursive: true, mode: 0o750 });

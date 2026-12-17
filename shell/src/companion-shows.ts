@@ -1,21 +1,16 @@
 /**
- * What the Companion can show when asked, in its own style: glowing characters on the soft sky,
- * a few frames shown in turn (a blink, a wag, a twinkle). Animals and things are small drawings
- * made of characters (several lines), shapes and colours are big glowing symbols, and a letter,
- * number or word is written large. Nothing here is a picture: it stays light and calm.
+ * What the Companion can show when asked: animals and things as big, lively pictures (the phone's
+ * own colour emoji) that fly, swim, hop or spin; shapes and colours drawn in glowing colour; and a
+ * letter, number or word written large. Faces (happy, sad…) are the Companion's own living face.
  */
 
-export type Move = 'float' | 'bob' | 'sway' | 'bounce' | 'beat' | 'still' | 'lean' | 'fly' | 'swim' | 'spin';
+export type Move = 'float' | 'bob' | 'sway' | 'bounce' | 'beat' | 'still' | 'lean' | 'fly' | 'swim' | 'spin' | 'hop';
 
-export interface Shown {
-  frames: string[];
-  beat: number;
+/** An animal or thing: its picture, how it moves, the glow around it. */
+export interface Thing {
+  e: string;
   move: Move;
   glow: string;
-  /** The colour of the characters themselves (white when not set). */
-  ink?: string;
-  /** Several lines: drawn as they are, smaller to fit. */
-  art?: boolean;
 }
 
 export interface ShowSpec {
@@ -39,134 +34,69 @@ export const COLORS: Record<string, { hex: string; es: string[]; en: string[] }>
   gray: { hex: '#a7b0c0', es: ['gris', 'grises'], en: ['gray', 'grey'] },
 };
 
-/** Animals and things: [frames, beat, move, glow when no colour is asked for]. */
-const THINGS: Record<string, Shown> = {
-  cat: { frames: [' /\\_/\\\n( o.o )\n > ^ <', ' /\\_/\\\n( -.- )\n > ^ <', ' /\\_/\\\n( o.o )\n > ^ <', ' /\\_/\\\n( ^.^ )\n > ^ <'], beat: 0.7, move: 'float', glow: '#ffd36e', art: true },
-  dog: { frames: ['▼・ᴥ・▼', '▼・ᴥ・▼ノ', '▼・ᴥ・▼', '▼–ᴥ–▼'], beat: 0.45, move: 'bounce', glow: '#ffb86b' },
-  bear: { frames: ['ʕ•ᴥ•ʔ', 'ʕ•ᴥ•ʔ', 'ʕ–ᴥ–ʔ', 'ʕ•ᴥ•ʔノ'], beat: 0.6, move: 'float', glow: '#d9a066' },
-  rabbit: { frames: [' (\\_/)\n( •.• )\n/ >♡', ' (\\_/)\n( -.- )\n/ >♡', ' (\\_/)\n( •.• )\n/ >♡'], beat: 0.6, move: 'bounce', glow: '#ffc6e0', art: true },
-  mouse: { frames: ['(•ᴗ•)ᗢ', '(•ᴗ•) ᗢ', '(–ᴗ–)ᗢ'], beat: 0.4, move: 'bob', glow: '#c9d3e6' },
-  pig: { frames: ['(・(oo)・)', '(・(oo)・)', '(–(oo)–)'], beat: 0.6, move: 'bounce', glow: '#ff9ec7' },
-  cow: { frames: [' (__)\n (oo)\n  \\/', ' (__)\n (oo)\n  \\/ ~', ' (__)\n (--)\n  \\/'], beat: 0.7, move: 'float', glow: '#e8ecf5', art: true },
-  fish: { frames: ['><(((º>', ' ><(((º>', '  ><(((º>', ' ><(((º>'], beat: 0.4, move: 'sway', glow: '#6fd6ff' },
-  bird: { frames: ['ε(・θ・)з', '(・θ・)', 'ε(・θ・)з', '(–θ–)'], beat: 0.4, move: 'bounce', glow: '#7fe0a8' },
-  owl: { frames: ['{ ⊙v⊙ }', '{ ⊙v⊙ }', '{ –v– }', '{ ⊙v⊙ }'], beat: 0.6, move: 'lean', glow: '#d9b27a' },
-  frog: { frames: [' @..@\n(----)\n( >__< )', ' @..@\n(----)\n( >__< )', ' -..-\n(----)\n( >__< )'], beat: 0.6, move: 'bounce', glow: '#7fe07f', art: true },
-  monkey: { frames: ['@(・ェ・)@', '@(・ェ・)@ノ', '@(–ェ–)@'], beat: 0.45, move: 'sway', glow: '#d9a066' },
-  butterfly: { frames: ['ƸӜƷ', 'ƸӜƷ', '|Ӝ|', 'ƸӜƷ'], beat: 0.3, move: 'float', glow: '#c99bff' },
-  sun: { frames: ['☀︎', '☼', '☀︎'], beat: 0.8, move: 'beat', glow: '#ffd36e' },
-  moon: { frames: ['☾', '☽', '☾'], beat: 1.2, move: 'float', glow: '#e6e9ff' },
-  cloud: { frames: ['☁︎', '☁︎ ', ' ☁︎'], beat: 1, move: 'sway', glow: '#e8ecf5' },
-  rain: { frames: ['☁︎\n ⁂', '☁︎\n⁂ ', '☁︎\n ⁂'], beat: 0.4, move: 'still', glow: '#6fb8ff', art: true },
-  snow: { frames: ['❄︎', '❅', '❆'], beat: 0.6, move: 'float', glow: '#dff4ff' },
-  flower: { frames: ['✿', '❀', '✿'], beat: 0.8, move: 'sway', glow: '#ff9ec7' },
-  tree: { frames: ['  ▲\n ▲▲▲\n▲▲▲▲▲\n  ▐', '  ▲\n ▲▲▲\n▲▲▲▲▲\n  ▐'], beat: 1, move: 'sway', glow: '#5fe08a', art: true },
-  house: { frames: ['  /\\\n /  \\\n |▫▫|\n |▯ |'], beat: 1, move: 'float', glow: '#ffb86b', art: true },
-  music: { frames: ['♪', '♫', '♪ ♫', '♬'], beat: 0.4, move: 'bob', glow: '#c99bff' },
-  ball: { frames: ['●', '●', '◉'], beat: 0.35, move: 'bounce', glow: '#ff9f43' },
-  circle: { frames: ['●', '◉'], beat: 0.8, move: 'beat', glow: '#5aa9ff' },
-  square: { frames: ['■', '▣'], beat: 0.8, move: 'beat', glow: '#5fe08a' },
-  triangle: { frames: ['▲', '△'], beat: 0.8, move: 'beat', glow: '#ffe066' },
-  star: { frames: ['★', '☆', '★', '✦'], beat: 0.5, move: 'beat', glow: '#ffe066' },
-  heart: { frames: ['♥', '♡'], beat: 0.5, move: 'beat', glow: '#ff5c5c' },
-  diamond: { frames: ['◆', '◇'], beat: 0.8, move: 'beat', glow: '#b48cff' },
-  // More animals.
-  duck: { frames: ['  __\n<(o )___\n ( ._> /\n  `---´', '  __\n<(- )___\n ( ._> /\n  `---´'], beat: 0.6, move: 'swim', glow: '#ffe066', art: true },
-  chick: { frames: ['(・ө・)', '(・ө・)ﾉ', '(–ө–)'], beat: 0.4, move: 'bounce', glow: '#ffe066' },
-  chicken: { frames: ['  ,~.\n ,-\'__ `-,\n{,-\'  `. }\n  `,  \'\'', '  ,~.\n ,-\'__ `-,\n{,-\'  `. } ʬ\n  `,  \'\''], beat: 0.5, move: 'bob', glow: '#ffffff', art: true },
-  penguin: { frames: ['  (o>\n //\\\n V_/_', '  (o>\n //\\\n V_/_ ', '  (->\n //\\\n V_/_'], beat: 0.5, move: 'sway', glow: '#dff4ff', art: true },
-  turtle: { frames: ['   _____\n _/ ° ° \\_\n(_|_____|_)', '   _____\n _/ ° ° \\_ \n(_|_____|_)'], beat: 0.9, move: 'swim', glow: '#7fe07f', art: true },
-  snail: { frames: ['  @/\n_/__)', ' @/\n_/__)'], beat: 1, move: 'swim', glow: '#d9b27a', art: true },
-  bee: { frames: ['ƸӜƷ●', 'ƸӜƷ ●', '|Ӝ|●'], beat: 0.15, move: 'fly', glow: '#ffd36e' },
-  ladybug: { frames: ['(•ㅅ•)⊛', '(•ㅅ•) ⊛'], beat: 0.5, move: 'bob', glow: '#ff5c5c' },
-  spider: { frames: ['/╲/\\╭(ఠఠ益ఠఠ)╮/\\╱\\', '/╲/\\╭(ఠఠ益ఠఠ)╮/\\╱\\'], beat: 0.6, move: 'bob', glow: '#b48cff' },
-  whale: { frames: ['     .\n   ":"\n ___:____\n/  o     \\_/\n\\________/', '    . .\n   ":"\n ___:____\n/  o     \\_/\n\\________/'], beat: 0.8, move: 'swim', glow: '#5aa9ff', art: true },
-  octopus: { frames: ['  ___\n (o o)\n /|||\\', '  ___\n (o o)\n \\|||/', '  ___\n (- -)\n /|||\\'], beat: 0.6, move: 'float', glow: '#ff8fc8', art: true },
-  crab: { frames: ['(\\/)(°,,,°)(\\/)', '(\\/)(°,,,°)(\\/) ', '(\\/)(–,,,–)(\\/)'], beat: 0.4, move: 'sway', glow: '#ff7b5c' },
-  shark: { frames: ['    /|\n___/ |___\n~~~~~~~~~~', '   /|\n__/ |____\n~~~~~~~~~~'], beat: 0.7, move: 'swim', glow: '#a7b0c0', art: true },
-  dolphin: { frames: ['    __\n  _/  \\_\n<_______)~', '    __\n  _/  \\_ \n<_______)~~'], beat: 0.6, move: 'swim', glow: '#6fd6ff', art: true },
-  snake: { frames: ['~~~~(°>', ' ~~~~(°>', '~~~~(°>ﾞ'], beat: 0.5, move: 'sway', glow: '#7fe07f' },
-  dinosaur: { frames: ['        __\n       / _)\n _.---/ /\n(_    \\ \\\n  `-^-^-´', '        __\n       / o)\n _.---/ /\n(_    \\ \\\n  `-^-^-´'], beat: 0.7, move: 'bob', glow: '#7fe0a8', art: true },
-  horse: { frames: ['  ,\n /|__\n(  _ )~\n //  \\\\', '  ,\n /|__\n(  _ )~~\n \\\\  //'], beat: 0.4, move: 'bounce', glow: '#c98b5a', art: true },
-  sheep: { frames: ['  ___\n (@@@@)\n( ·.· )\n  ‖ ‖', '  ___\n (@@@@)\n( -.- )\n  ‖ ‖'], beat: 0.8, move: 'float', glow: '#f4f7ff', art: true },
-  elephant: { frames: ['  __     __\n /  \\~~~/  \\\n(  o     o  )\n \\    ∪    /\n  `\\_____/´', '  __     __\n /  \\~~~/  \\\n(  -     -  )\n \\    ∪    /\n  `\\_____/´'], beat: 0.9, move: 'sway', glow: '#a7b0c0', art: true },
-  lion: { frames: ['  ʕ⊙ᴥ⊙ʔ\n /≋≋≋≋≋\\', '  ʕ•ᴥ•ʔ\n /≋≋≋≋≋\\'], beat: 0.7, move: 'float', glow: '#ffb347', art: true },
-  tiger: { frames: ['ʕ≋ᴥ≋ʔ', 'ʕ≋ᴥ≋ʔノ', 'ʕ–ᴥ–ʔ'], beat: 0.5, move: 'float', glow: '#ff9f43' },
-  fox: { frames: ['/\\_/\\\n(=^･^=)\n  \\/ ~', '/\\_/\\\n(=-･-=)\n  \\/ ~~'], beat: 0.6, move: 'lean', glow: '#ff9f43', art: true },
-  wolf: { frames: ['  /\\  /\\\n ( °  ° )\n  \\ ▽ /\n   \\_/  awoo', '  /\\  /\\\n ( °  ° )\n  \\ ▽ /\n   \\_/'], beat: 0.8, move: 'still', glow: '#c9d3e6', art: true },
-  panda: { frames: ['ʕ◉ᴥ◉ʔ', 'ʕ◉ᴥ◉ʔ', 'ʕ–ᴥ–ʔ'], beat: 0.7, move: 'float', glow: '#f4f7ff' },
-  koala: { frames: ['ʕ ·(エ)· ʔ', 'ʕ –(エ)– ʔ'], beat: 0.9, move: 'lean', glow: '#c9d3e6' },
-  hedgehog: { frames: ['  ^^^^\n<(·  ·)>', '  ^^^^\n<(–  –)>'], beat: 0.7, move: 'bob', glow: '#d9a066', art: true },
-  squirrel: { frames: ['  ,;:,\n (·ω·)\n ∪∪ ~', '  ,;:,\n (·ω·)ﾉ\n ∪∪ ~'], beat: 0.4, move: 'bounce', glow: '#c98b5a', art: true },
-  bat: { frames: ['/\\(◣_◢)/\\', '\\/(◣_◢)\\/'], beat: 0.25, move: 'fly', glow: '#b48cff' },
-  parrot: { frames: [' (o>\n//)\n ^^ ', ' (o>\n//) ¡hola!\n ^^ '], beat: 0.6, move: 'bob', glow: '#5fe08a', art: true },
-  unicorn: { frames: ['   \\\n  ,/)\n (·  )~\n  /|  |\\', '   \\\n  ,/)\n (-  )~~\n  /|  |\\'], beat: 0.6, move: 'float', glow: '#ff8fc8', art: true },
-  worm: { frames: ['~(°)', ' ~(°)', '~(-)'], beat: 0.5, move: 'swim', glow: '#ff9ec7' },
+const T = (e: string, move: Move, glow: string): Thing => ({ e, move, glow });
+
+/** Animals and things the screen knows (names in English; the server maps Spanish names to them). */
+export const THINGS: Record<string, Thing> = {
+  // Animals.
+  cat: T('🐱', 'float', '#ffd36e'), dog: T('🐶', 'hop', '#ffb86b'), bear: T('🐻', 'float', '#d9a066'), rabbit: T('🐰', 'hop', '#ffc6e0'),
+  mouse: T('🐭', 'bob', '#c9d3e6'), pig: T('🐷', 'hop', '#ff9ec7'), cow: T('🐮', 'float', '#e8ecf5'), fish: T('🐠', 'swim', '#6fd6ff'),
+  bird: T('🐦', 'fly', '#7fe0a8'), owl: T('🦉', 'lean', '#d9b27a'), frog: T('🐸', 'hop', '#7fe07f'), monkey: T('🐵', 'sway', '#d9a066'),
+  butterfly: T('🦋', 'fly', '#c99bff'), duck: T('🦆', 'swim', '#ffe066'), chick: T('🐥', 'hop', '#ffe066'), chicken: T('🐔', 'bob', '#ff9f43'),
+  penguin: T('🐧', 'sway', '#dff4ff'), turtle: T('🐢', 'swim', '#7fe07f'), snail: T('🐌', 'swim', '#d9b27a'), bee: T('🐝', 'fly', '#ffd36e'),
+  ladybug: T('🐞', 'bob', '#ff5c5c'), spider: T('🕷️', 'bob', '#b48cff'), whale: T('🐳', 'swim', '#5aa9ff'), octopus: T('🐙', 'float', '#ff8fc8'),
+  crab: T('🦀', 'sway', '#ff7b5c'), shark: T('🦈', 'swim', '#a7b0c0'), dolphin: T('🐬', 'swim', '#6fd6ff'), snake: T('🐍', 'sway', '#7fe07f'),
+  dinosaur: T('🦖', 'hop', '#7fe07f'), horse: T('🐴', 'hop', '#c98b5a'), sheep: T('🐑', 'float', '#f4f7ff'), elephant: T('🐘', 'sway', '#c9d3e6'),
+  lion: T('🦁', 'float', '#ffb347'), tiger: T('🐯', 'float', '#ff9f43'), fox: T('🦊', 'lean', '#ff9f43'), wolf: T('🐺', 'still', '#c9d3e6'),
+  panda: T('🐼', 'float', '#f4f7ff'), koala: T('🐨', 'lean', '#c9d3e6'), hedgehog: T('🦔', 'bob', '#d9a066'), squirrel: T('🐿️', 'hop', '#c98b5a'),
+  bat: T('🦇', 'fly', '#b48cff'), parrot: T('🦜', 'fly', '#5fe08a'), unicorn: T('🦄', 'float', '#ff8fc8'), worm: T('🐛', 'swim', '#ff9ec7'),
+  giraffe: T('🦒', 'sway', '#ffd36e'), zebra: T('🦓', 'hop', '#f4f7ff'), kangaroo: T('🦘', 'hop', '#d9a066'), camel: T('🐫', 'sway', '#d9b27a'),
+  deer: T('🦌', 'hop', '#c98b5a'), goat: T('🐐', 'hop', '#e8ecf5'), rooster: T('🐓', 'bob', '#ff7b5c'), turkey: T('🦃', 'bob', '#c98b5a'),
+  swan: T('🦢', 'swim', '#f4f7ff'), flamingo: T('🦩', 'sway', '#ff8fc8'), peacock: T('🦚', 'sway', '#5fe08a'), eagle: T('🦅', 'fly', '#d9b27a'),
+  crocodile: T('🐊', 'swim', '#7fe07f'), lizard: T('🦎', 'swim', '#7fe07f'), hippo: T('🦛', 'float', '#c9a6d9'), rhino: T('🦏', 'float', '#c9d3e6'),
+  gorilla: T('🦍', 'beat', '#a7b0c0'), sloth: T('🦥', 'lean', '#d9b27a'), otter: T('🦦', 'swim', '#c98b5a'), seal: T('🦭', 'swim', '#a7b0c0'),
+  beaver: T('🦫', 'bob', '#c98b5a'), raccoon: T('🦝', 'lean', '#c9d3e6'), hamster: T('🐹', 'bob', '#ffc68a'), ant: T('🐜', 'swim', '#ff7b5c'),
+  // Nature and weather.
+  sun: T('☀️', 'beat', '#ffd36e'), moon: T('🌙', 'float', '#e6e9ff'), cloud: T('☁️', 'sway', '#e8ecf5'), rain: T('🌧️', 'still', '#6fb8ff'),
+  snow: T('❄️', 'spin', '#dff4ff'), flower: T('🌸', 'sway', '#ff9ec7'), tree: T('🌳', 'sway', '#5fe08a'), rainbow: T('🌈', 'float', '#ff8fc8'),
+  fire: T('🔥', 'beat', '#ff9f43'), lightning: T('⚡', 'beat', '#ffe066'), leaf: T('🍃', 'fly', '#5fe08a'), mushroom: T('🍄', 'float', '#ff5c5c'),
+  mountain: T('🏔️', 'still', '#c9d3e6'), wave: T('🌊', 'sway', '#5aa9ff'), planet: T('🪐', 'spin', '#ffb86b'), volcano: T('🌋', 'beat', '#ff7b5c'),
+  cactus: T('🌵', 'sway', '#5fe08a'), palm: T('🌴', 'sway', '#5fe08a'), sunflower: T('🌻', 'sway', '#ffd36e'), rose: T('🌹', 'sway', '#ff5c5c'),
+  snowman: T('⛄', 'float', '#dff4ff'), earth: T('🌍', 'spin', '#5aa9ff'), comet: T('☄️', 'fly', '#ffb86b'), seashell: T('🐚', 'float', '#ffc6e0'),
   // Things around us.
-  car: { frames: ['  ______\n_/_|[]_\\_\n(o)----(o)', '  ______\n_/_|[]_\\_ \n(o)----(o)'], beat: 0.3, move: 'swim', glow: '#ff5c5c', art: true },
-  bus: { frames: [' ___________\n|[][][][]|_\\\n|_____o___|_|\n (o)    (o)'], beat: 0.4, move: 'swim', glow: '#ffe066', art: true },
-  train: { frames: ['   o O\n  _[]___\n |_|___|_|\n  oo  oo', '  O o\n  _[]___\n |_|___|_|\n  oo  oo'], beat: 0.4, move: 'swim', glow: '#5aa9ff', art: true },
-  plane: { frames: ['  __|__\n--o--o--\n  \\_|_/', '  __|__\n--o--o-- \n  \\_|_/'], beat: 0.5, move: 'fly', glow: '#e8ecf5', art: true },
-  boat: { frames: ['   |\\\n   | \\\n___|__\\_\n\\______/\n~~~~~~~~', '   |\\\n   | \\\n___|__\\_\n\\______/\n ~~~~~~~'], beat: 0.7, move: 'sway', glow: '#ffffff', art: true },
-  rocket: { frames: ['  /\\\n |  |\n |()|\n/|  |\\\n  ww', '  /\\\n |  |\n |()|\n/|  |\\\n  WW'], beat: 0.15, move: 'bob', glow: '#ff9f43', art: true },
-  bike: { frames: ['   __o\n _ \\<_\n(_)/(_)', '   __o\n _ \\<_ \n(_)/(_)'], beat: 0.3, move: 'swim', glow: '#5fe08a', art: true },
-  umbrella: { frames: ['  _____\n /     \\\n/_______\\\n    |\n   _|'], beat: 1, move: 'sway', glow: '#b48cff', art: true },
-  rainbow: { frames: ['  ___________\n /  _______  \\\n/  /  ___  \\  \\\n  /  /   \\  \\'], beat: 1, move: 'float', glow: '#ff8fc8', art: true },
-  apple: { frames: ['  ,\n .-.\n(   )\n `-´'], beat: 1, move: 'float', glow: '#ff5c5c', art: true },
-  banana: { frames: ['  _\n //\n((\n \\\\___/'], beat: 1, move: 'sway', glow: '#ffe066', art: true },
-  cake: { frames: ['   i i i\n  |~~~~~|\n  |_____|', '   ¡ ¡ ¡\n  |~~~~~|\n  |_____|'], beat: 0.5, move: 'float', glow: '#ff8fc8', art: true },
-  icecream: { frames: ['  (@)\n  \\ /\n   V'], beat: 1, move: 'float', glow: '#ff9ec7', art: true },
-  cookie: { frames: ['(•∴•)', '(•∵•)'], beat: 0.8, move: 'beat', glow: '#c98b5a' },
-  coffee: { frames: ['  ) )\n ( (\n|___|D', ' ( (\n  ) )\n|___|D'], beat: 0.8, move: 'still', glow: '#c98b5a', art: true },
-  gift: { frames: [' _\\/_\n|  |  |\n|__|__|'], beat: 0.6, move: 'bounce', glow: '#ff5c5c', art: true },
-  balloon: { frames: [' ___\n(   )\n \\_/\n  |\n  |'], beat: 1, move: 'float', glow: '#ff5c5c', art: true },
-  clock: { frames: ['◷', '◶', '◵', '◴'], beat: 0.7, move: 'still', glow: '#e8ecf5' },
-  book: { frames: [' ____ ____\n|    |    |\n|____|____|', ' ____ ____\n| ~~ | ~~ |\n|____|____|'], beat: 1, move: 'float', glow: '#ffb86b', art: true },
-  pencil: { frames: ['✎', '✏︎'], beat: 1, move: 'sway', glow: '#ffe066' },
-  phone: { frames: ['☎︎', '☏'], beat: 0.4, move: 'bob', glow: '#7fe0a8' },
-  key: { frames: ['⚷', '⚿'], beat: 1, move: 'sway', glow: '#ffd36e' },
-  crown: { frames: ['♔', '♚'], beat: 1, move: 'beat', glow: '#ffd36e' },
-  ghost: { frames: [' .-.\n(o o)\n| O |\n|   |\n`~~~´', ' .-.\n(o o)\n| o |\n|   |\n`~~~´'], beat: 0.7, move: 'float', glow: '#e6e9ff', art: true },
-  robot: { frames: [' [o_o]\n/|___|\\\n  | |', ' [-_-]\n/|___|\\\n  | |'], beat: 0.7, move: 'bob', glow: '#7fd3ff', art: true },
-  fire: { frames: ['  (\n )\\)\n(  ))', '   )\n (( \n ( )) '], beat: 0.25, move: 'still', glow: '#ff9f43', art: true },
-  lightning: { frames: ['ϟ', '⚡︎'], beat: 0.25, move: 'still', glow: '#ffe066' },
-  leaf: { frames: ['❦', '❧'], beat: 1, move: 'sway', glow: '#5fe08a' },
-  mushroom: { frames: ['  .-""-.\n /  o o \\\n`--|  |--´\n   |__|'], beat: 1, move: 'float', glow: '#ff5c5c', art: true },
-  mountain: { frames: ['     /\\\n    /  \\  /\\\n   /    \\/  \\\n  /          \\'], beat: 1, move: 'still', glow: '#c9d3e6', art: true },
-  wave: { frames: ['~~~~~~~~', ' ~~~~~~~~', '~~~~~~~~ '], beat: 0.5, move: 'sway', glow: '#5aa9ff' },
-  planet: { frames: ['  ___\n-(___)-\n', '  ___\n—(___)—\n'], beat: 1, move: 'float', glow: '#ffb86b', art: true },
-  smile: { frames: ['☺︎', '☻'], beat: 0.8, move: 'beat', glow: '#ffd36e' },
-  color: { frames: ['●', '◉'], beat: 1, move: 'beat', glow: '#5aa9ff' },
+  house: T('🏠', 'float', '#ffb86b'), music: T('🎵', 'bob', '#c99bff'), ball: T('⚽', 'hop', '#e8ecf5'), car: T('🚗', 'swim', '#ff5c5c'),
+  bus: T('🚌', 'swim', '#ffe066'), train: T('🚂', 'swim', '#5aa9ff'), plane: T('✈️', 'fly', '#e8ecf5'), boat: T('⛵', 'sway', '#5aa9ff'),
+  rocket: T('🚀', 'fly', '#ff9f43'), bike: T('🚲', 'swim', '#5fe08a'), truck: T('🚚', 'swim', '#ff9f43'), tractor: T('🚜', 'swim', '#5fe08a'),
+  firetruck: T('🚒', 'swim', '#ff5c5c'), ambulance: T('🚑', 'swim', '#f4f7ff'), police: T('🚓', 'swim', '#5aa9ff'), helicopter: T('🚁', 'fly', '#ffd36e'),
+  motorcycle: T('🏍️', 'swim', '#ff5c5c'), umbrella: T('☂️', 'sway', '#b48cff'), apple: T('🍎', 'float', '#ff5c5c'), banana: T('🍌', 'sway', '#ffe066'),
+  cake: T('🎂', 'float', '#ff8fc8'), icecream: T('🍦', 'float', '#ff9ec7'), cookie: T('🍪', 'spin', '#c98b5a'), coffee: T('☕', 'still', '#c98b5a'),
+  pizza: T('🍕', 'spin', '#ffb347'), carrot: T('🥕', 'sway', '#ff9f43'), strawberry: T('🍓', 'float', '#ff5c5c'), grapes: T('🍇', 'float', '#b48cff'),
+  watermelon: T('🍉', 'float', '#5fe08a'), bread: T('🍞', 'float', '#d9a066'), egg: T('🥚', 'bob', '#f4f7ff'), cheese: T('🧀', 'float', '#ffe066'),
+  milk: T('🥛', 'still', '#f4f7ff'), candy: T('🍬', 'spin', '#ff8fc8'), lollipop: T('🍭', 'spin', '#ff8fc8'), donut: T('🍩', 'spin', '#ff9ec7'),
+  gift: T('🎁', 'hop', '#ff5c5c'), balloon: T('🎈', 'float', '#ff5c5c'), clock: T('⏰', 'bob', '#e8ecf5'), book: T('📖', 'float', '#ffb86b'),
+  pencil: T('✏️', 'sway', '#ffe066'), phone: T('📱', 'bob', '#7fe0a8'), key: T('🔑', 'sway', '#ffd36e'), crown: T('👑', 'beat', '#ffd36e'),
+  ghost: T('👻', 'float', '#e6e9ff'), robot: T('🤖', 'bob', '#7fd3ff'), smile: T('😊', 'beat', '#ffd36e'), guitar: T('🎸', 'sway', '#ff9f43'),
+  drum: T('🥁', 'beat', '#ff5c5c'), piano: T('🎹', 'bob', '#f4f7ff'), basketball: T('🏀', 'hop', '#ff9f43'), kite: T('🪁', 'fly', '#ff8fc8'),
+  teddy: T('🧸', 'float', '#d9a066'), scissors: T('✂️', 'sway', '#c9d3e6'), glasses: T('👓', 'still', '#c9d3e6'), hat: T('🎩', 'bob', '#a7b0c0'),
+  shoe: T('👟', 'hop', '#5aa9ff'), shirt: T('👕', 'sway', '#5aa9ff'), bed: T('🛏️', 'still', '#b48cff'), chair: T('🪑', 'still', '#c98b5a'),
+  door: T('🚪', 'still', '#c98b5a'), bulb: T('💡', 'beat', '#ffe066'), computer: T('💻', 'still', '#c9d3e6'), tv: T('📺', 'still', '#c9d3e6'),
+  camera: T('📷', 'bob', '#c9d3e6'), magnet: T('🧲', 'sway', '#ff5c5c'), alien: T('👽', 'float', '#7fe07f'), ufo: T('🛸', 'fly', '#7fd3ff'),
+  astronaut: T('🧑‍🚀', 'float', '#e6e9ff'), party: T('🎉', 'beat', '#ffd36e'), fireworks: T('🎆', 'beat', '#c99bff'), trophy: T('🏆', 'beat', '#ffd36e'),
+  medal: T('🥇', 'sway', '#ffd36e'), bell: T('🔔', 'sway', '#ffd36e'),
 };
 
-export const SHOW_THINGS = Object.keys(THINGS);
+/** Shapes and colours: drawn in glowing colour (the colour asked for, or their own). */
+export const SHAPES: Record<string, string> = {
+  circle: '#5aa9ff', square: '#5fe08a', triangle: '#ffe066', star: '#ffe066', heart: '#ff5c5c', diamond: '#b48cff', color: '#5aa9ff',
+};
 
-/** Several of a thing ("three stars"), in rows of up to five. */
-function times(frame: string, count: number): string {
-  if (count <= 1 || frame.includes('\n')) return frame;
-  const row = (n: number) => Array.from({ length: n }, () => frame).join(' ');
-  return count <= 5 ? row(count) : `${row(5)}\n${row(count - 5)}`;
-}
+export const SHOW_THINGS = [...Object.keys(THINGS), ...Object.keys(SHAPES)];
 
-/**
- * What to draw for a request, or null when it is not something the Companion knows. Faces (happy,
- * sad…) are looked up by the caller in its own table, with `faces`.
- */
-export function shownFor(spec: ShowSpec, faces: Record<string, Shown>): Shown | null {
-  const color = spec.color && COLORS[spec.color] ? COLORS[spec.color]!.hex : undefined;
-  const count = Math.max(1, Math.min(10, Math.round(spec.count ?? 1)));
-  if (spec.thing === 'letter' || spec.thing === 'number' || spec.thing === 'word') {
-    const text = (spec.text ?? '').trim().slice(0, 12);
-    if (!text) return null;
-    const one = spec.thing === 'letter' ? text.slice(0, 1).toUpperCase() : text;
-    return { frames: [one, one], beat: 0.9, move: 'beat', glow: color ?? '#7fd3ff', ink: color };
-  }
-  const face = faces[spec.thing];
-  if (face) return { ...face, glow: color ?? face.glow, ink: color };
-  const thing = THINGS[spec.thing];
-  if (!thing) return null;
-  const frames = thing.frames.map((f) => times(f, count));
-  return { ...thing, frames, art: thing.art || count > 5, glow: color ?? thing.glow, ink: color ?? (spec.thing === 'color' ? thing.glow : undefined) };
+/** Whether the screen can show this (faces are the caller's: `faces` lists them). */
+export function canShow(spec: ShowSpec, faces: Record<string, unknown>): boolean {
+  if (spec.thing === 'weather' || faces[spec.thing]) return true;
+  if (spec.thing === 'letter' || spec.thing === 'number' || spec.thing === 'word') return !!(spec.text ?? '').trim();
+  return !!THINGS[spec.thing] || !!SHAPES[spec.thing];
 }
 
 /** A [[show …]] mark written in an answer: "[[show star yellow 3]]", "[[show letter A]]". */

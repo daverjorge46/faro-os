@@ -308,6 +308,11 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
                 FaroWebActivity.show(msg)
                 return
             }
+            "card" -> {
+                // A card from the agent's work (the weather, the mail, a list): the Companion shows it.
+                FaroWebActivity.card(msg.optJSONObject("card") ?: return)
+                return
+            }
             "face" -> {
                 // The call's voice changed its face: the Companion screen shows it.
                 FaroWebActivity.face(msg.optString("expression"))

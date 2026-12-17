@@ -42,8 +42,8 @@ function isLocalPath(path: string): boolean {
 }
 
 export function splitMedia(raw: string): { text: string; files: string[] } {
-  // [[show …]] marks are for the Companion's screen, never shown as text.
-  const text = withoutEngineLinks(raw).replace(/\[\[\s*show\s+[^\]]{1,60}\]\]/giu, '');
+  // [[show …]] and [[card …]] marks are for the Companion's screen, never shown as text.
+  const text = withoutEngineLinks(raw).replace(/\[\[\s*show\s+[^\]]{1,60}\]\]/giu, '').replace(/\[\[\s*card\s+\{[\s\S]{0,3000}?\}\s*\]\]/giu, '');
   const files: string[] = [];
   const add = (raw: string, onRequest: boolean) => {
     const path = clean(raw);

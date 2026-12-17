@@ -255,3 +255,22 @@ test('taskKind names what a request is about', async () => {
   assert.equal(taskKind('busca las noticias de hoy'), 'web');
   assert.equal(taskKind('haz algo raro'), 'work');
 });
+
+test('cards: marks are read, cleaned and hidden from the voice', async () => {
+  const { cardMarkIn, guessCard, withoutScreenMarks } = await import('../src/cards.ts');
+  const text = 'Tienes dos correos. [[card {"kind":"mail","title":"Correos","items":[{"title":"Carrington","sub":"Estado"},"CanadaVet"],"evil":"x"}]]';
+  const card = cardMarkIn(text);
+  assert.equal(card?.kind, 'mail');
+  assert.equal(card?.items?.length, 2);
+  assert.equal((card as unknown as Record<string, unknown>).evil, undefined);
+  assert.equal(withoutScreenMarks(text), 'Tienes dos correos.');
+  assert.equal(speakable('Mira [[show cat]] un gato'), 'Mira un gato');
+  assert.equal(cardMarkIn('[[card {not json}]]'), null);
+  const weather = guessCard('Buscar el tiempo de hoy en Clewiston, Florida', 'weather', 'Hoy en Clewiston hace sol con 27 grados y poco viento por la tarde.');
+  assert.equal(weather?.kind, 'weather');
+  assert.equal(weather?.temp, 27);
+  assert.equal(weather?.sky, 'sun');
+  assert.equal(guessCard('hola', 'work', 'Vale.'), null);
+  const list = guessCard('noticias de hoy', 'web', 'Primera noticia importante. Segunda noticia del día. Tercera noticia final.');
+  assert.equal(list?.kind, 'list');
+});

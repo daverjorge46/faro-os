@@ -1,0 +1,156 @@
+import type React from 'react';
+import { COLORS, SHAPES, THINGS, type ShowSpec } from './companion-shows.ts';
+import { WeatherScene, parseWeather, type WeatherKind } from './companion-scenes.tsx';
+
+/**
+ * The Companion's stage: what the agent shows (an animal, three red stars, the letter A) and the
+ * cards it brings back from its work (the weather, the mail, a list, a note). The living face steps
+ * into a corner meanwhile and keeps reacting. Everything moves with CSS only (light on the phone).
+ */
+
+/** Something the agent shows, drawn big in the middle. */
+export function ShowStage({ spec }: { spec: ShowSpec }) {
+  const color = spec.color && COLORS[spec.color] ? COLORS[spec.color]!.hex : undefined;
+  const count = Math.max(1, Math.min(10, Math.round(spec.count ?? 1)));
+  if (spec.thing === 'letter' || spec.thing === 'number' || spec.thing === 'word') {
+    const raw = (spec.text ?? '').trim().slice(0, 12);
+    const text = spec.thing === 'letter' ? raw.slice(0, 1).toUpperCase() : raw;
+    return (
+      <div className="stage-text" style={{ '--ink': color ?? '#7fd3ff', fontSize: `min(${text.length > 4 ? 22 : text.length > 1 ? 34 : 56}vw, 40vh)` } as React.CSSProperties}>
+        {[...text].map((ch, i) => (
+          <span key={`${ch}-${i}`} style={{ animationDelay: `${i * 0.12}s` }}>
+            {ch}
+          </span>
+        ))}
+      </div>
+    );
+  }
+  const shape = SHAPES[spec.thing];
+  const thing = THINGS[spec.thing];
+  if (!shape && !thing) return null;
+  const glow = color ?? thing?.glow ?? shape ?? '#7fd3ff';
+  const big = count === 1 ? 'one' : count <= 3 ? 'few' : 'many';
+  return (
+    <div className={`stage-things ${big}`} style={{ '--glow': glow } as React.CSSProperties}>
+      {Array.from({ length: count }, (_, i) => (
+        <span key={i} className="stage-pop" style={{ animationDelay: `${i * 0.15}s` }}>
+          <span className={`stage-thing move-${thing?.move ?? 'beat'}`} style={{ animationDelay: `${-i * 0.37}s` }}>
+            {thing ? thing.e : <Shape kind={spec.thing} color={color ?? shape!} />}
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Shape({ kind, color }: { kind: string; color: string }) {
+  const path: Record<string, React.ReactNode> = {
+    circle: <circle cx="50" cy="50" r="40" />,
+    color: <circle cx="50" cy="50" r="40" />,
+    square: <rect x="12" y="12" width="76" height="76" rx="10" />,
+    triangle: <path d="M50 10 L92 86 L8 86 Z" strokeLinejoin="round" />,
+    star: <path d="M50 6 L62 38 L96 38 L68 58 L79 92 L50 72 L21 92 L32 58 L4 38 L38 38 Z" strokeLinejoin="round" />,
+    heart: <path d="M50 88 C10 60 4 34 22 20 C36 9 48 18 50 28 C52 18 64 9 78 20 C96 34 90 60 50 88 Z" />,
+    diamond: <path d="M50 6 L90 50 L50 94 L10 50 Z" strokeLinejoin="round" />,
+  };
+  return (
+    <svg className="stage-shape" viewBox="0 0 100 100" style={{ color }} aria-hidden="true">
+      <g fill="currentColor" stroke="currentColor" strokeWidth="4">
+        {path[kind] ?? path.circle}
+      </g>
+    </svg>
+  );
+}
+
+/** A card from the agent's work: what the voice tells, also to read on the screen. */
+export interface Card {
+  kind: 'weather' | 'mail' | 'list' | 'note';
+  icon?: string;
+  title?: string;
+  text?: string;
+  items?: Array<{ title: string; sub?: string }>;
+  /** Weather: the sky (sun, rain…), the temperature, the place. */
+  sky?: string;
+  temp?: number;
+  place?: string;
+}
+
+const CARD_ICON: Record<Card['kind'], string> = { weather: '🌤️', mail: '✉️', list: '📋', note: '💬' };
+
+/** A card's fields from untrusted JSON (a [[card …]] mark or the phone): only what is drawn, kept short. */
+export function cleanCard(raw: unknown): Card | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const str = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+  const kind = (['weather', 'mail', 'list', 'note'] as const).find((k) => k === r.kind) ?? 'note';
+  const items = Array.isArray(r.items)
+    ? r.items
+        .slice(0, 6)
+        .map((it) => (typeof it === 'string' ? { title: str(it, 120) } : it && typeof it === 'object' ? { title: str((it as Record<string, unknown>).title, 90), sub: str((it as Record<string, unknown>).sub, 120) || undefined } : null))
+        .filter((it): it is { title: string; sub: string | undefined } => !!it && !!it.title)
+    : [];
+  const card: Card = { kind, icon: str(r.icon, 8) || undefined, title: str(r.title, 60) || undefined, text: str(r.text, 400) || undefined, items: items.length ? items : undefined };
+  if (kind === 'weather') {
+    card.sky = str(r.sky, 20) || undefined;
+    card.temp = typeof r.temp === 'number' && Number.isFinite(r.temp) ? Math.round(r.temp) : undefined;
+    card.place = str(r.place, 40) || undefined;
+  }
+  if (!card.title && !card.text && !card.items && kind !== 'weather') return null;
+  return card;
+}
+
+/** A [[card {…}]] mark in a written answer (its JSON), and the answer without it. */
+export const CARD_MARK = /\[\[\s*card\s+(\{[\s\S]{0,3000}?\})\s*\]\]/giu;
+
+export function cardsIn(text: string): { card: Card | null; text: string } {
+  let card: Card | null = null;
+  for (const match of text.matchAll(CARD_MARK)) {
+    try {
+      card = cleanCard(JSON.parse(match[1] ?? '')) ?? card;
+    } catch {
+      /* a mark that is not JSON: ignored */
+    }
+  }
+  return { card, text: text.replace(CARD_MARK, '').trim() };
+}
+
+export function CardView({ card, weatherLabel, onClose, closeLabel }: { card: Card; weatherLabel: (kind: WeatherKind) => string; onClose: () => void; closeLabel: string }) {
+  const sky = card.kind === 'weather' ? parseWeather(`${card.sky ?? ''} ${card.temp ?? ''}`) : null;
+  const kind = sky?.kind ?? (card.kind === 'weather' ? 'sun' : null);
+  return (
+    <section className={`stage-card card-${card.kind}`} aria-live="polite">
+      <header>
+        <span className="stage-card-icon" aria-hidden="true">
+          {card.icon ?? CARD_ICON[card.kind]}
+        </span>
+        <h2>{card.title ?? (card.kind === 'weather' ? card.place : '') ?? ''}</h2>
+        <button type="button" className="stage-card-close" onClick={onClose} aria-label={closeLabel}>
+          ✕
+        </button>
+      </header>
+      {kind && (
+        <div className="stage-card-weather">
+          <WeatherScene kind={kind} temp={card.temp ?? sky?.temp ?? null} label={card.place && card.title ? card.place : weatherLabel(kind)} />
+        </div>
+      )}
+      {card.text && <p className="stage-card-text">{card.text}</p>}
+      {card.items && (
+        <ul>
+          {card.items.map((it, i) => (
+            <li key={`${it.title}-${i}`} style={{ animationDelay: `${0.15 + i * 0.12}s` }}>
+              {card.kind === 'mail' && (
+                <span className="stage-card-dot" aria-hidden="true">
+                  {(it.title.trim()[0] ?? '?').toUpperCase()}
+                </span>
+              )}
+              <span className="stage-card-row">
+                <strong>{it.title}</strong>
+                {it.sub && <span>{it.sub}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

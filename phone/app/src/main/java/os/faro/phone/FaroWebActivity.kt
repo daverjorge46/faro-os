@@ -814,6 +814,16 @@ class FaroWebActivity : Activity() {
             }
         }
 
+        /** A card from the agent's work: the Companion shows it (the page checks every field again). */
+        fun card(card: org.json.JSONObject) {
+            val text = card.toString()
+            if (text.length > 6000) return
+            val activity = shown ?: return
+            activity.runOnUiThread {
+                if (activity::web.isInitialized) activity.web.evaluateJavascript("window.dispatchEvent(new CustomEvent('faro:card',{detail:JSON.parse(${org.json.JSONObject.quote(text)})}))", null)
+            }
+        }
+
         /** The call's voice chose a face (happy, love…): the Companion screen shows it. */
         fun face(expression: String) {
             if (!Regex("^[a-z]{2,20}$").matches(expression)) return

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
 import { DEFAULT_LIVE_VOICE, GeminiLive, pickLiveModel, type LiveTool } from './gemini-live.ts';
+import { CARD_HINT, cardMarkIn, guessCard, withoutScreenMarks } from './cards.ts';
 import { MODES, SHOW_COLORS, SHOW_THINGS, faceFor, showMarkIn, showThingFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
@@ -25,7 +26,7 @@ type Raw = Record<string, unknown>;
 
 /** Plain words for the voice: no Markdown, code or links read out symbol by symbol. */
 export function speakable(text: string): string {
-  let out = withoutVoiceTags(text)
+  let out = withoutScreenMarks(withoutVoiceTags(text))
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
@@ -345,8 +346,12 @@ export class PhoneVoice {
     const finished = payload.state === 'final' || payload.state === 'error' || payload.state === 'aborted';
     // A [[show …]] in a written answer (also the server's own voice in a call): the Companion screen draws it.
     if (payload.state === 'final') {
-      const mark = showMarkIn(textOf((payload.message as Raw | undefined)?.content));
+      const written = textOf((payload.message as Raw | undefined)?.content);
+      const mark = showMarkIn(written);
       if (mark) this.phones.toAll({ type: 'show', ...mark });
+      // A [[card …]] the agent wrote (outside a call's own request, which shows its card itself).
+      const card = cardMarkIn(written);
+      if (card && !this.tasks.length) this.phones.toAll({ type: 'card', card });
     }
     // The agent finished: a notification on the phone (shown only when Faro is not on screen).
     if (payload.state === 'final' && !this.phones.inCall()) {
@@ -1409,6 +1414,9 @@ export class PhoneVoice {
     clearInterval(task.timer);
     const raw = payload.state === 'final' ? textOf((payload.message as Raw | undefined)?.content) : '';
     const toSee = somethingToSee(raw);
+    // The answer to read on the Companion screen meanwhile: the agent's own card, or one made from it.
+    const card = payload.state === 'final' ? (cardMarkIn(raw) ?? guessCard(task.request, taskKind(task.request), raw)) : null;
+    if (card && this.rt) this.phones.toPhone(this.rt.phoneId, { type: 'card', card });
     const answer = (isSilentReply(text) || !text ? 'done' : text.slice(0, 3000)) + (toSee ? `\n(${SEE_NOTE})` : '');
     if (toSee) this.phones.notify({ kind: 'done', title: this.agentName(), body: this.liveLang().startsWith('en') ? 'Tap to see what you asked for.' : 'Toca para ver lo que pediste.' });
     this.logCall(`do_task ${payload.state === 'final' ? 'done' : String(payload.state)} after ${Math.round((Date.now() - task.at) / 1000)} s`);
@@ -1718,7 +1726,7 @@ const STOP_WORDS = /\b(para|parar|detente|det[eé]n|cancela|cancelar|d[eé]jalo|
 /** A request from the voice call to the agent. */
 export const CALL_ASK_MARK = '📞';
 const CALL_ASK_NOTE =
-  '(Request from the owner in a live voice call. Do it fully now, then answer with the result in one to three short spoken sentences, first person, no lists, links or markdown: your answer is read aloud in the call. Do not use the phone\'s say command for it. If you need something from them, ask one short question.)';
+  `(Request from the owner in a live voice call. Do it fully now, then answer with the result in one to three short spoken sentences, first person, no lists, links or markdown: your answer is read aloud in the call. Do not use the phone's say command for it. If you need something from them, ask one short question. ${CARD_HINT})`;
 
 export interface Turn {
   at: number;
