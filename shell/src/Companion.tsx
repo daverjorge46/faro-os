@@ -194,6 +194,8 @@ export function Companion({
     // A feeling is the living face itself making it, big.
     if (FACES[spec.thing]) return feel(spec.thing, 8000);
     window.clearTimeout(showTimer.current);
+    // Something new to see replaces a card that was there.
+    setCard(null);
     setShownSpec(spec);
     showTimer.current = window.setTimeout(() => setShownSpec(null), spec.thing === 'weather' ? 16_000 : (spec.count ?? 1) > 1 || spec.text ? 14_000 : 11_000);
   };
