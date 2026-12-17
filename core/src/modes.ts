@@ -147,7 +147,7 @@ const FACE_WORDS: Array<[Face, RegExp]> = [
   ['sleepy', /(?<!\p{L})(buenas noches|good night|a dormir|sleep tight|dulces sueños)(?!\p{L})/iu],
   ['sad', /(?<!\p{L})(qué pena|que pena|lo siento mucho|so sorry|qué triste|que triste)(?!\p{L})/iu],
   ['calm', /(?<!\p{L})(respira|breathe|tranquil[oa]|calma|relax)(?!\p{L})/iu],
-  ['excited', /!{2,}|(?<!\p{L})(vamos|let's go|yay|hurra)(?!\p{L})/iu],
+  ['excited', /!{2,}|(?<!\p{L})(let's go|yay|hurra|qué emoción|que emoción)(?!\p{L})/iu],
 ];
 export const faceFor = (text: string): Face | null => FACE_WORDS.find(([, words]) => words.test(text))?.[0] ?? null;
 
@@ -191,7 +191,12 @@ const SHOW_ALIASES: Record<string, string> = {
   sol: 'sun', luna: 'moon', nube: 'cloud', lluvia: 'rain', nieve: 'snow', flor: 'flower', arbol: 'tree', árbol: 'tree', casa: 'house', musica: 'music', música: 'music',
   pelota: 'ball', circulo: 'circle', círculo: 'circle', cuadrado: 'square', triangulo: 'triangle', triángulo: 'triangle', estrella: 'star', corazon: 'heart', corazón: 'heart',
   rombo: 'diamond', letra: 'letter', numero: 'number', número: 'number', palabra: 'word', tiempo: 'weather', clima: 'weather',
-  feliz: 'happy', contento: 'happy', triste: 'sad', enfadado: 'angry', enojado: 'angry', miedo: 'scared', asustado: 'scared', timido: 'shy', tímido: 'shy',
+  feliz: 'happy', contento: 'happy', contenta: 'happy', alegre: 'happy', alegría: 'happy', alegria: 'happy', felicidad: 'happy', sonriente: 'happy',
+  tristeza: 'sad', triste_cara: 'sad', enfado: 'angry', enojo: 'angry', rabia: 'angry', enfadada: 'angry', enojada: 'angry', furioso: 'angry', bravo_enojado: 'angry',
+  susto: 'scared', asustada: 'scared', sorpresa: 'surprised', sorprendida: 'surprised', vergüenza: 'shy', verguenza: 'shy', timida: 'shy', tímida: 'shy',
+  llorar: 'crying', llanto: 'crying', enamorado: 'love', enamorada: 'love', aburrido: 'unimpressed', aburrida: 'unimpressed', cansado: 'sleepy', cansada: 'sleepy',
+  confundido: 'confused', confundida: 'confused', calma: 'calm', tranquila: 'calm', guiño: 'wink', guino: 'wink', orgulloso: 'proud', orgullosa: 'proud',
+  emocionado: 'excited', emocionada: 'excited', asombrado: 'amazed', asombrada: 'amazed', triste: 'sad', enfadado: 'angry', enojado: 'angry', miedo: 'scared', asustado: 'scared', timido: 'shy', tímido: 'shy',
   tonto: 'silly', tranquilo: 'calm', llorando: 'crying', amor: 'love', sorprendido: 'surprised', sueño: 'sleepy', dormido: 'sleepy', baile: 'dance', bailando: 'dance',
   jirafa: 'giraffe', cebra: 'zebra', canguro: 'kangaroo', camello: 'camel', ciervo: 'deer', venado: 'deer', cabra: 'goat', gallo: 'rooster', pavo: 'turkey',
   cisne: 'swan', flamenco: 'flamingo', pavo_real: 'peacock', aguila: 'eagle', águila: 'eagle', cocodrilo: 'crocodile', lagarto: 'lizard', lagartija: 'lizard',

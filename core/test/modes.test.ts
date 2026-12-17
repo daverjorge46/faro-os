@@ -38,3 +38,13 @@ test('what the screen shows is understood in Spanish, in plural and from marks i
   assert.deepEqual(showMarkIn('Hoy llueve [[show weather rain 18]]'), { thing: 'weather', color: '', text: 'rain 18', count: 1 });
   assert.equal(showMarkIn('Sin nada que mostrar'), null);
 });
+
+test('feelings by their Spanish names, also nouns', async () => {
+  const { showThingFor, faceFor } = await import('../src/modes.ts');
+  assert.equal(showThingFor('alegría'), 'happy');
+  assert.equal(showThingFor('tristeza'), 'sad');
+  assert.equal(showThingFor('enfado'), 'angry');
+  assert.equal(showThingFor('sorpresa'), 'surprised');
+  assert.equal(showThingFor('miedo'), 'scared');
+  assert.equal(faceFor('vamos a ver qué hay'), null);
+});

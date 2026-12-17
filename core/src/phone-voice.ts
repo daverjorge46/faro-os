@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
 import { DEFAULT_LIVE_VOICE, GeminiLive, pickLiveModel, type LiveTool } from './gemini-live.ts';
 import { cardMarkIn, guessCard, withoutScreenMarks } from './cards.ts';
-import { MODES, SHOW_COLORS, SHOW_THINGS, faceFor, showMarkIn, showThingFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession } from './modes.ts';
+import { FACES, MODES, SHOW_COLORS, SHOW_THINGS, faceFor, showMarkIn, showThingFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
 import type { Config } from './config.ts';
@@ -1204,6 +1204,8 @@ export class PhoneVoice {
       if (!thing) return `unknown thing; use one of: ${SHOW_THINGS.join(', ')}`;
       const color = text('color').toLowerCase();
       const count = Math.max(1, Math.min(10, Number.parseInt(text('count'), 10) || 1));
+      // A feeling asked for stays: the faces that follow the voice's words wait until it has been seen.
+      if ((FACES as readonly string[]).includes(thing)) rt.faceAt = Date.now() + 8_000;
       this.phones.toPhone(rt.phoneId, {
         type: 'show',
         thing,

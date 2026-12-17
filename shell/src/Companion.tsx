@@ -162,7 +162,12 @@ export function Companion({
 
   const [feeling, setFeeling] = useState('');
   const feelTimer = useRef(0);
-  const feel = (face: string, ms = 4500) => {
+  // A feeling asked for ("ponte triste") is held while it shows: the faces that follow the voice's
+  // words (a laugh, "muy bien") do not replace it.
+  const askedUntil = useRef(0);
+  const feel = (face: string, ms = 4500, asked = false) => {
+    if (!asked && Date.now() < askedUntil.current) return;
+    if (asked) askedUntil.current = Date.now() + ms;
     window.clearTimeout(feelTimer.current);
     setFeeling(face);
     feelTimer.current = window.setTimeout(() => setFeeling(''), ms);
@@ -192,7 +197,7 @@ export function Companion({
   const showNow = (spec: ShowSpec | null) => {
     if (!spec || !canShow(spec, FACES)) return;
     // A feeling is the living face itself making it, big.
-    if (FACES[spec.thing]) return feel(spec.thing, 8000);
+    if (FACES[spec.thing]) return feel(spec.thing, 9000, true);
     window.clearTimeout(showTimer.current);
     // Something new to see replaces a card that was there.
     setCard(null);
