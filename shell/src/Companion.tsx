@@ -190,6 +190,11 @@ export function Companion({
   useEffect(() => {
     const onFace = (e: Event) => {
       const face = String((e as CustomEvent).detail ?? '');
+      // The voice turned the camera on or off ("mírame", "deja de mirarme").
+      if (face === 'cameraon' || face === 'cameraoff') {
+        window.dispatchEvent(new CustomEvent('faro:camera-set', { detail: face === 'cameraon' }));
+        return;
+      }
       if (face === 'taskdone') {
         setTask('');
         feel('happy', 1800);
@@ -367,6 +372,19 @@ export function Companion({
       return false;
     }
   });
+  useEffect(() => {
+    const set = (e: Event) => {
+      const on = !!(e as CustomEvent).detail;
+      setLookAtMe(on);
+      try {
+        localStorage.setItem('faro.companion.look', on ? '1' : '0');
+      } catch {
+        /* private mode */
+      }
+    };
+    window.addEventListener('faro:camera-set', set);
+    return () => window.removeEventListener('faro:camera-set', set);
+  }, []);
   const toggleLook = () => {
     const next = !lookAtMe;
     setLookAtMe(next);

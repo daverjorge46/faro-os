@@ -1031,6 +1031,7 @@ export class PhoneVoice {
       '- navigate: directions in Google Maps.',
       '- search_memory: something they told you before that is not below.',
       '- show: draws on the owner\'s screen (the Companion: your face, full screen), in its glowing style, for a few seconds: a face (happy, sad, love, dance…), an animal or a thing (cat, dog, dinosaur, whale, car, rocket, cake…), a shape or colour, a letter, number or word, or the weather (thing weather, text "rain 18"). Use it at once whenever they ask to see, show or draw something, also "pon una cara de…", "enséñame un…", "¿qué tiempo hace?" (say the weather and show it), and for each animal or thing as it appears in a story. Faces include yawn, stretch and sneeze ("bosteza", "estírate"). Never search the web or send a task for it.',
+      '- screen_camera: when they ask you to look at them, see where they are or who is there, or to stop looking: turn the animated screen\'s camera on or off. You never see the picture; you are told who is in front (the family added in Faro). Never say you cannot use the camera.',
       '- game: a touch game on the screen (cards to tap: animals, letters, numbers, coloured shapes). Use it when they ask to play or practise ("juguemos", "un juego de animales", "practicar letras"): one question per round, then wait for what is touched.',
       '- read_chat: the latest messages of your chat with the owner, where you also answer (news, lists, results, things you showed). The start of it is below; when they ask about something you wrote or showed in the chat ("léeme las noticias del chat", "lo que me pusiste"), call read_chat and read it to them. Never say the chat has nothing without calling it. You and the chat are the same agent: what is there, you said.',
       'Never say something is done, or that it failed, unless a tool\'s answer or a [result] message says so: while work is under way you only know that it is under way. Never say passwords, keys or codes.',
@@ -1218,6 +1219,16 @@ export class PhoneVoice {
       // Sending waits for the owner's Yes on the phone (up to 30 s).
       const result = (await this.phones.command(this.rt?.phoneId, app, { to, text: message, send: text('send') === 'true' }, 45_000)) as Raw;
       return result?.sent === true ? this.finishAfter(JSON.stringify(result)) : JSON.stringify(result);
+    }
+    if (name === 'screen_camera') {
+      const rt = this.rt;
+      if (!rt) return 'no call';
+      const on = !/^(off|false|no|apaga)/i.test(text('on'));
+      this.phones.toPhone(rt.phoneId, { type: 'face', expression: on ? 'cameraon' : 'cameraoff' });
+      this.logCall(`screen camera ${on ? 'on' : 'off'}`);
+      return on
+        ? 'The camera of the animated screen is turning on (the phone may ask the owner once for permission). Its eyes now follow the owner, and it recognises the family added in Faro. You do not see the picture yourself: you are told who is in front.'
+        : 'The camera of the animated screen is off.';
     }
     if (name === 'game') {
       const rt = this.rt;
@@ -1767,6 +1778,12 @@ const LIVE_TOOLS: LiveTool[] = [
     name: 'stop_task',
     description: 'Stops at once everything you are doing for the owner: tasks under way and the phone\'s hands. Use it the moment they say stop, para, déjalo, cancela, ya no, espera.',
     parameters: {},
+  },
+  {
+    name: 'screen_camera',
+    description: 'Turns the animated screen\'s camera on or off. On: the face\'s eyes follow the owner and the family added in Faro (menu, Family faces) is recognised, so you are told who is in front. You never see the picture itself. Use it when they ask you to look at them, see where they are, recognise them, or to turn the camera off.',
+    parameters: { on: '"on" or "off"' },
+    required: ['on'],
   },
   {
     name: 'game',
