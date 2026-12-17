@@ -1056,6 +1056,14 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return;
     }
     // The conversation the phone's calls talk to: the main one, or a fun mode opened in Faro.
+    if (route === 'POST /api/voice/who') {
+      const body = (await readJson(req).catch(() => ({}))) as { name?: unknown; minor?: unknown; note?: unknown };
+      const name = typeof body.name === 'string' ? body.name.trim().slice(0, 40) : '';
+      // How to be with them, in the owner's words ("6 años, le encantan los dinosaurios").
+      const note = typeof body.note === 'string' ? body.note.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+      phoneVoice.whoChanged(name, body.minor === true, note);
+      return sendJson(res, 200, { ok: true });
+    }
     if (route === 'POST /api/voice/tap') {
       const body = (await readJson(req).catch(() => ({}))) as { text?: unknown };
       const text = typeof body.text === 'string' ? body.text.trim().slice(0, 80) : '';
@@ -1523,7 +1531,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       }
       throw new HttpError(503, 'The interface has not been installed yet');
     }
-    const immutable = relative.startsWith('/assets/');
+    // Built files and the face models never change under the same name: kept by the browser.
+    const immutable = relative.startsWith('/assets/') || relative.startsWith('/models/');
     res.writeHead(200, {
       'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream',
       'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',

@@ -39,6 +39,8 @@ class FaroWebActivity : Activity() {
     private var host: String = ""
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingPermission: PermissionRequest? = null
+    /** The page asked for the camera and Android is asking the owner. */
+    private var pendingCamera: PermissionRequest? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -249,6 +251,15 @@ class FaroWebActivity : Activity() {
     /** The microphone for spoken conversations; the camera is not used by Faro. */
     private fun grant(request: PermissionRequest) {
         if (request.origin.host != host) return request.deny()
+        // The camera, for Faro's own pages only: the animated screen recognising the family (on the phone).
+        if (request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
+            val video = arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+            if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) return request.grant(video)
+            pendingCamera?.deny()
+            pendingCamera = request
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), ASK_WEB_CAMERA)
+            return
+        }
         val audio = request.resources.filter { it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }.toTypedArray()
         if (audio.isEmpty()) return request.deny()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -277,6 +288,12 @@ class FaroWebActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == ASK_WEB_CAMERA) {
+            val request = pendingCamera ?: return
+            pendingCamera = null
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else request.deny()
+            return
+        }
         if (requestCode == ASK_CAMERA) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
                 FaceWatch.start(this)
@@ -830,6 +847,7 @@ class FaroWebActivity : Activity() {
         private const val ASK_CALL = 13
         private const val ASK_NOTIFY = 14
         private const val ASK_CAMERA = 15
+        private const val ASK_WEB_CAMERA = 16
 
         /** Faro is the app in front (the call's pill stays off it). */
         @Volatile

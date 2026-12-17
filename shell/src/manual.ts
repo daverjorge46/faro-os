@@ -44,7 +44,10 @@ Talk normally. You do not need special words.`,
 - **Feelings**: ask *"make a happy face"*, *"ponte triste"*: happy, sad, angry, scared, shy, surprised, in love, sleepy, silly, calm and more.
 - **Tap the face** to talk. Left alone for two minutes, it falls asleep; a tap wakes it.
 - **Buttons on the right**: home (tap twice to leave), chat, behaviour modes, options (stories, songs, games, learning, today, music, shapes, animals), microphone and call.
-- The big clock and the date are at the top; tap the weather chip to see the sky.`,
+- The big clock and the date are at the top; tap the weather chip to see the sky.
+- **Look at me** (options): its eyes follow you with the front camera. **Family** (options): add the people at home (a few looks at the camera, whether a child, how to be with them); {agent} greets them by name, and with a child keeps to games, stories and things fine for a child. Faces stay on the phone only.
+- **Touch games**: ask *"let's play"*, *"find the cat"*, *"practise letters"*: big cards appear to tap, with stars when right.
+- **Chat**: the chat button opens the conversation right there, under the face.`,
   },
   {
     id: 'show',
@@ -171,7 +174,10 @@ Habla normal. No hacen falta palabras especiales.`,
 - **Sentimientos**: pide *"pon cara de feliz"*, *"ponte triste"*: feliz, triste, enfadado, asustado, tímido, sorprendido, enamorado, con sueño, tonto, tranquilo y más.
 - **Toca la cara** para hablar. Si nadie le habla en dos minutos, se duerme; un toque la despierta.
 - **Botones a la derecha**: inicio (dos toques para salir), chat, modos de comportamiento, opciones (cuentos, canciones, juegos, aprender, el día, música, formas, animales), micrófono y llamada.
-- Arriba están la hora y la fecha en grande; toca el tiempo para ver el cielo.`,
+- Arriba están la hora y la fecha en grande; toca el tiempo para ver el cielo.
+- **Mírame** (opciones): sus ojos te siguen con la cámara frontal. **Familia** (opciones): añade a las personas de casa (unas miradas a la cámara, si es menor y cómo tratarla); {agent} las saluda por su nombre y, con un niño, se queda en juegos, cuentos y cosas aptas para niños. Las caras se quedan solo en el teléfono.
+- **Juegos táctiles**: pide *"juguemos"*, *"¿dónde está el gato?"*, *"practicar letras"*: salen tarjetas grandes para tocar, con estrellas al acertar.
+- **Chat**: el botón de chat abre la conversación ahí mismo, bajo la cara.`,
   },
   {
     id: 'show',

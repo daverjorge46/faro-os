@@ -635,7 +635,15 @@ export class PhoneVoice {
             rt.timer.unref();
             if (rt.ask) live.sendText(rt.ask);
             // A plain new call: the voice speaks first, so the owner knows it is listening.
-            else if (!rt.reopened) live.sendText(`${SAY_MARK} (the owner just called you) Greet them by name in a few words, in their language, and ask what they need.`);
+            else if (!rt.reopened) {
+              const child = this.childInFront();
+              const seen = this.who && Date.now() - this.who.at < 120_000 ? this.who.name : '';
+              live.sendText(
+                child
+                  ? `${WHO_MARK} ${child}, a child, called you: greet ${child} by name, warmly and simply, and ask what they would like (a game, a story, something to see). Only do what is fine for a child.${this.who?.note ? ` How to be with ${child}: ${this.who.note}` : ''}`
+                  : `${SAY_MARK} (${seen ? `${seen} just called you` : 'the owner just called you'}) Greet them by name in a few words, in their language, and ask what they need.`,
+              );
+            }
             else if (rt.resumed) {
               // Resumed: the voice remembers the call; only what is still to tell is sent.
               const toTell = (rt.pending ?? []).splice(0);
@@ -995,6 +1003,7 @@ export class PhoneVoice {
       `A message starting with ${RESULT_MARK} is the answer to something you started (the request in brackets). When they asked to know something (the news, the weather, a list, what an email says), say the content itself, aloud: the main points one by one, in natural sentences, never only "here it is" or "it is on the screen"; then ask if they want more detail. When they asked for something to be done, say briefly, in first person, that it is done. If it failed, say so plainly.`,
       `A message starting with ${SAY_MARK} is something you want to tell the owner while you work on the phone: say it faithfully, in a few words.`,
       `A message starting with ${ASIDE_MARK} is the owner speaking to you while you work (heard by the phone): answer what it says.`,
+      `A message starting with ${WHO_MARK} says who is in front of the phone now (recognised by its camera): follow it, also what it says about a child.`,
       `A message starting with ${TAP_MARK} is what was touched on the screen in a game you made with the game tool (often by a child), with (right) or (wrong) when there was an answer: say so warmly in a few words, praise or encourage, and go on with the next round (the game tool again), until they want to stop.`,
       `A message starting with ${SO_FAR_MARK} is this same call up to a moment ago (your line reconnected by itself): carry on from it as if nothing happened. Do not greet again, do not repeat what you already said, do not start again what is still under way; say nothing until the owner speaks or a result comes.`,
       `A message starting with ${NOTE_MARK} is something you yourself answered meanwhile in the chat: know it, mention it only if it matters now.`,
@@ -1111,6 +1120,17 @@ export class PhoneVoice {
   /** What the voice model asked for: the agent, music, directions, the memory. */
   private async runLiveTool(name: string, args: Record<string, unknown>): Promise<string> {
     const text = (key: string) => (typeof args[key] === 'string' ? (args[key] as string).trim() : '');
+    // A child in front of the phone: only what is fine for a child (games, stories, showing things,
+    // music, questions). The owner's things, the phone's apps and anything with money stay closed.
+    const child = this.childInFront();
+    if (child) {
+      const closed = ['phone_task', 'send_message', 'phone_call', 'open_app', 'answer_call', 'decline_call', 'navigate', 'read_chat', 'search_memory'];
+      const request = text('request');
+      if (closed.includes(name) || ((name === 'do_task' || name === 'ask_agent') && !childSafe(request))) {
+        this.logCall(`child in front: ${name} kept closed`);
+        return `Not with ${child} in front: that is for the owner only. Tell ${child} kindly, in a few words, that you cannot do that, and offer a game, a story or something to see instead.`;
+      }
+    }
     if (name === 'play_music') {
       const query = text('query');
       if (!query) return 'say what to play';
@@ -1533,6 +1553,31 @@ export class PhoneVoice {
     if (this.rt) this.rt.lastHeardAt = Date.now();
   }
 
+  /** Who is in front of the phone (recognised by the camera on the phone), and whether a child. */
+  private who: { name: string; minor: boolean; note: string; at: number } | null = null;
+
+  /** The name of the child in front of the phone, if one was seen in the last two minutes. */
+  private childInFront(): string | null {
+    const w = this.who;
+    return w?.minor && Date.now() - w.at < 120_000 ? w.name || 'a child' : null;
+  }
+
+  /**
+   * The phone recognised someone (or nobody it knows any more). The call's voice is told, so it
+   * greets them by name and, for a child, keeps to what is fine for a child.
+   */
+  whoChanged(name: string, minor: boolean, note = ''): void {
+    const before = this.who;
+    this.who = name ? { name, minor, note, at: Date.now() } : null;
+    const rt = this.rt;
+    if (!rt?.live || !rt.ready) return;
+    if (name && (before?.name !== name || before.minor !== minor)) {
+      rt.live.sendText(`${WHO_MARK} ${name} is in front of the phone now${minor ? ', a child: talk to them simply and warmly, and only do what is fine for a child (games, stories, showing things, music, questions); never the owner\'s mail, messages, calendar, apps, purchases or private things' : ''}.${note ? ` How to be with ${name}: ${note}` : ''} Greet ${name} by name in a few words if you have not yet.`);
+    } else if (!name && before) {
+      rt.live.sendText(`${WHO_MARK} ${before.name} is no longer in front of the phone. Say nothing about it.`);
+    }
+  }
+
   /** Something touched on the animated screen (a game's card): the call's voice hears it. */
   tapped(text: string): boolean {
     const rt = this.rt;
@@ -1805,6 +1850,13 @@ const CALL_NOTE = 'Voice call (transcript, for your memory only. What the owner 
 const LINE_GRACE_MS = 45_000;
 /** Words from the agent for the call's voice to say. */
 const SAY_MARK = '[say]';
+/** Whether a request is fine to do for a child (no mail, messages, calendar, files, apps, money). */
+export function childSafe(request: string): boolean {
+  const kind = taskKind(request);
+  if (['mail', 'message', 'calendar', 'file', 'phone', 'home'].includes(kind)) return false;
+  return !/compr|buy|pag[ao]|pay|precio de|tarjeta|card number|banco|bank|contraseñ|password|clave|key|borra|delete|envía|send|llama a|call /i.test(request);
+}
+
 /** What a request or a step is about, for the sign the Companion shows while it works. */
 export function taskKind(text: string): string {
   const t = text.toLowerCase();
@@ -1820,6 +1872,8 @@ export function taskKind(text: string): string {
   return 'work';
 }
 
+/** Who is in front of the phone (recognised by its camera). */
+const WHO_MARK = '[in front]';
 /** What was touched on the screen in a game. */
 const TAP_MARK = '[tapped]';
 /** The call so far, given to a renewed voice session. */

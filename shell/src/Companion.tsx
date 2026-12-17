@@ -11,6 +11,8 @@ import { modeSession } from './modes.ts';
 import { MusicLayer, WeatherScene, parseWeather, weatherFromSky } from './companion-scenes.tsx';
 import { LiveFace, type Move } from './companion-face.tsx';
 import { CompanionChat, type CompanionLine } from './companion-chat.tsx';
+import { FamilyPanel } from './companion-family.tsx';
+import { familyFaces, look as lookOnce, startEye, stopEye, whoIs } from './face-family.ts';
 
 interface PhoneApp {
   keepAwake?(on: boolean): void;
@@ -375,8 +377,86 @@ export function Companion({
       /* private mode */
     }
   };
+  // The family this phone recognises (Options → Family), and who is in front now.
+  const [familyOpen, setFamilyOpen] = useState(false);
+  const [family, setFamily] = useState(() => familyFaces());
+  const recognising = (() => {
+    try {
+      return !!app?.watchFaces && family.length > 0 && localStorage.getItem('faro.family.consent') === '1';
+    } catch {
+      return false;
+    }
+  })();
+  const gazeNow = useRef('');
+  const [person, setPerson] = useState<{ name: string; minor: boolean } | null>(null);
+  const [hello, setHello] = useState('');
   useEffect(() => {
-    if (!lookAtMe || !app?.watchFaces) return;
+    if (!recognising || familyOpen) return;
+    let stopped = false;
+    let candidate = '';
+    let streak = 0;
+    let current = '';
+    let lastSeen = Date.now();
+    let away = Date.now();
+    let present = false;
+    const tell = (p: { name: string; minor: boolean; note: string } | null) =>
+      void fetch('/faro/api/voice/who', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p ?? { name: '' }) }).catch(() => undefined);
+    void (async () => {
+      try {
+        await startEye();
+      } catch {
+        return;
+      }
+      while (!stopped) {
+        if (!document.hidden) {
+          const sight = await lookOnce().catch(() => null);
+          gazeNow.current = sight ? `${sight.x},${sight.y}` : '';
+          if (sight) {
+            lastSeen = Date.now();
+            if (!present && Date.now() - away > 30_000) {
+              setAsleep(false);
+              feel('happy', 2500);
+            }
+            present = true;
+            setLastActive(Date.now());
+            const found = sight.print ? whoIs(sight.print, family) : null;
+            const id = found?.id ?? '';
+            streak = id === candidate ? streak + 1 : 1;
+            candidate = id;
+            // The same person twice in a row: it is them.
+            if (found && streak >= 2 && current !== id) {
+              current = id;
+              setPerson({ name: found.name, minor: found.minor });
+              setHello(fill(t.compHello, { name: found.name }));
+              window.setTimeout(() => setHello(''), 5000);
+              feel(found.minor ? 'excited' : 'happy', 2500);
+              tell({ name: found.name, minor: found.minor, note: found.note });
+            }
+          } else {
+            if (present) away = Date.now();
+            present = false;
+            // Nobody in front for a minute: nobody known is there any more.
+            if (current && Date.now() - lastSeen > 60_000) {
+              current = '';
+              setPerson(null);
+              tell(null);
+            }
+          }
+        }
+        await new Promise((r) => setTimeout(r, 700));
+      }
+    })();
+    return () => {
+      stopped = true;
+      gazeNow.current = '';
+      stopEye();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recognising, familyOpen, family]);
+  const childHere = !!person?.minor;
+
+  useEffect(() => {
+    if (!lookAtMe || !app?.watchFaces || recognising) return;
     const sync = () => app.watchFaces?.(!document.hidden);
     sync();
     document.addEventListener('visibilitychange', sync);
@@ -402,7 +482,7 @@ export function Companion({
       app.watchFaces?.(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lookAtMe, app]);
+  }, [lookAtMe, app, recognising]);
 
   // Touching the face: stroking it makes it glad; holding it in a call turns the microphone off or on.
   const touchState = useRef({ x: 0, y: 0, moved: 0, at: 0, held: false, timer: 0 });
@@ -479,7 +559,7 @@ export function Companion({
       {dancing && <MusicLayer />}
       {staged && (
         <button type="button" className="companion-mini" onClick={tapFace} aria-label={agent}>
-          <LiveFace face={face === 'rest' ? 'happy' : face} move={look.move} color={glow} talking={call === 'speaking' && !muted} task={working || call === 'thinking' ? task : ''} width={132} height={96} listening={call === 'listening' && !muted} follow={lookAtMe} />
+          <LiveFace face={face === 'rest' ? 'happy' : face} move={look.move} color={glow} talking={call === 'speaking' && !muted} task={working || call === 'thinking' ? task : ''} width={132} height={96} listening={call === 'listening' && !muted} follow={lookAtMe || recognising} gaze={recognising ? () => gazeNow.current : undefined} />
         </button>
       )}
       <div className="companion-clock" aria-hidden="true">
@@ -515,10 +595,10 @@ export function Companion({
         </button>
       ) : (
         <button type="button" className="companion-face live" onClick={tapIfTap} {...faceTouch} onPointerCancel={faceTouch.onPointerUp} aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent}>
-          <LiveFace face={face} move={look.move} color={glow} talking={call === 'speaking' && !muted} task={working || call === 'thinking' ? task : ''} width={Math.round(room.w)} height={Math.round(Math.min(room.h * 0.62, room.w / 1.25))} listening={call === 'listening' && !muted} follow={lookAtMe} />
+          <LiveFace face={face} move={look.move} color={glow} talking={call === 'speaking' && !muted} task={working || call === 'thinking' ? task : ''} width={Math.round(room.w)} height={Math.round(Math.min(room.h * 0.62, room.w / 1.25))} listening={call === 'listening' && !muted} follow={lookAtMe || recognising} gaze={recognising ? () => gazeNow.current : undefined} />
         </button>
       )}
-      <p className="companion-line" aria-live="polite">{staged ? '' : line}</p>
+      <p className="companion-line" aria-live="polite">{staged ? '' : hello || line}</p>
       {caption && call === 'off' && !asleep && !staged && <p className="companion-caption">{caption}</p>}
       </div>
 
@@ -538,9 +618,9 @@ export function Companion({
             <Icon name="home" size={24} />
           </button>
         </span>
-        <button type="button" className={`companion-round${chatting ? ' on' : ''}`} onClick={() => { touch(); setMore(false); setChatting(!chatting); }} aria-label={t.compChat} title={t.compChat} aria-expanded={chatting}>
+        {!childHere && <button type="button" className={`companion-round${chatting ? ' on' : ''}`} onClick={() => { touch(); setMore(false); setChatting(!chatting); }} aria-label={t.compChat} title={t.compChat} aria-expanded={chatting}>
           <Icon name="messages" size={24} />
-        </button>
+        </button>}
         {onModes && (
           <button type="button" className={`companion-round${modeIcon ? ' on' : ''}`} onClick={() => { touch(); setMore(false); onModes(); }} aria-label={t.modesTitle} title={t.modesTitle}>
             {modeIcon ? <span className="companion-mode-icon" aria-hidden="true">{modeIcon}</span> : <Icon name="sparkles" size={24} />}
@@ -568,7 +648,8 @@ export function Companion({
           <Icon name={call === 'off' ? 'phone' : 'hangup'} size={26} />
         </button>
       </nav>
-      {chatting && (
+      {familyOpen && <FamilyPanel agent={agent} onClose={() => setFamilyOpen(false)} onChange={() => setFamily(familyFaces())} />}
+      {chatting && !childHere && (
         <CompanionChat
           agent={agent}
           lines={lines}
@@ -602,6 +683,12 @@ export function Companion({
               {b.label}
             </button>
           ))}
+          {app?.watchFaces && (
+            <button type="button" className="companion-button" onClick={() => { touch(); setMore(false); setFamilyOpen(true); }}>
+              <span className="companion-button-icon" aria-hidden="true">👨‍👩‍👧</span>
+              {t.compFamily}
+            </button>
+          )}
           {app?.watchFaces && (
             <button type="button" className={`companion-button${lookAtMe ? ' on' : ''}`} onClick={() => { touch(); toggleLook(); }} aria-pressed={lookAtMe}>
               <span className="companion-button-icon" aria-hidden="true">👀</span>

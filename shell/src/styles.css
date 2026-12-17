@@ -8849,3 +8849,82 @@ a.companion-button {
   40% { opacity: 1; }
   to { transform: translateY(-28px) scale(1.2); opacity: 0; }
 }
+
+/* The family the animated screen recognises (options → Family). */
+.companion-family {
+  position: absolute;
+  z-index: 5;
+  inset: auto 0 0 0;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 26px 26px 0 0;
+  background: color-mix(in srgb, #0b1426 94%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--glow) 40%, transparent);
+  animation: companion-chat-in 0.35s cubic-bezier(0.2, 1.1, 0.4, 1) both;
+  padding-bottom: env(safe-area-inset-bottom);
+  text-align: left;
+}
+.companion-family header {
+  display: flex;
+  align-items: center;
+  padding: 14px 16px 6px;
+}
+.companion-family header strong { flex: 1; font-size: 20px; }
+.companion-family-body {
+  overflow-y: auto;
+  padding: 6px 16px 18px;
+  display: grid;
+  gap: 12px;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.companion-family-body ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.companion-family-body li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: color-mix(in srgb, #fff 7%, transparent);
+}
+.companion-family-dot { font-size: 28px; }
+.companion-family-who { flex: 1; display: grid; min-width: 0; }
+.companion-family-who span { font-size: 14px; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.companion-family-remove {
+  border: 0;
+  background: none;
+  color: #ff9d7a;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.companion-family-main {
+  min-height: 52px;
+  border-radius: 26px;
+  border: 0;
+  background: var(--glow);
+  color: #061322;
+  font: inherit;
+  font-weight: 700;
+  font-size: 17px;
+  cursor: pointer;
+}
+.companion-family-main:disabled { opacity: 0.45; }
+.companion-family-add { display: grid; gap: 10px; }
+.companion-family-add input[type='text'],
+.companion-family-add input:not([type]),
+.companion-family-add textarea {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--glow) 35%, transparent);
+  background: color-mix(in srgb, #fff 7%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+.companion-family-check { display: flex; gap: 10px; align-items: center; }
+.companion-family-check input { width: 22px; height: 22px; }
+.companion-family-looking { text-align: center; font-size: 18px; letter-spacing: 2px; }
+.companion-family-failed { color: #ff9d7a; }
+.companion-family-empty, .companion-family-small { opacity: 0.75; font-size: 14px; }

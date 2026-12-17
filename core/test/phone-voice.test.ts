@@ -299,3 +299,12 @@ test('game cards: options cleaned, answer kept', async () => {
   assert.equal(card?.answer, 'cat');
   assert.equal(cleanCard({ kind: 'game', options: ['cat'] }), null);
 });
+
+test('child safe: games and stories yes, the owner\'s things no', async () => {
+  const { childSafe } = await import('../src/phone-voice.ts');
+  assert.equal(childSafe('cuéntame un cuento de dinosaurios'), true);
+  assert.equal(childSafe('busca fotos de gatitos'), true);
+  assert.equal(childSafe('lee mis correos'), false);
+  assert.equal(childSafe('compra un juguete en Amazon'), false);
+  assert.equal(childSafe('mira mis mensajes de WhatsApp'), false);
+});

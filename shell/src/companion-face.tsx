@@ -100,15 +100,17 @@ interface Props {
   listening?: boolean;
   /** The eyes follow the person in front of the phone (the front camera, on the phone only). */
   follow?: boolean;
+  /** Where the person is ("x,y"), when the page itself watches the camera (recognising the family). */
+  gaze?: () => string;
 }
 
 const KEYS = Object.keys(BASE) as (keyof Pose)[];
 
-export function LiveFace({ face, move, color, talking, task, width, height, listening = false, follow = false }: Props) {
+export function LiveFace({ face, move, color, talking, task, width, height, listening = false, follow = false, gaze }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // The latest props, read by the drawing loop (which runs once, for the life of the face).
-  const live = useRef({ face, move, color, talking, task, listening, follow });
-  live.current = { face, move, color, talking, task, listening, follow };
+  const live = useRef({ face, move, color, talking, task, listening, follow, gaze });
+  live.current = { face, move, color, talking, task, listening, follow, gaze };
 
   useEffect(() => {
     const el = canvas.current;
@@ -139,8 +141,9 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
       const heard = hearing && phone?.micLevel ? Number(phone.micLevel()) || 0 : 0;
       ears.level += (heard - ears.level) * (heard > ears.level ? 0.5 : 0.12);
       // Where the person in front is (a few times a second is plenty).
-      if (watching && phone?.gaze && ++eyes.frame % 4 === 0) {
-        const at = String(phone.gaze() || '').split(',').map(Number);
+      const where = live.current.gaze ?? phone?.gaze?.bind(phone);
+      if (watching && where && ++eyes.frame % 4 === 0) {
+        const at = String(where() || '').split(',').map(Number);
         eyes.seen = at.length >= 2 && Number.isFinite(at[0]) && Number.isFinite(at[1]);
         if (eyes.seen) {
           eyes.x += ((at[0] ?? 0) * 0.11 - eyes.x) * 0.5;
