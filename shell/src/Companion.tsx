@@ -19,6 +19,8 @@ interface PhoneApp {
   companion?(on: boolean): void;
   sky?(): string;
   musicPlaying?(): boolean;
+  watchFaces?(on: boolean): string;
+  gaze?(): string;
   media?(action: string): void;
 }
 
@@ -353,6 +355,99 @@ export function Companion({
   // The chat inside the animated screen: the face moves up, the conversation slides in below.
   const [chatting, setChatting] = useState(false);
 
+  // The eyes follow the person in front (the front camera, only on the phone, only when chosen).
+  const [lookAtMe, setLookAtMe] = useState(() => {
+    try {
+      return localStorage.getItem('faro.companion.look') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleLook = () => {
+    const next = !lookAtMe;
+    setLookAtMe(next);
+    try {
+      localStorage.setItem('faro.companion.look', next ? '1' : '0');
+    } catch {
+      /* private mode */
+    }
+  };
+  useEffect(() => {
+    if (!lookAtMe || !app?.watchFaces) return;
+    const sync = () => app.watchFaces?.(!document.hidden);
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('faro:camera', sync);
+    // Someone comes in front after a while away: it wakes up and is glad to see them.
+    let away = Date.now();
+    let present = false;
+    const look = window.setInterval(() => {
+      const seen = !!app.gaze?.();
+      if (seen && !present && Date.now() - away > 30_000) {
+        setAsleep(false);
+        setLastActive(Date.now());
+        feel('happy', 2500);
+      }
+      if (!seen && present) away = Date.now();
+      if (seen) setLastActive(Date.now());
+      present = seen;
+    }, 700);
+    return () => {
+      window.clearInterval(look);
+      document.removeEventListener('visibilitychange', sync);
+      window.removeEventListener('faro:camera', sync);
+      app.watchFaces?.(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lookAtMe, app]);
+
+  // Touching the face: stroking it makes it glad; holding it in a call turns the microphone off or on.
+  const touchState = useRef({ x: 0, y: 0, moved: 0, at: 0, held: false, timer: 0 });
+  const faceTouch = {
+    onPointerDown: (e: React.PointerEvent) => {
+      const st = touchState.current;
+      st.x = e.clientX;
+      st.y = e.clientY;
+      st.moved = 0;
+      st.at = Date.now();
+      st.held = false;
+      window.clearTimeout(st.timer);
+      st.timer = window.setTimeout(() => {
+        if (touchState.current.moved < 20 && call !== 'off') {
+          touchState.current.held = true;
+          navigator.vibrate?.([20, 40, 20]);
+          onMute();
+          feel('calm', 1800);
+        }
+      }, 650);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const st = touchState.current;
+      if (!st.at) return;
+      st.moved += Math.hypot(e.clientX - st.x, e.clientY - st.y);
+      st.x = e.clientX;
+      st.y = e.clientY;
+      if (st.moved > 90 && !st.held) {
+        st.held = true;
+        window.clearTimeout(st.timer);
+        navigator.vibrate?.(15);
+        feel('love', 2600);
+      }
+    },
+    onPointerUp: () => {
+      window.clearTimeout(touchState.current.timer);
+      touchState.current.at = 0;
+    },
+  };
+  // A stroke or a hold is not a tap.
+  const tapIfTap = () => {
+    if (touchState.current.held) {
+      touchState.current.held = false;
+      return;
+    }
+    tapFace();
+  };
+
   // The way out, like the simple view's: one tap asks, a second tap within a few seconds leaves.
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
@@ -381,7 +476,7 @@ export function Companion({
       {dancing && <MusicLayer />}
       {staged && (
         <button type="button" className="companion-mini" onClick={tapFace} aria-label={agent}>
-          <LiveFace face={face === 'rest' ? 'happy' : face} move={look.move} color={glow} talking={call === 'speaking' && !muted} task={working || call === 'thinking' ? task : ''} width={132} height={96} />
+          <LiveFace face={face === 'rest' ? 'happy' : face} move={look.move} color={glow} talking={call === 'speaking' && !muted} task={working || call === 'thinking' ? task : ''} width={132} height={96} listening={call === 'listening' && !muted} follow={lookAtMe} />
         </button>
       )}
       <div className="companion-clock" aria-hidden="true">
@@ -405,8 +500,8 @@ export function Companion({
           <ShowStage spec={shownSpec} />
         </button>
       ) : (
-        <button type="button" className="companion-face live" onClick={tapFace} aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent}>
-          <LiveFace face={face} move={look.move} color={glow} talking={call === 'speaking' && !muted} task={working || call === 'thinking' ? task : ''} width={Math.round(room.w)} height={Math.round(Math.min(room.h * 0.62, room.w / 1.25))} />
+        <button type="button" className="companion-face live" onClick={tapIfTap} {...faceTouch} onPointerCancel={faceTouch.onPointerUp} aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent}>
+          <LiveFace face={face} move={look.move} color={glow} talking={call === 'speaking' && !muted} task={working || call === 'thinking' ? task : ''} width={Math.round(room.w)} height={Math.round(Math.min(room.h * 0.62, room.w / 1.25))} listening={call === 'listening' && !muted} follow={lookAtMe} />
         </button>
       )}
       <p className="companion-line" aria-live="polite">{staged ? '' : line}</p>
@@ -493,6 +588,12 @@ export function Companion({
               {b.label}
             </button>
           ))}
+          {app?.watchFaces && (
+            <button type="button" className={`companion-button${lookAtMe ? ' on' : ''}`} onClick={() => { touch(); toggleLook(); }} aria-pressed={lookAtMe}>
+              <span className="companion-button-icon" aria-hidden="true">👀</span>
+              {lookAtMe ? t.compLookOff : t.compLookOn}
+            </button>
+          )}
           <a className="companion-button" href="/faro/?section=manual" onClick={() => touch()}>
             <span className="companion-button-icon" aria-hidden="true">📘</span>
             {t.manualShort}

@@ -92,15 +92,19 @@ interface Props {
   task: string;
   width: number;
   height: number;
+  /** The owner is talking: the face shows it hears them (the phone's microphone level). */
+  listening?: boolean;
+  /** The eyes follow the person in front of the phone (the front camera, on the phone only). */
+  follow?: boolean;
 }
 
 const KEYS = Object.keys(BASE) as (keyof Pose)[];
 
-export function LiveFace({ face, move, color, talking, task, width, height }: Props) {
+export function LiveFace({ face, move, color, talking, task, width, height, listening = false, follow = false }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // The latest props, read by the drawing loop (which runs once, for the life of the face).
-  const live = useRef({ face, move, color, talking, task });
-  live.current = { face, move, color, talking, task };
+  const live = useRef({ face, move, color, talking, task, listening, follow });
+  live.current = { face, move, color, talking, task, listening, follow };
 
   useEffect(() => {
     const el = canvas.current;
@@ -109,7 +113,12 @@ export function LiveFace({ face, move, color, talking, task, width, height }: Pr
     const layer = document.createElement('canvas');
     const lctx = layer.getContext('2d');
     if (!lctx) return;
-    const phone = (window as unknown as { FaroPhone?: { voiceLevel?(): number } }).FaroPhone;
+    const phone = (window as unknown as { FaroPhone?: { voiceLevel?(): number; micLevel?(): number; gaze?(): string } }).FaroPhone;
+    // Listening (how loud the owner is), the person in front (where), and the small things it does
+    // by itself when nothing happens (a yawn, a look at the clock, a stretch, a sneeze).
+    const ears = { level: 0 };
+    const eyes = { x: 0, y: 0, seen: false, frame: 0 };
+    const idle = { kind: '' as '' | 'yawn' | 'clock' | 'stretch' | 'sneeze', at: performance.now() + 15_000, start: 0, length: 0 };
     // It opens already showing its face (no morphing in from another one).
     const first = POSES[live.current.face] ?? REST;
     const now = { pose: { ...first.pose }, extras: new Map<Extra, number>(first.extras.map((x) => [x, 1])), mouth: 0, blinkAt: performance.now() + 1800 + Math.random() * 3000, blink: 0, glance: { x: 0, y: 0, at: 0 }, task: '', taskA: 0 };
@@ -120,8 +129,34 @@ export function LiveFace({ face, move, color, talking, task, width, height }: Pr
       frame = requestAnimationFrame(draw);
       const dt = Math.min(0.05, (t - last) / 1000);
       last = t;
-      const { face: f, move: m, color: c, talking: speaking, task: job } = live.current;
+      const { face: f, move: m, color: c, talking: speaking, task: job, listening: hearing, follow: watching } = live.current;
       const target = POSES[f] ?? REST;
+      // How loud the owner is: the face opens its eyes a little and nods with their words.
+      const heard = hearing && phone?.micLevel ? Number(phone.micLevel()) || 0 : 0;
+      ears.level += (heard - ears.level) * (heard > ears.level ? 0.5 : 0.12);
+      // Where the person in front is (a few times a second is plenty).
+      if (watching && phone?.gaze && ++eyes.frame % 4 === 0) {
+        const at = String(phone.gaze() || '').split(',').map(Number);
+        eyes.seen = at.length >= 2 && Number.isFinite(at[0]) && Number.isFinite(at[1]);
+        if (eyes.seen) {
+          eyes.x += ((at[0] ?? 0) * 0.11 - eyes.x) * 0.5;
+          eyes.y += ((at[1] ?? 0) * 0.07 - eyes.y) * 0.5;
+        }
+      }
+      if (!watching) eyes.seen = false;
+      // On its own, now and then, when it is just resting.
+      const resting = f === 'rest' && !speaking && !hearing;
+      if (!resting) idle.kind = '';
+      if (resting && !idle.kind && t > idle.at) {
+        const roll = Math.random();
+        idle.kind = roll < 0.35 ? 'clock' : roll < 0.65 ? 'yawn' : roll < 0.93 ? 'stretch' : 'sneeze';
+        idle.start = t;
+        idle.length = { yawn: 2600, clock: 2200, stretch: 1400, sneeze: 1300 }[idle.kind];
+        idle.at = t + 16_000 + Math.random() * 20_000;
+      }
+      const into = idle.kind ? (t - idle.start) / idle.length : 1;
+      if (into >= 1) idle.kind = '';
+      const bell = idle.kind ? Math.sin(Math.min(1, into) * Math.PI) : 0;
       // Move towards the face asked for: quick, then gently settling.
       const k = 1 - Math.exp(-dt * 11);
       for (const key of KEYS) now.pose[key] += (target.pose[key] - now.pose[key]) * k;
@@ -176,18 +211,37 @@ export function LiveFace({ face, move, color, talking, task, width, height }: Pr
       };
       const [mx, my, rot, scale] = moves[m] ?? moves.float;
 
-      const p = now.pose;
+      // The pose of the moment, with what is happening on top (gestures, listening).
+      const p = { ...now.pose };
+      if (idle.kind === 'yawn') {
+        p.lidTop = Math.max(p.lidTop, 0.55 * bell);
+        p.mouthOpen = Math.max(p.mouthOpen, 0.85 * bell);
+        p.mouthW = p.mouthW * (1 - 0.3 * bell);
+        p.mouthCurve = p.mouthCurve * (1 - bell);
+      } else if (idle.kind === 'clock') {
+        p.gazeX -= 0.08 * bell;
+        p.gazeY -= 0.1 * bell;
+      } else if (idle.kind === 'sneeze') {
+        p.lidTop = Math.max(p.lidTop, into < 0.6 ? 0.8 * Math.sin((into / 0.6) * Math.PI * 0.5) : 0.9 * (1 - (into - 0.6) / 0.4));
+        p.mouthOpen = Math.max(p.mouthOpen, into > 0.55 && into < 0.75 ? 0.6 : 0);
+      }
+      const eyeGrow = 1 + ears.level * 0.14;
+      p.eyeW *= eyeGrow;
+      p.eyeH *= eyeGrow;
+      const stretch = idle.kind === 'stretch' ? 1 + 0.07 * bell : 1;
+      const sneezeKick = idle.kind === 'sneeze' && into > 0.55 && into < 0.75 ? Math.sin(((into - 0.55) / 0.2) * Math.PI) * 0.05 : 0;
       lctx.setTransform(1, 0, 0, 1, 0, 0);
       lctx.clearRect(0, 0, W, H);
-      lctx.translate(W / 2 + mx * u, H / 2 + (my + breathe * 0.004) * u);
+      lctx.translate(W / 2 + mx * u, H / 2 + (my + breathe * 0.004 + ears.level * 0.025 + sneezeKick) * u);
       lctx.rotate(rot);
-      lctx.scale(u * scale, u * scale * (1 + breathe * 0.008));
+      lctx.scale(u * scale / Math.sqrt(stretch), u * scale * (1 + breathe * 0.008) * stretch);
       lctx.fillStyle = c;
       lctx.strokeStyle = c;
 
       // The eyes, then their lids cut out of them.
-      const gx = p.gazeX + now.glance.x + drift.x;
-      const gy = p.gazeY + now.glance.y + drift.y;
+      // Looking at the person in front when there is one; glancing around otherwise.
+      const gx = p.gazeX + (eyes.seen ? eyes.x : now.glance.x) + drift.x;
+      const gy = p.gazeY + (eyes.seen ? eyes.y : now.glance.y) + drift.y;
       const hearts = now.extras.get('hearts') ?? 0;
       for (const side of [-1, 1]) {
         const size = side === 1 ? p.asym : 1;
@@ -269,6 +323,9 @@ export function LiveFace({ face, move, color, talking, task, width, height }: Pr
       // The face onto the screen, with its glow.
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, W, H);
+      // At night the face glows softly (it is a light in a dark room).
+      const hour = new Date().getHours();
+      ctx.globalAlpha = hour >= 22 || hour < 7 ? 0.62 : 1;
       ctx.shadowColor = c;
       ctx.shadowBlur = u * 0.09;
       ctx.drawImage(layer, 0, 0);

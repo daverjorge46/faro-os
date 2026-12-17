@@ -8752,3 +8752,8 @@ a.companion-button {
   cursor: pointer;
 }
 .companion-chat-input button:disabled { opacity: 0.4; }
+
+/* Stroking the face: the finger moves without scrolling the page. */
+.companion-face.live {
+  touch-action: none;
+}

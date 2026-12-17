@@ -218,6 +218,8 @@ class FaroWebActivity : Activity() {
     }
 
     override fun onPause() {
+        // The camera is never on behind the owner's back: the page turns it on again when it shows.
+        FaceWatch.stop()
         onScreen = false
         FaroAccessibilityService.instance?.faroOnScreen(false)
         if (::web.isInitialized) {
@@ -275,6 +277,13 @@ class FaroWebActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == ASK_CAMERA) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                FaceWatch.start(this)
+                if (::web.isInitialized) web.evaluateJavascript("window.dispatchEvent(new Event('faro:camera'))", null)
+            }
+            return
+        }
         if (requestCode == ASK_CALL) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startNativeCall()
             else Toast.makeText(this, getString(R.string.mic_permission), Toast.LENGTH_LONG).show()
@@ -688,6 +697,33 @@ class FaroWebActivity : Activity() {
         @JavascriptInterface
         fun voiceLevel(): Float = if (fromFaro()) Conversation.voiceLevel else 0f
 
+        /**
+         * The Companion's eyes follow the person in front: the front camera on (asks for the camera
+         * the first time) or off. Only where a face is reaches the page; no picture leaves the phone.
+         */
+        @JavascriptInterface
+        fun watchFaces(on: Boolean): String {
+            if (!fromFaro()) return "not allowed"
+            if (!on) {
+                FaceWatch.stop()
+                return "off"
+            }
+            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread { requestPermissions(arrayOf(Manifest.permission.CAMERA), ASK_CAMERA) }
+                return "asking"
+            }
+            FaceWatch.start(this@FaroWebActivity)
+            return "on"
+        }
+
+        /** Where the person in front is ("x,y,size", -1..1), or "" when nobody is seen. */
+        @JavascriptInterface
+        fun gaze(): String = if (fromFaro()) FaceWatch.latest() else ""
+
+        /** How loud the owner is speaking right now (0..1): the Companion shows it is listening. */
+        @JavascriptInterface
+        fun micLevel(): Float = if (fromFaro()) Conversation.micLevel else 0f
+
         /** Whether Faro is this tablet's home screen (then the car view has no "exit"). */
         @JavascriptInterface
         fun isHome(): Boolean = CarHomeActivity.isHome(this@FaroWebActivity)
@@ -793,6 +829,7 @@ class FaroWebActivity : Activity() {
         private const val ASK_MIC = 12
         private const val ASK_CALL = 13
         private const val ASK_NOTIFY = 14
+        private const val ASK_CAMERA = 15
 
         /** Faro is the app in front (the call's pill stays off it). */
         @Volatile

@@ -43,6 +43,8 @@ class Conversation(private val host: CallHost) {
         @Volatile var startMuted = false
         /** How loud the agent's voice is right now (0..1), for the Companion's mouth. */
         @Volatile var voiceLevel = 0f
+        /** How loud the owner is right now, above the room (0..1), for the Companion listening. */
+        @Volatile var micLevel = 0f
         const val REALTIME_RATE = 24_000
     }
 
@@ -72,6 +74,7 @@ class Conversation(private val host: CallHost) {
     }
 
     fun stop() {
+        micLevel = 0f
         if (!active) return
         active = false
         streaming = false
@@ -426,6 +429,7 @@ class Conversation(private val host: CallHost) {
                 }
                 val slice = frame.copyOf(n)
                 val level = rms(slice, n)
+                micLevel = ((level - floor) / 2500.0).coerceIn(0.0, 1.0).toFloat()
                 // A realtime call: everything heard goes to the provider as it comes, which decides
                 // when the owner has finished. Here only the owner talking over the agent is caught,
                 // to stop its voice on the spot.
