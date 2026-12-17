@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { parseBackdrop, screenMarksIn } from '../src/companion-backdrop.ts';
+import { type FamilyFace, whoIs } from '../src/face-family.ts';
+
+test('backgrounds: colours, scenes and designs in English or Spanish, and auto', () => {
+  assert.deepEqual(parseBackdrop('blue'), { colors: ['#1e88e5'], scene: '' });
+  assert.deepEqual(parseBackdrop('estrellas moradas rosas'), { colors: ['#8e24aa', '#ec407a'], scene: 'stars' });
+  assert.deepEqual(parseBackdrop('azules'), { colors: ['#1e88e5'], scene: '' });
+  assert.equal((parseBackdrop('rain') as { scene: string }).scene, 'rain');
+  assert.equal((parseBackdrop('rain') as { colors: string[] }).colors.length, 2);
+  assert.deepEqual(parseBackdrop('dots #00897b gold'), { colors: ['#00897b', '#ffb300'], scene: 'dots' });
+  assert.equal(parseBackdrop('auto'), 'auto');
+  assert.equal(parseBackdrop('fondo normal'), 'auto');
+  assert.equal(parseBackdrop('something odd'), null);
+  assert.deepEqual(screenMarksIn('ok [[screen clear]] [[screen background rain]]'), ['clear', 'background rain']);
+});
+
+test('family faces: only clearly one person, never between two alike', () => {
+  const base = Array.from({ length: 1024 }, (_, i) => Math.sin(i) * 0.5);
+  const other = base.map((v, i) => (i % 2 ? v + 0.6 : v - 0.6));
+  const near = (p: number[], d: number) => p.map((v, i) => v + (i % 3 ? d : -d));
+  const ana: FamilyFace = { id: 'a', name: 'Ana', minor: false, note: '', prints: [base, near(base, 0.1)] };
+  const leo: FamilyFace = { id: 'l', name: 'Leo', minor: false, note: '', prints: [other, near(other, 0.1)] };
+  assert.equal(whoIs(near(base, 0.08), [ana, leo])?.name, 'Ana');
+  assert.equal(whoIs(near(other, 0.08), [ana, leo])?.name, 'Leo');
+  // Halfway between the two: nobody, rather than the wrong one.
+  const between = base.map((v, i) => (v + other[i]!) / 2);
+  assert.equal(whoIs(between, [ana, leo]), null);
+});

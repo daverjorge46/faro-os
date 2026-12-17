@@ -308,3 +308,10 @@ test('child safe: games and stories yes, the owner\'s things no', async () => {
   assert.equal(childSafe('compra un juguete en Amazon'), false);
   assert.equal(childSafe('mira mis mensajes de WhatsApp'), false);
 });
+
+test('screen marks: clear and background, cleaned, and hidden from speech', async () => {
+  const { screenMarksIn, withoutScreenMarks } = await import('../src/cards.ts');
+  const text = 'Listo. [[screen clear]] Y ahora [[screen background stars purple <b>pink</b>]] [[screen rm -rf]]';
+  assert.deepEqual(screenMarksIn(text), ['clear', 'background stars purple b pink b']);
+  assert.equal(withoutScreenMarks(text), 'Listo. Y ahora');
+});

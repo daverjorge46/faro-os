@@ -55,29 +55,37 @@ export function likeness(a: number[], b: number[]): number {
   return Math.max(0, Math.min(1, norm));
 }
 
-/** The closest saved person and how alike (0 … 1), whoever it is. */
-export function closest(print: number[], people: FamilyFace[]): { person: FamilyFace | null; score: number } {
-  let person: FamilyFace | null = null;
-  let score = 0;
-  for (const p of people) {
-    for (const saved of p.prints) {
-      const s = likeness(print, saved);
-      if (s > score) {
-        score = s;
-        person = p;
-      }
-    }
-  }
-  return { person, score };
+/**
+ * How alike this face is to each saved person: the mean of their two best fingerprints (one lucky
+ * fingerprint is not enough), best first.
+ */
+export function ranked(print: number[], people: FamilyFace[]): Array<{ person: FamilyFace; score: number }> {
+  return people
+    .map((person) => {
+      const scores = person.prints.map((saved) => likeness(print, saved)).sort((a, b) => b - a);
+      const top = scores.slice(0, 2);
+      return { person, score: top.length ? top.reduce((a, b) => a + b, 0) / top.length : 0 };
+    })
+    .sort((a, b) => b.score - a.score);
 }
 
-/** Likeness from which it is that person (the library's usual mark for its face fingerprints). */
-export const SAME_PERSON = 0.5;
+/** The closest saved person, how alike (0 … 1), and how far ahead of the next person. */
+export function closest(print: number[], people: FamilyFace[]): { person: FamilyFace | null; score: number; lead: number } {
+  const list = ranked(print, people);
+  const first = list[0];
+  if (!first) return { person: null, score: 0, lead: 0 };
+  return { person: first.person, score: first.score, lead: first.score - (list[1]?.score ?? 0) };
+}
 
-/** The person this fingerprint belongs to, when it is clearly one of them. */
-export function whoIs(print: number[], people: FamilyFace[], threshold = SAME_PERSON): FamilyFace | null {
-  const { person, score } = closest(print, people);
-  return score >= threshold ? person : null;
+/** Likeness from which it may be that person … */
+export const SAME_PERSON = 0.58;
+/** … and how clearly ahead of anyone else saved it must be (so two people are never mixed up). */
+export const CLEAR_LEAD = 0.08;
+
+/** The person this fingerprint belongs to, only when it is clearly them and nobody else. */
+export function whoIs(print: number[], people: FamilyFace[]): FamilyFace | null {
+  const { person, score, lead } = closest(print, people);
+  return person && score >= SAME_PERSON && (people.length === 1 || lead >= CLEAR_LEAD) ? person : null;
 }
 
 /** What the camera sees now: where the face is (-1…1), and its fingerprint. */
@@ -85,12 +93,14 @@ export interface Sight {
   x: number;
   y: number;
   print: number[] | null;
+  /** A good look: the face big enough, facing the camera and sure (fingerprints only count then). */
+  clear: boolean;
 }
 
 type HumanLike = {
   load(): Promise<void>;
   warmup?(): Promise<unknown>;
-  detect(input: HTMLVideoElement): Promise<{ face?: Array<{ box?: number[]; embedding?: number[] }> }>;
+  detect(input: HTMLVideoElement): Promise<{ face?: Array<{ box?: number[]; embedding?: number[]; faceScore?: number; boxScore?: number; score?: number }> }>;
 };
 
 /** The face library's version: its models are served under it (see vite.config.ts). */
@@ -175,7 +185,10 @@ export async function look(): Promise<Sight | null> {
   // As the person sees the screen (the front camera is a mirror).
   const x = -(((bx + bw / 2) / w) * 2 - 1);
   const y = ((by + bh / 2) / h) * 2 - 1;
-  return { x, y, print: face.embedding?.length ? Array.from(face.embedding, (v) => Math.round(v * 1000) / 1000) : null };
+  const sure = face.faceScore ?? face.score ?? 0;
+  // Big enough (a fifth of the picture across) and sure it is a face seen well.
+  const clear = bw / w >= 0.2 && sure >= 0.75;
+  return { x, y, clear, print: face.embedding?.length ? Array.from(face.embedding, (v) => Math.round(v * 10000) / 10000) : null };
 }
 
 /** Using the camera from now on (counted: it closes when the last user stops). */

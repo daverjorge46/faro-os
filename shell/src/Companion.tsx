@@ -11,7 +11,9 @@ import { modeSession } from './modes.ts';
 import { MusicLayer, WeatherScene, parseWeather, weatherFromSky } from './companion-scenes.tsx';
 import { LiveFace, type Move } from './companion-face.tsx';
 import { CompanionChat, type CompanionLine } from './companion-chat.tsx';
-import { closest, familyFaces, look as lookOnce, SAME_PERSON, startEye, stopEye } from './face-family.ts';
+import { type Backdrop, backdropSky, parseBackdrop, saveBackdrop, savedBackdrop, screenMarksIn } from './companion-backdrop.ts';
+import { BackdropScene } from './companion-background.tsx';
+import { closest, familyFaces, look as lookOnce, startEye, stopEye, whoIs } from './face-family.ts';
 
 interface PhoneApp {
   keepAwake?(on: boolean): void;
@@ -170,8 +172,10 @@ export function Companion({
     const timer = window.setInterval(read, 5 * 60_000);
     return () => window.clearInterval(timer);
   }, [app]);
-  const [skyA, skyB] = SKY[sky.part];
-  const skyCentre = WEATHER_TINT[sky.weather] ? `color-mix(in srgb, ${skyA} 55%, ${WEATHER_TINT[sky.weather]})` : skyA;
+  // A background the owner asked for (a colour, a scene, a design) instead of the sky of the hour.
+  const [backdrop, setBackdrop] = useState<Backdrop | null>(() => savedBackdrop());
+  const [skyA, skyB] = backdrop ? backdropSky(backdrop) : SKY[sky.part];
+  const skyCentre = !backdrop && WEATHER_TINT[sky.weather] ? `color-mix(in srgb, ${skyA} 55%, ${WEATHER_TINT[sky.weather]})` : skyA;
 
   const [feeling, setFeeling] = useState('');
   const feelTimer = useRef(0);
@@ -251,11 +255,40 @@ export function Companion({
     setShownSpec(null);
     setCard(next);
   };
+  // "Limpia la pantalla", "cambia el fondo a azul / lluvia / estrellas moradas", "fondo normal".
+  const screenDo = (what: string) => {
+    const [verb = '', ...rest] = what.trim().split(/\s+/);
+    if (/^(clear|clean|close|limpia|cierra)/i.test(verb)) {
+      window.clearTimeout(showTimer.current);
+      window.clearTimeout(cardTimer.current);
+      setCard(null);
+      setShownSpec(null);
+      setFeeling('');
+      setHello('');
+      return;
+    }
+    if (/^(background|fondo|bg)$/i.test(verb)) {
+      const next = parseBackdrop(rest.join(' '));
+      if (next === null) return;
+      const chosen = next === 'auto' ? null : next;
+      setBackdrop(chosen);
+      saveBackdrop(chosen);
+    }
+  };
   useEffect(() => {
-    const onCard = (e: Event) => showCard(cleanCard((e as CustomEvent).detail));
+    const onCard = (e: Event) => {
+      const raw = (e as CustomEvent).detail as { kind?: unknown; do?: unknown } | undefined;
+      if (raw && raw.kind === 'screen' && typeof raw.do === 'string') return screenDo(raw.do.slice(0, 100));
+      showCard(cleanCard(raw));
+    };
     window.addEventListener('faro:card', onCard);
     return () => window.removeEventListener('faro:card', onCard);
   }, []);
+  const writtenScreen = screenMarksIn(answer ?? '').join('|');
+  useEffect(() => {
+    if (writtenScreen) for (const what of writtenScreen.split('|')) screenDo(what);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [writtenScreen]);
   const writtenCardKey = writtenCard ? JSON.stringify(writtenCard) : '';
   useEffect(() => {
     if (writtenCard) showCard(writtenCard);
@@ -417,9 +450,11 @@ export function Companion({
   useEffect(() => {
     if (!recognising) return void setEyeState('');
     let stopped = false;
-    let candidate = '';
-    let streak = 0;
+    // The last few good looks (who each one was, '' when nobody saved): a person counts only when
+    // nearly all of them agree, so it never flips between two people.
+    const votes: string[] = [];
     let current = '';
+    const greeted = new Map<string, number>();
     let lastSeen = Date.now();
     let away = Date.now();
     let present = false;
@@ -446,25 +481,41 @@ export function Companion({
             }
             present = true;
             setLastActive(Date.now());
-            const near = sight.print ? closest(sight.print, family) : { person: null, score: 0 };
-            const found = near.score >= SAME_PERSON ? near.person : null;
-            const id = found?.id ?? '';
-            setEyeState(found ? fill(t.eyeKnown, { name: found.name }) : sight.print ? fill(t.eyeStranger, { pct: String(Math.round(near.score * 100)) }) : t.eyeFace);
-            streak = id === candidate ? streak + 1 : 1;
-            candidate = id;
-            // The same person twice in a row: it is them.
-            if (found && streak >= 2 && current !== id) {
-              current = id;
-              setPerson({ name: found.name, minor: found.minor });
-              setHello(fill(t.compHello, { name: found.name }));
-              window.setTimeout(() => setHello(''), 5000);
-              feel(found.minor ? 'excited' : 'happy', 2500);
-              tell({ name: found.name, minor: found.minor, note: found.note });
+            if (!sight.print || !sight.clear) {
+              setEyeState(current ? fill(t.eyeKnown, { name: family.find((f) => f.id === current)?.name ?? '' }) : t.eyeCloser);
+            } else {
+              const found = whoIs(sight.print, family);
+              const near = closest(sight.print, family);
+              votes.push(found?.id ?? '');
+              if (votes.length > 5) votes.shift();
+              const count = (id: string) => votes.filter((v) => v === id).length;
+              const pct = String(Math.round(near.score * 100));
+              // Four of the last five good looks: it is them (and only then does it change person).
+              if (found && count(found.id) >= 4 && current !== found.id) {
+                current = found.id;
+                setPerson({ name: found.name, minor: found.minor });
+                tell({ name: found.name, minor: found.minor, note: found.note });
+                // Greeted once, not again for ten minutes.
+                if (Date.now() - (greeted.get(found.id) ?? 0) > 600_000) {
+                  greeted.set(found.id, Date.now());
+                  setHello(fill(t.compHello, { name: found.name }));
+                  window.setTimeout(() => setHello(''), 5000);
+                  feel(found.minor ? 'excited' : 'happy', 2500);
+                }
+              } else if (current && count('') >= 4) {
+                // Someone not saved has been in front for a while: nobody known is there now.
+                current = '';
+                setPerson(null);
+                tell(null);
+              }
+              const who = family.find((f) => f.id === current);
+              setEyeState(who ? fill(t.eyeKnown, { name: who.name }) + ` (${pct}%)` : found ? t.eyeFace : fill(t.eyeStranger, { pct }));
             }
           } else {
             if (present) away = Date.now();
             present = false;
             setEyeState(t.eyeNobody);
+            votes.length = 0;
             // Nobody in front for a minute: nobody known is there any more.
             if (current && Date.now() - lastSeen > 60_000) {
               current = '';
@@ -586,6 +637,7 @@ export function Companion({
 
   return (
     <div className={`companion${more ? ' more' : ''}${staged ? ' staged' : ''}${chatting ? ' chatting' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
+      {backdrop?.scene && <BackdropScene backdrop={backdrop} />}
       {dancing && <MusicLayer />}
       {staged && (
         <button type="button" className="companion-mini" onClick={tapFace} aria-label={agent}>

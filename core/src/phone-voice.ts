@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
 import { DEFAULT_LIVE_VOICE, GeminiLive, pickLiveModel, type LiveTool } from './gemini-live.ts';
-import { cardMarkIn, cleanCard, guessCard, withoutScreenMarks } from './cards.ts';
+import { cardMarkIn, cleanCard, guessCard, screenMarksIn, withoutScreenMarks } from './cards.ts';
 import { FACES, MODES, SHOW_COLORS, SHOW_THINGS, faceFor, showMarkIn, showThingFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
@@ -352,6 +352,7 @@ export class PhoneVoice {
       // A [[card …]] the agent wrote (outside a call's own request, which shows its card itself).
       const card = cardMarkIn(written);
       if (card && !this.tasks.length) this.phones.toAll({ type: 'card', card });
+      for (const what of screenMarksIn(written)) this.phones.toAll({ type: 'card', card: { kind: 'screen', do: what } });
     }
     // The agent finished: a notification on the phone (shown only when Faro is not on screen).
     if (payload.state === 'final' && !this.phones.inCall()) {
@@ -1031,6 +1032,8 @@ export class PhoneVoice {
       '- navigate: directions in Google Maps.',
       '- search_memory: something they told you before that is not below.',
       '- show: draws on the owner\'s screen (the Companion: your face, full screen), in its glowing style, for a few seconds: a face (happy, sad, love, dance…), an animal or a thing (cat, dog, dinosaur, whale, car, rocket, cake…), a shape or colour, a letter, number or word, or the weather (thing weather, text "rain 18"). Use it at once whenever they ask to see, show or draw something, also "pon una cara de…", "enséñame un…", "¿qué tiempo hace?" (say the weather and show it), and for each animal or thing as it appears in a story. Faces include yawn, stretch and sneeze ("bosteza", "estírate"). Never search the web or send a task for it.',
+      '- clear_screen: when they ask to clear, clean or close what is on the animated screen (a video, a card, a game, a drawing): it all goes at once. Do it, no need to say much.',
+      '- screen_background: when they ask for another background on the animated screen: a colour (azul, rosa…), the weather (rain, snow, sun, storm…), a scene (stars, space, ocean, forest, sunset, aurora) or a design (dots, stripes, bubbles, hearts, confetti, waves) with up to three colours of your choice; "auto" goes back to the sky of the hour. When they leave it to you, invent one that fits (e.g. "stars purple pink"). Never say you cannot change it.',
       '- screen_camera: when they ask you to look at them, see where they are or who is there, or to stop looking: turn the animated screen\'s camera on or off. You never see the picture; you are told who is in front (the family added in Faro). Never say you cannot use the camera.',
       '- game: a touch game on the screen (cards to tap: animals, letters, numbers, coloured shapes). Use it when they ask to play or practise ("juguemos", "un juego de animales", "practicar letras"): one question per round, then wait for what is touched.',
       '- read_chat: the latest messages of your chat with the owner, where you also answer (news, lists, results, things you showed). The start of it is below; when they ask about something you wrote or showed in the chat ("léeme las noticias del chat", "lo que me pusiste"), call read_chat and read it to them. Never say the chat has nothing without calling it. You and the chat are the same agent: what is there, you said.',
@@ -1219,6 +1222,22 @@ export class PhoneVoice {
       // Sending waits for the owner's Yes on the phone (up to 30 s).
       const result = (await this.phones.command(this.rt?.phoneId, app, { to, text: message, send: text('send') === 'true' }, 45_000)) as Raw;
       return result?.sent === true ? this.finishAfter(JSON.stringify(result)) : JSON.stringify(result);
+    }
+    if (name === 'clear_screen') {
+      const rt = this.rt;
+      if (!rt) return 'no call';
+      this.phones.toPhone(rt.phoneId, { type: 'card', card: { kind: 'screen', do: 'clear' } });
+      this.logCall('screen cleared');
+      return 'The animated screen is clear.';
+    }
+    if (name === 'screen_background') {
+      const rt = this.rt;
+      if (!rt) return 'no call';
+      const spec = text('background').replace(/[^\p{L}\p{N}#\s,]/gu, ' ').trim().slice(0, 80);
+      if (!spec) return 'say the background: a colour, a scene or a design, or "auto"';
+      this.phones.toPhone(rt.phoneId, { type: 'card', card: { kind: 'screen', do: `background ${spec}` } });
+      this.logCall(`background: ${spec}`);
+      return `The background is now: ${spec}.`;
     }
     if (name === 'screen_camera') {
       const rt = this.rt;
@@ -1778,6 +1797,19 @@ const LIVE_TOOLS: LiveTool[] = [
     name: 'stop_task',
     description: 'Stops at once everything you are doing for the owner: tasks under way and the phone\'s hands. Use it the moment they say stop, para, déjalo, cancela, ya no, espera.',
     parameters: {},
+  },
+  {
+    name: 'clear_screen',
+    description: 'Clears the animated screen: closes the video, card, game or drawing on it. Use it when they say clear, clean or close the screen, quita eso, cierra el vídeo, limpia la pantalla.',
+    parameters: {},
+  },
+  {
+    name: 'screen_background',
+    description: 'Changes the animated screen\'s background (it stays until changed). A colour, the weather, a scene or a design, moving softly behind the face.',
+    parameters: {
+      background: 'Words in English: up to three colours (red, blue, purple, pink, gold… or #rrggbb) and/or one scene: rain, snow, storm, sun, clouds, fog, wind, stars, space, fireflies, aurora, bubbles, hearts, confetti, leaves, waves, dots, stripes, sunset, ocean, forest. E.g. "blue", "rain", "stars purple pink", "dots teal gold". "auto" for the sky of the hour.',
+    },
+    required: ['background'],
   },
   {
     name: 'screen_camera',

@@ -47,17 +47,16 @@ export function FamilyPanel({ agent, onClose, onChange, embedded = false }: { ag
     }
     setConsent(true);
   };
-  // A few looks at the camera, a moment apart (a small turn of the head helps).
-  const capture = async () => {
-    if (!name.trim()) return;
+  // Eight good looks at the camera (big enough, facing it), a moment apart: a small turn of the head helps.
+  const takePrints = async (): Promise<number[][] | null> => {
     setStep('looking');
     setTaken(0);
     const prints: number[][] = [];
     try {
       await startEye();
-      for (let i = 0; i < 14 && prints.length < 5; i++) {
+      for (let i = 0; i < 30 && prints.length < 8; i++) {
         const sight = await look();
-        if (sight?.print) {
+        if (sight?.print && sight.clear) {
           prints.push(sight.print);
           setTaken(prints.length);
         }
@@ -68,13 +67,27 @@ export function FamilyPanel({ agent, onClose, onChange, embedded = false }: { ag
     } finally {
       stopEye();
     }
-    if (prints.length < 3) return setStep('failed');
-    store([...people, { id: crypto.randomUUID(), name: name.trim().slice(0, 40), minor, note: note.trim().slice(0, 300), prints }]);
+    if (prints.length < 5) {
+      setStep('failed');
+      return null;
+    }
     setStep('done');
+    return prints;
+  };
+  const capture = async () => {
+    if (!name.trim()) return;
+    const prints = await takePrints();
+    if (!prints) return;
+    store([...people, { id: crypto.randomUUID(), name: name.trim().slice(0, 40), minor, note: note.trim().slice(0, 300), prints }]);
     setAdding(false);
     setName('');
     setMinor(false);
     setNote('');
+  };
+  const retake = async () => {
+    if (!editing) return;
+    const prints = await takePrints();
+    if (prints) setEditing({ ...editing, prints });
   };
   useEffect(() => () => stopEye(), []);
 
@@ -116,8 +129,20 @@ export function FamilyPanel({ agent, onClose, onChange, embedded = false }: { ag
                       {fill(t.famNoteLabel, { agent })}
                       <textarea value={editing.note} onChange={(e) => setEditing({ ...editing, note: e.target.value })} placeholder={fill(t.famNote, { agent })} rows={3} maxLength={300} />
                     </label>
+                    {step === 'looking' ? (
+                      <p className="companion-family-looking">
+                        {t.famLook} {'●'.repeat(taken)}
+                        {'○'.repeat(Math.max(0, 8 - taken))}
+                      </p>
+                    ) : (
+                      <button type="button" className="companion-family-remove" onClick={() => void retake()}>
+                        📷 {t.famRetake}
+                      </button>
+                    )}
+                    {step === 'failed' && <p className="companion-family-failed">{t.famFailed}</p>}
+                    {step === 'done' && <p className="companion-family-small">{t.famRetaken}</p>}
                     <div className="companion-family-row">
-                      <button type="button" className="companion-family-main" disabled={!editing.name.trim()} onClick={saveEdit}>
+                      <button type="button" className="companion-family-main" disabled={!editing.name.trim() || step === 'looking'} onClick={saveEdit}>
                         {t.save}
                       </button>
                       <button type="button" className="companion-family-remove" onClick={() => setEditing(null)}>
@@ -135,7 +160,7 @@ export function FamilyPanel({ agent, onClose, onChange, embedded = false }: { ag
                   <strong>{p.name}</strong>
                   <span>{p.minor ? t.famChild : t.famAdult}{p.note ? ` · ${p.note}` : ''}</span>
                 </span>
-                <button type="button" className="companion-family-remove" onClick={() => { setAdding(false); setEditing({ ...p, note: p.note ?? '' }); }}>
+                <button type="button" className="companion-family-remove" onClick={() => { setAdding(false); setStep(''); setEditing({ ...p, note: p.note ?? '' }); }}>
                   {t.famEdit}
                 </button>
                 <button type="button" className="companion-family-remove" onClick={() => confirm(fill(t.famRemoveSure, { name: p.name, agent })) && store(people.filter((x) => x.id !== p.id))}>
@@ -159,7 +184,7 @@ export function FamilyPanel({ agent, onClose, onChange, embedded = false }: { ag
               {step === 'looking' ? (
                 <p className="companion-family-looking">
                   {t.famLook} {'●'.repeat(taken)}
-                  {'○'.repeat(Math.max(0, 5 - taken))}
+                  {'○'.repeat(Math.max(0, 8 - taken))}
                 </p>
               ) : (
                 <button type="button" className="companion-family-main" disabled={!name.trim()} onClick={() => void capture()}>

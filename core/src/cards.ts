@@ -22,9 +22,17 @@ export interface Card {
 
 const CARD_MARK = /\[\[\s*card\s+(\{[\s\S]{0,3000}?\})\s*\]\]/giu;
 const SHOW_MARK = /\[\[\s*show\s+[^\]]{1,60}\]\]/giu;
+const SCREEN_MARK = /\[\[\s*screen\s+([^\]]{1,80})\]\]/giu;
 
-/** An answer without its screen marks ([[card …]], [[show …]]): for the voice and for reading. */
-export const withoutScreenMarks = (text: string): string => text.replace(CARD_MARK, ' ').replace(SHOW_MARK, ' ').replace(/[ \t]{2,}/g, ' ').trim();
+/** What the [[screen clear]] / [[screen background …]] marks of an answer ask, cleaned and in order. */
+export function screenMarksIn(text: string): string[] {
+  return [...text.matchAll(SCREEN_MARK)]
+    .map((m) => (m[1] ?? '').replace(/[^\p{L}\p{N}#\s,]/gu, ' ').replace(/\s+/g, ' ').trim())
+    .filter((what) => /^(clear|background)\b/i.test(what));
+}
+
+/** An answer without its screen marks ([[card …]], [[show …]], [[screen …]]): for the voice and for reading. */
+export const withoutScreenMarks = (text: string): string => text.replace(CARD_MARK, ' ').replace(SHOW_MARK, ' ').replace(SCREEN_MARK, ' ').replace(/[ \t]{2,}/g, ' ').trim();
 
 /** A card's fields from untrusted JSON: only what the screen draws, kept short. */
 export function cleanCard(raw: unknown): Card | null {
@@ -147,6 +155,7 @@ export function guessCard(request: string, kind: string, answer: string): Card |
 /** How the agent writes a card (for its notes and for requests from a call). */
 export const CARD_HINT =
   'The owner may be looking at the Companion screen. For a touch game (often for a child: which one is the cat, find the letter A, how many stars, what colour), show cards to touch with [[card {"kind":"game","title":"¿Dónde está el gato?","options":["cat","dog","lion"],"answer":"cat"}]]: options are animals or things by English name, a shape with a colour like "star red", a letter, a number or a short word; 2 to 6 of them. What is touched comes back to you; praise or encourage, then the next round. ' +
+  'To clear that screen (they ask to close the video or what is shown, limpia la pantalla), add [[screen clear]]. To change its background, add [[screen background …]] with up to three colours in English and/or one scene: rain, snow, storm, sun, clouds, fog, wind, stars, space, fireflies, aurora, bubbles, hearts, confetti, leaves, waves, dots, stripes, sunset, ocean, forest; e.g. [[screen background blue]], [[screen background stars purple pink]]; [[screen background auto]] goes back to the sky of the hour. ' +
   'To play a video there (they ask to watch or put on a video, a song video, YouTube…), find it on YouTube and add [[card {"kind":"video","title":"…","url":"https://www.youtube.com/watch?v=…"}]]: it plays inside the screen (do not open the YouTube app for it). ' +
   'When your answer has something worth reading there (the weather, emails, headlines, events, a list, a recipe step), add at the very end, on its own line, a card mark with JSON: ' +
   '[[card {"kind":"mail","title":"Correos de hoy","items":[{"title":"Carrington","sub":"Estado de cuenta de diciembre"}]}]] — kind is weather (with "sky": sun|partly|cloudy|rain|storm|snow|fog|wind|night, "temp": number, "place"), mail, chat (WhatsApp or other messages: items with "title" the person or group and "sub" what they wrote, newest first), list (items) or note ("text"). At most 6 items, short words, no links, never passwords or codes.';
