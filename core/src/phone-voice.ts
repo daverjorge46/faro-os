@@ -1015,7 +1015,7 @@ export class PhoneVoice {
       '',
       'Your tools:',
       '- do_task: anything to do or look up beyond the quick tools below (email, calendar, reminders, messages, notes, web, files, server, their accounts, things about their life you do not know).',
-      '- phone_task: a whole task inside the phone\'s apps (book an Uber, look something up in an app, change a setting). Only for what exists only in the phone\'s apps: anything on the web (a site, a link from an email, news, an order\'s status) is do_task, done on the server, faster and without taking the owner\'s screen. If it says it is off, use do_task. For music always play_music (it plays a song, artist or playlist by name directly), never phone_task. Never phone_task for messages, voice notes or calls.',
+      '- phone_task: a whole task inside the phone\'s apps (book an Uber, look something up in an app, change a setting). For what exists only on the phone (its apps, its photos and files, an account signed in there); plain web things (a site, a link from an email, news, an order\'s status) are do_task, done on the server, faster. A task that needs the phone\'s photos or files (upload a cover, send a picture) is fine during the call: never refuse it because of the call. If it says it is off, use do_task. For music always play_music (it plays a song, artist or playlist by name directly), never phone_task. Never phone_task for messages, voice notes or calls.',
       '- open_app: opens an app at once.',
       '- Voice notes (a WhatsApp audio in your voice), photos, files and anything send_message cannot do: do_task. You CAN send voice notes this way; never say you cannot.',
       '- Anything to send to the owner themselves ("mándamelo", "a mí", "a mi número"): do_task, never send_message, and never a contact with their name.',
@@ -1968,7 +1968,7 @@ const STOP_WORDS = /\b(para|parar|detente|det[eé]n|cancela|cancelar|d[eé]jalo|
 /** A request from the voice call to the agent. */
 export const CALL_ASK_MARK = '📞';
 const CALL_ASK_NOTE =
-  `(Request from the owner in a live voice call. Do it fully now, then answer with the result in one to three short spoken sentences, first person, no lists, links or markdown: your answer is read aloud in the call. Do not use the phone's say command for it. If you need something from them, ask one short question. Do web things in your own browser on the server, not on the owner's phone. When there is something to read on the screen, end with a card mark as your notes explain.)`;
+  `(Request from the owner in a live voice call. Do it fully now, then answer with the result in one to three short spoken sentences, first person, no lists, links or markdown: your answer is read aloud in the call. Do not use the phone's say command for it. If you need something from them, ask one short question. Web things go to your own browser on the server first; when the task needs what only the phone has (its photos or files, an app signed in there), use the phone: that is fine during the call. When there is something to read on the screen, end with a card mark as your notes explain.)`;
 
 export interface Turn {
   at: number;
