@@ -5,7 +5,7 @@
  */
 
 export interface Card {
-  kind: 'weather' | 'mail' | 'list' | 'note';
+  kind: 'weather' | 'mail' | 'list' | 'note' | 'video';
   icon?: string;
   title?: string;
   text?: string;
@@ -13,6 +13,8 @@ export interface Card {
   sky?: string;
   temp?: number;
   place?: string;
+  /** Video: the YouTube video's id (it plays on the screen). */
+  video?: string;
 }
 
 const CARD_MARK = /\[\[\s*card\s+(\{[\s\S]{0,3000}?\})\s*\]\]/giu;
@@ -26,7 +28,7 @@ export function cleanCard(raw: unknown): Card | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const str = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
-  const kind = (['weather', 'mail', 'list', 'note'] as const).find((k) => k === r.kind) ?? 'note';
+  const kind = (['weather', 'mail', 'list', 'note', 'video'] as const).find((k) => k === r.kind) ?? 'note';
   const items = Array.isArray(r.items)
     ? r.items
         .slice(0, 6)
@@ -48,8 +50,22 @@ export function cleanCard(raw: unknown): Card | null {
     if (place) card.place = place;
     if (typeof r.temp === 'number' && Number.isFinite(r.temp)) card.temp = Math.round(r.temp);
   }
+  if (kind === 'video') {
+    const id = youtubeId(str(r.url, 300) || str(r.video, 300));
+    if (!id) return null;
+    card.video = id;
+    return card;
+  }
   if (!card.title && !card.text && !card.items && kind !== 'weather') return null;
   return card;
+}
+
+/** A YouTube video's id from its link (watch, youtu.be, shorts, embed) or the id itself; '' otherwise. */
+export function youtubeId(link: string): string {
+  const s = link.trim();
+  if (/^[\w-]{11}$/.test(s)) return s;
+  const m = /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/i.exec(s);
+  return m?.[1] ?? '';
 }
 
 /** The last [[card {…}]] the agent wrote in an answer, or null. */
@@ -96,6 +112,9 @@ export function guessCard(request: string, kind: string, answer: string): Card |
   const text = withoutScreenMarks(answer).replace(/\s+/g, ' ').trim();
   if (text.length < 40) return null;
   const title = first(request.replace(/\s+/g, ' ').trim()).slice(0, 60);
+  // A video found for the screen: it plays there.
+  const video = /v[ií]deo|youtube|ver |watch|play|pon(me)? /i.test(request) ? youtubeId(/https?:\/\/\S*youtu\S+/i.exec(answer)?.[0] ?? '') : '';
+  if (video) return { kind: 'video', title, video };
   if (kind === 'weather') {
     const temp = /(-?\d{1,3})\s*(?:°|grados|degrees)/i.exec(text);
     const sky = SKY_WORDS.find(([, words]) => words.test(text))?.[0];
@@ -115,5 +134,6 @@ export function guessCard(request: string, kind: string, answer: string): Card |
 
 /** How the agent writes a card (for its notes and for requests from a call). */
 export const CARD_HINT =
-  'The owner may be looking at the Companion screen: when your answer has something worth reading there (the weather, emails, headlines, events, a list, a recipe step), add at the very end, on its own line, a card mark with JSON: ' +
+  'The owner may be looking at the Companion screen. To play a video there (they ask to watch or put on a video, a song video, YouTube…), find it on YouTube and add [[card {"kind":"video","title":"…","url":"https://www.youtube.com/watch?v=…"}]]: it plays inside the screen (do not open the YouTube app for it). ' +
+  'When your answer has something worth reading there (the weather, emails, headlines, events, a list, a recipe step), add at the very end, on its own line, a card mark with JSON: ' +
   '[[card {"kind":"mail","title":"Correos de hoy","items":[{"title":"Carrington","sub":"Estado de cuenta de diciembre"}]}]] — kind is weather (with "sky": sun|partly|cloudy|rain|storm|snow|fog|wind|night, "temp": number, "place"), mail, list (items) or note ("text"). At most 6 items, short words, no links, never passwords or codes.';

@@ -64,7 +64,7 @@ function Shape({ kind, color }: { kind: string; color: string }) {
 
 /** A card from the agent's work: what the voice tells, also to read on the screen. */
 export interface Card {
-  kind: 'weather' | 'mail' | 'list' | 'note';
+  kind: 'weather' | 'mail' | 'list' | 'note' | 'video';
   icon?: string;
   title?: string;
   text?: string;
@@ -73,16 +73,18 @@ export interface Card {
   sky?: string;
   temp?: number;
   place?: string;
+  /** Video: the YouTube video's id (it plays on the screen). */
+  video?: string;
 }
 
-const CARD_ICON: Record<Card['kind'], string> = { weather: '🌤️', mail: '✉️', list: '📋', note: '💬' };
+const CARD_ICON: Record<Card['kind'], string> = { weather: '🌤️', mail: '✉️', list: '📋', note: '💬', video: '📺' };
 
 /** A card's fields from untrusted JSON (a [[card …]] mark or the phone): only what is drawn, kept short. */
 export function cleanCard(raw: unknown): Card | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const str = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
-  const kind = (['weather', 'mail', 'list', 'note'] as const).find((k) => k === r.kind) ?? 'note';
+  const kind = (['weather', 'mail', 'list', 'note', 'video'] as const).find((k) => k === r.kind) ?? 'note';
   const items = Array.isArray(r.items)
     ? r.items
         .slice(0, 6)
@@ -95,8 +97,22 @@ export function cleanCard(raw: unknown): Card | null {
     card.temp = typeof r.temp === 'number' && Number.isFinite(r.temp) ? Math.round(r.temp) : undefined;
     card.place = str(r.place, 40) || undefined;
   }
+  if (kind === 'video') {
+    const id = youtubeId(str(r.video, 300) || str(r.url, 300));
+    if (!id) return null;
+    card.video = id;
+    return card;
+  }
   if (!card.title && !card.text && !card.items && kind !== 'weather') return null;
   return card;
+}
+
+/** A YouTube video's id from its link (watch, youtu.be, shorts, embed) or the id itself; '' otherwise. */
+export function youtubeId(link: string): string {
+  const s = link.trim();
+  if (/^[\w-]{11}$/.test(s)) return s;
+  const m = /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/i.exec(s);
+  return m?.[1] ?? '';
 }
 
 /** A [[card {…}]] mark in a written answer (its JSON), and the answer without it. */
@@ -114,7 +130,27 @@ export function cardsIn(text: string): { card: Card | null; text: string } {
   return { card, text: text.replace(CARD_MARK, '').trim() };
 }
 
+/** A video playing inside the Companion, in a soft glowing frame like a little old TV. */
+function VideoCard({ card, onClose, closeLabel }: { card: Card; onClose: () => void; closeLabel: string }) {
+  const src = `https://www.youtube-nocookie.com/embed/${card.video}?autoplay=1&playsinline=1&rel=0&modestbranding=1`;
+  return (
+    <section className="stage-tv" aria-label={card.title ?? 'YouTube'}>
+      <div className="stage-tv-screen">
+        <iframe src={src} title={card.title ?? 'YouTube'} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+        <span className="stage-tv-glass" aria-hidden="true" />
+      </div>
+      <footer>
+        {card.title && <strong>{card.title}</strong>}
+        <button type="button" className="stage-card-close" onClick={onClose} aria-label={closeLabel}>
+          ✕
+        </button>
+      </footer>
+    </section>
+  );
+}
+
 export function CardView({ card, weatherLabel, onClose, closeLabel }: { card: Card; weatherLabel: (kind: WeatherKind) => string; onClose: () => void; closeLabel: string }) {
+  if (card.kind === 'video' && card.video) return <VideoCard card={card} onClose={onClose} closeLabel={closeLabel} />;
   const sky = card.kind === 'weather' ? parseWeather(`${card.sky ?? ''} ${card.temp ?? ''}`) : null;
   const kind = sky?.kind ?? (card.kind === 'weather' ? 'sun' : null);
   return (

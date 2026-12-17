@@ -61,7 +61,7 @@ object Prefs {
     fun simpleOn(c: Context): Boolean = of(c).getBoolean("simple-on", false)
     fun setSimpleOn(c: Context, on: Boolean) = of(c).edit().putBoolean("simple-on", on).apply()
     /** The Companion (the agent's face, full screen) is open: calls go to it, with no bubble. */
-    fun companionOn(c: Context): Boolean = of(c).getBoolean("companion-on", false)
+    fun companionOn(c: Context): Boolean = of(c).getBoolean("companion-on", true)
     fun setCompanionOn(c: Context, on: Boolean) = of(c).edit().putBoolean("companion-on", on).apply()
     /** The wake phrase ("hey Norton") listens in the simple view, unless the owner turned it off. */
     fun wakeOn(c: Context): Boolean = of(c).getBoolean("wake-on", true)

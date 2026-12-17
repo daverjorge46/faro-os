@@ -238,7 +238,8 @@ export function Companion({
   }, [writtenCardKey]);
   useEffect(() => {
     window.clearTimeout(cardTimer.current);
-    if (!card || call === 'speaking') return;
+    // A video stays until it is closed; the rest goes a while after the voice stopped telling it.
+    if (!card || call === 'speaking' || card.kind === 'video') return;
     cardTimer.current = window.setTimeout(() => setCard(null), 45_000);
     return () => window.clearTimeout(cardTimer.current);
   }, [card, call]);

@@ -274,3 +274,14 @@ test('cards: marks are read, cleaned and hidden from the voice', async () => {
   const list = guessCard('noticias de hoy', 'web', 'Primera noticia importante. Segunda noticia del día. Tercera noticia final.');
   assert.equal(list?.kind, 'list');
 });
+
+test('video cards: YouTube links become an id that plays on the screen', async () => {
+  const { cardMarkIn, guessCard, youtubeId } = await import('../src/cards.ts');
+  assert.equal(youtubeId('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3'), 'dQw4w9WgXcQ');
+  assert.equal(youtubeId('https://youtu.be/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.equal(youtubeId('https://www.youtube.com/shorts/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.equal(youtubeId('https://example.com/watch?v=dQw4w9WgXcQ'), '');
+  assert.equal(cardMarkIn('[[card {"kind":"video","title":"Gatos","url":"https://youtu.be/dQw4w9WgXcQ"}]]')?.video, 'dQw4w9WgXcQ');
+  assert.equal(cardMarkIn('[[card {"kind":"video","url":"https://evil.example/x"}]]'), null);
+  assert.equal(guessCard('pon un vídeo de gatos', 'web', 'Aquí tienes uno muy divertido: https://www.youtube.com/watch?v=dQw4w9WgXcQ')?.kind, 'video');
+});

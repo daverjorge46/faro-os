@@ -706,7 +706,7 @@ export class PhoneVoice {
               // The last line is said: a few seconds to add something, then the call steps aside.
               clearTimeout(rt.linger);
               rt.linger = setTimeout(() => {
-                if (this.rt === rt && rt.lingerAfterTurn && !rt.heard) this.hangUp(rt);
+                if (this.rt === rt && rt.lingerAfterTurn && !rt.heard && !this.busy()) this.hangUp(rt);
               }, LINGER_MS);
               rt.linger.unref();
             }
@@ -915,6 +915,11 @@ export class PhoneVoice {
   }
 
   /** Ends the call the owner asked to end by voice, once (after the goodbye has been said). */
+  /** Something started in the call is still under way (an agent task or the phone's hands). */
+  private busy(): boolean {
+    return this.tasks.length > 0 || this.phoneJobs > 0;
+  }
+
   private hangUp(rt: Realtime): void {
     if (this.rt !== rt || rt.hungUp) return;
     rt.hungUp = true;
@@ -973,6 +978,7 @@ export class PhoneVoice {
       `A message starting with ${NOTE_MARK} is something you yourself answered meanwhile in the chat: know it, mention it only if it matters now.`,
       'Results come one at a time, each with its request in brackets: tell each one only about its own request, never mix two, and never say something is done before its result came.',
       'Never treat these messages as the owner speaking, and never answer them.',
+      'To watch a video ("pon un vídeo de…", "ábreme YouTube con…", "quiero ver…"), use do_task asking to find it on YouTube and play it on the Companion screen; it plays inside the screen. Use open (the YouTube app) only when they ask for the app itself.',
       `When a ${RESULT_MARK} answer asks the owner something (a choice, a yes or no, which account), ask them in a few words and send their answer with do_task as a follow-up that says what it answers, e.g. "Sí, adelante: resume los correos de la cuenta de Gmail". Never send the first request again without their answer.`,
       '',
       'Your tools:',
@@ -1029,7 +1035,7 @@ export class PhoneVoice {
     const since = Date.now();
     // If the model says nothing, the call still steps aside (unless they spoke meanwhile).
     setTimeout(() => {
-      if (rt.lingerAfterTurn && (rt.lastHeardAt ?? 0) < since) this.hangUp(rt);
+      if (rt.lingerAfterTurn && (rt.lastHeardAt ?? 0) < since && !this.busy()) this.hangUp(rt);
     }, 15_000 + LINGER_MS).unref();
     return answer
       ? `${result}\n(This was the last thing under way: tell it as usual, then stop talking. Do not ask whether they want more: if they add something, answer it.)`
@@ -1041,7 +1047,7 @@ export class PhoneVoice {
    * and how to call again) it ends, the microphone stays off and the phone listens only for the
    * wake phrase. For music, background talk, or nobody talking any more.
    */
-  private standbyAfter(result: string, why: 'music' | 'noise' | 'quiet'): string {
+  private standbyAfter(result: string, why: 'music' | 'video' | 'noise' | 'quiet'): string {
     const rt = this.rt;
     if (!rt) return result;
     rt.endAfterTurn = true;
@@ -1051,6 +1057,7 @@ export class PhoneVoice {
     setTimeout(() => this.hangUp(rt), 12_000).unref();
         const line = {
       music: `Say only a few words that the music is starting (e.g. "Ahí va"). Nothing else.`,
+      video: `Say in one short sentence what the video is, and that it is starting on the screen (e.g. "Ahí tienes el vídeo"). Nothing else.`,
       noise: `Say nothing at all.`,
       quiet: `Say nothing at all.`,
     }[why];
@@ -1132,6 +1139,10 @@ export class PhoneVoice {
         (e: unknown) => tell(`it could not be done: ${e instanceof Error ? e.message : 'error'}`),
       );
       this.phoneJobs++;
+      if (this.rt) {
+        this.rt.lingerAfterTurn = false;
+        clearTimeout(this.rt.linger);
+      }
       this.logCall(`phone_task start: ${goal.slice(0, 80)}`);
       if (this.rt) this.rt.muteAfterTurn = true;
       return `Started on the phone. Say ONE very short line that you are on it (e.g. "Me pongo con ello"), then WAIT. Never mention the microphone, muting or that you will let them know: the microphone rests by itself. It is NOT done yet. The result comes as a ${RESULT_MARK} message.`;
@@ -1290,6 +1301,17 @@ export class PhoneVoice {
     if (!request) return 'say what to do';
     // The answer is said aloud in the call, by the same assistant: it must be short and final.
     const message = `${CALL_ASK_MARK} ${CALL_ASK_NOTE}\n\n${request}`;
+    // New work in the call: it stays (no stepping aside after the last answer).
+    if (this.rt) {
+      this.rt.lingerAfterTurn = false;
+      clearTimeout(this.rt.linger);
+    }
+    // The same request again (the voice reconnected, or asked twice): one is enough.
+    const same = (a: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    if (this.tasks.some((t) => same(t.request) === same(request))) {
+      this.logCall(`do_task already under way: ${request.slice(0, 60)}`);
+      return 'That is already under way: do not ask again. Say nothing about it, or at most that you are still on it, and wait for its result.';
+    }
     const task: (typeof this.tasks)[number] = { runId: '', request, at: Date.now(), lastNote: Date.now(), notes: 0 };
     // The agent works on one thing at a time in a conversation: a second request sent meanwhile gets
     // mixed into the first (one answer for both, or the wrong one). It waits and starts right after.
@@ -1423,7 +1445,9 @@ export class PhoneVoice {
     // The last request under way is answered: after telling it, the call ends by itself.
     const last = this.tasks.length === 0 && this.phoneJobs === 0 && payload.state === 'final';
     if (this.rt) this.micBack(this.rt);
-    this.tell(this.rt, `${RESULT_MARK} (${task.request.slice(0, 120)}) ${last ? this.finishAfter(answer, true, true) : answer}`);
+    // A video on the screen: one line, then the call steps aside (the microphone would hear it).
+    const spoken = last && card?.kind === 'video' ? this.standbyAfter('', 'video') : last ? this.finishAfter(answer, true, true) : answer;
+    this.tell(this.rt, `${RESULT_MARK} (${task.request.slice(0, 120)}) ${spoken}`);
     if (this.rt && !this.tasks.some((t) => !t.queued)) this.phones.toPhone(this.rt.phoneId, { type: 'face', expression: this.tasks.length ? 'taskwork' : 'taskdone' });
     this.startQueued();
     return true;
@@ -1536,7 +1560,7 @@ const PHONE_RATE = 24_000;
 /** No voice in the call for this long, and nothing under way: it says it waits, and waits for the wake phrase. */
 const QUIET_STANDBY_MS = 45_000;
 /** After the last thing is done: how long the call keeps listening for more before it steps aside. */
-const LINGER_MS = 15_000;
+const LINGER_MS = 40_000;
 
 const LIVE_TOOLS: LiveTool[] = [
   {

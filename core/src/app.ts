@@ -165,6 +165,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     `connect-src 'self' blob: ${wsUrl.origin}`,
     "worker-src 'self'",
     "manifest-src 'self'",
+    // Videos the agent plays on the Companion screen (YouTube's privacy-enhanced player only).
+    "frame-src https://www.youtube-nocookie.com https://www.youtube.com",
     "frame-ancestors 'none'",
     "base-uri 'none'",
     "form-action 'self'",
