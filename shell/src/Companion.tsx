@@ -59,6 +59,9 @@ const FACES: Record<string, Face> = {
   shy: { move: 'lean', glow: '#ff9ec7' },
   silly: { move: 'sway', glow: '#ffd36e' },
   calm: { move: 'float', glow: '#8fe3d0' },
+  yawn: { move: 'still', glow: '#8fa6d9' },
+  stretch: { move: 'still', glow: '#7fd3ff' },
+  sneeze: { move: 'still', glow: '#b9e3ff' },
 };
 
 interface Button {
@@ -255,7 +258,7 @@ export function Companion({
   useEffect(() => {
     window.clearTimeout(cardTimer.current);
     // A video stays until it is closed; the rest goes a while after the voice stopped telling it.
-    if (!card || call === 'speaking' || card.kind === 'video') return;
+    if (!card || call === 'speaking' || card.kind === 'video' || card.kind === 'game') return;
     cardTimer.current = window.setTimeout(() => setCard(null), 45_000);
     return () => window.clearTimeout(cardTimer.current);
   }, [card, call]);
@@ -490,7 +493,18 @@ export function Companion({
       )}
       <div className="companion-stage" ref={stage}>
       {card ? (
-        <CardView card={card} weatherLabel={(k) => t.compWeather[k]} onClose={() => { touch(); setCard(null); }} closeLabel={t.close} callOn={call !== 'off'} />
+        <CardView card={card} weatherLabel={(k) => t.compWeather[k]} onClose={() => { touch(); setCard(null); }} closeLabel={t.close} callOn={call !== 'off'} onPick={(option, right) => {
+          setLastActive(Date.now());
+          feel(right === false ? 'calm' : right ? 'cheer' : 'happy', 2200, true);
+          // What was touched goes to the call's voice (it carries the game on), or else to the chat.
+          const said = `${option}${right === true ? ' (right)' : right === false ? ' (wrong)' : ''}`;
+          const written = fill(right === true ? t.compGameRight : right === false ? t.compGameWrong : t.compGamePicked, { choice: option });
+          if (call === 'off') return onSay(written);
+          void fetch('/faro/api/voice/tap', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: said }) })
+            .then((r) => (r.ok ? r.json() : { told: false }))
+            .then((r: { told?: boolean }) => { if (!r.told) onSay(written); })
+            .catch(() => onSay(written));
+        }} />
       ) : weatherKind ? (
         <button type="button" className="companion-scene-button" onClick={() => { touch(); setShownSpec(null); }} aria-label={t.close}>
           <WeatherScene kind={weatherKind} temp={weatherTemp} label={t.compWeather[weatherKind]} />

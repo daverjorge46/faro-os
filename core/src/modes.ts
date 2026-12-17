@@ -127,7 +127,7 @@ export const MODES: Mode[] = [
 ];
 
 /** The faces the Companion's screen can show (kaomoji, drawn by Faro's screen). */
-export const FACES = ['happy', 'love', 'amazed', 'surprised', 'wink', 'excited', 'dance', 'proud', 'hug', 'shrug', 'confused', 'cheer', 'thinking', 'unimpressed', 'sleepy', 'sad', 'angry', 'scared', 'shy', 'silly', 'calm', 'crying'] as const;
+export const FACES = ['happy', 'love', 'amazed', 'surprised', 'wink', 'excited', 'dance', 'proud', 'hug', 'shrug', 'confused', 'cheer', 'thinking', 'unimpressed', 'sleepy', 'sad', 'angry', 'scared', 'shy', 'silly', 'calm', 'crying', 'yawn', 'stretch', 'sneeze'] as const;
 export type Face = (typeof FACES)[number];
 
 /** What the voice says, read for a feeling: the Companion's face follows it at no cost (no tool call). */
@@ -212,6 +212,7 @@ const SHOW_ALIASES: Record<string, string> = {
   foco: 'bulb', ordenador: 'computer', computadora: 'computer', tele: 'tv', television: 'tv', televisión: 'tv', camara: 'camera', cámara: 'camera', iman: 'magnet',
   imán: 'magnet', extraterrestre: 'alien', marciano: 'alien', ovni: 'ufo', astronauta: 'astronaut', fiesta: 'party', fuegos_artificiales: 'fireworks',
   trofeo: 'trophy', medalla: 'medal', campana: 'bell', balon: 'ball', balón: 'ball', futbol: 'ball', fútbol: 'ball',
+  bostezar: 'yawn', bostezo: 'yawn', bosteza: 'yawn', estirarse: 'stretch', estirar: 'stretch', estírate: 'stretch', estirate: 'stretch', estornudar: 'sneeze', estornudo: 'sneeze', estornuda: 'sneeze', achis: 'sneeze', achís: 'sneeze', reir: 'happy', reír: 'happy', risa: 'happy', guiñar: 'wink', guiña: 'wink', pensar: 'thinking', pensando: 'thinking',
   kitty: 'cat', puppy: 'dog', bunny: 'rabbit', dino: 'dinosaur', plane_: 'plane',
 };
 

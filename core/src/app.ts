@@ -1056,6 +1056,12 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return;
     }
     // The conversation the phone's calls talk to: the main one, or a fun mode opened in Faro.
+    if (route === 'POST /api/voice/tap') {
+      const body = (await readJson(req).catch(() => ({}))) as { text?: unknown };
+      const text = typeof body.text === 'string' ? body.text.trim().slice(0, 80) : '';
+      if (!text) return sendJson(res, 400, { error: 'text is what was touched' });
+      return sendJson(res, 200, { told: phoneVoice.tapped(text) });
+    }
     if (route === 'POST /api/voice/view') {
       const body = (await readJson(req).catch(() => ({}))) as { view?: unknown };
       const view = typeof body.view === 'string' && ['chat', 'companion', 'simple', 'car'].includes(body.view) ? body.view : null;

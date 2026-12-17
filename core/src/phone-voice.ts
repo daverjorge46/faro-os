@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
 import { DEFAULT_LIVE_VOICE, GeminiLive, pickLiveModel, type LiveTool } from './gemini-live.ts';
-import { cardMarkIn, guessCard, withoutScreenMarks } from './cards.ts';
+import { cardMarkIn, cleanCard, guessCard, withoutScreenMarks } from './cards.ts';
 import { FACES, MODES, SHOW_COLORS, SHOW_THINGS, faceFor, showMarkIn, showThingFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
@@ -995,6 +995,7 @@ export class PhoneVoice {
       `A message starting with ${RESULT_MARK} is the answer to something you started (the request in brackets). When they asked to know something (the news, the weather, a list, what an email says), say the content itself, aloud: the main points one by one, in natural sentences, never only "here it is" or "it is on the screen"; then ask if they want more detail. When they asked for something to be done, say briefly, in first person, that it is done. If it failed, say so plainly.`,
       `A message starting with ${SAY_MARK} is something you want to tell the owner while you work on the phone: say it faithfully, in a few words.`,
       `A message starting with ${ASIDE_MARK} is the owner speaking to you while you work (heard by the phone): answer what it says.`,
+      `A message starting with ${TAP_MARK} is what was touched on the screen in a game you made with the game tool (often by a child), with (right) or (wrong) when there was an answer: say so warmly in a few words, praise or encourage, and go on with the next round (the game tool again), until they want to stop.`,
       `A message starting with ${SO_FAR_MARK} is this same call up to a moment ago (your line reconnected by itself): carry on from it as if nothing happened. Do not greet again, do not repeat what you already said, do not start again what is still under way; say nothing until the owner speaks or a result comes.`,
       `A message starting with ${NOTE_MARK} is something you yourself answered meanwhile in the chat: know it, mention it only if it matters now.`,
       'Results come one at a time, each with its request in brackets: tell each one only about its own request, never mix two, and never say something is done before its result came.',
@@ -1020,7 +1021,8 @@ export class PhoneVoice {
       '- Two different volumes. The MUSIC (songs, videos, the web): "sube/baja la música", "más alto la música" → media_control volume-up / volume-down / volume. While you talk the music is kept low so you hear each other; the level they ask for is where it comes back when the call ends. YOUR OWN voice: "habla más alto", "no te oigo", "sube tu volumen" → media_control voice-up / voice-down. Never change one when they asked for the other.',
       '- navigate: directions in Google Maps.',
       '- search_memory: something they told you before that is not below.',
-      '- show: draws on the owner\'s screen (the Companion: your face, full screen), in its glowing style, for a few seconds: a face (happy, sad, love, dance…), an animal or a thing (cat, dog, dinosaur, whale, car, rocket, cake…), a shape or colour, a letter, number or word, or the weather (thing weather, text "rain 18"). Use it at once whenever they ask to see, show or draw something, also "pon una cara de…", "enséñame un…", "¿qué tiempo hace?" (say the weather and show it), and for each animal or thing as it appears in a story. Never search the web or send a task for it.',
+      '- show: draws on the owner\'s screen (the Companion: your face, full screen), in its glowing style, for a few seconds: a face (happy, sad, love, dance…), an animal or a thing (cat, dog, dinosaur, whale, car, rocket, cake…), a shape or colour, a letter, number or word, or the weather (thing weather, text "rain 18"). Use it at once whenever they ask to see, show or draw something, also "pon una cara de…", "enséñame un…", "¿qué tiempo hace?" (say the weather and show it), and for each animal or thing as it appears in a story. Faces include yawn, stretch and sneeze ("bosteza", "estírate"). Never search the web or send a task for it.',
+      '- game: a touch game on the screen (cards to tap: animals, letters, numbers, coloured shapes). Use it when they ask to play or practise ("juguemos", "un juego de animales", "practicar letras"): one question per round, then wait for what is touched.',
       '- read_chat: the latest messages of your chat with the owner, where you also answer (news, lists, results, things you showed). The start of it is below; when they ask about something you wrote or showed in the chat ("léeme las noticias del chat", "lo que me pusiste"), call read_chat and read it to them. Never say the chat has nothing without calling it. You and the chat are the same agent: what is there, you said.',
       'Never say something is done, or that it failed, unless a tool\'s answer or a [result] message says so: while work is under way you only know that it is under way. Never say passwords, keys or codes.',
       mode ? `\nYou are in the mode "${mode.name[english ? 'en' : 'es']}". ${mode.prompt}` : '',
@@ -1196,6 +1198,17 @@ export class PhoneVoice {
       // Sending waits for the owner's Yes on the phone (up to 30 s).
       const result = (await this.phones.command(this.rt?.phoneId, app, { to, text: message, send: text('send') === 'true' }, 45_000)) as Raw;
       return result?.sent === true ? this.finishAfter(JSON.stringify(result)) : JSON.stringify(result);
+    }
+    if (name === 'game') {
+      const rt = this.rt;
+      if (!rt) return 'no call';
+      const options = text('options').split(/[,;\n]+/).map((o) => o.trim()).filter(Boolean).slice(0, 6);
+      if (options.length < 2) return 'give 2 to 6 options, separated by commas';
+      const card = cleanCard({ kind: 'game', title: text('prompt'), options, answer: text('answer') });
+      if (!card) return 'could not make that game';
+      this.phones.toPhone(rt.phoneId, { type: 'card', card });
+      this.logCall(`game: ${options.join(', ').slice(0, 80)}`);
+      return 'On the screen. Ask the question in a few words and wait: what is touched comes back as a [tapped] message.';
     }
     if (name === 'show') {
       const rt = this.rt;
@@ -1520,6 +1533,15 @@ export class PhoneVoice {
     if (this.rt) this.rt.lastHeardAt = Date.now();
   }
 
+  /** Something touched on the animated screen (a game's card): the call's voice hears it. */
+  tapped(text: string): boolean {
+    const rt = this.rt;
+    if (!rt?.live || !rt.ready) return false;
+    rt.lastHeardAt = Date.now();
+    rt.live.sendText(`${TAP_MARK} ${text.slice(0, 80)}`);
+    return true;
+  }
+
   /** A request to the engine over this connection (for Faro's own settings, never for secrets out). */
   engine(method: string, params: unknown, timeoutMs = 20_000): Promise<unknown> {
     return this.request(method, params, timeoutMs);
@@ -1702,6 +1724,16 @@ const LIVE_TOOLS: LiveTool[] = [
     parameters: {},
   },
   {
+    name: 'game',
+    description: 'A touch game on the animated screen: big cards the owner (often a child) taps to answer. Use it for games and practice: which one is the cat, find the letter A, which is red, how many. Then ask the question and wait for what is touched.',
+    parameters: {
+      prompt: 'The question shown above the cards, short, in the owner\'s language (e.g. "¿Dónde está el gato?").',
+      options: 'The cards, 2 to 6, separated by commas: animals or things by English name (cat, dog, car), a shape with a colour (star red, circle blue), a letter, a number or a short word.',
+      answer: 'The right card, exactly as written in options (empty when any answer is fine).',
+    },
+    required: ['options'],
+  },
+  {
     name: 'go_standby',
     description: 'Stops listening and waits for the wake phrase, after one short line. Use it when what you hear is not said to you and goes on (a TV, a video, other people talking, another language than the owner\'s, talk unrelated to your conversation), or when the owner is plainly done or gone.',
     parameters: { why: 'noise (other voices, TV) or quiet (nothing more to do)' },
@@ -1788,6 +1820,8 @@ export function taskKind(text: string): string {
   return 'work';
 }
 
+/** What was touched on the screen in a game. */
+const TAP_MARK = '[tapped]';
 /** The call so far, given to a renewed voice session. */
 const SO_FAR_MARK = '[call so far]';
 /** The answer to something the voice started (do_task, phone_task). */

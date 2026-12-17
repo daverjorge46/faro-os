@@ -74,6 +74,10 @@ export const POSES: Record<string, { pose: Pose; extras: Extra[] }> = {
   shy: P({ lidBot: 0.4, gazeX: -0.06, gazeY: 0.06, mouthCurve: 0.4, mouthW: 0.08 }, ['blush']),
   silly: P({ asym: 0.75, wink: 0.3, mouthOpen: 0.22, mouthCurve: 0.7, mouthW: 0.16 }, ['tongue']),
   calm: P({ lidTop: 0.42, lidBot: 0.3, mouthCurve: 0.5, mouthW: 0.12 }),
+  // Asked for: the gesture plays (a yawn, a stretch, a sneeze) on a resting face.
+  yawn: P({}),
+  stretch: P({}),
+  sneeze: P({}),
 };
 
 /** What the agent is working on, as a small sign circling the face. */
@@ -146,13 +150,19 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
       if (!watching) eyes.seen = false;
       // On its own, now and then, when it is just resting.
       const resting = f === 'rest' && !speaking && !hearing;
-      if (!resting) idle.kind = '';
+      if (!resting && f !== 'yawn' && f !== 'stretch' && f !== 'sneeze') idle.kind = '';
       if (resting && !idle.kind && t > idle.at) {
         const roll = Math.random();
         idle.kind = roll < 0.35 ? 'clock' : roll < 0.65 ? 'yawn' : roll < 0.93 ? 'stretch' : 'sneeze';
         idle.start = t;
         idle.length = { yawn: 2600, clock: 2200, stretch: 1400, sneeze: 1300 }[idle.kind];
         idle.at = t + 16_000 + Math.random() * 20_000;
+      }
+      // Asked for by name ("bosteza", "estírate"): the gesture now, again every few seconds while asked.
+      if ((f === 'yawn' || f === 'stretch' || f === 'sneeze') && (!idle.kind || idle.kind !== f) && t - idle.start > idle.length + 600) {
+        idle.kind = f;
+        idle.start = t;
+        idle.length = { yawn: 2600, stretch: 1400, sneeze: 1300 }[f];
       }
       const into = idle.kind ? (t - idle.start) / idle.length : 1;
       if (into >= 1) idle.kind = '';

@@ -291,3 +291,11 @@ test('chat cards: messages from WhatsApp', async () => {
   assert.equal(cardMarkIn('[[card {"kind":"chat","title":"WhatsApp","items":[{"title":"Ángeles","sub":"¿Vienes a cenar?"}]}]]')?.kind, 'chat');
   assert.equal(guessCard('lee mis mensajes de WhatsApp', 'message', 'Ángeles te pregunta si vienes a cenar. Davito mandó una foto. Victor dice que llega tarde.')?.kind, 'chat');
 });
+
+test('game cards: options cleaned, answer kept', async () => {
+  const { cleanCard } = await import('../src/cards.ts');
+  const card = cleanCard({ kind: 'game', title: '¿Dónde está el gato?', options: ['cat', 'dog', ' lion ', 7], answer: 'cat' });
+  assert.deepEqual(card?.options, ['cat', 'dog', 'lion']);
+  assert.equal(card?.answer, 'cat');
+  assert.equal(cleanCard({ kind: 'game', options: ['cat'] }), null);
+});

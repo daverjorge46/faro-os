@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useEffect, useRef } from 'react';
-import { COLORS, SHAPES, THINGS, type ShowSpec } from './companion-shows.ts';
+import { COLORS, SHAPES, THINGS, parseShow, type ShowSpec } from './companion-shows.ts';
+import { useState } from 'react';
 import { WeatherScene, parseWeather, type WeatherKind } from './companion-scenes.tsx';
 
 /**
@@ -65,7 +66,7 @@ function Shape({ kind, color }: { kind: string; color: string }) {
 
 /** A card from the agent's work: what the voice tells, also to read on the screen. */
 export interface Card {
-  kind: 'weather' | 'mail' | 'chat' | 'list' | 'note' | 'video';
+  kind: 'weather' | 'mail' | 'chat' | 'list' | 'note' | 'video' | 'game';
   icon?: string;
   title?: string;
   text?: string;
@@ -74,19 +75,22 @@ export interface Card {
   sky?: string;
   temp?: number;
   place?: string;
+  /** Game: the cards to touch (an animal, a letter, "star red"…), and the right one if there is one. */
+  options?: string[];
+  answer?: string;
   /** Video: the YouTube video's id (it plays on the screen). */
   video?: string;
 }
 
 const SKY_ICON: Record<WeatherKind, string> = { sun: '☀️', partly: '🌤️', cloudy: '☁️', rain: '🌧️', storm: '⛈️', snow: '❄️', fog: '🌫️', wind: '💨', night: '🌙' };
-const CARD_ICON: Record<Card['kind'], string> = { weather: '🌤️', mail: '✉️', chat: '💬', list: '📋', note: '📝', video: '📺' };
+const CARD_ICON: Record<Card['kind'], string> = { weather: '🌤️', mail: '✉️', chat: '💬', list: '📋', note: '📝', video: '📺', game: '🎲' };
 
 /** A card's fields from untrusted JSON (a [[card …]] mark or the phone): only what is drawn, kept short. */
 export function cleanCard(raw: unknown): Card | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const str = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
-  const kind = (['weather', 'mail', 'chat', 'list', 'note', 'video'] as const).find((k) => k === r.kind) ?? 'note';
+  const kind = (['weather', 'mail', 'chat', 'list', 'note', 'video', 'game'] as const).find((k) => k === r.kind) ?? 'note';
   const items = Array.isArray(r.items)
     ? r.items
         .slice(0, 6)
@@ -98,6 +102,14 @@ export function cleanCard(raw: unknown): Card | null {
     card.sky = str(r.sky, 20) || undefined;
     card.temp = typeof r.temp === 'number' && Number.isFinite(r.temp) ? Math.round(r.temp) : undefined;
     card.place = str(r.place, 40) || undefined;
+  }
+  if (kind === 'game') {
+    const options = Array.isArray(r.options) ? r.options.filter((o): o is string => typeof o === 'string').map((o) => o.trim().slice(0, 24)).filter(Boolean).slice(0, 6) : [];
+    if (options.length < 2) return null;
+    card.options = options;
+    const answer = str(r.answer, 24);
+    if (answer) card.answer = answer;
+    return card;
   }
   if (kind === 'video') {
     const id = youtubeId(str(r.video, 300) || str(r.url, 300));
@@ -161,7 +173,60 @@ function VideoCard({ card, onClose, closeLabel, hold }: { card: Card; onClose: (
   );
 }
 
-export function CardView({ card, weatherLabel, onClose, closeLabel, callOn = false }: { card: Card; weatherLabel: (kind: WeatherKind) => string; onClose: () => void; closeLabel: string; callOn?: boolean }) {
+/** One card of a game, drawn as what it names: an animal, a coloured shape, a letter or a word. */
+function GameTile({ option }: { option: string }) {
+  const spec = parseShow(option) ?? { thing: option };
+  const thing = THINGS[spec.thing];
+  const color = spec.color && COLORS[spec.color] ? COLORS[spec.color]!.hex : undefined;
+  if (thing) return <span className="game-pic">{thing.e}</span>;
+  if (SHAPES[spec.thing]) return <span className="game-pic"><Shape kind={spec.thing} color={color ?? SHAPES[spec.thing]!} /></span>;
+  return <span className={`game-text${option.trim().length <= 2 ? ' big' : ''}`} style={color ? { color } : undefined}>{option.trim()}</span>;
+}
+
+/**
+ * A touch game: big cards to tap (made for small fingers). The right one shines and stars fly;
+ * a wrong one wiggles kindly. What was touched goes back to the agent, who carries the game on.
+ */
+function GameCard({ card, onClose, closeLabel, onPick }: { card: Card; onClose: () => void; closeLabel: string; onPick?: (option: string, right: boolean | null) => void }) {
+  const [picked, setPicked] = useState<{ option: string; right: boolean | null } | null>(null);
+  const norm = (v: string) => v.trim().toLowerCase();
+  const pick = (option: string) => {
+    if (picked?.right) return;
+    const right = card.answer ? norm(option) === norm(card.answer) : null;
+    navigator.vibrate?.(right === false ? [30, 60, 30] : 40);
+    setPicked({ option, right });
+    onPick?.(option, right);
+  };
+  const options = card.options ?? [];
+  return (
+    <section className={`stage-game n${options.length}`} aria-label={card.title ?? 'Game'}>
+      <header>
+        {card.title && <h2>{card.title}</h2>}
+        <button type="button" className="stage-card-close" onClick={onClose} aria-label={closeLabel}>
+          ✕
+        </button>
+      </header>
+      <div className="stage-game-grid">
+        {options.map((option, i) => {
+          const state = picked?.option === option ? (picked.right === false ? ' wrong' : picked.right ? ' right' : ' chosen') : '';
+          return (
+            <button key={`${option}-${i}`} type="button" className={`stage-game-tile${state}`} style={{ animationDelay: `${i * 0.08}s` }} onClick={() => pick(option)} aria-label={option}>
+              <GameTile option={option} />
+              {state === ' right' && (
+                <span className="stage-game-stars" aria-hidden="true">
+                  ✦ ✦ ✦
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export function CardView({ card, weatherLabel, onClose, closeLabel, callOn = false, onPick }: { card: Card; weatherLabel: (kind: WeatherKind) => string; onClose: () => void; closeLabel: string; callOn?: boolean; onPick?: (option: string, right: boolean | null) => void }) {
+  if (card.kind === 'game') return <GameCard key={JSON.stringify(card.options) + (card.title ?? '')} card={card} onClose={onClose} closeLabel={closeLabel} onPick={onPick} />;
   if (card.kind === 'video' && card.video) return <VideoCard card={card} onClose={onClose} closeLabel={closeLabel} hold={callOn} />;
   const sky = card.kind === 'weather' ? parseWeather(`${card.sky ?? ''} ${card.temp ?? ''}`) : null;
   const kind = sky?.kind ?? (card.kind === 'weather' ? 'sun' : null);

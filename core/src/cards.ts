@@ -5,7 +5,7 @@
  */
 
 export interface Card {
-  kind: 'weather' | 'mail' | 'chat' | 'list' | 'note' | 'video';
+  kind: 'weather' | 'mail' | 'chat' | 'list' | 'note' | 'video' | 'game';
   icon?: string;
   title?: string;
   text?: string;
@@ -13,6 +13,9 @@ export interface Card {
   sky?: string;
   temp?: number;
   place?: string;
+  /** Game: the cards to touch (an animal, a letter, "star red"…), and the right one if there is one. */
+  options?: string[];
+  answer?: string;
   /** Video: the YouTube video's id (it plays on the screen). */
   video?: string;
 }
@@ -28,7 +31,7 @@ export function cleanCard(raw: unknown): Card | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const str = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
-  const kind = (['weather', 'mail', 'chat', 'list', 'note', 'video'] as const).find((k) => k === r.kind) ?? 'note';
+  const kind = (['weather', 'mail', 'chat', 'list', 'note', 'video', 'game'] as const).find((k) => k === r.kind) ?? 'note';
   const items = Array.isArray(r.items)
     ? r.items
         .slice(0, 6)
@@ -49,6 +52,14 @@ export function cleanCard(raw: unknown): Card | null {
     if (sky) card.sky = sky;
     if (place) card.place = place;
     if (typeof r.temp === 'number' && Number.isFinite(r.temp)) card.temp = Math.round(r.temp);
+  }
+  if (kind === 'game') {
+    const options = Array.isArray(r.options) ? r.options.filter((o): o is string => typeof o === 'string').map((o) => o.trim().slice(0, 24)).filter(Boolean).slice(0, 6) : [];
+    if (options.length < 2) return null;
+    card.options = options;
+    const answer = str(r.answer, 24);
+    if (answer) card.answer = answer;
+    return card;
   }
   if (kind === 'video') {
     const id = youtubeId(str(r.url, 300) || str(r.video, 300));
@@ -135,6 +146,7 @@ export function guessCard(request: string, kind: string, answer: string): Card |
 
 /** How the agent writes a card (for its notes and for requests from a call). */
 export const CARD_HINT =
-  'The owner may be looking at the Companion screen. To play a video there (they ask to watch or put on a video, a song video, YouTube…), find it on YouTube and add [[card {"kind":"video","title":"…","url":"https://www.youtube.com/watch?v=…"}]]: it plays inside the screen (do not open the YouTube app for it). ' +
+  'The owner may be looking at the Companion screen. For a touch game (often for a child: which one is the cat, find the letter A, how many stars, what colour), show cards to touch with [[card {"kind":"game","title":"¿Dónde está el gato?","options":["cat","dog","lion"],"answer":"cat"}]]: options are animals or things by English name, a shape with a colour like "star red", a letter, a number or a short word; 2 to 6 of them. What is touched comes back to you; praise or encourage, then the next round. ' +
+  'To play a video there (they ask to watch or put on a video, a song video, YouTube…), find it on YouTube and add [[card {"kind":"video","title":"…","url":"https://www.youtube.com/watch?v=…"}]]: it plays inside the screen (do not open the YouTube app for it). ' +
   'When your answer has something worth reading there (the weather, emails, headlines, events, a list, a recipe step), add at the very end, on its own line, a card mark with JSON: ' +
   '[[card {"kind":"mail","title":"Correos de hoy","items":[{"title":"Carrington","sub":"Estado de cuenta de diciembre"}]}]] — kind is weather (with "sky": sun|partly|cloudy|rain|storm|snow|fog|wind|night, "temp": number, "place"), mail, chat (WhatsApp or other messages: items with "title" the person or group and "sub" what they wrote, newest first), list (items) or note ("text"). At most 6 items, short words, no links, never passwords or codes.';
