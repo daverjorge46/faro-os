@@ -596,9 +596,11 @@ export class PhoneVoice {
     })();
   }
 
-  private async openRealtime(phoneId: string, lang: string, key: string, ask?: string, reopened = 0): Promise<void> {
+  private async openRealtime(phoneId: string, lang: string, key: string, ask?: string, reopened = 0, carry: string[] = []): Promise<void> {
     if (this.rt) await this.closeRealtime();
-    const rt: Realtime = { phoneId, live: null, ready: false, streaming: false, timer: undefined, turn: null, heard: '', said: '', transcript: [], ask, sessionKey: this.sessionKey, reopened, lang };
+    const told = carry.filter((line) => line.startsWith('['));
+    const transcript = carry.filter((line) => !line.startsWith('['));
+    const rt: Realtime = { phoneId, live: null, ready: false, streaming: false, timer: undefined, turn: null, heard: '', said: '', transcript, ask, sessionKey: this.sessionKey, reopened, lang, pending: told };
     this.rt = rt;
     try {
       const [model, instructions] = await Promise.all([pickLiveModel(key), this.liveInstructions(lang)]);
@@ -629,6 +631,11 @@ export class PhoneVoice {
             if (rt.ask) live.sendText(rt.ask);
             // A plain new call: the voice speaks first, so the owner knows it is listening.
             else if (!rt.reopened) live.sendText(`${SAY_MARK} (the owner just called you) Greet them by name in a few words, in their language, and ask what they need.`);
+            else if (rt.transcript.length || rt.pending?.length) {
+              const sofar = rt.transcript.slice(-16).join('\n').slice(-3000);
+              const toTell = (rt.pending ?? []).splice(0);
+              live.sendText([`${SO_FAR_MARK}\n${sofar}${this.tasks.length ? `\n(Still under way: ${this.tasks.map((t) => t.request.slice(0, 80)).join('; ')})` : ''}`, ...toTell].join('\n\n'));
+            }
             // Answers that came while the voice session was connecting.
             const later = rt.later ?? [];
             rt.later = [];
@@ -637,9 +644,13 @@ export class PhoneVoice {
           audio: (pcm) => {
             if (this.rt !== rt) return;
             if (rt.turn && !rt.turn.firstVoice) rt.turn.firstVoice = Date.now() - rt.turn.at;
+            rt.talkingAt = Date.now();
             this.phones.toPhone(phoneId, { type: 'pcm', data: pcm });
           },
-          interrupted: () => this.phones.toPhone(phoneId, { type: 'pcm-clear' }),
+          interrupted: () => {
+            this.phones.toPhone(phoneId, { type: 'pcm-clear' });
+            if (this.rt === rt) this.flushTold(rt);
+          },
           heard: (text) => {
             if (this.rt !== rt) return;
             // The owner's words start a turn (for the call's diagnostics).
@@ -671,6 +682,8 @@ export class PhoneVoice {
           turnDone: () => {
             if (this.rt !== rt) return;
             if (rt.turn && rt.turn.done === 0) rt.turn.done = Date.now() - rt.turn.at;
+            // Whatever came while it spoke is told now, after its sentence, never cutting it.
+            queueMicrotask(() => this.flushTold(rt));
             const heard = rt.heard.trim();
             const said = rt.said.trim();
             if (heard && /[a-zA-Záéíóúñü0-9]/.test(heard)) rt.transcript.push(`- ${this.ownerWord()}: ${heard}`);
@@ -720,7 +733,8 @@ export class PhoneVoice {
             // Google ends a voice session after some minutes: a long call goes on in a new one.
             if (/time limit|inactivity|1011|1007|not supported|unavailable/i.test(reason) && rt.ready && this.phones.inCall() && (rt.reopened ?? 0) < 3) {
               const reopened = (rt.reopened ?? 0) + 1;
-              void this.closeRealtime().then(() => this.openRealtime(phoneId, lang, key, undefined, reopened));
+              this.logCall(`voice session renewed (${reason.slice(0, 40)}), the call goes on`);
+              void this.closeRealtime(true).then((carry) => this.openRealtime(phoneId, lang, key, undefined, reopened, carry));
               return;
             }
             this.fallBack(reason);
@@ -749,24 +763,48 @@ export class PhoneVoice {
     }
   }
 
-  private async closeRealtime(): Promise<void> {
+  /**
+   * Tells the voice something (a result, a note) without cutting what it is saying: a message sent
+   * while Gemini speaks makes it drop its sentence and start another, so it waits for the end of
+   * the answer. Optional notes (progress) are simply skipped while it speaks.
+   */
+  private tell(rt: Realtime | null, message: string, optional = false): void {
+    if (!rt?.live || this.rt !== rt) return;
+    const speaking = rt.talkingAt !== undefined && Date.now() - rt.talkingAt < 15_000;
+    if (!speaking) return rt.live.sendText(message);
+    if (!optional) (rt.pending ??= []).push(message);
+  }
+
+  private flushTold(rt: Realtime): void {
+    rt.talkingAt = undefined;
+    if (this.rt !== rt || rt.hungUp || !rt.pending?.length) return;
+    const next = rt.pending.splice(0);
+    rt.live?.sendText(next.join('\n\n'));
+  }
+
+  private async closeRealtime(reopen = false): Promise<string[]> {
     const rt = this.rt;
-    if (!rt) return;
+    if (!rt) return [];
     this.rt = null;
     clearTimeout(rt.timer);
     clearTimeout(rt.grace);
     rt.live?.close();
     if (rt.openedAt) this.onUsage('liveSeconds', (Date.now() - rt.openedAt) / 1000);
+    if (rt.heard.trim()) rt.transcript.push(`- ${this.ownerWord()}: ${rt.heard.trim()}`);
+    if (rt.said.trim()) rt.transcript.push(`- ${this.agentName()}: ${rt.said.trim()}`);
+    // The same call goes on in a new voice session: the work under way, what was said and what is
+    // still to tell carry over, and nothing is posted to the conversation (that would start the
+    // agent on the transcript while it works on the owner's request).
+    if (reopen) return [...rt.transcript, ...(rt.pending ?? [])];
     // Requests still at work finish in the conversation, as written answers.
     for (const task of this.tasks) clearInterval(task.timer);
     this.tasks = [];
     // What was said in the call goes into the conversation, so the agent knows it afterwards.
-    if (rt.heard.trim()) rt.transcript.push(`- ${this.ownerWord()}: ${rt.heard.trim()}`);
-    if (rt.said.trim()) rt.transcript.push(`- ${this.agentName()}: ${rt.said.trim()}`);
     if (rt.transcript.length) {
       const message = `${CALL_MARK} ${CALL_NOTE}\n\n${rt.transcript.join('\n')}`.slice(0, 12_000);
       await this.request('chat.send', { sessionKey: rt.sessionKey, message, deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') }).catch(() => undefined);
     }
+    return [];
   }
 
   /** The realtime voice failed during a call: the phone goes on the usual way. */
@@ -926,6 +964,9 @@ export class PhoneVoice {
       `A message starting with ${RESULT_MARK} is the answer to something you started (the request in brackets). When they asked to know something (the news, the weather, a list, what an email says), say the content itself, aloud: the main points one by one, in natural sentences, never only "here it is" or "it is on the screen"; then ask if they want more detail. When they asked for something to be done, say briefly, in first person, that it is done. If it failed, say so plainly.`,
       `A message starting with ${SAY_MARK} is something you want to tell the owner while you work on the phone: say it faithfully, in a few words.`,
       `A message starting with ${ASIDE_MARK} is the owner speaking to you while you work (heard by the phone): answer what it says.`,
+      `A message starting with ${SO_FAR_MARK} is this same call up to a moment ago (your line reconnected by itself): carry on from it as if nothing happened. Do not greet again, do not repeat what you already said, do not start again what is still under way; say nothing until the owner speaks or a result comes.`,
+      `A message starting with ${NOTE_MARK} is something you yourself answered meanwhile in the chat: know it, mention it only if it matters now.`,
+      'Results come one at a time, each with its request in brackets: tell each one only about its own request, never mix two, and never say something is done before its result came.',
       'Never treat these messages as the owner speaking, and never answer them.',
       `When a ${RESULT_MARK} answer asks the owner something (a choice, a yes or no, which account), ask them in a few words and send their answer with do_task as a follow-up that says what it answers, e.g. "Sí, adelante: resume los correos de la cuenta de Gmail". Never send the first request again without their answer.`,
       '',
@@ -1079,12 +1120,14 @@ export class PhoneVoice {
         // Stopped by the owner meanwhile: nothing to report.
         if (this.stoppedAt >= startedAt) return;
         if (rt) this.micBack(rt);
-        rt?.live?.sendText(`${RESULT_MARK} (${goal.slice(0, 120)}) ${this.rt === rt && this.tasks.length === 0 ? this.finishAfter(text, false, true) : text}`);
+        this.phoneJobs = Math.max(0, this.phoneJobs - 1);
+        this.tell(this.rt, `${RESULT_MARK} (${goal.slice(0, 120)}) ${this.rt === rt && this.tasks.length === 0 && this.phoneJobs === 0 ? this.finishAfter(text, false, true) : text}`);
       };
       void this.phoneTask(goal).then(
         (r) => tell(r.ok ? r.summary : `it could not be done: ${r.summary}`),
         (e: unknown) => tell(`it could not be done: ${e instanceof Error ? e.message : 'error'}`),
       );
+      this.phoneJobs++;
       this.logCall(`phone_task start: ${goal.slice(0, 80)}`);
       if (this.rt) this.rt.muteAfterTurn = true;
       return `Started on the phone. Say ONE short line in first person that you are on it and that you mute the microphone meanwhile and will tell them when it is done (e.g. "Me pongo con ello; silencio el micro mientras tanto y te aviso"), then WAIT: it is NOT done yet. The result comes as a ${RESULT_MARK} message.`;
@@ -1127,6 +1170,10 @@ export class PhoneVoice {
     }
     if (name === 'stop_task') return this.stopAll();
     if (name === 'go_standby') {
+      if (this.tasks.length || this.phoneJobs) {
+        this.logCall('standby refused: work under way');
+        return 'Not now: something you started is still under way. Stay in the call, say nothing more, and wait for its result.';
+      }
       this.logCall('standby asked by the voice');
       return this.standbyAfter('', text('why') === 'noise' ? 'noise' : 'quiet');
     }
@@ -1200,7 +1247,9 @@ export class PhoneVoice {
    * the voice model says it passed them on and goes on talking; when the agent finishes, its
    * answer reaches the model as a [result] message and the model tells the owner.
    */
-  private tasks: Array<{ runId: string; request: string; at: number; lastNote: number; notes: number; timer?: NodeJS.Timeout }> = [];
+  private tasks: Array<{ runId: string; request: string; at: number; lastNote: number; notes: number; timer?: NodeJS.Timeout; queued?: boolean }> = [];
+  /** Phone tasks under way in this call (phone_task). */
+  private phoneJobs = 0;
   /** Runs the owner stopped by voice: their answers are not told. */
   private readonly stoppedRuns = new Set<string>();
   /** When the owner last said stop: phone work started before then reports nothing. */
@@ -1235,12 +1284,32 @@ export class PhoneVoice {
   private async consult(request: string): Promise<string> {
     this.onUsage('agentAsks');
     if (!request) return 'say what to do';
-    const rt = this.rt;
     // The answer is said aloud in the call, by the same assistant: it must be short and final.
     const message = `${CALL_ASK_MARK} ${CALL_ASK_NOTE}\n\n${request}`;
     const task: (typeof this.tasks)[number] = { runId: '', request, at: Date.now(), lastNote: Date.now(), notes: 0 };
+    // The agent works on one thing at a time in a conversation: a second request sent meanwhile gets
+    // mixed into the first (one answer for both, or the wrong one). It waits and starts right after.
+    if (this.tasks.length > 0) {
+      const current = this.tasks[0]?.request ?? '';
+      task.queued = true;
+      this.tasks.push(task);
+      this.logCall(`do_task queued: ${request.slice(0, 80)}`);
+      return `Queued: you are still on "${current.slice(0, 80)}"; this one starts as soon as that one is answered. Say ONE short line that you will do it right after, then WAIT. Each answer comes as its own ${RESULT_MARK} message.`;
+    }
     this.tasks.push(task);
-    this.logCall(`do_task start: ${request.slice(0, 80)}`);
+    const failed = await this.sendTask(task, message);
+    if (failed) return failed;
+    if (this.rt) this.rt.muteAfterTurn = true;
+    return `Started. You are doing it now; it takes from a few seconds to a couple of minutes. Say ONE short line in first person that you are on it and that you mute the microphone meanwhile and will tell them when it is ready (e.g. "Dame un momento, lo miro; silencio el micro y te aviso") and then WAIT: do not answer the request yourself, do not guess, do not say it is done or that you cannot. Progress comes as ${PROGRESS_MARK} messages and the answer as a ${RESULT_MARK} message.`;
+  }
+
+  /** Sends a call's request to the agent; '' when it started, else what the voice should say. */
+  private async sendTask(task: (typeof this.tasks)[number], message: string): Promise<string> {
+    const rt = this.rt;
+    task.queued = false;
+    task.at = Date.now();
+    task.lastNote = Date.now();
+    this.logCall(`do_task start: ${task.request.slice(0, 80)}`);
     try {
       const sent = (await this.request('chat.send', { sessionKey: rt?.sessionKey ?? this.sessionKey, message, deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') }, 10_000)) as { runId?: string } | undefined;
       if (typeof sent?.runId === 'string') task.runId = sent.runId;
@@ -1251,13 +1320,21 @@ export class PhoneVoice {
     }
     // While it works, a word every so often so the owner knows it is still on it (at most four).
     task.timer = setInterval(() => {
-      if (!this.tasks.includes(task) || !this.rt?.live) return clearInterval(task.timer);
-      if (Date.now() - task.lastNote < 20_000 || task.notes >= 4) return;
+      if (!this.tasks.includes(task)) return clearInterval(task.timer);
+      if (!this.rt?.live || Date.now() - task.lastNote < 20_000 || task.notes >= 4) return;
       this.progress(task, 'still working on it');
     }, 5_000);
     task.timer.unref();
-    if (this.rt) this.rt.muteAfterTurn = true;
-    return `Started. You are doing it now; it takes from a few seconds to a couple of minutes. Say ONE short line in first person that you are on it and that you mute the microphone meanwhile and will tell them when it is ready (e.g. "Dame un momento, lo miro; silencio el micro y te aviso") and then WAIT: do not answer the request yourself, do not guess, do not say it is done or that you cannot. Progress comes as ${PROGRESS_MARK} messages and the answer as a ${RESULT_MARK} message.`;
+    return '';
+  }
+
+  /** The next request that waited for the agent: it starts now. */
+  private startQueued(): void {
+    const next = this.tasks.find((t) => t.queued);
+    if (!next) return;
+    void this.sendTask(next, `${CALL_ASK_MARK} ${CALL_ASK_NOTE}\n\n${next.request}`).then((failed) => {
+      if (failed) this.tell(this.rt, `${RESULT_MARK} (${next.request.slice(0, 120)}) ${failed}`);
+    });
   }
 
   /** A word about what the work is doing now, for the voice to say in first person. */
@@ -1265,7 +1342,7 @@ export class PhoneVoice {
     task.lastNote = Date.now();
     task.notes++;
     this.logCall(`progress: ${what}`);
-    this.rt?.live?.sendText(`${PROGRESS_MARK} (${task.request.slice(0, 80)}) ${what}`);
+    this.tell(this.rt, `${PROGRESS_MARK} (${task.request.slice(0, 80)}) ${what}`, true);
   }
 
   /** The work behind a call's request used a tool: the voice can say what it is doing. */
@@ -1294,7 +1371,7 @@ export class PhoneVoice {
     void this.askedByOwner(typeof payload.sessionKey === 'string' ? payload.sessionKey : this.sessionKey).then((owner) => {
       if (!owner || this.rt !== rt) return;
       this.logCall(`chat answer shared with the call: ${said.slice(0, 80)}`);
-      rt?.live?.sendText(`${NOTE_MARK} ${said.slice(0, 1500)}`);
+      this.tell(rt, `${NOTE_MARK} ${said.slice(0, 1500)}`);
     });
   }
 
@@ -1303,6 +1380,8 @@ export class PhoneVoice {
     const history = (await this.request('chat.history', { sessionKey, limit: 8 }, 6000).catch(() => ({}))) as { messages?: Raw[] };
     const last = [...(history.messages ?? [])].reverse().find((m) => m.role === 'user');
     if (!last) return false;
+    // The agent answering a call's transcript or a call's own request is not news for the call.
+    if (textOf(last.content).trimStart().startsWith(CALL_MARK)) return false;
     return ((last.__openclaw ?? {}) as Raw).senderIsOwner !== false;
   }
 
@@ -1312,7 +1391,7 @@ export class PhoneVoice {
     const runId = typeof payload.runId === 'string' ? payload.runId : '';
     const index = runId ? this.tasks.findIndex((t) => t.runId === runId) : -1;
     // An answer without a run we know: the oldest request still waiting (the agent works one at a time).
-    const waiting = this.tasks.findIndex((t) => !t.runId);
+    const waiting = this.tasks.findIndex((t) => !t.runId && !t.queued);
     const at = index >= 0 ? index : waiting;
     const task = at >= 0 ? this.tasks.splice(at, 1)[0] : undefined;
     if (!task) return false;
@@ -1325,9 +1404,10 @@ export class PhoneVoice {
     if (toSee) this.phones.notify({ kind: 'done', title: this.agentName(), body: this.liveLang().startsWith('en') ? 'Tap to see what you asked for.' : 'Toca para ver lo que pediste.' });
     this.logCall(`do_task ${payload.state === 'final' ? 'done' : String(payload.state)} after ${Math.round((Date.now() - task.at) / 1000)} s`);
     // The last request under way is answered: after telling it, the call ends by itself.
-    const last = this.tasks.length === 0 && payload.state === 'final';
+    const last = this.tasks.length === 0 && this.phoneJobs === 0 && payload.state === 'final';
     if (this.rt) this.micBack(this.rt);
-    this.rt?.live?.sendText(`${RESULT_MARK} (${task.request.slice(0, 120)}) ${last ? this.finishAfter(answer, true, true) : answer}`);
+    this.tell(this.rt, `${RESULT_MARK} (${task.request.slice(0, 120)}) ${last ? this.finishAfter(answer, true, true) : answer}`);
+    this.startQueued();
     return true;
   }
 
@@ -1425,6 +1505,10 @@ interface Realtime {
   reopened?: number;
   /** The phone's line dropped: the session waits for it until this fires. */
   grace?: NodeJS.Timeout;
+  /** When the voice last sent sound of its current answer (cleared when the answer ends). */
+  talkingAt?: number;
+  /** Results and notes that came while the voice was speaking: told when it finishes. */
+  pending?: string[];
 }
 
 /** The phone records and plays at 24 kHz in a realtime call (Faro Phone's Conversation). */
@@ -1434,7 +1518,7 @@ const PHONE_RATE = 24_000;
 /** No voice in the call for this long, and nothing under way: it says it waits, and waits for the wake phrase. */
 const QUIET_STANDBY_MS = 45_000;
 /** After the last thing is done: how long the call keeps listening for more before it steps aside. */
-const LINGER_MS = 8_000;
+const LINGER_MS = 15_000;
 
 const LIVE_TOOLS: LiveTool[] = [
   {
@@ -1566,6 +1650,8 @@ const CALL_NOTE = 'Voice call (transcript, for your memory; reply NO_REPLY unles
 const LINE_GRACE_MS = 45_000;
 /** Words from the agent for the call's voice to say. */
 const SAY_MARK = '[say]';
+/** The call so far, given to a renewed voice session. */
+const SO_FAR_MARK = '[call so far]';
 /** The answer to something the voice started (do_task, phone_task). */
 const RESULT_MARK = '[result]';
 /** "Pon la música" with nothing named: play what was there. */
