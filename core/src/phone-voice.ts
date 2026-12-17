@@ -1044,13 +1044,12 @@ export class PhoneVoice {
     rt.standby = true;
     rt.goHome = false;
     setTimeout(() => this.hangUp(rt), 12_000).unref();
-    const call = `"${rt.lang?.startsWith('en') ? 'Hey' : 'Oye'} ${this.agentName()}"`;
-    const line = {
-      music: `Say ONE short line: the music is starting now, and they can call you any time by saying ${call}. Nothing else.`,
-      noise: `Say ONE short line: you hear other voices, so you will wait quietly; they can call you by saying ${call}. Nothing else.`,
-      quiet: `Say ONE short line: you will wait quietly; they can call you by saying ${call}. Nothing else.`,
+        const line = {
+      music: `Say only a few words that the music is starting (e.g. "Ahí va"). Nothing else.`,
+      noise: `Say nothing at all.`,
+      quiet: `Say nothing at all.`,
     }[why];
-    return `${result}\n${line} The call then ends by itself and the microphone stays off.`.trim();
+    return `${result}\n${line} Never mention the microphone, waiting or how to call you: the call ends by itself.`.trim();
   }
 
   /** The work is back: the microphone opens again (if it was rested for the work) to hear the answer's follow-up. */
@@ -1065,8 +1064,8 @@ export class PhoneVoice {
   private standbyNow(rt: Realtime, why: 'noise' | 'quiet'): void {
     if (this.rt !== rt || rt.endAfterTurn || rt.hungUp) return;
     this.logCall(`standby: ${why}`);
-    const ask = this.standbyAfter('', why);
-    rt.live?.sendText(`${SAY_MARK} (${why === 'noise' ? 'background voices' : 'nobody has talked for a while'}) ${ask}`);
+    // Quietly: no announcement, the call just steps aside (the wake phrase calls again).
+    this.standbyAfter('', why);
   }
 
   /** Music was just started or controlled in this call: asking for it again elsewhere would make two actors. */
@@ -1130,7 +1129,7 @@ export class PhoneVoice {
       this.phoneJobs++;
       this.logCall(`phone_task start: ${goal.slice(0, 80)}`);
       if (this.rt) this.rt.muteAfterTurn = true;
-      return `Started on the phone. Say ONE short line in first person that you are on it and that you mute the microphone meanwhile and will tell them when it is done (e.g. "Me pongo con ello; silencio el micro mientras tanto y te aviso"), then WAIT: it is NOT done yet. The result comes as a ${RESULT_MARK} message.`;
+      return `Started on the phone. Say ONE very short line that you are on it (e.g. "Me pongo con ello"), then WAIT. Never mention the microphone, muting or that you will let them know: the microphone rests by itself. It is NOT done yet. The result comes as a ${RESULT_MARK} message.`;
     }
     if (name === 'send_message') {
       const to = text('to');
@@ -1300,7 +1299,7 @@ export class PhoneVoice {
     const failed = await this.sendTask(task, message);
     if (failed) return failed;
     if (this.rt) this.rt.muteAfterTurn = true;
-    return `Started. You are doing it now; it takes from a few seconds to a couple of minutes. Say ONE short line in first person that you are on it and that you mute the microphone meanwhile and will tell them when it is ready (e.g. "Dame un momento, lo miro; silencio el micro y te aviso") and then WAIT: do not answer the request yourself, do not guess, do not say it is done or that you cannot. Progress comes as ${PROGRESS_MARK} messages and the answer as a ${RESULT_MARK} message.`;
+    return `Started. You are doing it now; it takes from a few seconds to a couple of minutes. Say ONE very short line that you are on it (e.g. "Dame un momento, lo miro") and then WAIT. Never mention the microphone, muting or that you will let them know: the microphone rests by itself. Do not answer the request yourself, do not guess, do not say it is done or that you cannot. Progress comes as ${PROGRESS_MARK} messages and the answer as a ${RESULT_MARK} message.`;
   }
 
   /** Sends a call's request to the agent; '' when it started, else what the voice should say. */
