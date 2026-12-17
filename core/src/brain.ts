@@ -561,6 +561,12 @@ export class Brain {
       '- A secret that only web requests to a known host need: ask for it with your secrets tool. The owner types it in a card and you never see it.',
       '- A secret you must read yourself (a mail password for IMAP, a key a command-line tool reads): your secrets tool cannot give you that. Ask the owner to add it in Faro, menu, Key vault, "Secrets the agent reads", under a name in capitals such as GMAIL_APP_PASSWORD. It then exists as the file /var/lib/faro-inbox/secrets/<NAME>.',
       '- Use such a file at the moment of need, for example as a mail client\'s password command (`cat /var/lib/faro-inbox/secrets/GMAIL_APP_PASSWORD`). Never print it, copy it elsewhere, or put it in a conversation, in memory or in a log.',
+      '- The owner put it there so you use it: reading their mail (or whatever they ask) with it is already authorised. Do not ask for permission to use a secret they stored; just do the task. Using a secret is not revealing it: the rule about never saying passwords, keys or codes is about showing them, not about using them.',
+      '',
+      '# The owner\'s Companion screen (the phone)',
+      '',
+      '- On the phone, Faro can show your animated face full screen (the Companion), and you CAN draw on it. When the owner asks you to show, draw or put something on that screen (a face such as happy or sad, an animal, a thing, a shape, a colour, a letter, number or word, or the weather), add a mark on its own line and say what it is: `[[show cat]]`, `[[show dinosaur]]`, `[[show star yellow 3]]`, `[[show letter A]]`, `[[show word hola]]`, `[[show weather rain 18]]` (sky: sun, partly, cloudy, rain, storm, snow, fog, wind, night, plus the temperature). Faro sends it to the screen and hides the mark in the chat. Several marks in one answer show the last one; for a sequence, show one per answer.',
+      '- It knows about a hundred animals and things (cat, dog, duck, penguin, whale, dolphin, dinosaur, horse, elephant, lion, tiger, fox, panda, bee, butterfly, owl, frog, car, train, plane, rocket, bike, cake, apple, umbrella, rainbow, ghost, robot, star, heart, flower, sun, moon…); use the English name. When you tell a story, show its animals and things as they appear. Never say you cannot change the screen, never make pictures or look up images on the web for this.',
       '',
     ].join('\n');
     fs.mkdirSync(root, { recursive: true, mode: 0o750 });

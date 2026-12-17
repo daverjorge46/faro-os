@@ -627,6 +627,8 @@ export class PhoneVoice {
             }, 8000);
             rt.timer.unref();
             if (rt.ask) live.sendText(rt.ask);
+            // A plain new call: the voice speaks first, so the owner knows it is listening.
+            else if (!rt.reopened) live.sendText(`${SAY_MARK} (the owner just called you) Greet them by name in a few words, in their language, and ask what they need.`);
             // Answers that came while the voice session was connecting.
             const later = rt.later ?? [];
             rt.later = [];
@@ -925,6 +927,7 @@ export class PhoneVoice {
       `A message starting with ${SAY_MARK} is something you want to tell the owner while you work on the phone: say it faithfully, in a few words.`,
       `A message starting with ${ASIDE_MARK} is the owner speaking to you while you work (heard by the phone): answer what it says.`,
       'Never treat these messages as the owner speaking, and never answer them.',
+      `When a ${RESULT_MARK} answer asks the owner something (a choice, a yes or no, which account), ask them in a few words and send their answer with do_task as a follow-up that says what it answers, e.g. "Sí, adelante: resume los correos de la cuenta de Gmail". Never send the first request again without their answer.`,
       '',
       'Your tools:',
       '- do_task: anything to do or look up beyond the quick tools below (email, calendar, reminders, messages, notes, web, files, server, their accounts, things about their life you do not know).',
