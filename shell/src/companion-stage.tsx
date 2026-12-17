@@ -1,4 +1,5 @@
 import type React from 'react';
+import { useEffect, useRef } from 'react';
 import { COLORS, SHAPES, THINGS, type ShowSpec } from './companion-shows.ts';
 import { WeatherScene, parseWeather, type WeatherKind } from './companion-scenes.tsx';
 
@@ -132,12 +133,22 @@ export function cardsIn(text: string): { card: Card | null; text: string } {
 }
 
 /** A video playing inside the Companion, in a soft glowing frame like a little old TV. */
-function VideoCard({ card, onClose, closeLabel }: { card: Card; onClose: () => void; closeLabel: string }) {
-  const src = `https://www.youtube-nocookie.com/embed/${card.video}?autoplay=1&playsinline=1&rel=0&modestbranding=1`;
+function VideoCard({ card, onClose, closeLabel, hold }: { card: Card; onClose: () => void; closeLabel: string; hold: boolean }) {
+  // A call on: the video waits (the microphone would hear it), and plays when the call ends.
+  const frame = useRef<HTMLIFrameElement>(null);
+  const held = useRef(hold);
+  // Fixed when it opens: changing it would reload the video.
+  const src = useRef(`https://www.youtube-nocookie.com/embed/${card.video}?autoplay=${hold ? 0 : 1}&playsinline=1&rel=0&modestbranding=1&enablejsapi=1`).current;
+  useEffect(() => {
+    const player = frame.current?.contentWindow;
+    if (!player || hold === held.current) return;
+    held.current = hold;
+    player.postMessage(JSON.stringify({ event: 'command', func: hold ? 'pauseVideo' : 'playVideo', args: [] }), 'https://www.youtube-nocookie.com');
+  }, [hold]);
   return (
     <section className="stage-tv" aria-label={card.title ?? 'YouTube'}>
       <div className="stage-tv-screen">
-        <iframe src={src} title={card.title ?? 'YouTube'} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+        <iframe ref={frame} src={src} title={card.title ?? 'YouTube'} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
         <span className="stage-tv-glass" aria-hidden="true" />
       </div>
       <footer>
@@ -150,8 +161,8 @@ function VideoCard({ card, onClose, closeLabel }: { card: Card; onClose: () => v
   );
 }
 
-export function CardView({ card, weatherLabel, onClose, closeLabel }: { card: Card; weatherLabel: (kind: WeatherKind) => string; onClose: () => void; closeLabel: string }) {
-  if (card.kind === 'video' && card.video) return <VideoCard card={card} onClose={onClose} closeLabel={closeLabel} />;
+export function CardView({ card, weatherLabel, onClose, closeLabel, callOn = false }: { card: Card; weatherLabel: (kind: WeatherKind) => string; onClose: () => void; closeLabel: string; callOn?: boolean }) {
+  if (card.kind === 'video' && card.video) return <VideoCard card={card} onClose={onClose} closeLabel={closeLabel} hold={callOn} />;
   const sky = card.kind === 'weather' ? parseWeather(`${card.sky ?? ''} ${card.temp ?? ''}`) : null;
   const kind = sky?.kind ?? (card.kind === 'weather' ? 'sun' : null);
   return (

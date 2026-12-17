@@ -601,11 +601,11 @@ export class PhoneVoice {
     })();
   }
 
-  private async openRealtime(phoneId: string, lang: string, key: string, ask?: string, reopened = 0, carry: string[] = []): Promise<void> {
+  private async openRealtime(phoneId: string, lang: string, key: string, ask?: string, reopened = 0, carry: string[] = [], resume?: string): Promise<void> {
     if (this.rt) await this.closeRealtime();
     const told = carry.filter((line) => line.startsWith('['));
     const transcript = carry.filter((line) => !line.startsWith('['));
-    const rt: Realtime = { phoneId, live: null, ready: false, streaming: false, timer: undefined, turn: null, heard: '', said: '', transcript, ask, sessionKey: this.sessionKey, reopened, lang, pending: told };
+    const rt: Realtime = { phoneId, live: null, ready: false, streaming: false, timer: undefined, turn: null, heard: '', said: '', transcript, ask, sessionKey: this.sessionKey, reopened, lang, pending: told, resumed: !!resume };
     this.rt = rt;
     try {
       const [model, instructions] = await Promise.all([pickLiveModel(key), this.liveInstructions(lang)]);
@@ -616,7 +616,7 @@ export class PhoneVoice {
       const live = new GeminiLive(
         // The show tool in every call: it draws on the Companion screen when it is open (the owner may
         // have it open whatever conversation the call is in), and does nothing elsewhere.
-        { key, model, voice, instructions, tools: LIVE_TOOLS, inputRate: PHONE_RATE },
+        { key, model, voice, instructions, tools: LIVE_TOOLS, inputRate: PHONE_RATE, resume, silenceMs: Number(process.env.FARO_LIVE_SILENCE_MS) || undefined },
         {
           ready: () => {
             if (this.rt !== rt) return;
@@ -636,7 +636,11 @@ export class PhoneVoice {
             if (rt.ask) live.sendText(rt.ask);
             // A plain new call: the voice speaks first, so the owner knows it is listening.
             else if (!rt.reopened) live.sendText(`${SAY_MARK} (the owner just called you) Greet them by name in a few words, in their language, and ask what they need.`);
-            else if (rt.transcript.length || rt.pending?.length) {
+            else if (rt.resumed) {
+              // Resumed: the voice remembers the call; only what is still to tell is sent.
+              const toTell = (rt.pending ?? []).splice(0);
+              if (toTell.length) live.sendText(toTell.join('\n\n'));
+            } else if (rt.transcript.length || rt.pending?.length) {
               const sofar = rt.transcript.slice(-16).join('\n').slice(-3000);
               const toTell = (rt.pending ?? []).splice(0);
               live.sendText([`${SO_FAR_MARK}\n${sofar}${this.tasks.length ? `\n(Still under way: ${this.tasks.map((t) => t.request.slice(0, 80)).join('; ')})` : ''}`, ...toTell].join('\n\n'));
@@ -651,6 +655,9 @@ export class PhoneVoice {
             if (rt.turn && !rt.turn.firstVoice) rt.turn.firstVoice = Date.now() - rt.turn.at;
             rt.talkingAt = Date.now();
             this.phones.toPhone(phoneId, { type: 'pcm', data: pcm });
+          },
+          resumable: (handle) => {
+            if (this.rt === rt) rt.resume = handle;
           },
           interrupted: () => {
             this.phones.toPhone(phoneId, { type: 'pcm-clear' });
@@ -738,8 +745,15 @@ export class PhoneVoice {
             // Google ends a voice session after some minutes: a long call goes on in a new one.
             if (/time limit|inactivity|1011|1007|not supported|unavailable/i.test(reason) && rt.ready && this.phones.inCall() && (rt.reopened ?? 0) < 3) {
               const reopened = (rt.reopened ?? 0) + 1;
-              this.logCall(`voice session renewed (${reason.slice(0, 40)}), the call goes on`);
-              void this.closeRealtime(true).then((carry) => this.openRealtime(phoneId, lang, key, undefined, reopened, carry));
+              const resume = rt.resume;
+              this.logCall(`voice session renewed (${reason.slice(0, 40)})${resume ? ', resumed' : ''}, the call goes on`);
+              void this.closeRealtime(true).then((carry) => this.openRealtime(phoneId, lang, key, undefined, reopened, carry, resume));
+              return;
+            }
+            // A resumed session that would not start (its handle expired): once more, fresh.
+            if (rt.resumed && !rt.ready && this.phones.inCall() && (rt.reopened ?? 0) < 3) {
+              this.logCall('resume refused, a fresh voice session');
+              void this.closeRealtime(true).then((carry) => this.openRealtime(phoneId, lang, key, undefined, (rt.reopened ?? 0) + 1, carry));
               return;
             }
             this.fallBack(reason);
@@ -777,11 +791,17 @@ export class PhoneVoice {
     if (!rt?.live || this.rt !== rt) return;
     const speaking = rt.talkingAt !== undefined && Date.now() - rt.talkingAt < 15_000;
     if (!speaking) return rt.live.sendText(message);
-    if (!optional) (rt.pending ??= []).push(message);
+    if (optional) return;
+    (rt.pending ??= []).push(message);
+    // If the end of its sentence never comes (a lost event), it is told anyway.
+    clearTimeout(rt.flushTimer);
+    rt.flushTimer = setTimeout(() => this.flushTold(rt), 6_000);
+    rt.flushTimer.unref();
   }
 
   private flushTold(rt: Realtime): void {
     rt.talkingAt = undefined;
+    clearTimeout(rt.flushTimer);
     if (this.rt !== rt || rt.hungUp || !rt.pending?.length) return;
     const next = rt.pending.splice(0);
     rt.live?.sendText(next.join('\n\n'));
@@ -983,7 +1003,7 @@ export class PhoneVoice {
       '',
       'Your tools:',
       '- do_task: anything to do or look up beyond the quick tools below (email, calendar, reminders, messages, notes, web, files, server, their accounts, things about their life you do not know).',
-      '- phone_task: a whole task inside the phone\'s apps (book an Uber, look something up in an app, change a setting). If it says it is off, use do_task. For music always play_music (it plays a song, artist or playlist by name directly), never phone_task. Never phone_task for messages, voice notes or calls.',
+      '- phone_task: a whole task inside the phone\'s apps (book an Uber, look something up in an app, change a setting). Only for what exists only in the phone\'s apps: anything on the web (a site, a link from an email, news, an order\'s status) is do_task, done on the server, faster and without taking the owner\'s screen. If it says it is off, use do_task. For music always play_music (it plays a song, artist or playlist by name directly), never phone_task. Never phone_task for messages, voice notes or calls.',
       '- open_app: opens an app at once.',
       '- Voice notes (a WhatsApp audio in your voice), photos, files and anything send_message cannot do: do_task. You CAN send voice notes this way; never say you cannot.',
       '- Anything to send to the owner themselves ("mándamelo", "a mí", "a mi número"): do_task, never send_message, and never a contact with their name.',
@@ -1345,14 +1365,28 @@ export class PhoneVoice {
       this.logCall(`do_task failed to start: ${e instanceof Error ? e.message : 'error'}`);
       return `it could not be started: ${e instanceof Error ? e.message : 'error'}. Tell the owner plainly.`;
     }
-    // While it works, a word every so often so the owner knows it is still on it (at most four).
+    // While it works: one word if it takes a while with nothing new to tell (what it does is told
+    // as it happens, from its tools), and a stop for work that hangs, so the agent is free again.
     task.timer = setInterval(() => {
       if (!this.tasks.includes(task)) return clearInterval(task.timer);
-      if (!this.rt?.live || Date.now() - task.lastNote < 20_000 || task.notes >= 4) return;
+      if (Date.now() - task.at > TASK_LIMIT_MS) return void this.taskHung(task);
+      if (!this.rt?.live || Date.now() - task.lastNote < 25_000 || task.notes >= 1) return;
       this.progress(task, 'still working on it');
     }, 5_000);
     task.timer.unref();
     return '';
+  }
+
+  /** Work that hangs (no answer for minutes): it is stopped, the owner told, and the next one goes. */
+  private async taskHung(task: (typeof this.tasks)[number]): Promise<void> {
+    clearInterval(task.timer);
+    this.tasks = this.tasks.filter((t) => t !== task);
+    if (task.runId) this.dropped.add(task.runId);
+    this.logCall(`do_task stopped after ${Math.round((Date.now() - task.at) / 1000)} s with no answer: ${task.request.slice(0, 60)}`);
+    await this.request('chat.abort', { sessionKey: this.rt?.sessionKey ?? this.sessionKey }, 5000).catch(() => undefined);
+    this.tell(this.rt, `${RESULT_MARK} (${task.request.slice(0, 120)}) It got stuck and was stopped after a few minutes. Tell the owner plainly, and offer to try again.`);
+    if (this.rt && !this.tasks.some((t) => !t.queued)) this.phones.toPhone(this.rt.phoneId, { type: 'face', expression: 'taskdone' });
+    this.startQueued();
   }
 
   /** The next request that waited for the agent: it starts now. */
@@ -1551,6 +1585,12 @@ interface Realtime {
   talkingAt?: number;
   /** Results and notes that came while the voice was speaking: told when it finishes. */
   pending?: string[];
+  /** Google's handle to resume this voice session (a reconnect keeps the conversation). */
+  resume?: string;
+  /** This session was opened with a handle (resumed): nothing to recap. */
+  resumed?: boolean;
+  /** A safety net: what waits for the voice to finish is told anyway after a while. */
+  flushTimer?: NodeJS.Timeout;
 }
 
 /** The phone records and plays at 24 kHz in a realtime call (Faro Phone's Conversation). */
@@ -1561,6 +1601,8 @@ const PHONE_RATE = 24_000;
 const QUIET_STANDBY_MS = 45_000;
 /** After the last thing is done: how long the call keeps listening for more before it steps aside. */
 const LINGER_MS = 40_000;
+/** A request from a call that has not been answered in this long is stuck: it is stopped. */
+const TASK_LIMIT_MS = 4 * 60_000;
 
 const LIVE_TOOLS: LiveTool[] = [
   {
@@ -1750,7 +1792,7 @@ const STOP_WORDS = /\b(para|parar|detente|det[eé]n|cancela|cancelar|d[eé]jalo|
 /** A request from the voice call to the agent. */
 export const CALL_ASK_MARK = '📞';
 const CALL_ASK_NOTE =
-  `(Request from the owner in a live voice call. Do it fully now, then answer with the result in one to three short spoken sentences, first person, no lists, links or markdown: your answer is read aloud in the call. Do not use the phone's say command for it. If you need something from them, ask one short question. When there is something to read on the screen, end with a card mark as your notes explain.)`;
+  `(Request from the owner in a live voice call. Do it fully now, then answer with the result in one to three short spoken sentences, first person, no lists, links or markdown: your answer is read aloud in the call. Do not use the phone's say command for it. If you need something from them, ask one short question. Do web things in your own browser on the server, not on the owner's phone. When there is something to read on the screen, end with a card mark as your notes explain.)`;
 
 export interface Turn {
   at: number;

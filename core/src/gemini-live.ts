@@ -28,6 +28,10 @@ export interface LiveOptions {
   tools: LiveTool[];
   /** The rate of the sound sent (PCM16 mono). */
   inputRate: number;
+  /** A session to resume (Google's handle from the previous one): the call goes on with its context. */
+  resume?: string;
+  /** How long a silence ends the owner's turn (ms): shorter answers sooner. */
+  silenceMs?: number;
 }
 
 export interface LiveEvents {
@@ -45,6 +49,8 @@ export interface LiveEvents {
   /** The model asks for tools; each answer goes back as given. */
   tools(calls: Array<{ id: string; name: string; args: Record<string, unknown> }>): void;
   closed(reason: string): void;
+  /** Google gave a handle to resume this session later (kept for a reconnect). */
+  resumable?(handle: string): void;
 }
 
 /** Google's model list: the newest realtime model with native audio, kept for an hour. */
@@ -104,7 +110,8 @@ export class GeminiLive {
 
   /** Sound from the owner, as it is heard. */
   sendAudio(pcm: string): void {
-    if (!this.ready) return;
+    // An empty piece is refused by Google (it closes the session with 1007).
+    if (!this.ready || !pcm) return;
     this.send({ realtimeInput: { audio: { data: pcm, mimeType: `audio/pcm;rate=${this.options.inputRate}` } } });
   }
 
@@ -163,6 +170,8 @@ export class GeminiLive {
     if (call?.functionCalls?.length) {
       this.on.tools(call.functionCalls.map((c) => ({ id: c.id ?? '', name: c.name ?? '', args: c.args ?? {} })));
     }
+    const update = message.sessionResumptionUpdate as { newHandle?: string; resumable?: boolean } | undefined;
+    if (update?.resumable && update.newHandle) this.on.resumable?.(update.newHandle);
     // Google ends long sessions: the call goes on the usual way when it does.
     if (message.goAway) this.end('the session reached its time limit');
   }
@@ -198,6 +207,12 @@ export function setupMessage(options: LiveOptions): Record<string, unknown> {
     inputAudioTranscription: {},
     outputAudioTranscription: {},
     contextWindowCompression: { slidingWindow: {} },
+    // Resumable: a reconnect keeps what was said (no summary, no greeting again).
+    sessionResumption: options.resume ? { handle: options.resume } : {},
+    // The owner's turn ends after a short silence, so the answer starts sooner.
+    realtimeInputConfig: {
+      automaticActivityDetection: { endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH', silenceDurationMs: options.silenceMs ?? 650, prefixPaddingMs: 120 },
+    },
   };
 }
 

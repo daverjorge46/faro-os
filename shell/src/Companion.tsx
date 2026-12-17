@@ -381,7 +381,7 @@ export function Companion({
       )}
       <div className="companion-stage" ref={stage}>
       {card ? (
-        <CardView card={card} weatherLabel={(k) => t.compWeather[k]} onClose={() => { touch(); setCard(null); }} closeLabel={t.close} />
+        <CardView card={card} weatherLabel={(k) => t.compWeather[k]} onClose={() => { touch(); setCard(null); }} closeLabel={t.close} callOn={call !== 'off'} />
       ) : weatherKind ? (
         <button type="button" className="companion-scene-button" onClick={() => { touch(); setShownSpec(null); }} aria-label={t.close}>
           <WeatherScene kind={weatherKind} temp={weatherTemp} label={t.compWeather[weatherKind]} />
