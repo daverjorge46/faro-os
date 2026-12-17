@@ -24,6 +24,14 @@ export function FamilyPanel({ agent, onClose, onChange, embedded = false }: { ag
   const [note, setNote] = useState('');
   const [step, setStep] = useState<'' | 'looking' | 'done' | 'failed'>('');
   const [taken, setTaken] = useState(0);
+  // Editing someone already saved: name, child or not, and how to be with them (the face stays).
+  const [editing, setEditing] = useState<FamilyFace | null>(null);
+  const saveEdit = () => {
+    if (!editing || !editing.name.trim()) return;
+    const fixed = { ...editing, name: editing.name.trim().slice(0, 40), note: editing.note.trim().slice(0, 300) };
+    store(people.map((x) => (x.id === fixed.id ? fixed : x)));
+    setEditing(null);
+  };
 
   const store = (next: FamilyFace[]) => {
     setPeople(next);
@@ -95,7 +103,30 @@ export function FamilyPanel({ agent, onClose, onChange, embedded = false }: { ag
         <div className="companion-family-body">
           {people.length === 0 && !adding && <p className="companion-family-empty">{fill(t.famEmpty, { agent })}</p>}
           <ul>
-            {people.map((p) => (
+            {people.map((p) =>
+              editing?.id === p.id ? (
+                <li key={p.id} className="companion-family-editing">
+                  <div className="companion-family-add">
+                    <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder={t.famName} aria-label={t.famName} maxLength={40} />
+                    <label className="companion-family-check">
+                      <input type="checkbox" checked={editing.minor} onChange={(e) => setEditing({ ...editing, minor: e.target.checked })} />
+                      {t.famIsChild}
+                    </label>
+                    <label className="companion-family-label">
+                      {fill(t.famNoteLabel, { agent })}
+                      <textarea value={editing.note} onChange={(e) => setEditing({ ...editing, note: e.target.value })} placeholder={fill(t.famNote, { agent })} rows={3} maxLength={300} />
+                    </label>
+                    <div className="companion-family-row">
+                      <button type="button" className="companion-family-main" disabled={!editing.name.trim()} onClick={saveEdit}>
+                        {t.save}
+                      </button>
+                      <button type="button" className="companion-family-remove" onClick={() => setEditing(null)}>
+                        {t.famCancel}
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              ) : (
               <li key={p.id}>
                 <span className="companion-family-dot" aria-hidden="true">
                   {p.minor ? '🧒' : '🙂'}
@@ -104,11 +135,15 @@ export function FamilyPanel({ agent, onClose, onChange, embedded = false }: { ag
                   <strong>{p.name}</strong>
                   <span>{p.minor ? t.famChild : t.famAdult}{p.note ? ` · ${p.note}` : ''}</span>
                 </span>
+                <button type="button" className="companion-family-remove" onClick={() => { setAdding(false); setEditing({ ...p, note: p.note ?? '' }); }}>
+                  {t.famEdit}
+                </button>
                 <button type="button" className="companion-family-remove" onClick={() => confirm(fill(t.famRemoveSure, { name: p.name, agent })) && store(people.filter((x) => x.id !== p.id))}>
                   {t.remove}
                 </button>
               </li>
-            ))}
+              ),
+            )}
           </ul>
           {adding ? (
             <div className="companion-family-add">
@@ -117,7 +152,10 @@ export function FamilyPanel({ agent, onClose, onChange, embedded = false }: { ag
                 <input type="checkbox" checked={minor} onChange={(e) => setMinor(e.target.checked)} />
                 {t.famIsChild}
               </label>
-              <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={fill(t.famNote, { agent })} aria-label={fill(t.famNote, { agent })} rows={2} maxLength={300} />
+              <label className="companion-family-label">
+                {fill(t.famNoteLabel, { agent })}
+                <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={fill(t.famNote, { agent })} rows={3} maxLength={300} />
+              </label>
               {step === 'looking' ? (
                 <p className="companion-family-looking">
                   {t.famLook} {'●'.repeat(taken)}
@@ -131,7 +169,7 @@ export function FamilyPanel({ agent, onClose, onChange, embedded = false }: { ag
               {step === 'failed' && <p className="companion-family-failed">{t.famFailed}</p>}
             </div>
           ) : (
-            <button type="button" className="companion-family-main" onClick={() => { setStep(''); setAdding(true); }}>
+            <button type="button" className="companion-family-main" onClick={() => { setStep(''); setEditing(null); setAdding(true); }}>
               + {t.famAdd}
             </button>
           )}

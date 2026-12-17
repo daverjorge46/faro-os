@@ -8923,6 +8923,10 @@ a.companion-button {
   font: inherit;
   font-size: 16px;
 }
+.companion-family-label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; opacity: 0.9; }
+.companion-family-label textarea { opacity: 1; }
+.companion-family-row { display: flex; gap: 10px; align-items: center; }
+.companion-family-editing { display: block !important; }
 .companion-family-check { display: flex; gap: 10px; align-items: center; }
 .companion-family-check input { width: 22px; height: 22px; }
 .companion-family-looking { text-align: center; font-size: 18px; letter-spacing: 2px; }
