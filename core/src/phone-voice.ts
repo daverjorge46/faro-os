@@ -1501,6 +1501,11 @@ export class PhoneVoice {
   }
 
 
+  /** A request to the engine over this connection (for Faro's own settings, never for secrets out). */
+  engine(method: string, params: unknown, timeoutMs = 20_000): Promise<unknown> {
+    return this.request(method, params, timeoutMs);
+  }
+
   private request(method: string, params: unknown, timeoutMs = 20_000): Promise<unknown> {
     return new Promise((resolve, reject) => {
       const ws = this.ws;

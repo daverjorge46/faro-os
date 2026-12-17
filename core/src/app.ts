@@ -1,3 +1,4 @@
+import { syncMediaModels } from './media-models.ts';
 import { LIVE_TONES, LIVE_TONE_LEVELS, readLiveTone, toneInstruction } from './voice-tone.ts';
 import { Usage } from './usage.ts';
 import http from 'node:http';
@@ -1360,10 +1361,12 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         const { secret } = await readJson(req);
         if (!isValidSecret(secret)) throw new HttpError(400, 'That does not look like a key: 8 to 512 characters, no spaces');
         vault.set(name, secret);
+        if (name === 'xai' || name === 'gemini') void syncMedia().catch((e: unknown) => console.warn(`media models: ${e instanceof Error ? e.message : 'failed'}`));
         return sendJson(res, 200, hubView());
       }
       if (method === 'DELETE') {
         if (!vault.delete(name)) throw new HttpError(404, 'No key under that name');
+        if (name === 'xai' || name === 'gemini') void syncMedia().catch((e: unknown) => console.warn(`media models: ${e instanceof Error ? e.message : 'failed'}`));
         return sendJson(res, 200, hubView());
       }
     }
@@ -1667,6 +1670,21 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   });
   const phoneVoice = new PhoneVoice(config, phones, agentName);
   phoneVoice.liveKey = () => vault.reveal('gemini') ?? null;
+  // Images and short videos: the engine gets the vault's image keys and an order, cheapest first.
+  const syncMedia = async (): Promise<void> => {
+    const result = await syncMediaModels((m, p, t) => phoneVoice.engine(m, p, t), { gemini: vault.reveal('gemini'), xai: vault.reveal('xai') }, store.getMeta('media_models_auto'));
+    if (result.written) store.setMeta('media_models_auto', result.written);
+    console.log(`media models: ${result.note}`);
+  };
+  {
+    // At start the engine may still be starting: a few tries, a minute apart.
+    let tries = 0;
+    const attempt = () => void syncMedia().catch((e: unknown) => {
+      if (++tries < 10) setTimeout(attempt, 60_000).unref();
+      else console.warn(`media models: ${e instanceof Error ? e.message : 'failed'}`);
+    });
+    setTimeout(attempt, 20_000).unref();
+  }
   phoneVoice.liveVoice = () => store.getMeta('live_voice') ?? DEFAULT_LIVE_VOICE;
   phoneVoice.liveTone = () => toneInstruction(readLiveTone(store.getMeta('live_tone')));
   // The phone's hands: a fast model that does a whole task on the phone (chosen in Settings → Voice).
