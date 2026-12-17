@@ -1056,6 +1056,13 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return;
     }
     // The conversation the phone's calls talk to: the main one, or a fun mode opened in Faro.
+    if (route === 'POST /api/voice/view') {
+      const body = (await readJson(req).catch(() => ({}))) as { view?: unknown };
+      const view = typeof body.view === 'string' && ['chat', 'companion', 'simple', 'car'].includes(body.view) ? body.view : null;
+      if (!view) return sendJson(res, 400, { error: 'view is chat, companion, simple or car' });
+      phoneVoice.viewChanged(view);
+      return sendJson(res, 200, { view });
+    }
     if (route === 'POST /api/voice/session') {
       const body = (await readJson(req).catch(() => ({}))) as { key?: unknown };
       // The conversation open in Faro when a call starts there (or a mode's): the call talks to it.

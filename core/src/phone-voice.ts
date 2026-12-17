@@ -767,7 +767,7 @@ export class PhoneVoice {
         if (this.rt !== rt || rt.hungUp) return clearInterval(watch);
         if (!rt.ready || rt.ringing || rt.endAfterTurn || rt.mutedForWork || this.tasks.length > 0) return;
         const last = Math.max(rt.lastHeardAt ?? 0, rt.lastSaidAt ?? 0, rt.openedAt ?? 0);
-        if (last && Date.now() - last > QUIET_STANDBY_MS) this.standbyNow(rt, 'quiet');
+        if (last && Date.now() - last > (this.view === 'chat' ? CHAT_QUIET_MS : QUIET_STANDBY_MS)) this.standbyNow(rt, 'quiet');
       }, 5_000);
       watch.unref();
       rt.timer = setTimeout(() => {
@@ -986,6 +986,7 @@ export class PhoneVoice {
       this.liveTone(),
       'Talk like on the phone: short, warm, natural sentences; one idea at a time; no lists, no markdown, no emoji, never read out links or code. Let them interrupt you.',
       'If something you hear is plainly not said to you (a TV, a video, other people talking among themselves, another language than the owner\'s, talk unrelated to your conversation), say nothing; if it goes on, call go_standby with why "noise". Never answer background talk.',
+      'The owner may move between Faro\'s screens during the call (the chat, the animated face): that is not the end of the call. Never go to standby or hang up because of it; just wait for them.',
       '',
       'You are ONE assistant. Everything you do through your tools is you doing it: never mention another assistant, an agent, a colleague, "the system" or passing a task to anyone, and never say your own name as if it were someone else. Speak in first person: "Lo miro", "Estoy revisando tu correo", "Ya está".',
       'You CAN read and handle their email, calendar, reminders, WhatsApp and messages, the web, files, their accounts and the phone, through your tools. Never say you cannot or have no access before trying with a tool; only say it if the tool\'s answer says so.',
@@ -1218,6 +1219,11 @@ export class PhoneVoice {
     }
     if (name === 'stop_task') return this.stopAll();
     if (name === 'go_standby') {
+      // In the chat the owner reads or types: silence is not the end there.
+      if (this.view === 'chat' && text('why') !== 'noise' && Date.now() - (this.rt?.lastHeardAt ?? 0) < CHAT_QUIET_MS) {
+        this.logCall('standby refused: the owner is in the chat');
+        return 'Not now: the owner is looking at the chat. Stay in the call quietly and wait.';
+      }
       if (this.tasks.length || this.phoneJobs) {
         this.logCall('standby refused: work under way');
         return 'Not now: something you started is still under way. Stay in the call, say nothing more, and wait for its result.';
@@ -1501,6 +1507,17 @@ export class PhoneVoice {
   }
 
 
+  /** What the owner has on Faro's screen (the chat, the animated screen…), from the app. */
+  private view = '';
+  /**
+   * The owner moved between Faro's screens: not the end of the call. The quiet wait starts again,
+   * and while they look at the chat (reading or typing) the call waits much longer before resting.
+   */
+  viewChanged(view: string): void {
+    this.view = view;
+    if (this.rt) this.rt.lastHeardAt = Date.now();
+  }
+
   /** A request to the engine over this connection (for Faro's own settings, never for secrets out). */
   engine(method: string, params: unknown, timeoutMs = 20_000): Promise<unknown> {
     return this.request(method, params, timeoutMs);
@@ -1617,6 +1634,8 @@ const PHONE_RATE = 24_000;
 /** The voice model's tools: the agent for anything to do, and the quick ones it starts itself. */
 /** No voice in the call for this long, and nothing under way: it says it waits, and waits for the wake phrase. */
 const QUIET_STANDBY_MS = 45_000;
+/** The same while the owner has the chat open (reading, typing). */
+const CHAT_QUIET_MS = 3 * 60_000;
 /** After the last thing is done: how long the call keeps listening for more before it steps aside. */
 const LINGER_MS = 40_000;
 /** A request from a call that has not been answered in this long is stuck: it is stopped. */

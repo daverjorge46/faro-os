@@ -530,6 +530,9 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       return false;
     }
   });
+  // When the owner last chose a screen themselves (the chat, the animated one…): after a call Faro
+  // then stays where they are instead of going back to the start view.
+  const chosenAt = useRef(0);
   const setCompanion = (on: boolean) => {
     setCompanionState(on);
     try {
@@ -541,6 +544,11 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     }
     // Leaving it lasts until Faro opens again: the chosen start view stays as the owner set it.
   };
+  // The call's voice knows which screen the owner has open: moving to the chat is not the end of a call.
+  const screen = car ? 'car' : companion ? 'companion' : simple ? 'simple' : 'chat';
+  useEffect(() => {
+    void fetch('/faro/api/voice/view', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ view: screen }) }).catch(() => undefined);
+  }, [screen]);
   // Faro Phone keeps the Companion as the default, so a call or "Hey Norton" opens it, not the bubble.
   useEffect(() => {
     if (currentPrefs().startView === 'companion') (window as unknown as { FaroPhone?: { companion?(on: boolean): void } }).FaroPhone?.companion?.(true);
@@ -609,6 +617,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   useEffect(() => {
     // Back to the view chosen in Settings → Appearance (the normal chat stays as it is).
     const home = () => {
+      if (Date.now() - chosenAt.current < 15 * 60_000) return;
       const view = currentPrefs().startView;
       if (view === 'companion') setCompanion(true);
       else if (view === 'simple') setSimple(true);
@@ -1611,7 +1620,12 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         {(() => {
           const target = currentPrefs().startView;
           const title = target === 'companion' ? t.compOpen : target === 'car' ? t.carTitle : t.simpleTitle;
-          const go = () => (target === 'companion' ? setCompanion(true) : target === 'car' ? setCar(true) : setSimple(true));
+          const go = () => {
+            chosenAt.current = Date.now();
+            if (target === 'companion') setCompanion(true);
+            else if (target === 'car') setCar(true);
+            else setSimple(true);
+          };
           return (
             <button type="button" className="chat-head-button head-simple" onClick={go} aria-label={title} title={title}>
               {target === 'companion' ? (
@@ -2044,8 +2058,12 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           onCall={() => (nativeCall ? toggleAppCall() : voice === 'off' ? startCall() : endVoice())}
           onMute={() => (nativeCall ? toggleAppMute() : toggleMute())}
           onSay={(text) => send(text)}
-          onExit={() => setCompanion(false)}
+          onExit={() => {
+            chosenAt.current = Date.now();
+            setCompanion(false);
+          }}
           onChat={() => {
+            chosenAt.current = Date.now();
             setCompanion(false);
             setSimple(false);
           }}
