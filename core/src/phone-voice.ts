@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
 import { DEFAULT_LIVE_VOICE, GeminiLive, pickLiveModel, type LiveTool } from './gemini-live.ts';
-import { CARD_HINT, cardMarkIn, guessCard, withoutScreenMarks } from './cards.ts';
+import { cardMarkIn, guessCard, withoutScreenMarks } from './cards.ts';
 import { MODES, SHOW_COLORS, SHOW_THINGS, faceFor, showMarkIn, showThingFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
@@ -1441,7 +1441,7 @@ export class PhoneVoice {
     if (card && this.rt) this.phones.toPhone(this.rt.phoneId, { type: 'card', card });
     const answer = (isSilentReply(text) || !text ? 'done' : text.slice(0, 3000)) + (toSee ? `\n(${SEE_NOTE})` : '');
     if (toSee) this.phones.notify({ kind: 'done', title: this.agentName(), body: this.liveLang().startsWith('en') ? 'Tap to see what you asked for.' : 'Toca para ver lo que pediste.' });
-    this.logCall(`do_task ${payload.state === 'final' ? 'done' : String(payload.state)} after ${Math.round((Date.now() - task.at) / 1000)} s`);
+    this.logCall(`do_task ${payload.state === 'final' ? 'done' : String(payload.state)} after ${Math.round((Date.now() - task.at) / 1000)} s${payload.state !== 'final' && typeof payload.errorMessage === 'string' ? `: ${payload.errorMessage.slice(0, 120)}` : ''}`);
     // The last request under way is answered: after telling it, the call ends by itself.
     const last = this.tasks.length === 0 && this.phoneJobs === 0 && payload.state === 'final';
     if (this.rt) this.micBack(this.rt);
@@ -1750,7 +1750,7 @@ const STOP_WORDS = /\b(para|parar|detente|det[eé]n|cancela|cancelar|d[eé]jalo|
 /** A request from the voice call to the agent. */
 export const CALL_ASK_MARK = '📞';
 const CALL_ASK_NOTE =
-  `(Request from the owner in a live voice call. Do it fully now, then answer with the result in one to three short spoken sentences, first person, no lists, links or markdown: your answer is read aloud in the call. Do not use the phone's say command for it. If you need something from them, ask one short question. ${CARD_HINT})`;
+  `(Request from the owner in a live voice call. Do it fully now, then answer with the result in one to three short spoken sentences, first person, no lists, links or markdown: your answer is read aloud in the call. Do not use the phone's say command for it. If you need something from them, ask one short question. When there is something to read on the screen, end with a card mark as your notes explain.)`;
 
 export interface Turn {
   at: number;

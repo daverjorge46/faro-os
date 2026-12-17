@@ -83,7 +83,7 @@ export function mediaOf(content: unknown): Media[] {
 /** Channels stamp what the person wrote with a time; that is the engine's bookkeeping, not their words. */
 /** Faro's own words around what was said in a call (see core/src/phone-voice.ts). */
 const CALL_TRANSCRIPT = '📞 Voice call (transcript';
-const CALL_ASK_NOTE = /\(Request from the owner in a live voice call\.[^)]*\)/;
+const CALL_ASK_NOTE = /\(Request from the owner in a live voice call\.[\s\S]*?(?:never passwords or codes\.\)|as your notes explain\.\)|\)(?=\s*\n))/;
 
 function withoutEnvelope(text: string): string {
   return text.replace(/^\[[A-Za-z]{3} \d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})? [A-Z]{2,5}\]\s*/, '');
