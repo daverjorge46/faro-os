@@ -1125,7 +1125,20 @@ export class PhoneVoice {
         void (this.phones.command(rt.phoneId, 'play', { query, afterCall: true }, 45_000) as Promise<Raw>).then(
           (result) => {
             this.logCall(`play after call: ${JSON.stringify(result).slice(0, 120)}`);
-            if (result?.sound !== true) this.phones.notify({ kind: 'done', title: agent, body: rt.lang?.startsWith('en') ? `I could not start “${query}”. Open YouTube Music and press play.` : `No pude poner «${query}». Abre YouTube Music y dale a play.` });
+            if (result?.sound === true) return;
+            // Not sounding yet: the phone's hands finish it (search, tap the song) before anyone
+            // is told it failed. Only if they cannot either does the owner get a note.
+            const failed = () =>
+              this.phones.notify({ kind: 'done', title: agent, body: rt.lang?.startsWith('en') ? `I could not start “${query}”. Open YouTube Music and press play.` : `No pude poner «${query}». Abre YouTube Music y dale a play.` });
+            if (!this.handsOn()) return failed();
+            this.logCall(`play: the hands finish "${query.slice(0, 40)}"`);
+            void this.phoneTask(`In YouTube Music, play "${query}": search it, tap the best matching song or playlist, and make sure it is playing. Then stop.`).then(
+              (r) => {
+                this.logCall(`play by hands: ${r.ok ? 'playing' : 'failed'}`);
+                if (!r.ok) failed();
+              },
+              () => failed(),
+            );
           },
           () => undefined,
         );
@@ -1729,7 +1742,7 @@ const LIVE_TOOLS: LiveTool[] = [
 
 /** A call's transcript, added to the conversation afterwards (the agent need not answer it). */
 export const CALL_MARK = '📞';
-const CALL_NOTE = 'Voice call (transcript, for your memory; reply NO_REPLY unless something in it needs doing):';
+const CALL_NOTE = 'Voice call (transcript, for your memory only. What the owner asked in the call was already handled by the call itself, music, apps, messages and tasks included: never do any of it again, and reply NO_REPLY):';
 /** How long a call's voice session waits for a phone whose line dropped. */
 const LINE_GRACE_MS = 45_000;
 /** Words from the agent for the call's voice to say. */
