@@ -285,3 +285,9 @@ test('video cards: YouTube links become an id that plays on the screen', async (
   assert.equal(cardMarkIn('[[card {"kind":"video","url":"https://evil.example/x"}]]'), null);
   assert.equal(guessCard('pon un vídeo de gatos', 'web', 'Aquí tienes uno muy divertido: https://www.youtube.com/watch?v=dQw4w9WgXcQ')?.kind, 'video');
 });
+
+test('chat cards: messages from WhatsApp', async () => {
+  const { cardMarkIn, guessCard } = await import('../src/cards.ts');
+  assert.equal(cardMarkIn('[[card {"kind":"chat","title":"WhatsApp","items":[{"title":"Ángeles","sub":"¿Vienes a cenar?"}]}]]')?.kind, 'chat');
+  assert.equal(guessCard('lee mis mensajes de WhatsApp', 'message', 'Ángeles te pregunta si vienes a cenar. Davito mandó una foto. Victor dice que llega tarde.')?.kind, 'chat');
+});

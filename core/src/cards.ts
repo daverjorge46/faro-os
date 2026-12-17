@@ -5,7 +5,7 @@
  */
 
 export interface Card {
-  kind: 'weather' | 'mail' | 'list' | 'note' | 'video';
+  kind: 'weather' | 'mail' | 'chat' | 'list' | 'note' | 'video';
   icon?: string;
   title?: string;
   text?: string;
@@ -28,7 +28,7 @@ export function cleanCard(raw: unknown): Card | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const str = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
-  const kind = (['weather', 'mail', 'list', 'note', 'video'] as const).find((k) => k === r.kind) ?? 'note';
+  const kind = (['weather', 'mail', 'chat', 'list', 'note', 'video'] as const).find((k) => k === r.kind) ?? 'note';
   const items = Array.isArray(r.items)
     ? r.items
         .slice(0, 6)
@@ -127,6 +127,7 @@ export function guessCard(request: string, kind: string, answer: string): Card |
   }
   const list = rows(text);
   if (kind === 'mail') return { kind: 'mail', title, items: list.map((r) => ({ title: r })) };
+  if (kind === 'message') return { kind: 'chat', icon: '💬', title, items: list.map((r) => ({ title: r })) };
   const icon: Record<string, string> = { calendar: '📅', web: '🔎', message: '💬', file: '📄', music: '🎵', home: '🏠', phone: '📱' };
   if (list.length >= 3) return { kind: 'list', icon: icon[kind] ?? '📋', title, items: list.map((r) => ({ title: r })) };
   return { kind: 'note', icon: icon[kind] ?? '💬', title, text: text.length > 400 ? `${text.slice(0, 397)}…` : text };
@@ -136,4 +137,4 @@ export function guessCard(request: string, kind: string, answer: string): Card |
 export const CARD_HINT =
   'The owner may be looking at the Companion screen. To play a video there (they ask to watch or put on a video, a song video, YouTube…), find it on YouTube and add [[card {"kind":"video","title":"…","url":"https://www.youtube.com/watch?v=…"}]]: it plays inside the screen (do not open the YouTube app for it). ' +
   'When your answer has something worth reading there (the weather, emails, headlines, events, a list, a recipe step), add at the very end, on its own line, a card mark with JSON: ' +
-  '[[card {"kind":"mail","title":"Correos de hoy","items":[{"title":"Carrington","sub":"Estado de cuenta de diciembre"}]}]] — kind is weather (with "sky": sun|partly|cloudy|rain|storm|snow|fog|wind|night, "temp": number, "place"), mail, list (items) or note ("text"). At most 6 items, short words, no links, never passwords or codes.';
+  '[[card {"kind":"mail","title":"Correos de hoy","items":[{"title":"Carrington","sub":"Estado de cuenta de diciembre"}]}]] — kind is weather (with "sky": sun|partly|cloudy|rain|storm|snow|fog|wind|night, "temp": number, "place"), mail, chat (WhatsApp or other messages: items with "title" the person or group and "sub" what they wrote, newest first), list (items) or note ("text"). At most 6 items, short words, no links, never passwords or codes.';

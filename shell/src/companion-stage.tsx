@@ -64,7 +64,7 @@ function Shape({ kind, color }: { kind: string; color: string }) {
 
 /** A card from the agent's work: what the voice tells, also to read on the screen. */
 export interface Card {
-  kind: 'weather' | 'mail' | 'list' | 'note' | 'video';
+  kind: 'weather' | 'mail' | 'chat' | 'list' | 'note' | 'video';
   icon?: string;
   title?: string;
   text?: string;
@@ -77,14 +77,14 @@ export interface Card {
   video?: string;
 }
 
-const CARD_ICON: Record<Card['kind'], string> = { weather: '🌤️', mail: '✉️', list: '📋', note: '💬', video: '📺' };
+const CARD_ICON: Record<Card['kind'], string> = { weather: '🌤️', mail: '✉️', chat: '💬', list: '📋', note: '📝', video: '📺' };
 
 /** A card's fields from untrusted JSON (a [[card …]] mark or the phone): only what is drawn, kept short. */
 export function cleanCard(raw: unknown): Card | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const str = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
-  const kind = (['weather', 'mail', 'list', 'note', 'video'] as const).find((k) => k === r.kind) ?? 'note';
+  const kind = (['weather', 'mail', 'chat', 'list', 'note', 'video'] as const).find((k) => k === r.kind) ?? 'note';
   const items = Array.isArray(r.items)
     ? r.items
         .slice(0, 6)
@@ -174,7 +174,7 @@ export function CardView({ card, weatherLabel, onClose, closeLabel }: { card: Ca
         <ul>
           {card.items.map((it, i) => (
             <li key={`${it.title}-${i}`} style={{ animationDelay: `${0.15 + i * 0.12}s` }}>
-              {card.kind === 'mail' && (
+              {(card.kind === 'mail' || card.kind === 'chat') && (
                 <span className="stage-card-dot" aria-hidden="true">
                   {(it.title.trim()[0] ?? '?').toUpperCase()}
                 </span>

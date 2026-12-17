@@ -143,6 +143,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         if (shut) return
         shut = true
         main.post { try { guide.clear() } catch (_: Exception) {} }
+        main.post { try { appFrame.hide() } catch (_: Exception) {} }
         generation++
         socket?.close(1000, "service off")
         socket = null
@@ -382,7 +383,12 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
     /** The app in front (the launcher when the home screen shows). */
     private var foreground = ""
 
+    /** The glowing frame around an app opened from the Companion. */
+    private val appFrame by lazy { AppFrame(this) }
+
     private fun windowChanged(pkg: String?) {
+        // Faro or the home screen is back: the app's frame goes.
+        if (appFrame.around != null && (pkg == packageName || (pkg != null && pkg == launcher()))) main.post { appFrame.hide() }
         if (pkg.isNullOrEmpty() || pkg == packageName || pkg == "com.android.systemui") return
         if (pkg == foreground) return
         val before = onHomeWithWidget()
@@ -1094,7 +1100,10 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         val intent = packageManager.getLaunchIntentForPackage(pkg)
         if (intent == null) { done(null, "$pkg cannot be opened"); return }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        // Opened from the Companion: the app shows inside its glowing frame.
+        val fromCompanion = Prefs.companionOn(this) && (FaroWebActivity.onScreen || (::conversation.isInitialized && conversation.active))
         startActivity(intent)
+        if (fromCompanion) main.postDelayed({ appFrame.show(pkg) }, 350)
         done(JSONObject().put("opened", pkg), null)
     }
 

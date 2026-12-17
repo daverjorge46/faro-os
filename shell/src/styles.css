@@ -8552,3 +8552,8 @@ button.companion-sky {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Messages (WhatsApp and others): bubbles with the person's initial, in a green glow. */
+.stage-card.card-chat { border-color: color-mix(in srgb, #5fe08a 45%, transparent); box-shadow: 0 0 40px color-mix(in srgb, #5fe08a 22%, transparent); }
+.card-chat .stage-card-dot { background: color-mix(in srgb, #5fe08a 40%, transparent); }
+.card-chat li { border-radius: 18px 18px 18px 6px; }
