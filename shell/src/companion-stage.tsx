@@ -77,6 +77,7 @@ export interface Card {
   video?: string;
 }
 
+const SKY_ICON: Record<WeatherKind, string> = { sun: '☀️', partly: '🌤️', cloudy: '☁️', rain: '🌧️', storm: '⛈️', snow: '❄️', fog: '🌫️', wind: '💨', night: '🌙' };
 const CARD_ICON: Record<Card['kind'], string> = { weather: '🌤️', mail: '✉️', chat: '💬', list: '📋', note: '📝', video: '📺' };
 
 /** A card's fields from untrusted JSON (a [[card …]] mark or the phone): only what is drawn, kept short. */
@@ -157,7 +158,7 @@ export function CardView({ card, weatherLabel, onClose, closeLabel }: { card: Ca
     <section className={`stage-card card-${card.kind}`} aria-live="polite">
       <header>
         <span className="stage-card-icon" aria-hidden="true">
-          {card.icon ?? CARD_ICON[card.kind]}
+          {card.icon ?? (kind ? SKY_ICON[kind] : CARD_ICON[card.kind])}
         </span>
         <h2>{card.title ?? (card.kind === 'weather' ? card.place : '') ?? ''}</h2>
         <button type="button" className="stage-card-close" onClick={onClose} aria-label={closeLabel}>
