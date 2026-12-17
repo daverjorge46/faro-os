@@ -460,6 +460,10 @@ export function Companion({
               {b.label}
             </button>
           ))}
+          <a className="companion-button" href="/faro/?section=manual" onClick={() => touch()}>
+            <span className="companion-button-icon" aria-hidden="true">📘</span>
+            {t.manualShort}
+          </a>
         </div>
       )}
 

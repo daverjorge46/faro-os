@@ -1,3 +1,4 @@
+import { ManualSection } from './Manual.tsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { startUpdate, useUpdatesAvailable } from './UpdateAll.tsx';
 import type { FormEvent } from 'react';
@@ -109,7 +110,7 @@ function RootSection({ root, agentName, onChange, onError }: { root: RootState; 
   );
 }
 
-export type PanelSection = 'menu' | 'ask' | 'brain' | 'vault' | 'people' | 'family' | 'usage' | 'devices' | 'phones' | 'root' | 'voice' | 'settings' | 'update';
+export type PanelSection = 'menu' | 'manual' | 'ask' | 'brain' | 'vault' | 'people' | 'family' | 'usage' | 'devices' | 'phones' | 'root' | 'voice' | 'settings' | 'update';
 
 function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | null; onChange: (next: UpdateStatus) => void; onError: (cause: unknown) => void }) {
   const [busy, setBusy] = useState(false);
@@ -197,6 +198,7 @@ function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | n
 }
 
 const ICONS: Record<string, string> = {
+  manual: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5zM4 21a2 2 0 0 1 2-2h13M9 7h6M9 11h4',
   voice: 'M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3',
   usage: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   family: 'M3 11l9-7 9 7M5 9.500V20h14V9.500M12 17.500s-3-1.800-3-3.800a1.600 1.600 0 0 1 3-.800a1.600 1.600 0 0 1 3 .800c0 2-3 3.800-3 3.800z',
@@ -390,6 +392,7 @@ export function Panel({
 
   const titles: Record<PanelSection, string> = {
     menu: t.menu,
+    manual: t.manual,
     ask: t.ask,
     voice: t.voiceSettings,
     brain: t.brain,
@@ -425,6 +428,7 @@ export function Panel({
         {section === 'menu' && (
           <>
             <nav className="nav">
+              <NavItem icon="manual" title={t.manual} hint={fill(t.manualHint, { agent: state.agentName })} onClick={() => open('manual')} />
               {admin && (
                 <>
                   <h3 className="nav-group">{state.agentName}</h3>
@@ -472,6 +476,7 @@ export function Panel({
         {section === 'ask' && hub && <AskSection hub={hub} agentName={state.agentName} onChange={setHub} onError={report} />}
         {section === 'brain' && brain && <BrainSection brain={brain} agentName={state.agentName} onChange={setBrain} onError={report} />}
         {section === 'people' && people && <PeopleSection people={people} agentName={state.agentName} onChange={setPeople} onError={report} />}
+        {section === 'manual' && <ManualSection agentName={state.agentName} />}
         {section === 'usage' && admin && <UsageSection onError={report} />}
         {section === 'family' && admin && <FamilySection agentName={state.agentName} onError={report} />}
         {section === 'vault' && hub && <VaultSection hub={hub} agentName={state.agentName} onChange={setHub} onError={report} />}
