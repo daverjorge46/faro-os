@@ -11,6 +11,7 @@
     <!-- The Companion's eyes follow the person in front of the phone (on the phone only, when turned on). -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- The agent's shortcuts: find a contact's number, call them, set alarms and timers. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Asked for in Faro Phone's setup, used only when the owner asks the agent: where am I, my calendar. -->
