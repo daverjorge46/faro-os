@@ -33,11 +33,21 @@ export interface Pose {
   mouthOpen: number;
   /** −1 frown … 1 smile. */
   mouthCurve: number;
+  /** The eyebrows: how much they show (0 … 1), how high (− up, + down), their slant (+1 angry, −1 sad)
+   * and how much higher the right one sits (a doubt, a question). */
+  browOn: number;
+  browY: number;
+  browAngle: number;
+  browAsym: number;
+  /** The pupil, a dark spot with a bright glint that brings the eye to life (0 none … 1 big). */
+  pupil: number;
+  /** A smiling eye: the eye becomes an upturned arch, ^ ^ (0 … 1). */
+  arc: number;
 }
 
 export type Extra = 'hearts' | 'tears' | 'zzz' | 'blush' | 'sweat' | 'stars' | 'question' | 'dots' | 'ring' | 'tongue' | 'note';
 
-const BASE: Pose = { eyeW: 0.2, eyeH: 0.27, round: 0.5, tilt: 0, lidTop: 0, lidAngle: 0, lidBot: 0, asym: 1, wink: 0, gazeX: 0, gazeY: 0, mouthW: 0.14, mouthOpen: 0, mouthCurve: 0.45 };
+const BASE: Pose = { eyeW: 0.2, eyeH: 0.27, round: 0.5, tilt: 0, lidTop: 0, lidAngle: 0, lidBot: 0, asym: 1, wink: 0, gazeX: 0, gazeY: 0, mouthW: 0.14, mouthOpen: 0, mouthCurve: 0.45, browOn: 0, browY: 0, browAngle: 0, browAsym: 0, pupil: 0.42, arc: 0 };
 
 const P = (p: Partial<Pose>, extras: Extra[] = []): { pose: Pose; extras: Extra[] } => ({ pose: { ...BASE, ...p }, extras });
 
@@ -46,34 +56,34 @@ const REST = P({});
 /** Every face the agent can make, as numbers. */
 export const POSES: Record<string, { pose: Pose; extras: Extra[] }> = {
   rest: P({}),
-  listening: P({ eyeW: 0.21, eyeH: 0.31, round: 0.55, mouthW: 0.1, mouthCurve: 0.3 }, ['ring']),
-  thinking: P({ eyeH: 0.22, lidTop: 0.22, gazeX: 0.07, gazeY: -0.07, mouthW: 0.07, mouthCurve: 0 }, ['dots']),
-  working: P({ eyeH: 0.23, lidTop: 0.18, lidBot: 0.12, mouthW: 0.09, mouthCurve: 0.2, gazeY: 0.02 }),
-  talking: P({}),
+  listening: P({ eyeW: 0.21, eyeH: 0.31, round: 0.55, mouthW: 0.1, mouthCurve: 0.3, browOn: 0.55, browY: -0.035, pupil: 0.46 }, ['ring']),
+  thinking: P({ eyeH: 0.22, lidTop: 0.22, gazeX: 0.07, gazeY: -0.07, mouthW: 0.07, mouthCurve: 0, browOn: 1, browY: 0.01, browAngle: 0.15, browAsym: 0.06 }, ['dots']),
+  working: P({ eyeH: 0.23, lidTop: 0.18, lidBot: 0.12, mouthW: 0.09, mouthCurve: 0.2, gazeY: 0.02, browOn: 0.6, browAngle: 0.25, pupil: 0.38 }),
+  talking: P({ browOn: 0.35, browY: -0.015 }),
   muted: P({ lidTop: 0.45, mouthW: 0.1, mouthCurve: 0 }),
   sleeping: P({ lidTop: 0.94, mouthW: 0.07, mouthCurve: 0.2, gazeY: 0.03 }, ['zzz']),
-  sleepy: P({ lidTop: 0.75, mouthW: 0.07, mouthCurve: 0.1 }, ['zzz']),
-  happy: P({ lidBot: 0.55, mouthOpen: 0.35, mouthCurve: 1, mouthW: 0.17 }),
-  love: P({ lidBot: 0.2, mouthOpen: 0.2, mouthCurve: 1 }, ['hearts', 'blush']),
-  amazed: P({ eyeW: 0.23, eyeH: 0.34, round: 1, mouthOpen: 0.65, mouthW: 0.1, mouthCurve: 0 }, ['stars']),
-  surprised: P({ eyeW: 0.17, eyeH: 0.36, round: 1, mouthOpen: 0.8, mouthW: 0.08, mouthCurve: 0 }),
-  wink: P({ wink: 1, lidBot: 0.25, mouthCurve: 0.9, mouthW: 0.15 }),
-  excited: P({ eyeH: 0.31, lidBot: 0.4, mouthOpen: 0.55, mouthCurve: 1, mouthW: 0.18 }, ['stars']),
-  dance: P({ lidBot: 0.5, mouthOpen: 0.3, mouthCurve: 1 }, ['note']),
-  proud: P({ lidTop: 0.18, lidBot: 0.35, mouthCurve: 0.85, mouthW: 0.16 }),
-  hug: P({ lidBot: 0.6, mouthOpen: 0.2, mouthCurve: 1 }, ['blush']),
-  shrug: P({ eyeH: 0.24, tilt: -0.12, gazeX: 0.05, mouthCurve: -0.1, mouthW: 0.12 }),
-  confused: P({ asym: 0.7, tilt: 0.1, gazeX: -0.04, mouthCurve: -0.25, mouthW: 0.1 }, ['question']),
-  cheer: P({ eyeH: 0.3, lidBot: 0.45, mouthOpen: 0.6, mouthCurve: 1, mouthW: 0.18 }, ['stars']),
-  unimpressed: P({ lidTop: 0.5, mouthCurve: 0, mouthW: 0.12, gazeX: 0.05 }),
-  tickle: P({ lidBot: 0.75, mouthOpen: 0.5, mouthCurve: 1, mouthW: 0.18 }, ['blush']),
-  sad: P({ lidTop: 0.32, lidAngle: -0.9, gazeY: 0.05, mouthCurve: -0.75, mouthW: 0.12 }),
-  crying: P({ lidTop: 0.38, lidAngle: -0.9, gazeY: 0.05, mouthOpen: 0.25, mouthCurve: -0.8, mouthW: 0.13 }, ['tears']),
-  angry: P({ lidTop: 0.38, lidAngle: 1, mouthCurve: -0.6, mouthW: 0.13 }),
-  scared: P({ eyeW: 0.15, eyeH: 0.3, round: 1, mouthOpen: 0.3, mouthCurve: -0.45, mouthW: 0.12 }, ['sweat']),
-  shy: P({ lidBot: 0.4, gazeX: -0.06, gazeY: 0.06, mouthCurve: 0.4, mouthW: 0.08 }, ['blush']),
-  silly: P({ asym: 0.75, wink: 0.3, mouthOpen: 0.22, mouthCurve: 0.7, mouthW: 0.16 }, ['tongue']),
-  calm: P({ lidTop: 0.42, lidBot: 0.3, mouthCurve: 0.5, mouthW: 0.12 }),
+  sleepy: P({ lidTop: 0.75, mouthW: 0.07, mouthCurve: 0.1, browOn: 0.5, browY: 0.03, browAngle: -0.3 }, ['zzz']),
+  happy: P({ arc: 1, mouthOpen: 0.35, mouthCurve: 1, mouthW: 0.17, browOn: 0.7, browY: -0.04 }),
+  love: P({ lidBot: 0.2, mouthOpen: 0.2, mouthCurve: 1, pupil: 0.75, browOn: 0.6, browY: -0.03, browAngle: -0.3 }, ['hearts', 'blush']),
+  amazed: P({ eyeW: 0.23, eyeH: 0.34, round: 1, mouthOpen: 0.65, mouthW: 0.1, mouthCurve: 0, pupil: 0.62, browOn: 1, browY: -0.08 }, ['stars']),
+  surprised: P({ eyeW: 0.17, eyeH: 0.36, round: 1, mouthOpen: 0.8, mouthW: 0.08, mouthCurve: 0, pupil: 0.24, browOn: 1, browY: -0.09 }),
+  wink: P({ wink: 1, lidBot: 0.25, mouthCurve: 0.9, mouthW: 0.15, browOn: 0.8, browAsym: -0.04, browY: -0.02 }),
+  excited: P({ eyeH: 0.31, arc: 1, mouthOpen: 0.55, mouthCurve: 1, mouthW: 0.18, browOn: 0.9, browY: -0.06 }, ['stars']),
+  dance: P({ arc: 1, mouthOpen: 0.3, mouthCurve: 1, browOn: 0.6, browY: -0.04 }, ['note']),
+  proud: P({ arc: 1, mouthCurve: 0.85, mouthW: 0.16, browOn: 0.8, browY: -0.03, browAngle: 0.2 }),
+  hug: P({ arc: 1, mouthOpen: 0.2, mouthCurve: 1, browOn: 0.6, browAngle: -0.35 }, ['blush']),
+  shrug: P({ eyeH: 0.24, tilt: -0.12, gazeX: 0.05, mouthCurve: -0.1, mouthW: 0.12, browOn: 1, browY: -0.05, browAngle: -0.5 }),
+  confused: P({ asym: 0.8, gazeX: -0.04, mouthCurve: -0.25, mouthW: 0.1, browOn: 1, browAngle: 0.35, browAsym: 0.08, pupil: 0.36 }, ['question']),
+  cheer: P({ eyeH: 0.3, arc: 1, mouthOpen: 0.6, mouthCurve: 1, mouthW: 0.18, browOn: 0.9, browY: -0.07 }, ['stars']),
+  unimpressed: P({ lidTop: 0.5, mouthCurve: 0, mouthW: 0.12, gazeX: 0.05, browOn: 0.9, browY: 0.035, pupil: 0.34 }),
+  tickle: P({ arc: 1, mouthOpen: 0.5, mouthCurve: 1, mouthW: 0.18, browOn: 0.8, browY: -0.05, browAngle: -0.3 }, ['blush']),
+  sad: P({ lidTop: 0.2, lidAngle: -0.7, gazeY: 0.06, mouthCurve: -0.85, mouthW: 0.11, pupil: 0.55, browOn: 1, browY: -0.01, browAngle: -1 }),
+  crying: P({ lidTop: 0.26, lidAngle: -0.8, gazeY: 0.05, mouthOpen: 0.25, mouthCurve: -0.85, mouthW: 0.13, pupil: 0.58, browOn: 1, browY: -0.02, browAngle: -1 }, ['tears']),
+  angry: P({ lidTop: 0.28, lidAngle: 0.9, mouthCurve: -0.6, mouthW: 0.13, pupil: 0.3, browOn: 1, browY: 0.035, browAngle: 1 }),
+  scared: P({ eyeW: 0.15, eyeH: 0.3, round: 1, mouthOpen: 0.3, mouthCurve: -0.45, mouthW: 0.12, pupil: 0.2, browOn: 1, browY: -0.07, browAngle: -0.8 }, ['sweat']),
+  shy: P({ lidBot: 0.4, gazeX: -0.06, gazeY: 0.06, mouthCurve: 0.4, mouthW: 0.08, browOn: 0.8, browAngle: -0.5 }, ['blush']),
+  silly: P({ asym: 0.75, wink: 0.3, mouthOpen: 0.22, mouthCurve: 0.7, mouthW: 0.16, browOn: 1, browAsym: 0.08, browAngle: -0.2 }, ['tongue']),
+  calm: P({ arc: 1, eyeW: 0.18, mouthCurve: 0.5, mouthW: 0.12, browOn: 0.4, browY: -0.01 }),
   // Asked for: the gesture plays (a yawn, a stretch, a sneeze) on a resting face.
   yawn: P({}),
   stretch: P({}),
@@ -266,8 +276,36 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
         lctx.translate(cx, cy);
         lctx.rotate(side * -p.tilt);
         lctx.globalAlpha = 1 - hearts;
+        // The square eye gives way quickly to the arch (no ghost of both).
+        const solid = Math.max(0, 1 - Math.max(0, p.arc) * 1.8);
+        lctx.globalAlpha = (1 - hearts) * solid;
         rounded(lctx, -w / 2, -h / 2, w, h, (Math.min(w, h) / 2) * p.round);
         lctx.fill();
+        // The pupil (a dark spot that looks where the eyes look) and its glint: they bring it to life.
+        if (p.pupil > 0.02 && solid > 0.02) {
+          const pr = Math.min(w, h) * 0.5 * Math.min(0.95, p.pupil);
+          const px = Math.max(-w / 2 + pr, Math.min(w / 2 - pr, gx * 1.2));
+          const py = Math.max(-h / 2 + pr, Math.min(h / 2 - pr, gy * 1.2 + h * 0.04));
+          lctx.save();
+          rounded(lctx, -w / 2, -h / 2, w, h, (Math.min(w, h) / 2) * p.round);
+          lctx.clip();
+          lctx.globalCompositeOperation = 'destination-out';
+          lctx.globalAlpha = 0.9 * solid;
+          lctx.beginPath();
+          lctx.ellipse(px, py, pr, pr * 1.08, 0, 0, Math.PI * 2);
+          lctx.fill();
+          lctx.globalCompositeOperation = 'source-over';
+          lctx.globalAlpha = 0.95 * solid * (1 - hearts);
+          lctx.fillStyle = '#ffffff';
+          lctx.beginPath();
+          lctx.arc(px - pr * 0.38, py - pr * 0.42, pr * 0.3, 0, Math.PI * 2);
+          lctx.fill();
+          lctx.globalAlpha = 0.6 * solid * (1 - hearts);
+          lctx.beginPath();
+          lctx.arc(px + pr * 0.35, py + pr * 0.38, pr * 0.13, 0, Math.PI * 2);
+          lctx.fill();
+          lctx.restore();
+        }
         // Lids: erased from the eye.
         lctx.globalCompositeOperation = 'destination-out';
         lctx.globalAlpha = 1;
@@ -286,6 +324,18 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
           lctx.ellipse(0, h / 2 + h * 0.62 - bot * h * 0.72, w * 0.78, h * 0.66, 0, 0, Math.PI * 2);
           lctx.fill();
         }
+        // A smiling eye: an upturned arch (^), drawn over what the lids left.
+        if (p.arc > 0.02) {
+          lctx.globalCompositeOperation = 'source-over';
+          lctx.globalAlpha = Math.min(1, p.arc) * (1 - hearts);
+          lctx.lineCap = 'round';
+          lctx.lineWidth = Math.min(w, h) * 0.34;
+          const lift = Math.max(0, blink) * h * 0.1;
+          lctx.beginPath();
+          lctx.moveTo(-w * 0.46, h * 0.12 + lift);
+          lctx.quadraticCurveTo(0, -h * 0.42 + lift * 2, w * 0.46, h * 0.12 + lift);
+          lctx.stroke();
+        }
         lctx.restore();
         if (hearts > 0.01) {
           lctx.save();
@@ -294,6 +344,31 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
           heart(lctx, cx, cy, 0.2 * (1 + Math.max(0, Math.sin(s * 6)) * 0.12));
           lctx.restore();
         }
+      }
+
+      // The eyebrows: little arcs floating over the eyes; most of what a face says is said here.
+      if (p.browOn > 0.02) {
+        lctx.save();
+        lctx.globalAlpha = Math.min(1, p.browOn);
+        lctx.lineCap = 'round';
+        lctx.lineWidth = 0.034;
+        for (const side of [-1, 1]) {
+          const size = side === 1 ? p.asym : 1;
+          const bw = p.eyeW * size * 0.95;
+          const raise = side === 1 ? -p.browAsym : 0;
+          const bx = side * 0.27 + gx * 0.6;
+          const by = -0.1 + gy * 0.5 - (p.eyeH * size) / 2 - 0.075 + p.browY + raise - ears.level * 0.02;
+          lctx.save();
+          lctx.translate(bx, by);
+          // +1 angry: inner ends down; −1 sad: inner ends up.
+          lctx.rotate(-side * p.browAngle * 0.38);
+          lctx.beginPath();
+          lctx.moveTo(-bw / 2, 0.012);
+          lctx.quadraticCurveTo(0, -0.022 + Math.abs(p.browAngle) * 0.008, bw / 2, 0.012);
+          lctx.stroke();
+          lctx.restore();
+        }
+        lctx.restore();
       }
 
       // The mouth: a line that smiles or frowns, opening into a shape with the voice.
