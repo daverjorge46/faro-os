@@ -211,6 +211,8 @@ export interface UpdateStatus {
 export const getUpdate = () => call<UpdateStatus>('GET', '/api/update');
 export const restartEngine = () => call<{ restarting: boolean }>('POST', '/api/engine/restart', {});
 export const checkUpdate = () => call<UpdateStatus>('POST', '/api/update/check', {});
+/** The agent's picture made from a few words (a data: URL), with the image keys in the vault. */
+export const makeAvatar = (prompt: string) => call<{ image: string }>('POST', '/api/avatar/generate', { prompt });
 export const applyUpdate = () => call<UpdateStatus>('POST', '/api/update/apply', {});
 
 export type Target = 'agent' | 'xai' | 'gemini';

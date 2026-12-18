@@ -1114,6 +1114,7 @@ export class PhoneVoice {
       '- do_task: anything to do or look up beyond the quick tools below (email, calendar, reminders, messages, notes, web, files, server, their accounts, things about their life you do not know).',
       '- phone_task: a whole task inside the phone\'s apps (book an Uber, look something up in an app, change a setting). For what exists only on the phone (its apps, its photos and files, an account signed in there); plain web things (a site, a link from an email, news, an order\'s status) are do_task, done on the server, faster. A task that needs the phone\'s photos or files (upload a cover, send a picture) is fine during the call: never refuse it because of the call. If it says it is off, use do_task. For music always play_music (it plays a song, artist or playlist by name directly), never phone_task. Never phone_task for messages, voice notes or calls.',
       '- open_app: opens an app at once.',
+      '- close_app: closes an app on the phone ("cierra YouTube Music", "cierra todas las apps" → name "all"), the way a person does, from the recent apps. Never phone_task or do_task for it, and say it is closed only when its answer says closed: true.',
       '- Voice notes (a WhatsApp audio in your voice), photos, files and anything send_message cannot do: do_task. You CAN send voice notes this way; never say you cannot.',
       '- Anything to send to the owner themselves ("mándamelo", "a mí", "a mi número"): do_task, never send_message, and never a contact with their name.',
       `- A message starting with ${NOTE_MARK} tells you what you did meanwhile from the chat (the owner may also write to you there). Keep it in mind as your own doing; do not repeat it aloud unless it answers something they are waiting for or they ask.`,
@@ -1282,7 +1283,7 @@ export class PhoneVoice {
     // music, questions). The owner's things, the phone's apps and anything with money stay closed.
     const child = this.childInFront();
     if (child) {
-      const closed = ['phone_task', 'send_message', 'phone_call', 'open_app', 'answer_call', 'decline_call', 'navigate', 'read_chat', 'search_memory'];
+      const closed = ['phone_task', 'close_app', 'send_message', 'phone_call', 'open_app', 'answer_call', 'decline_call', 'navigate', 'read_chat', 'search_memory'];
       const request = text('request');
       if (closed.includes(name) || ((name === 'do_task' || name === 'ask_agent') && !childSafe(request))) {
         this.logCall(`child in front: ${name} kept closed`);
@@ -1460,6 +1461,14 @@ export class PhoneVoice {
       if (time) return this.finishAfter(JSON.stringify(await this.phones.command(this.rt?.phoneId, 'alarm', { hour: Number(time[1]), minute: Number(time[2]), label: text('label') }, 10_000)));
       if (minutes > 0) return this.finishAfter(JSON.stringify(await this.phones.command(this.rt?.phoneId, 'timer', { seconds: Math.round(minutes * 60), label: text('label') }, 10_000)));
       return 'give time HH:MM or minutes';
+    }
+    if (name === 'close_app') {
+      const app = text('name');
+      if (!app) return 'say which app, or "all"';
+      const all = /^(all|todas?|todo|todas las (apps|aplicaciones))$/i.test(app);
+      if (this.rt) this.rt.musicAt = Date.now();
+      const result = (await this.phones.command(this.rt?.phoneId, 'close', all ? { all: true } : { name: app }, 30_000)) as Raw;
+      return result && !result.error && result.closed ? this.finishAfter(JSON.stringify(result), false) : JSON.stringify(result);
     }
     if (name === 'open_app') {
       const app = text('name');
@@ -2044,6 +2053,12 @@ const LIVE_TOOLS: LiveTool[] = [
     name: 'open_app',
     description: 'Opens an app on the owner\'s phone straight away. Answers whether it opened.',
     parameters: { name: 'The app\'s name as the owner says it: WhatsApp, Gmail, Camera, Spotify…' },
+    required: ['name'],
+  },
+  {
+    name: 'close_app',
+    description: 'Closes an app on the owner\'s phone as a person does: opens the recent apps and swipes its card away ("all" closes them all). Answers whether it really closed.',
+    parameters: { name: 'The app\'s name as the owner says it (YouTube Music, WhatsApp…), or "all".' },
     required: ['name'],
   },
   {
