@@ -9042,3 +9042,231 @@ a.companion-button {
     border-bottom: 1px solid color-mix(in srgb, var(--g) 28%, transparent);
   }
 }
+
+/* ── The agent calling by itself (Care): its line and quick answers, glass over the sky ── */
+.care-call {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 84px);
+  z-index: 6;
+  display: grid;
+  gap: 10px;
+  padding: 16px 14px 14px;
+  border-radius: 26px;
+  background: color-mix(in srgb, var(--glow) 8%, rgba(8, 16, 28, 0.5));
+  border: 1px solid color-mix(in srgb, var(--glow) 40%, transparent);
+  box-shadow: 0 0 44px color-mix(in srgb, var(--glow) 24%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  color: #fff;
+  text-align: center;
+  animation: companion-up 0.25s ease-out, care-glow 2.4s ease-in-out infinite;
+}
+@keyframes care-glow {
+  50% {
+    box-shadow: 0 0 64px color-mix(in srgb, var(--glow) 40%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+}
+.care-call-who {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.care-call-line {
+  margin: 0 0 4px;
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.care-call-answers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.care-call-answers button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+.care-call-answers button span {
+  font-size: 20px;
+}
+.care-call-answers .care-call-talk {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  gap: 8px;
+  min-height: 58px;
+  border-color: color-mix(in srgb, var(--glow) 60%, transparent);
+  background: color-mix(in srgb, var(--glow) 28%, transparent);
+  font-size: 18px;
+}
+.care-call-answers button:only-child {
+  grid-column: 1 / -1;
+}
+@media (orientation: landscape) {
+  .care-call {
+    left: auto;
+    right: 88px;
+    width: 360px;
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+  }
+}
+
+/* ── Care settings (menu → Care) ── */
+.care {
+  display: grid;
+  gap: 14px;
+}
+.care-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 650;
+  font-size: 1.05rem;
+}
+.care-switch input {
+  width: 22px;
+  height: 22px;
+}
+.care-step {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg);
+}
+.care-step:disabled {
+  opacity: 0.5;
+}
+.care-step legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+.care-n {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--lamp);
+  color: var(--bg);
+  font-size: 0.85rem;
+}
+.care-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+.care-slot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.care-slot.on {
+  border-color: var(--lamp);
+}
+.care-slot label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.care-choice,
+.care-styles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.care-choice button,
+.care-styles button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.care-choice.big button {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 2px;
+  justify-items: start;
+  border-radius: 16px;
+  text-align: left;
+}
+.care-choice.big button span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.care-choice button.on,
+.care-styles button.on {
+  border-color: var(--lamp);
+  box-shadow: inset 0 0 0 1px var(--lamp);
+  background: color-mix(in srgb, var(--lamp) 12%, var(--bg-raised));
+}
+.care-note {
+  display: grid;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+.care-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.care-test {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--lamp);
+  color: var(--bg);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.care-h {
+  margin: 4px 0 0;
+  font-size: 1rem;
+}
+.care-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.care-log li {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9rem;
+}

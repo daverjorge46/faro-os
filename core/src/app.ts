@@ -38,6 +38,8 @@ import { DocumentKeys } from './document-keys.ts';
 import { readManagedNotice } from './managed-notice.ts';
 import { Documents, MAX_DOCUMENT_BYTES, cleanCategory, cleanExpires, cleanTitle, mimeFor } from './documents.ts';
 import { phoneLinkLanguage, renderPhoneLinkPage } from './phone-link-page.ts';
+import { CARE_STYLES, Care } from './care.ts';
+import type { CareAnswer } from './care.ts';
 import type { BrainOptions } from './brain.ts';
 
 const CORE_AGENT_FILES = new Set(['SOUL.md', 'IDENTITY.md', 'USER.md', 'AGENTS.md', 'MEMORY.md', 'SKILLS.md', 'TOOLS.md', 'HEARTBEAT.md', 'DREAMS.md', 'BOOTSTRAP.md']);
@@ -1056,6 +1058,24 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return;
     }
     // The conversation the phone's calls talk to: the main one, or a fun mode opened in Faro.
+    // ---- Care calls: the agent calls the owner by itself, at the times they chose ----------
+    if (route === 'GET /api/care') {
+      return sendJson(res, 200, { config: care.config(), log: care.history().slice(-20).reverse(), styles: CARE_STYLES, pending: care.pending() });
+    }
+    if (route === 'PUT /api/care') {
+      const body = await readJson(req).catch(() => ({}));
+      return sendJson(res, 200, { config: care.setConfig(body) });
+    }
+    if (route === 'POST /api/care/test') {
+      return sendJson(res, 200, { ringing: care.call('test') });
+    }
+    if (route === 'POST /api/care/answer') {
+      const body = (await readJson(req).catch(() => ({}))) as { id?: unknown; answer?: unknown };
+      const answers: CareAnswer[] = ['talk', 'auto', 'fine', 'written', 'later'];
+      const answer = answers.find((a) => a === body.answer);
+      if (typeof body.id !== 'string' || !answer) return sendJson(res, 400, { error: 'id and answer (talk, auto, fine, written, later)' });
+      return sendJson(res, 200, { ok: await care.answer(body.id, answer) });
+    }
     if (route === 'POST /api/voice/who') {
       const body = (await readJson(req).catch(() => ({}))) as { name?: unknown; minor?: unknown; note?: unknown };
       const name = typeof body.name === 'string' ? body.name.trim().slice(0, 40) : '';
@@ -1692,6 +1712,25 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   });
   const phoneVoice = new PhoneVoice(config, phones, agentName);
   phoneVoice.liveKey = () => vault.reveal('gemini') ?? null;
+  // Care calls: on the schedule the owner chose, the phone rings with the agent's face.
+  const care = new Care({
+    load: () => store.getMeta('care'),
+    save: (json) => store.setMeta('care', json),
+    loadLog: () => store.getMeta('care_log'),
+    saveLog: (json) => store.setMeta('care_log', json),
+    ring: (card) => {
+      if (!phones.list().length) return false;
+      phones.toAll({ type: 'card', card });
+      return true;
+    },
+    inCall: () => phones.inCall(),
+    write: async (note) => {
+      await phoneVoice.engine('chat.send', { sessionKey: 'main', message: `[care] ${note}`, deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') });
+    },
+    log: (line) => phoneVoice.logCall(line),
+  });
+  phoneVoice.onCare = (action, args) => care.change(action, args);
+  setInterval(() => care.tick(), 30_000).unref();
   // Images and short videos: the engine gets the vault's image keys and an order, cheapest first.
   const syncMedia = async (): Promise<void> => {
     const result = await syncMediaModels((m, p, t) => phoneVoice.engine(m, p, t), { gemini: vault.reveal('gemini'), xai: vault.reveal('xai') }, store.getMeta('media_models_auto'));

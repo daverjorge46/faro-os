@@ -104,6 +104,8 @@ export function fromHistory(raw: unknown): ChatMessage[] {
     const text = item.role === 'user' ? withoutEnvelope(body).replace(CALL_ASK_NOTE, '').replace(/^📞\s*\n+/, '📞 ') : body;
     // A call's transcript, kept so the agent remembers it: what was said is already in the call.
     if (item.role === 'user' && text.startsWith(CALL_TRANSCRIPT)) return;
+    // The agent reaching out in writing (Care, "in writing"): Faro's note, not the owner's words.
+    if (item.role === 'user' && text.startsWith('[care]')) return;
     // A mode's opening instructions: Faro's, not the owner's words.
     if (item.role === 'user' && text.startsWith(MODE_MARK)) return;
     // The engine's summary of the older part of the conversation (kept in the history so the

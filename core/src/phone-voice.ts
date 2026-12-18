@@ -76,7 +76,7 @@ export class PhoneVoice {
   readonly seen = { connected: false, chatEvents: 0, finals: 0, lastFinalAt: 0, lastError: '', lastSpeech: '', realtime: '', turns: [] as Turn[], callLog: [] as string[] };
 
   /** What happened in realtime calls, newest first (what was asked of which tool and when it answered; never what was said). */
-  private logCall(line: string): void {
+  logCall(line: string): void {
     this.seen.callLog.unshift(`${new Date().toISOString().slice(11, 19)} ${line}`.slice(0, 200));
     this.seen.callLog.length = Math.min(this.seen.callLog.length, 60);
   }
@@ -521,6 +521,8 @@ export class PhoneVoice {
   private readonly callOn = new Set<string>();
   /** The Gemini key in the vault, or null (set by the app). */
   liveKey: () => string | null = () => null;
+  /** Care calls changed by voice ("mañana no me llames"): set by the server. */
+  onCare?: (action: string, args: Record<string, string>) => string;
   /** The phone's hands (set by the app): a fast model doing a whole task on the phone. */
   phoneTask: (goal: string) => Promise<{ ok: boolean; summary: string; steps: number }> = () => Promise.reject(new Error("the phone's hands are off"));
   handsOn: () => boolean = () => false;
@@ -1095,6 +1097,7 @@ export class PhoneVoice {
       '- navigate: directions in Google Maps.',
       '- search_memory: something they told you before that is not below.',
       '- show: draws on the owner\'s screen (the Companion: your face, full screen), in its glowing style, for a few seconds: a face (happy, sad, love, dance…), an animal or a thing (cat, dog, dinosaur, whale, car, rocket, cake…), a shape or colour, a letter, number or word, or the weather (thing weather, text "rain 18"). Use it at once whenever they ask to see, show or draw something, also "pon una cara de…", "enséñame un…", "¿qué tiempo hace?" (say the weather and show it), and for each animal or thing as it appears in a story. Faces include yawn, stretch and sneeze ("bosteza", "estírate"). Never search the web or send a task for it.',
+      '- care_calls: you also call the owner yourself at the times they chose (Care in the menu). When they ask you to call less, not tomorrow, at another time, or to stop or start again, change it with care_calls and confirm in a few words.',
       '- clear_screen: when they ask to clear, clean or close what is on the animated screen (a video, a card, a game, a drawing): it all goes at once. Do it, no need to say much.',
       '- screen_background: when they ask for another background on the animated screen: a colour (azul, rosa…), the weather (rain, snow, sun, storm…), a scene (stars, space, ocean, forest, sunset, aurora) or a design (dots, stripes, bubbles, hearts, confetti, waves) with up to three colours of your choice; "auto" goes back to the sky of the hour. When they leave it to you, invent one that fits (e.g. "stars purple pink"). Never say you cannot change it.',
       '- screen_camera: when they ask you to look at them, see where they are or who is there, or to stop looking: turn the animated screen\'s camera on or off. You never see the picture; you are told who is in front (the family added in Faro). Never say you cannot use the camera.',
@@ -1285,6 +1288,12 @@ export class PhoneVoice {
       // Sending waits for the owner's Yes on the phone (up to 30 s).
       const result = (await this.phones.command(this.rt?.phoneId, app, { to, text: message, send: text('send') === 'true' }, 45_000)) as Raw;
       return result?.sent === true ? this.finishAfter(JSON.stringify(result)) : JSON.stringify(result);
+    }
+    if (name === 'care_calls') {
+      if (!this.onCare) return 'care calls are not available here';
+      const result = this.onCare(text('action'), { days: text('days'), part: text('part'), time: text('time') });
+      this.logCall(`care calls: ${text('action')} → ${result}`.slice(0, 160));
+      return result;
     }
     if (name === 'clear_screen') {
       const rt = this.rt;
@@ -1871,6 +1880,17 @@ const LIVE_TOOLS: LiveTool[] = [
     name: 'stop_task',
     description: 'Stops at once everything you are doing for the owner: tasks under way and the phone\'s hands. Use it the moment they say stop, para, déjalo, cancela, ya no, espera.',
     parameters: {},
+  },
+  {
+    name: 'care_calls',
+    description: 'Your own calls to the owner (good morning, check-ins, reminders, ideas, the evening call), at the times set in Care. Change them when they ask: "mañana no me llames" (pause 1), "pausa una semana" (pause 7), "vuelve a llamarme" (resume), "no me llames más" (off), "llámame a las 10 por la mañana" (time morning 10:00), "no me llames por la tarde" (drop afternoon), "llámame menos" (less).',
+    parameters: {
+      action: 'pause, resume, off, time, drop or less',
+      days: 'For pause: how many days (1 to 30).',
+      part: 'For time or drop: morning, midday, afternoon or evening.',
+      time: 'For time: HH:MM, 24-hour.',
+    },
+    required: ['action'],
   },
   {
     name: 'clear_screen',

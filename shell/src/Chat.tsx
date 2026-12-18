@@ -4,6 +4,7 @@ import { useTranslated } from './translate.ts';
 import { Icon } from './Icons.tsx';
 import { useUpdatesAvailable } from './UpdateAll.tsx';
 import { PowerButton } from './Power.tsx';
+import { type CareCall, asCareCall } from './companion-call.tsx';
 import { withoutVoiceTags } from './voice-tags.ts';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react';
@@ -606,6 +607,35 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       await gw.request('chat.send', { sessionKey: key, message: modeOpening(next, voiceLangNow.current.startsWith('en') ? 'en' : 'es', remembered), deliver: false, thinking: 'low', idempotencyKey: crypto.randomUUID() });
     })().catch((error: unknown) => setNotice(errorText(error)));
   };
+  // The agent calling the owner by itself (Care): the animated screen opens with the call on it.
+  const [careCall, setCareCall] = useState<CareCall | null>(null);
+  useEffect(() => {
+    const ring = (raw: unknown) => {
+      const call = asCareCall(raw);
+      if (!call) return;
+      chosenAt.current = 0;
+      setCar(false);
+      setCompanion(true);
+      setCareCall(call);
+    };
+    const onCard = (e: Event) => ring((e as CustomEvent).detail);
+    // Opened (or back on screen) while it rings: the call is still there.
+    const look = () => {
+      if (document.hidden) return;
+      void fetch('/faro/api/care')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((body: { pending?: unknown } | null) => body?.pending && ring(body.pending))
+        .catch(() => undefined);
+    };
+    look();
+    window.addEventListener('faro:card', onCard);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      window.removeEventListener('faro:card', onCard);
+      document.removeEventListener('visibilitychange', look);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Faro Phone ended a call whose task is done: back to the home screen (the car view stays on top if it is on).
   useEffect(() => {
     // Back to the view chosen in Settings → Appearance (the normal chat stays as it is).
@@ -2006,6 +2036,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           onModes={() => setModesOpen(true)}
           modeIcon={mode?.icon}
           lines={chat.messages.slice(-40).map((m) => ({ id: m.id, role: m.role, text: withoutVoiceTags(m.text) }))}
+          incoming={careCall}
+          onIncomingDone={() => setCareCall(null)}
           live={withoutVoiceTags(chat.run?.text ?? '')}
         />
       )}

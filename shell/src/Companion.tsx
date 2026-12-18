@@ -13,6 +13,7 @@ import { LiveFace, type Move } from './companion-face.tsx';
 import { CompanionChat, type CompanionLine } from './companion-chat.tsx';
 import { type Backdrop, backdropSky, parseBackdrop, saveBackdrop, savedBackdrop, screenMarksIn } from './companion-backdrop.ts';
 import { BackdropScene } from './companion-background.tsx';
+import { type CareCall, CareCallScreen } from './companion-call.tsx';
 import { closest, familyFaces, look as lookOnce, startEye, stopEye, whoIs } from './face-family.ts';
 
 interface PhoneApp {
@@ -119,6 +120,8 @@ export function Companion({
   modeIcon,
   lines = [],
   live = '',
+  incoming = null,
+  onIncomingDone = () => undefined,
 }: {
   agent: string;
   call: CarCall;
@@ -138,6 +141,9 @@ export function Companion({
   live?: string;
   /** Opens the behaviour modes (as the chat header's button). */
   onModes?: () => void;
+  /** The agent calling the owner by itself (Care), until answered. */
+  incoming?: CareCall | null;
+  onIncomingDone?: () => void;
   /** The emoji of the mode in use, if any. */
   modeIcon?: string;
 }) {
@@ -640,6 +646,15 @@ export function Companion({
             ? fill(t.carThinking, { agent })
             : '';
 
+  // The agent is calling: it wakes up, glad, and the options make way.
+  useEffect(() => {
+    if (!incoming) return;
+    setAsleep(false);
+    setLastActive(Date.now());
+    setMore(false);
+    feel('happy', 4000, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incoming?.id]);
   // The sheets opened over the animated screen (the modes) take its glow too.
   useEffect(() => {
     document.documentElement.style.setProperty('--comp-glow', glow);
@@ -766,7 +781,20 @@ export function Companion({
           }}
         />
       )}
-      {more && (
+      {incoming && (
+        <CareCallScreen
+          key={incoming.id}
+          call={incoming}
+          agent={agent}
+          onTalk={(ask) => {
+            setAsleep(false);
+            talk(ask);
+          }}
+          onWritten={() => setChatting(true)}
+          onDone={onIncomingDone}
+        />
+      )}
+      {more && !incoming && (
         <div className="companion-sheet">
           {buttons().map((b) => (
             <button

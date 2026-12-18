@@ -311,7 +311,16 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             }
             "card" -> {
                 // A card from the agent's work (the weather, the mail, a list): the Companion shows it.
-                FaroWebActivity.card(msg.optJSONObject("card") ?: return)
+                val card = msg.optJSONObject("card") ?: return
+                if (card.optString("kind") == "call" && !FaroWebActivity.onScreen && !inCall()) {
+                    // The agent calls the owner by itself (Care): Faro comes up with the call on its
+                    // face (the page asks for the ringing call as it opens); with the screen off, a
+                    // notification says so and opens it.
+                    val awake = getSystemService(android.os.PowerManager::class.java)?.isInteractive == true
+                    if (awake) openFaro()
+                    else notifyOwner("done", getString(R.string.care_calling, agentName) + ": " + card.optString("line").take(160))
+                }
+                FaroWebActivity.card(card)
                 return
             }
             "face" -> {

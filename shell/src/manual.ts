@@ -86,6 +86,14 @@ Close it with ✕; otherwise it goes away a while after {agent} stops talking.`,
 - **Music**: *"play some salsa"* plays in YouTube Music; on the animated screen you get big play, pause and next buttons.`,
   },
   {
+    id: 'care',
+    icon: '💗',
+    title: '{agent} calls you',
+    body: `In *Menu → Care*, choose when {agent} calls you by itself (morning, midday, afternoon, evening), how (it rings, or it simply starts talking, like an intercom), and what about (company, health, ideas, learning, fun, your interests).
+
+When it calls, its face comes up with a line and four answers: **Talk**, **Not now, all fine**, **In writing** and **Later**. Quiet hours and a most-per-day keep it from calling too much. You can also say *"don't call me tomorrow"* or *"call me at 10 in the morning"*.`,
+  },
+  {
     id: 'do',
     icon: '✅',
     title: 'What {agent} can do for you',
@@ -213,6 +221,14 @@ Ciérrala con la ✕; si no, se va sola un rato después de que {agent} deje de 
     body: `- **Vídeos**: *"pon un vídeo de perritos"*, *"ábreme YouTube con…"*. {agent} lo busca en YouTube y se reproduce **dentro de la pantalla animada**, en un marco que brilla suave. {agent} dice una frase y deja de escuchar para que el micrófono no oiga el vídeo. Ciérralo con la ✕. Algunos vídeos no se dejan poner fuera de YouTube; entonces el marco se queda vacío.
 - **Aplicaciones**: *"abre WhatsApp"*, *"abre Maps"*. La app se abre normal, con un brillo suave en los bordes y la carita de {agent} abajo. Úsala como siempre. Al volver a Faro, el marco se va.
 - **Música**: *"pon salsa"* suena en YouTube Music; en la pantalla animada tienes botones grandes de reproducir, pausa y siguiente.`,
+  },
+  {
+    id: 'care',
+    icon: '💗',
+    title: '{agent} te llama',
+    body: `En *Menú → Cuidados* eliges cuándo te llama {agent} por su cuenta (mañana, mediodía, tarde, noche), cómo (suena, o empieza a hablar solo, como un interfono) y de qué (compañía, salud, ideas, aprender, diversión, tus intereses).
+
+Cuando llama, sale su cara con una frase y cuatro respuestas: **Hablar**, **Ahora no, todo bien**, **Por escrito** y **Más tarde**. El horario de silencio y el máximo al día evitan que llame de más. También puedes decirle *"mañana no me llames"* o *"llámame a las 10 de la mañana"*.`,
   },
   {
     id: 'do',
