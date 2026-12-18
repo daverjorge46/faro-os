@@ -661,6 +661,7 @@ export class PhoneVoice {
           },
           audio: (pcm) => {
             if (this.rt !== rt) return;
+            rt.modelAt = Date.now();
             if (rt.turn && !rt.turn.firstVoice) rt.turn.firstVoice = Date.now() - rt.turn.at;
             rt.talkingAt = Date.now();
             this.phones.toPhone(phoneId, { type: 'pcm', data: pcm });
@@ -689,6 +690,7 @@ export class PhoneVoice {
           },
           said: (text) => {
             if (this.rt !== rt) return;
+            rt.modelAt = Date.now();
             rt.said += text;
             rt.lastSaidAt = Date.now();
             // The Companion's face follows what the voice says (no tool call, so no delay).
@@ -702,6 +704,8 @@ export class PhoneVoice {
           },
           turnDone: () => {
             if (this.rt !== rt) return;
+            rt.modelAt = Date.now();
+            rt.nudgedAt = 0;
             if (rt.turn && rt.turn.done === 0) rt.turn.done = Date.now() - rt.turn.at;
             // Whatever came while it spoke is told now, after its sentence, never cutting it.
             queueMicrotask(() => this.flushTold(rt));
@@ -744,8 +748,12 @@ export class PhoneVoice {
           },
           tools: (calls) => {
             if (this.rt !== rt) return;
+            rt.modelAt = Date.now();
+            rt.toolsOut = (rt.toolsOut ?? 0) + 1;
             this.phones.toPhone(phoneId, { type: 'state', state: 'working' });
             void Promise.all(calls.map(async (call) => ({ id: call.id, name: call.name, result: await this.runLiveTool(call.name, call.args).catch((e: unknown) => `error: ${e instanceof Error ? e.message : 'failed'}`) }))).then((responses) => {
+              rt.toolsOut = Math.max(0, (rt.toolsOut ?? 1) - 1);
+              rt.modelAt = Date.now();
               if (this.rt === rt) rt.live?.answerTools(responses);
             });
           },
@@ -779,6 +787,33 @@ export class PhoneVoice {
         if (last && Date.now() - last > (this.view === 'chat' ? CHAT_QUIET_MS : QUIET_STANDBY_MS)) this.standbyNow(rt, 'quiet');
       }, 5_000);
       watch.unref();
+      // The owner spoke and nothing comes back: steady sound around them (a TV, a fan) can keep the
+      // voice listening, or its session can hang. First it is told they finished; if it still says
+      // nothing, the voice session is renewed (resumed, so it remembers) and the call goes on.
+      const stall = setInterval(() => {
+        if (this.rt !== rt || rt.hungUp) return clearInterval(stall);
+        if (!rt.ready || !rt.live || rt.mutedForWork || (rt.toolsOut ?? 0) > 0) return;
+        const heardAt = rt.lastHeardAt ?? 0;
+        if (!rt.heard.trim() || (rt.modelAt ?? 0) > heardAt - 400) return;
+        const now = Date.now();
+        if (!rt.nudgedAt && now - heardAt > STALL_NUDGE_MS) {
+          rt.nudgedAt = now;
+          rt.live.endOfSpeech();
+          this.logCall('no answer after the owner spoke: told the voice they finished');
+        } else if (rt.nudgedAt && now - rt.nudgedAt > STALL_RENEW_MS && (rt.modelAt ?? 0) < rt.nudgedAt) {
+          rt.nudgedAt = 0;
+          if ((rt.reopened ?? 0) >= 4) return this.fallBack('the voice stopped answering');
+          const resume = rt.resume;
+          const heard = rt.heard.trim();
+          this.logCall('the voice stopped answering: renewed, the call goes on');
+          void this.closeRealtime(true).then((carry) => {
+            // What they had just said is asked again in the new session, so they need not repeat it.
+            const told = heard ? [...carry, `${SAY_MARK} (they had just said: "${heard.slice(0, 300).replace(/"/g, "'")}", and you had not answered yet) Answer it now.`] : carry;
+            return this.openRealtime(phoneId, lang, key, undefined, (rt.reopened ?? 0) + 1, told, resume);
+          });
+        }
+      }, 1_000);
+      stall.unref();
       rt.timer = setTimeout(() => {
         if (this.rt === rt && !rt.ready) this.fallBack('Gemini Live did not start');
       }, 12_000);
@@ -1725,6 +1760,12 @@ interface Realtime {
   resumed?: boolean;
   /** A safety net: what waits for the voice to finish is told anyway after a while. */
   flushTimer?: NodeJS.Timeout;
+  /** When the voice last answered anything (sound, words, a tool, the end of a turn). */
+  modelAt?: number;
+  /** When it was told the owner had finished talking because no answer came. */
+  nudgedAt?: number;
+  /** Tool calls still running (their wait is not a hang). */
+  toolsOut?: number;
 }
 
 /** The phone records and plays at 24 kHz in a realtime call (Faro Phone's Conversation). */
@@ -1737,6 +1778,10 @@ const QUIET_STANDBY_MS = 45_000;
 const CHAT_QUIET_MS = 3 * 60_000;
 /** After the last thing is done: how long the call keeps listening for more before it steps aside. */
 const LINGER_MS = 40_000;
+/** The owner spoke and the voice says nothing for this long: it is told they finished. */
+const STALL_NUDGE_MS = 2_500;
+/** Still nothing this long after that: the voice session is renewed. */
+const STALL_RENEW_MS = 7_000;
 /** A request from a call that has not been answered in this long is stuck: it is stopped. */
 const TASK_LIMIT_MS = 4 * 60_000;
 

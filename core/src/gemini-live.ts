@@ -121,6 +121,15 @@ export class GeminiLive {
     this.send({ realtimeInput: { text } });
   }
 
+  /**
+   * Tells Google the owner has stopped talking (the microphone keeps going afterwards): when steady
+   * background sound keeps its listening open, this closes the owner's turn so it answers.
+   */
+  endOfSpeech(): void {
+    if (!this.ready) return;
+    this.send({ realtimeInput: { audioStreamEnd: true } });
+  }
+
   answerTools(responses: Array<{ id: string; name: string; result: string }>): void {
     this.send({ toolResponse: { functionResponses: responses.map((r) => ({ id: r.id, name: r.name, response: { result: r.result } })) } });
   }
