@@ -120,6 +120,39 @@ async function configuredModels(request: ConnectRequest, provider?: Provider): P
 }
 
 /**
+ * A sign-in in progress, kept for this tab: when the phone reloads the page while the owner is on
+ * the sign-in site, it picks the same sign-in up again instead of losing it.
+ */
+const LOGIN_KEY = 'faro.connect.login';
+interface SavedLogin {
+  sessionId: string;
+  provider: string;
+  at: number;
+}
+function rememberLogin(login: SavedLogin): void {
+  try {
+    sessionStorage.setItem(LOGIN_KEY, JSON.stringify(login));
+  } catch {
+    /* private mode */
+  }
+}
+function forgetLogin(): void {
+  try {
+    sessionStorage.removeItem(LOGIN_KEY);
+  } catch {
+    /* private mode */
+  }
+}
+function savedLogin(): SavedLogin | null {
+  try {
+    const login = JSON.parse(sessionStorage.getItem(LOGIN_KEY) ?? 'null') as SavedLogin | null;
+    return login && typeof login.sessionId === 'string' && Date.now() - login.at < 20 * 60_000 ? login : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Connects the agent to an AI account inside Faro, without sending the owner
  * to the engine's own settings pages: a ChatGPT account by device code, or an
  * API key for OpenAI, Anthropic (Claude) or Google (Gemini). Then the owner
@@ -147,13 +180,18 @@ export function ConnectAI({
   const session = useRef<string | null>(null);
   const alive = useRef(true);
 
+  // Only leaving this screen for good cancels a sign-in in progress (never a redraw, a new
+  // connection or the page coming back from the sign-in site).
+  const requestNow = useRef(request);
+  requestNow.current = request;
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
-      if (session.current) void request('wizard.cancel', { sessionId: session.current }).catch(() => undefined);
+      if (session.current) void requestNow.current('wizard.cancel', { sessionId: session.current }).catch(() => undefined);
+      forgetLogin();
     };
-  }, [request]);
+  }, []);
 
   const provider = useRef<Provider | undefined>(undefined);
   const [codeCopied, setCodeCopied] = useState(false);
@@ -219,6 +257,7 @@ export function ConnectAI({
           if (result.error && !result.done) setError(result.error);
           if (result.done) {
             session.current = null;
+            forgetLogin();
             setStep(null);
             if (result.status === 'done') {
               await chooseModel();
@@ -239,6 +278,7 @@ export function ConnectAI({
       } catch (e) {
         if (!alive.current) return;
         session.current = null;
+        forgetLogin();
         setStep(null);
         setError(e instanceof Error ? e.message : t.connectFailed);
         setView({ kind: 'pick' });
@@ -249,6 +289,17 @@ export function ConnectAI({
     [request, chooseModel],
   );
 
+  // The page came back after the phone reloaded it mid sign-in: go on with the same sign-in.
+  useEffect(() => {
+    const saved = savedLogin();
+    if (!saved || session.current) return;
+    provider.current = saved.provider as Provider;
+    session.current = saved.sessionId;
+    setView({ kind: 'login' });
+    void advance();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const startLogin = async (authChoice: string, account: Provider) => {
     setCodeCopied(false);
     setError('');
@@ -256,12 +307,14 @@ export function ConnectAI({
     provider.current = account;
     const sessionId = newSessionId();
     session.current = sessionId;
+    rememberLogin({ sessionId, provider: account, at: Date.now() });
     setView({ kind: 'login' });
     setStep(null);
     try {
       await request('models.authLogin', { sessionId, authChoice, agentId });
     } catch (e) {
       session.current = null;
+      forgetLogin();
       setBusy(false);
       setError(e instanceof Error ? e.message : t.connectFailed);
       setView({ kind: 'pick' });
@@ -273,6 +326,7 @@ export function ConnectAI({
   const cancelLogin = () => {
     const sessionId = session.current;
     session.current = null;
+    forgetLogin();
     if (sessionId) void request('wizard.cancel', { sessionId }).catch(() => undefined);
     setStep(null);
     setBusy(false);

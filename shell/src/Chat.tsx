@@ -403,6 +403,12 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     setTab(next);
   };
   const openBrowser = useCallback(() => setTab('desktop'), []);
+  // One steady function for the screens that talk to the engine (Setup, the agent's profile): a new
+  // one each render made the AI sign-in cancel itself whenever this screen redrew.
+  const engineRequest = useCallback(
+    <T,>(method: string, params?: unknown, timeoutMs?: number) => gateway.current!.request<T>(method, params, timeoutMs),
+    [],
+  );
   // Links inside answers that point into Faro itself ("#plans=tasks"): open that place, stay here.
   const [plansTab, setPlansTab] = useState<PlansTab | undefined>(undefined);
   const [docsOpen, setDocsOpen] = useState(false);
@@ -1571,7 +1577,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           state={state}
           agentId={/^agent:([^:]+):/.exec(sessionKey.current)?.[1] ?? 'main'}
           avatar={avatar}
-          request={(method, params, timeoutMs) => gateway.current!.request(method, params, timeoutMs)}
+          request={engineRequest}
           onAvatar={(next) => setAvatar(next)}
           onDone={(next, firstMessage) => {
             onStateChange(next);
@@ -1588,7 +1594,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           models={models}
           onModelsChanged={loadModels}
           startConnecting={askedAi}
-          request={(method, params, timeoutMs) => gateway.current!.request(method, params, timeoutMs)}
+          request={engineRequest}
           onClose={() => setProfile(false)}
           onChanged={(next) => {
             if (next.avatar !== undefined) setAvatar(next.avatar.startsWith('/') || next.avatar.startsWith('data:image/') ? next.avatar : '');
