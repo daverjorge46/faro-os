@@ -27,7 +27,7 @@ const SCENE_WORDS: Record<string, string> = {
   luciernagas: 'fireflies', 'luciérnagas': 'fireflies', aurora: 'aurora', burbujas: 'bubbles', bubble: 'bubbles', corazones: 'hearts', heart: 'hearts',
   confeti: 'confetti', fiesta: 'confetti', party: 'confetti', hojas: 'leaves', otoño: 'leaves', autumn: 'leaves', olas: 'waves', mar: 'ocean', sea: 'ocean',
   oceano: 'ocean', 'océano': 'ocean', puntos: 'dots', rayas: 'stripes', atardecer: 'sunset', puesta: 'sunset', bosque: 'forest', selva: 'forest',
-  ciudad: 'city', edificios: 'city', edificio: 'city', rascacielos: 'city', skyline: 'city', buildings: 'city', building: 'city',
+  nocturna: 'stars', nocturno: 'stars', ciudad: 'city', edificios: 'city', edificio: 'city', rascacielos: 'city', skyline: 'city', buildings: 'city', building: 'city',
   luna: 'moon', 'montañas': 'mountains', 'montaña': 'mountains', mountain: 'mountains', sierra: 'mountains', desierto: 'desert', dunas: 'desert', cactus: 'desert',
   playa: 'beach', palmera: 'beach', palmeras: 'beach', arcoiris: 'rainbow', 'arcoíris': 'rainbow', fuegos: 'fireworks', artificiales: 'fireworks', firework: 'fireworks',
   globos: 'balloons', balloon: 'balloons', fugaces: 'meteors', meteoros: 'meteors', meteor: 'meteors', cometa: 'meteors', cometas: 'meteors',
@@ -124,4 +124,18 @@ export const SCREEN_MARK = /\[\[\s*screen\s+([^\]]{1,80})\]\]/giu;
 /** What the screen marks of an answer ask, in order ("clear", or "background <spec>"). */
 export function screenMarksIn(text: string): string[] {
   return [...text.matchAll(SCREEN_MARK)].map((m) => (m[1] ?? '').trim()).filter(Boolean);
+}
+
+/**
+ * The owner plainly asks for a background in what they type ("pon de fondo una ciudad de noche",
+ * "change the background to a beach"): what to draw, so the screen changes at once whatever the
+ * agent then answers. Null when it is not such a request (or is about music or apps in the background).
+ */
+export function backdropAskedIn(text: string): Backdrop | 'auto' | null {
+  const said = text.toLowerCase().normalize('NFC');
+  if (said.length > 220 || !/(^|[^\p{L}])(fondo|background|wallpaper)([^\p{L}]|$)/u.test(said)) return null;
+  if (/m[uú]sica|music|ruido|noise|segundo plano|app/u.test(said)) return null;
+  if (!/(^|[^\p{L}])(pon|ponme|pone|poner|cambia|cambiar|c[aá]mbiame|quiero|quisiera|puedes|podr[ií]as|haz|hazme|dibuja|dib[uú]jame|usa|vuelve|quita|change|set|put|make|draw|use|give|can you|could you|i want|show)([^\p{L}]|$)/u.test(said)) return null;
+  const words = said.replace(/(^|[^\p{L}])(fondo|background|wallpaper|pantalla|animada|screen)(?=[^\p{L}]|$)/gu, ' ');
+  return parseBackdrop(words.replace(/[^\p{L}\p{N}\p{Extended_Pictographic}\u200D\uFE0F#\s]/gu, ' '));
 }

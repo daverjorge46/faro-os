@@ -1,4 +1,5 @@
 import { Companion } from './Companion.tsx';
+import { backdropAskedIn, saveBackdrop } from './companion-backdrop.ts';
 import { aiLimit, providerOf } from './ai-limit.ts';
 import { useTranslated } from './translate.ts';
 import { Icon } from './Icons.tsx';
@@ -993,6 +994,13 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     const message = text.trim();
     const gw = gateway.current;
     if (!message || !gw) return;
+    // "Pon de fondo una ciudad de noche": the animated screen's background changes at once, drawn
+    // by Faro itself, whatever the agent then answers (its own [[screen background …]] still counts).
+    const backdropAsked = backdropAskedIn(message);
+    if (backdropAsked) {
+      saveBackdrop(backdropAsked === 'auto' ? null : backdropAsked);
+      window.dispatchEvent(new CustomEvent('faro:backdrop'));
+    }
     const id = `s${crypto.randomUUID()}`;
     pinned.current = true;
     setChat((current) => withSent(current, id, message, Date.now()));

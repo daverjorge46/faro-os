@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseBackdrop, screenMarksIn } from '../src/companion-backdrop.ts';
+import { backdropAskedIn, parseBackdrop, screenMarksIn } from '../src/companion-backdrop.ts';
 import { type FamilyFace, whoIs } from '../src/face-family.ts';
 
 test('backgrounds: colours, scenes and designs in English or Spanish, and auto', () => {
@@ -32,4 +32,16 @@ test('family faces: only clearly one person, never between two alike', () => {
   // Halfway between the two: nobody, rather than the wrong one.
   const between = base.map((v, i) => (v + other[i]!) / 2);
   assert.equal(whoIs(between, [ana, leo]), null);
+});
+
+test('a background asked for in what the owner types is drawn at once', () => {
+  const scene = (text: string) => { const b = backdropAskedIn(text); return b && b !== 'auto' ? b.scene : b; };
+  assert.equal(scene('Norti, puedes cambiar el background y poner algo mas como una ciudad de fondo?'), 'city');
+  assert.equal(scene('Puedes cambiar el background y poner algo como ciudad nocturna?'), 'city stars');
+  assert.equal(scene('pon de fondo una playa al atardecer con pájaros'), 'beach sunset birds');
+  assert.equal(scene('change the background to mountains with a moon'), 'mountains moon');
+  assert.equal(scene('vuelve al fondo normal'), 'auto');
+  assert.equal(scene('pon música de fondo'), null);
+  assert.equal(scene('¿de qué color es el fondo del mar?'), null);
+  assert.equal(scene('pon una ciudad'), null);
 });

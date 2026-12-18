@@ -283,6 +283,12 @@ export function Companion({
       saveBackdrop(chosen);
     }
   };
+  // The background was changed from what the owner typed (Chat does it at once).
+  useEffect(() => {
+    const onBackdrop = () => setBackdrop(savedBackdrop());
+    window.addEventListener('faro:backdrop', onBackdrop);
+    return () => window.removeEventListener('faro:backdrop', onBackdrop);
+  }, []);
   useEffect(() => {
     const onCard = (e: Event) => {
       const raw = (e as CustomEvent).detail as { kind?: unknown; do?: unknown } | undefined;
