@@ -1648,7 +1648,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           <Icon name="sparkles" size={21} />
           {mode && <span className="chat-dot mode-on" />}
         </button>
-        <PowerButton agent={agent} variant="head" />
+        <PowerButton agent={agent} />
         {/* One view button: the animated screen, or the car view when that is the start view. */}
         {(() => {
           const toCar = currentPrefs().startView === 'car';

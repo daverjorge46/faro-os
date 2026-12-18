@@ -1157,7 +1157,7 @@ export class PhoneVoice {
 
   /**
    * What the owner asked is done: the model says one short line and the call ends by itself, the
-   * bubbles close and the phone goes back to Faro's simple view (or stays in the app opened for
+   * bubbles close and the phone goes back to Faro's animated screen (or stays in the app opened for
    * them). Not while other requests are still under way: the call ends after the last one.
    */
   private finishAfter(result: string, home = true, answer = false): string {
@@ -1849,7 +1849,7 @@ interface Realtime {
   linger?: NodeJS.Timeout;
   /** The call ends by stepping aside (music, background voices, quiet): the wake phrase stays on longer. */
   standby?: boolean;
-  /** After hanging up, the phone goes back to Faro's simple view (false when an app was opened for them). */
+  /** After hanging up, the phone goes back to Faro's animated screen (false when an app was opened for them). */
   goHome?: boolean;
   hungUp?: boolean;
   /** When music was last started or controlled in this call: one actor plays it, once. */

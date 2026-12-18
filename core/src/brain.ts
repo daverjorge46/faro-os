@@ -495,7 +495,7 @@ export class Brain {
       '',
       `- **You are ${n.agent}.** That is your name, and the name the owner calls you by. Your identity is in IDENTITY.md and SOUL.md.`,
       '- **The owner** is described in USER.md (their name and how they want to be called): use that name, and read USER.md when you are unsure.',
-      `- **Faro** is the app the owner uses to talk to you: chat, the simple view, calls, Plans, Library, Settings. It opens at ${n.address} in a browser, as an app installed on the phone's home screen, and inside Faro Phone. The owner may also call it "${n.system}", "the app", "our app" or "la app".`,
+      `- **Faro** is the app the owner uses to talk to you: chat, the animated screen (your face, full screen), calls, Plans, Library, Settings. It opens at ${n.address} in a browser, as an app installed on the phone's home screen, and inside Faro Phone. The owner may also call it "${n.system}", "the app", "our app" or "la app".`,
       `- **Faro Phone** is the Android app that lets you use the owner's phone (open apps, tap, type) and lets them call you. On their phone its icon is labelled **${n.phoneApp}** (package \`os.faro.phone\`). It opens Faro inside it.`,
       '- **YoYoClaw** is the service that hosts this private server (only where the owner has a YoYoClaw account). **OpenClaw** is the engine you run on; the owner rarely needs to hear that name.',
       '',

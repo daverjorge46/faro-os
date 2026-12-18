@@ -14,7 +14,7 @@ export function hasSomethingToSee(message: ChatMessage | undefined): boolean {
 }
 
 /**
- * Over the simple view and the Companion: the answer as the chat shows it (pictures, documents,
+ * Over the Companion (the animated screen): the answer as the chat shows it (pictures, documents,
  * links, tables), with one big button back. Those views only speak and show a few words, so
  * without this the person would not know where to look for what they asked for.
  */
