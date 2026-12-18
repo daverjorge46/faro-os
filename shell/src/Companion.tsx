@@ -64,6 +64,7 @@ const FACES: Record<string, Face> = {
   shy: { move: 'lean', glow: '#ff9ec7' },
   silly: { move: 'sway', glow: '#ffd36e' },
   calm: { move: 'float', glow: '#8fe3d0' },
+  purr: { move: 'sway', glow: '#ffc48a' },
   yawn: { move: 'still', glow: '#8fa6d9' },
   stretch: { move: 'still', glow: '#7fd3ff' },
   sneeze: { move: 'still', glow: '#b9e3ff' },
@@ -589,7 +590,27 @@ export function Companion({
   }, [lookAtMe, app, recognising]);
 
   // Touching the face: stroking it makes it glad; holding it in a call turns the microphone off or on.
-  const touchState = useRef({ x: 0, y: 0, moved: 0, at: 0, held: false, timer: 0 });
+  // A stroke is answered differently each time (never the same face twice running), and it grows
+  // while the stroking goes on: a slow, long stroke makes it purr and then melt; a quick rub
+  // tickles it and then makes it silly.
+  const touchState = useRef({ x: 0, y: 0, moved: 0, at: 0, held: false, timer: 0, pet: 0, last: '' });
+  const petted = (st: { moved: number; at: number; pet: number; last: string }) => {
+    const quick = st.moved / Math.max(1, Date.now() - st.at) > 1.1;
+    if (st.pet === 0) {
+      const faces = ['love', 'hug', 'shy', 'wink', 'happy', 'calm', 'silly', 'proud'].filter((f) => f !== st.last);
+      const face = faces[Math.floor(Math.random() * faces.length)] ?? 'love';
+      st.last = face;
+      navigator.vibrate?.(15);
+      feel(face, 2600);
+    } else if (st.pet === 1) {
+      navigator.vibrate?.(quick ? [10, 30, 10, 30, 10] : 25);
+      feel(quick ? 'tickle' : 'purr', 3200);
+    } else {
+      navigator.vibrate?.(quick ? [15, 25, 15] : [30, 60, 30]);
+      feel(quick ? 'silly' : 'love', 3600);
+    }
+    st.pet += 1;
+  };
   const faceTouch = {
     onPointerDown: (e: React.PointerEvent) => {
       const st = touchState.current;
@@ -598,6 +619,7 @@ export function Companion({
       st.moved = 0;
       st.at = Date.now();
       st.held = false;
+      st.pet = 0;
       window.clearTimeout(st.timer);
       st.timer = window.setTimeout(() => {
         if (touchState.current.moved < 20 && call !== 'off') {
@@ -617,9 +639,8 @@ export function Companion({
       if (st.moved > 90 && !st.held) {
         st.held = true;
         window.clearTimeout(st.timer);
-        navigator.vibrate?.(15);
-        feel('love', 2600);
-      }
+        petted(st);
+      } else if ((st.pet === 1 && st.moved > 700) || (st.pet === 2 && st.moved > 1700)) petted(st);
     },
     onPointerUp: () => {
       window.clearTimeout(touchState.current.timer);

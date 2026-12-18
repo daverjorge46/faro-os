@@ -84,6 +84,8 @@ export const POSES: Record<string, { pose: Pose; extras: Extra[] }> = {
   shy: P({ lidBot: 0.4, gazeX: -0.06, gazeY: 0.06, mouthCurve: 0.4, mouthW: 0.08, browOn: 0.8, browAngle: -0.5 }, ['blush']),
   silly: P({ asym: 0.75, wink: 0.3, mouthOpen: 0.22, mouthCurve: 0.7, mouthW: 0.16, browOn: 1, browAsym: 0.08, browAngle: -0.2 }, ['tongue']),
   calm: P({ arc: 1, eyeW: 0.18, mouthCurve: 0.5, mouthW: 0.12, browOn: 0.4, browY: -0.01 }),
+  // Being stroked slowly: eyes closed in a smile, a small content mouth, rosy cheeks.
+  purr: P({ arc: 1, eyeW: 0.19, mouthCurve: 0.75, mouthW: 0.09, browOn: 0.5, browY: 0.005, browAngle: -0.25 }, ['blush']),
   // Asked for: the gesture plays (a yawn, a stretch, a sneeze) on a resting face.
   yawn: P({}),
   stretch: P({}),
