@@ -604,11 +604,11 @@ export class PhoneVoice {
     })();
   }
 
-  private async openRealtime(phoneId: string, lang: string, key: string, ask?: string, reopened = 0, carry: string[] = [], resume?: string): Promise<void> {
+  private async openRealtime(phoneId: string, lang: string, key: string, ask?: string, reopened = 0, carry: string[] = [], resume?: string, replayed?: string): Promise<void> {
     if (this.rt) await this.closeRealtime();
     const told = carry.filter((line) => line.startsWith('['));
     const transcript = carry.filter((line) => !line.startsWith('['));
-    const rt: Realtime = { phoneId, live: null, ready: false, streaming: false, timer: undefined, turn: null, heard: '', said: '', transcript, ask, sessionKey: this.sessionKey, reopened, lang, pending: told, resumed: !!resume };
+    const rt: Realtime = { phoneId, live: null, ready: false, streaming: false, timer: undefined, turn: null, heard: '', said: '', transcript, ask, sessionKey: this.sessionKey, reopened, lang, pending: told, resumed: !!resume, replayed };
     this.rt = rt;
     try {
       const [model, instructions] = await Promise.all([pickLiveModel(key), this.liveInstructions(lang)]);
@@ -723,6 +723,7 @@ export class PhoneVoice {
             rt.heard = '';
             rt.said = '';
             if (heard) rt.lastHeardAt = Date.now();
+            if (said) rt.replayed = undefined;
             if (rt.endAfterTurn && said) this.hangUp(rt);
             else if (rt.lingerAfterTurn && said) {
               // The last line is said: a few seconds to add something, then the call steps aside.
@@ -752,6 +753,8 @@ export class PhoneVoice {
             if (this.rt !== rt) return;
             rt.modelAt = Date.now();
             rt.toolsOut = (rt.toolsOut ?? 0) + 1;
+            rt.toolsAt = Date.now();
+            rt.replayed = undefined;
             this.phones.toPhone(phoneId, { type: 'state', state: 'working' });
             void Promise.all(calls.map(async (call) => ({ id: call.id, name: call.name, result: await this.runLiveTool(call.name, call.args).catch((e: unknown) => `error: ${e instanceof Error ? e.message : 'failed'}`) }))).then((responses) => {
               rt.toolsOut = Math.max(0, (rt.toolsOut ?? 1) - 1);
@@ -765,8 +768,18 @@ export class PhoneVoice {
             if (/time limit|inactivity|1011|1007|not supported|unavailable/i.test(reason) && rt.ready && this.phones.inCall() && (rt.reopened ?? 0) < 3) {
               const reopened = (rt.reopened ?? 0) + 1;
               const resume = rt.resume;
-              this.logCall(`voice session renewed (${reason.slice(0, 40)})${resume ? ', resumed' : ''}, the call goes on`);
-              void this.closeRealtime(true).then((carry) => this.openRealtime(phoneId, lang, key, undefined, reopened, carry, resume));
+              // What the owner had just said and got no answer to (the session broke while the voice
+              // was thinking, often while asking for a tool): it is not lost. The new session is
+              // asked it again; if that one breaks on it too, it goes straight to the agent.
+              const heard = rt.heard.trim();
+              const unanswered = heard && (rt.toolsAt ?? 0) < (rt.turn?.at ?? 0) ? heard : '';
+              const again = !unanswered && rt.replayed ? rt.replayed : '';
+              this.logCall(`voice session renewed (${reason.slice(0, 40)})${resume ? ', resumed' : ''}, the call goes on${unanswered ? '; what they said is asked again' : again ? '; what they said goes to the agent' : ''}`);
+              void this.closeRealtime(true).then(async (carry) => {
+                if (unanswered) return this.openRealtime(phoneId, lang, key, undefined, reopened, [...carry, this.askedAgain(unanswered)], resume, unanswered);
+                if (again) return this.openRealtime(phoneId, lang, key, undefined, reopened, [...carry, await this.passedOn(again)], resume);
+                return this.openRealtime(phoneId, lang, key, undefined, reopened, carry, resume);
+              });
               return;
             }
             // A resumed session that would not start (its handle expired): once more, fresh.
@@ -784,7 +797,7 @@ export class PhoneVoice {
       // Nobody has talked for a while and nothing is under way: the call says so and waits for the wake phrase.
       const watch = setInterval(() => {
         if (this.rt !== rt || rt.hungUp) return clearInterval(watch);
-        if (!rt.ready || rt.ringing || rt.endAfterTurn || rt.mutedForWork || this.tasks.length > 0) return;
+        if (!rt.ready || rt.ringing || rt.endAfterTurn || rt.mutedForWork || this.tasks.length > 0 || rt.replayed) return;
         const last = Math.max(rt.lastHeardAt ?? 0, rt.lastSaidAt ?? 0, rt.openedAt ?? 0);
         if (last && Date.now() - last > (this.view === 'chat' ? CHAT_QUIET_MS : QUIET_STANDBY_MS)) this.standbyNow(rt, 'quiet');
       }, 5_000);
@@ -794,6 +807,14 @@ export class PhoneVoice {
       // nothing, the voice session is renewed (resumed, so it remembers) and the call goes on.
       const stall = setInterval(() => {
         if (this.rt !== rt || rt.hungUp) return clearInterval(stall);
+        // Asked again in a new session and still nothing (no voice, no tool): it goes to the agent.
+        if (rt.replayed && rt.ready && !rt.talkingAt && !rt.toolsAt && rt.openedAt && Date.now() - rt.openedAt > REPLAY_WAIT_MS) {
+          const asked = rt.replayed;
+          rt.replayed = undefined;
+          this.logCall('asked again and still no answer: what they said goes to the agent');
+          void this.passedOn(asked).then((note) => this.tell(rt, note));
+          return;
+        }
         const step = this.stallStep(rt, Date.now());
         if (step === 'nudge') {
           rt.live?.endOfSpeech();
@@ -805,8 +826,8 @@ export class PhoneVoice {
           this.logCall('the voice stopped answering: renewed, the call goes on');
           void this.closeRealtime(true).then((carry) => {
             // What they had just said is asked again in the new session, so they need not repeat it.
-            const told = heard ? [...carry, `${SAY_MARK} (they had just said: "${heard.slice(0, 300).replace(/"/g, "'")}", and you had not answered yet) Answer it now.`] : carry;
-            return this.openRealtime(phoneId, lang, key, undefined, (rt.reopened ?? 0) + 1, told, resume);
+            const told = heard ? [...carry, this.askedAgain(heard)] : carry;
+            return this.openRealtime(phoneId, lang, key, undefined, (rt.reopened ?? 0) + 1, told, resume, heard || undefined);
           });
         }
       }, 1_000);
@@ -821,6 +842,17 @@ export class PhoneVoice {
       this.logCall(`realtime voice not available, the server's own voice: ${this.seen.realtime}`.slice(0, 200));
       if (ask) await this.ask(ask).catch(() => undefined);
     }
+  }
+
+  /** What the owner said and got no answer to, asked again of a new voice session. */
+  private askedAgain(heard: string): string {
+    return `${SAY_MARK} (they had just said: "${heard.slice(0, 300).replace(/"/g, "'")}", and you had not answered yet) Answer it now: if it needs a tool, call it.`;
+  }
+
+  /** What the voice could not answer twice goes to the agent itself; the voice is told what to say meanwhile. */
+  private async passedOn(heard: string): Promise<string> {
+    const note = await this.consult(heard.slice(0, 600)).catch(() => 'It could not be passed on: ask them to say it again.');
+    return `${SAY_MARK} (they had said: "${heard.slice(0, 300).replace(/"/g, "'")}". It was passed to do_task for you: do not call do_task for it again.) ${note}`;
   }
 
   /**
@@ -1835,6 +1867,10 @@ interface Realtime {
   resume?: string;
   /** This session was opened with a handle (resumed): nothing to recap. */
   resumed?: boolean;
+  /** What the owner said that the session before this one never answered, asked again here; cleared once it answers or asks for a tool. */
+  replayed?: string;
+  /** When the voice last asked for a tool. */
+  toolsAt?: number;
   /** A safety net: what waits for the voice to finish is told anyway after a while. */
   flushTimer?: NodeJS.Timeout;
   /** When the voice last answered anything (sound, words, a tool, the end of a turn). */
@@ -1856,6 +1892,8 @@ const CHAT_QUIET_MS = 3 * 60_000;
 /** After the last thing is done: how long the call keeps listening for more before it steps aside. */
 const LINGER_MS = 40_000;
 /** The owner spoke and the voice says nothing for this long: it is told they finished. */
+/** How long a new voice session gets to answer what it was asked again, before the agent takes it. */
+const REPLAY_WAIT_MS = 9_000;
 const STALL_NUDGE_MS = 2_500;
 /** Still nothing this long after that: the voice session is renewed. */
 const STALL_RENEW_MS = 7_000;
