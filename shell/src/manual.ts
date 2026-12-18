@@ -116,7 +116,6 @@ Close it with ✕; otherwise it goes away a while after {agent} stops talking.`,
     body: `Choose the view in *Settings → Faro opens in*, or with the view button in the chat:
 
 - **Animated** (Companion): the face, mostly by voice. The phone's default.
-- **Simple**: big buttons and big text.
 - **Car**: large and calm, for the car screen or a tablet.
 - **Normal**: the full chat with every section.`,
   },
@@ -246,7 +245,6 @@ Ciérrala con la ✕; si no, se va sola un rato después de que {agent} deje de 
     body: `Elige la vista en *Ajustes → Faro se abre en*, o con el botón de vista del chat:
 
 - **Animada**: la cara, sobre todo con la voz. La del teléfono por defecto.
-- **Sencilla**: botones y letras grandes.
 - **Coche**: grande y tranquila, para la pantalla del coche o una tablet.
 - **Normal**: el chat completo con todas las secciones.`,
   },

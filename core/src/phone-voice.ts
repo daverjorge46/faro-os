@@ -792,16 +792,11 @@ export class PhoneVoice {
       // nothing, the voice session is renewed (resumed, so it remembers) and the call goes on.
       const stall = setInterval(() => {
         if (this.rt !== rt || rt.hungUp) return clearInterval(stall);
-        if (!rt.ready || !rt.live || rt.mutedForWork || (rt.toolsOut ?? 0) > 0) return;
-        const heardAt = rt.lastHeardAt ?? 0;
-        if (!rt.heard.trim() || (rt.modelAt ?? 0) > heardAt - 400) return;
-        const now = Date.now();
-        if (!rt.nudgedAt && now - heardAt > STALL_NUDGE_MS) {
-          rt.nudgedAt = now;
-          rt.live.endOfSpeech();
+        const step = this.stallStep(rt, Date.now());
+        if (step === 'nudge') {
+          rt.live?.endOfSpeech();
           this.logCall('no answer after the owner spoke: told the voice they finished');
-        } else if (rt.nudgedAt && now - rt.nudgedAt > STALL_RENEW_MS && (rt.modelAt ?? 0) < rt.nudgedAt) {
-          rt.nudgedAt = 0;
+        } else if (step === 'renew') {
           if ((rt.reopened ?? 0) >= 4) return this.fallBack('the voice stopped answering');
           const resume = rt.resume;
           const heard = rt.heard.trim();
@@ -834,7 +829,9 @@ export class PhoneVoice {
   private tell(rt: Realtime | null, message: string, optional = false): void {
     if (!rt?.live || this.rt !== rt) return;
     const speaking = rt.talkingAt !== undefined && Date.now() - rt.talkingAt < 15_000;
-    if (!speaking) return rt.live.sendText(message);
+    // Nor in the middle of the owner's sentence: a note sent then mixes into their turn and the
+    // voice can lose it (and answer nothing). It waits for the end of that turn.
+    if (!speaking && !this.ownerTalking(rt)) return rt.live.sendText(message);
     if (optional) return;
     (rt.pending ??= []).push(message);
     // If the end of its sentence never comes (a lost event), it is told anyway.
@@ -843,10 +840,41 @@ export class PhoneVoice {
     rt.flushTimer.unref();
   }
 
+  /**
+   * The owner spoke and nothing comes back: 'nudge' (tell the voice they finished), then 'renew'
+   * (a new voice session) if it still says nothing; '' while all is well.
+   */
+  stallStep(rt: Realtime, now: number): '' | 'nudge' | 'renew' {
+    if (!rt.ready || !rt.live || rt.mutedForWork || (rt.toolsOut ?? 0) > 0) return '';
+    const heardAt = rt.lastHeardAt ?? 0;
+    if (!rt.heard.trim() || (rt.modelAt ?? 0) > heardAt - 400) return '';
+    if (!rt.nudgedAt) {
+      if (now - heardAt <= STALL_NUDGE_MS) return '';
+      rt.nudgedAt = now;
+      return 'nudge';
+    }
+    if (now - rt.nudgedAt > STALL_RENEW_MS && (rt.modelAt ?? 0) < rt.nudgedAt) {
+      rt.nudgedAt = 0;
+      return 'renew';
+    }
+    return '';
+  }
+
+  /** The owner is saying something right now (words heard, their turn not over yet). */
+  private ownerTalking(rt: Realtime): boolean {
+    return !!rt.heard.trim() && Date.now() - (rt.lastHeardAt ?? 0) < 4_000;
+  }
+
   private flushTold(rt: Realtime): void {
     rt.talkingAt = undefined;
     clearTimeout(rt.flushTimer);
     if (this.rt !== rt || rt.hungUp || !rt.pending?.length) return;
+    // Still mid-sentence: a little later (the end of their turn flushes it anyway).
+    if (this.ownerTalking(rt)) {
+      rt.flushTimer = setTimeout(() => this.flushTold(rt), 1_500);
+      rt.flushTimer.unref();
+      return;
+    }
     const next = rt.pending.splice(0);
     rt.live?.sendText(next.join('\n\n'));
   }
@@ -1636,11 +1664,11 @@ export class PhoneVoice {
     this.who = name ? { name, minor, note, at: Date.now() } : null;
     const rt = this.rt;
     if (!rt?.live || !rt.ready) return;
+    // Told like any note: after the voice's sentence and after the owner's, never in the middle.
     if (name && (before?.name !== name || before.minor !== minor)) {
-      rt.live.sendText(`${WHO_MARK} ${name} is in front of the phone now${minor ? ', a child: talk to them simply and warmly, and only do what is fine for a child (games, stories, showing things, music, questions); never the owner\'s mail, messages, calendar, apps, purchases or private things' : ''}.${note ? ` How to be with ${name}: ${note}` : ''} Greet ${name} by name in a few words if you have not yet.`);
-    } else if (!name && before) {
-      rt.live.sendText(`${WHO_MARK} ${before.name} is no longer in front of the phone. Say nothing about it.`);
+      this.tell(rt, `${WHO_MARK} ${name} is in front of the phone now${minor ? ', a child: talk to them simply and warmly, and only do what is fine for a child (games, stories, showing things, music, questions); never the owner\'s mail, messages, calendar, apps, purchases or private things' : ''}.${note ? ` How to be with ${name}: ${note}` : ''} Greet ${name} by name in a few words if you have not yet.`);
     }
+    // Someone stepping away is not told: a note asks the voice for a turn, and it had nothing to say.
   }
 
   /** Something touched on the animated screen (a game's card): the call's voice hears it. */

@@ -17,7 +17,6 @@ import { AgentSheet } from './AgentSheet.tsx';
 import { LiveBrowser } from './LiveBrowser.tsx';
 import { Orb } from './Orb.tsx';
 import { CarMode, type CarCall } from './CarMode.tsx';
-import { SimpleMode } from './SimpleMode.tsx';
 import { ModePicker } from './ModePicker.tsx';
 import { modeById, modeMemoryPath, modeOfSession, modeOpening, modeSession } from './modes.ts';
 import { AgentProfile } from './AgentProfile.tsx';
@@ -518,20 +517,12 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       return false;
     }
   });
-  // The simple view (big buttons, for people who see or move with difficulty): Faro opens in it when
-  // Settings → Appearance says so on this device, or with ?simple=1; leaving it lasts for this visit.
-  const [simple, setSimple] = useState(() => {
-    try {
-      // Faro Phone opens ?simple=1 after a call: there the chosen start view decides, not the link.
-      return (new URLSearchParams(location.search).get('simple') === '1' && !('FaroPhone' in window)) || currentPrefs().startView === 'simple' || localStorage.getItem('faro.simple') === '1';
-    } catch {
-      return false;
-    }
-  });
-  // The Companion (the agent's animated face, full screen): opened from the simple view, or Faro opens in it.
+  // The Companion (the agent's animated face, full screen): Faro's home screen. ?simple=1 (the old
+  // simple view's link, still used by Faro Phone's widget and after a call) opens it too.
   const [companion, setCompanionState] = useState(() => {
     try {
-      return new URLSearchParams(location.search).get('companion') === '1' || currentPrefs().startView === 'companion' || localStorage.getItem('faro.companion') === '1';
+      const q = new URLSearchParams(location.search);
+      return q.get('companion') === '1' || (q.get('simple') === '1' && !('FaroPhone' in window)) || currentPrefs().startView === 'companion' || localStorage.getItem('faro.companion') === '1';
     } catch {
       return false;
     }
@@ -551,7 +542,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     // Leaving it lasts until Faro opens again: the chosen start view stays as the owner set it.
   };
   // The call's voice knows which screen the owner has open: moving to the chat is not the end of a call.
-  const screen = car ? 'car' : companion ? 'companion' : simple ? 'simple' : 'chat';
+  const screen = car ? 'car' : companion ? 'companion' : 'chat';
   useEffect(() => {
     void fetch('/faro/api/voice/view', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ view: screen }) }).catch(() => undefined);
   }, [screen]);
@@ -562,8 +553,9 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   useEffect(() => {
     // The old way of remembering it (before the setting): moved into the setting once.
     try {
+      // The simple view is gone: remembered or chosen, it is now the animated screen.
       if (localStorage.getItem('faro.simple') === '1') {
-        setPrefs({ startView: 'simple' });
+        setPrefs({ startView: 'companion' });
         localStorage.removeItem('faro.simple');
       }
     } catch {
@@ -575,11 +567,6 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     const theme = currentPrefs().theme;
     return theme === 'dark' || (theme === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches);
   });
-  // What the simple view asks the engine (today's reminders), through the chat's own connection.
-  const simpleRequest = useCallback(
-    <T,>(method: string, params: Record<string, unknown>): Promise<T> => (gateway.current ? gateway.current.request<T>(method, params) : Promise.reject(new Error('offline'))),
-    [],
-  );
   // A fun mode: its own conversation, opened with the mode's instructions and memory, kept to go on later.
   const [modeId, setModeId] = useState<string | null>(() => modeOfSession(sessionKey.current)?.id ?? null);
   const [modesOpen, setModesOpen] = useState(false);
@@ -619,14 +606,13 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       await gw.request('chat.send', { sessionKey: key, message: modeOpening(next, voiceLangNow.current.startsWith('en') ? 'en' : 'es', remembered), deliver: false, thinking: 'low', idempotencyKey: crypto.randomUUID() });
     })().catch((error: unknown) => setNotice(errorText(error)));
   };
-  // Faro Phone ended a call whose task is done: back to the simple view (the car view stays on top if it is on).
+  // Faro Phone ended a call whose task is done: back to the home screen (the car view stays on top if it is on).
   useEffect(() => {
     // Back to the view chosen in Settings → Appearance (the normal chat stays as it is).
     const home = () => {
       if (Date.now() - chosenAt.current < 15 * 60_000) return;
       const view = currentPrefs().startView;
       if (view === 'companion') setCompanion(true);
-      else if (view === 'simple') setSimple(true);
       else if (view === 'car') setCar(true);
     };
     window.addEventListener('faro:simple', home);
@@ -1534,7 +1520,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     const timer = window.setTimeout(() => setSlow(true), 45_000);
     return () => window.clearTimeout(timer);
   }, [quietRun]);
-  // In the simple view and the Companion, a finished answer with something to look at (a picture,
+  // In the Companion, a finished answer with something to look at (a picture,
   // a document, a link) opens over them, so the person sees it instead of hunting for it.
   const [resultId, setResultId] = useState<string | null>(null);
   const resultSeen = useRef<string | null | undefined>(undefined);
@@ -1547,18 +1533,9 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     }
     if (chat.run || !lastAnswerId || lastAnswerId === resultSeen.current) return;
     resultSeen.current = lastAnswerId;
-    if ((simple || companion) && hasSomethingToSee(chat.messages.find((m) => m.id === lastAnswerId))) setResultId(lastAnswerId);
-  }, [loaded, lastAnswerId, chat.run, simple, companion, chat.messages]);
+    if (companion && hasSomethingToSee(chat.messages.find((m) => m.id === lastAnswerId))) setResultId(lastAnswerId);
+  }, [loaded, lastAnswerId, chat.run, companion, chat.messages]);
   const resultMessage = resultId ? chat.messages.find((m) => m.id === resultId) : undefined;
-  // The simple view reads an answer aloud only when asked ("Read it to me"): reading every new
-  // answer by itself spoke over the call's own voice (two voices at once).
-  const plainForVoice = (text: string) =>
-    withoutVoiceTags(text)
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(/[#*_`>|]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
   const slash = /^\/([\w-]*)$/.exec(draft);
   const offered = slash ? skills.filter((skill) => skill.name.includes(slash[1]!.toLowerCase())).slice(0, 30) : [];
   const offeredText = useTranslated(offered.map((skill) => skill.description));
@@ -1622,30 +1599,18 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           {mode && <span className="chat-dot mode-on" />}
         </button>
         <PowerButton agent={agent} variant="head" />
-        {/* One view button: it opens the view chosen in Settings → Appearance (simple, Companion or car); from the normal chat as the start view, the simple one. */}
+        {/* One view button: the animated screen, or the car view when that is the start view. */}
         {(() => {
-          const target = currentPrefs().startView;
-          const title = target === 'companion' ? t.compOpen : target === 'car' ? t.carTitle : t.simpleTitle;
+          const toCar = currentPrefs().startView === 'car';
+          const title = toCar ? t.carTitle : t.compOpen;
           const go = () => {
             chosenAt.current = Date.now();
-            if (target === 'companion') setCompanion(true);
-            else if (target === 'car') setCar(true);
-            else setSimple(true);
+            if (toCar) setCar(true);
+            else setCompanion(true);
           };
           return (
             <button type="button" className="chat-head-button head-simple" onClick={go} aria-label={title} title={title}>
-              {target === 'companion' ? (
-                <Icon name="robot" size={21} />
-              ) : target === 'car' ? (
-                <Icon name="car" size={21} />
-              ) : (
-                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <rect x="3" y="3" width="8" height="8" rx="2" />
-                  <rect x="13" y="3" width="8" height="8" rx="2" />
-                  <rect x="3" y="13" width="8" height="8" rx="2" />
-                  <rect x="13" y="13" width="8" height="8" rx="2" />
-                </svg>
-              )}
+              <Icon name={toCar ? 'car' : 'robot'} size={21} />
             </button>
           );
         })()}
@@ -2018,40 +1983,6 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       {tab === 'agent' && <AgentSheet key={sheetStart} start={sheetStart} agent={agent} avatar={avatar} online={status === 'online'} onAsk={askFromPane} onProfile={() => setProfile(true)} />}
       {viewing && <Viewer file={viewing} onClose={() => setViewing(null)} />}
       {drawer && <Conversations request={fileSource.request} activeKey={sessionKey.current} onPick={openConversation} onGone={() => openConversation('')} onRenamed={loadSession} onClose={() => setDrawer(false)} />}
-      {simple && !car && (() => {
-        const lastAnswer = [...chat.messages].reverse().find((m) => m.role === 'assistant');
-        const simpleCall = nativeCall
-          ? ((['listening', 'thinking', 'speaking'].includes(appCall) ? appCall : appCall === 'off' ? 'off' : 'thinking') as 'off' | 'listening' | 'thinking' | 'speaking')
-          : voice === 'off' ? 'off' : voice === 'waiting' ? 'thinking' : voice;
-        return (
-          <SimpleMode
-            agent={agent}
-            avatar={avatar}
-            call={simpleCall}
-            muted={nativeCall ? appMuted : muted}
-            question={(() => {
-              // Only the question that answer is for (a reminder the agent sent on its own has none).
-              const at = chat.messages.lastIndexOf(lastAnswer!);
-              const before = at > 0 ? chat.messages[at - 1] : undefined;
-              return chat.run ? ([...chat.messages].reverse().find((m) => m.role === 'user')?.text ?? '') : before?.role === 'user' ? before.text : '';
-            })()}
-            answer={withoutVoiceTags(chat.run?.text || lastAnswer?.text || '')}
-            working={!!chat.run}
-            request={simpleRequest}
-            onCall={() => (nativeCall ? toggleAppCall() : voice === 'off' ? startCall() : endVoice())}
-            onMute={() => (nativeCall ? toggleAppMute() : toggleMute())}
-            onSay={(text) => send(text)}
-            reading={!!lastAnswer && listening === lastAnswer.id}
-            onRead={() => lastAnswer && listenTo(lastAnswer.id, plainForVoice(lastAnswer.text))}
-            onExit={() => setSimple(false)}
-            dark={darkNow}
-            onTheme={() => {
-              setPrefs({ theme: darkNow ? 'light' : 'dark' });
-              setDarkNow(!darkNow);
-            }}
-          />
-        );
-      })()}
       {companion && (
         <Companion
           agent={agent}
@@ -2071,7 +2002,6 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           onChat={() => {
             chosenAt.current = Date.now();
             setCompanion(false);
-            setSimple(false);
           }}
           onModes={() => setModesOpen(true)}
           modeIcon={mode?.icon}
@@ -2079,9 +2009,9 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           live={withoutVoiceTags(chat.run?.text ?? '')}
         />
       )}
-      {resultMessage && (simple || companion) && <ModeResult message={resultMessage} agent={agent} onClose={() => setResultId(null)} />}
-      {(simple || car || companion) && (asks.length > 0 || approvals.length > 0) && (
-        // The simple and car views cover the chat, where these cards live: they come over
+      {resultMessage && companion && <ModeResult message={resultMessage} agent={agent} onClose={() => setResultId(null)} />}
+      {(car || companion) && (asks.length > 0 || approvals.length > 0) && (
+        // The animated and car views cover the chat, where these cards live: they come over
         // everything there, or the agent waits for an answer nobody can see.
         <div className="requests-over" role="alertdialog" aria-modal="true" aria-label={fill(t.requestsOverTitle, { agent })}>
           <div className="requests-over-card">

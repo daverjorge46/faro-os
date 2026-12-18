@@ -6,13 +6,13 @@
 export type Theme = 'auto' | 'light' | 'dark';
 export type TextSize = 'small' | 'normal' | 'large' | 'larger';
 export type EnterSends = 'auto' | 'always' | 'never';
-export type StartView = 'normal' | 'simple' | 'car' | 'companion';
+export type StartView = 'normal' | 'car' | 'companion';
 
 export interface Prefs {
   theme: Theme;
   textSize: TextSize;
   enterSends: EnterSends;
-  /** What Faro opens in on this device: the usual chat, or the simple view with big buttons. */
+  /** What Faro opens in on this device: the usual chat, the animated screen, or the car view. */
   startView: StartView;
 }
 
@@ -25,7 +25,10 @@ const SIZES: Record<TextSize, string> = { small: '15px', normal: '16px', large: 
 
 export function prefs(): Prefs {
   try {
-    return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Prefs>) };
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Omit<Partial<Prefs>, 'startView'> & { startView?: string };
+    // The simple view (big buttons) is gone: whoever had it opens in the animated screen.
+    if (saved.startView === 'simple') saved.startView = 'companion';
+    return { ...DEFAULTS, ...(saved as Partial<Prefs>) };
   } catch {
     return DEFAULTS;
   }

@@ -315,3 +315,41 @@ test('screen marks: clear and background, cleaned, and hidden from speech', asyn
   assert.deepEqual(screenMarksIn(text), ['clear', 'background stars purple b pink b']);
   assert.equal(withoutScreenMarks(text), 'Listo. Y ahora');
 });
+
+test('a call stuck on listening: told the owner finished, then the voice session is renewed', async () => {
+  const { PhoneVoice } = await import('../src/phone-voice.ts');
+  const phones = { inCall: () => true, lastActionAt: 0, list: () => [], toCall: () => undefined, notify: () => undefined, toPhone: () => undefined, toAll: () => undefined };
+  const voice = new PhoneVoice({} as never, phones as never);
+  const t0 = 1_000_000;
+  const rt = { phoneId: 'p1', ready: true, streaming: true, sessionKey: 'main', transcript: [], heard: 'oye, ¿qué tiempo hace?', said: '', lastHeardAt: t0, modelAt: t0 - 5_000, live: {} } as never;
+  const step = (now: number) => voice.stallStep(rt, now);
+  assert.equal(step(t0 + 1_000), '');
+  assert.equal(step(t0 + 3_000), 'nudge');
+  assert.equal(step(t0 + 6_000), '');
+  assert.equal(step(t0 + 10_500), 'renew');
+  // It answered: all is well again.
+  const fine = { ...(rt as object), nudgedAt: 0, modelAt: t0 + 500 } as never;
+  assert.equal(voice.stallStep(fine, t0 + 20_000), '');
+  // A tool still at work is not a hang.
+  const working = { ...(rt as object), nudgedAt: 0, toolsOut: 1 } as never;
+  assert.equal(voice.stallStep(working, t0 + 20_000), '');
+});
+
+test('notes wait for the end of the owner\'s sentence (who is in front too)', async () => {
+  const { PhoneVoice } = await import('../src/phone-voice.ts');
+  const phones = { inCall: () => true, lastActionAt: 0, list: () => [], toCall: () => undefined, notify: () => undefined, toPhone: () => undefined, toAll: () => undefined };
+  const voice = new PhoneVoice({} as never, phones as never);
+  const told: string[] = [];
+  const rt = { phoneId: 'p1', ready: true, streaming: true, sessionKey: 'main', transcript: [], heard: 'pon la música de', said: '', lastHeardAt: Date.now(), live: { sendText: (t: string) => told.push(t) } };
+  (voice as unknown as { rt: unknown }).rt = rt;
+  voice.whoChanged('George', false);
+  assert.deepEqual(told, []);
+  // Their turn ends: the note goes then.
+  rt.heard = '';
+  (voice as unknown as { flushTold: (r: unknown) => void }).flushTold(rt);
+  assert.equal(told.length, 1);
+  assert.match(told[0]!, /George is in front of the phone now/);
+  // Someone stepping away is not told at all.
+  voice.whoChanged('', false);
+  assert.equal(told.length, 1);
+});

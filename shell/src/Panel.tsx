@@ -258,9 +258,8 @@ function Appearance() {
   // Faro Phone hears it at once, so the next call or "Hey Norton" opens the chosen view.
   const pickStart = (view: StartView) => {
     set({ startView: view });
-    const app = (window as unknown as { FaroPhone?: { companion?(on: boolean): void; simpleView?(on: boolean): void } }).FaroPhone;
+    const app = (window as unknown as { FaroPhone?: { companion?(on: boolean): void } }).FaroPhone;
     app?.companion?.(view === 'companion');
-    if (view === 'simple') app?.simpleView?.(true);
   };
   return (
     <>
@@ -292,10 +291,9 @@ function Appearance() {
       <label>
         <span>{t.prefStartView}</span>
         <select value={p.startView} onChange={(e) => pickStart(e.target.value as StartView)}>
-          <option value="normal">{t.prefStartNormal}</option>
-          <option value="simple">{t.prefStartSimple}</option>
-          <option value="car">{t.prefStartCar}</option>
           <option value="companion">{t.compTitle}</option>
+          <option value="normal">{t.prefStartNormal}</option>
+          <option value="car">{t.prefStartCar}</option>
         </select>
       </label>
       <p className="muted small">{t.prefNote}</p>
