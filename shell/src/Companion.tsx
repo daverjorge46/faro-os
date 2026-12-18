@@ -640,6 +640,10 @@ export function Companion({
             ? fill(t.carThinking, { agent })
             : '';
 
+  // The sheets opened over the animated screen (the modes) take its glow too.
+  useEffect(() => {
+    document.documentElement.style.setProperty('--comp-glow', glow);
+  }, [glow]);
   return (
     <div className={`companion${more ? ' more' : ''}${staged ? ' staged' : ''}${chatting ? ' chatting' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
       {backdrop?.scene && <BackdropScene backdrop={backdrop} />}

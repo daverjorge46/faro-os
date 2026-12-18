@@ -2044,7 +2044,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           />
         );
       })()}
-      {modesOpen && <ModePicker current={modeId} onPick={pickMode} onClose={() => setModesOpen(false)} />}
+      {modesOpen && <ModePicker current={modeId} onPick={pickMode} onClose={() => setModesOpen(false)} glass={companion || car} />}
     </div>
     </ViewerContext.Provider>
     </OpenBrowserContext.Provider>
