@@ -1,3 +1,4 @@
+import { AvatarError, makeAvatar } from './avatar-image.ts';
 import { syncMediaModels } from './media-models.ts';
 import { LIVE_TONES, LIVE_TONE_LEVELS, readLiveTone, toneInstruction } from './voice-tone.ts';
 import { Usage } from './usage.ts';
@@ -1104,6 +1105,17 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return sendJson(res, 200, { stopped: true });
     }
     // The voice of calls (Gemini Live): the voices, the one chosen, and a sample of each.
+    // The agent's picture made from a few words, with the image keys in the vault.
+    if (route === 'POST /api/avatar/generate') {
+      const body = (await readJson(req).catch(() => ({}))) as { prompt?: unknown };
+      try {
+        const image = await makeAvatar(typeof body.prompt === 'string' ? body.prompt : '', { gemini: vault.reveal('gemini') ?? undefined, xai: vault.reveal('xai') ?? undefined });
+        return sendJson(res, 200, { image });
+      } catch (e) {
+        if (e instanceof AvatarError) throw new HttpError(e.status, e.message);
+        throw e;
+      }
+    }
     if (route === 'GET /api/voice/live') {
       return sendJson(res, 200, {
         available: Boolean(vault.reveal('gemini')),

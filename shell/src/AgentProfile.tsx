@@ -1,6 +1,6 @@
 import { EmojiPicker } from './EmojiPicker.tsx';
 import { useEffect, useRef, useState } from 'react';
-import { saveNames } from './api.ts';
+import { makeAvatar, saveNames } from './api.ts';
 import type { SystemState } from './api.ts';
 import { ConnectAI } from './ConnectAI.tsx';
 import { fill, t, errorText } from './i18n.ts';
@@ -122,7 +122,22 @@ export function AgentProfile({
     setBusy('generate');
     setError('');
     try {
-      await request('agents.avatar.generate', { agentId, prompt: prompt.trim() });
+      // Faro draws it with the image keys in the vault (the engine cannot in every version); the
+      // engine's own way is tried only when Faro has no image key.
+      let made = '';
+      try {
+        const { image } = await makeAvatar(prompt.trim());
+        const blob = await (await fetch(image)).blob();
+        made = await squareImage(new File([blob], 'avatar', { type: blob.type || 'image/png' }));
+      } catch (e) {
+        if (!(e instanceof Error) || !/Key vault/i.test(e.message)) throw e;
+        try {
+          await request('agents.avatar.generate', { agentId, prompt: prompt.trim() });
+        } catch {
+          throw e;
+        }
+      }
+      if (made) await request('agents.update', { agentId, avatar: made });
       const fresh = await request<{ avatar?: string }>('agent.identity.get', { agentId });
       if (fresh.avatar) onChanged({ avatar: fresh.avatar });
       setCreating(false);

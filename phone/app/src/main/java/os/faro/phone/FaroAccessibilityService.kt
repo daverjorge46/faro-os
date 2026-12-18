@@ -934,6 +934,7 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             "info" -> done(info(), null)
             "apps" -> done(JSONObject().put("apps", apps()), null)
             "open" -> open(args, done)
+            "close" -> closeApp(args, done)
             "screenshot" -> screenshot(args, done)
             "tree" -> done(tree(args.optInt("limit", 300)), null)
             "tap" -> tap(args, 60L, done)
@@ -1066,44 +1067,129 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         return out
     }
 
+    /** The package of an app named as people say it ("YouTube Music", "mapas"), or null. */
+    private fun findPackage(spoken: String): String? {
+        val name = spoken.trim().lowercase()
+        if (name.isBlank()) return null
+        var pkg = ""
+        val list = apps()
+        for (i in 0 until list.length()) {
+            val app = list.getJSONObject(i)
+            if (app.getString("name").lowercase() == name) { pkg = app.getString("package"); break }
+        }
+        if (pkg.isBlank()) for (i in 0 until list.length()) {
+            val app = list.getJSONObject(i)
+            if (app.getString("name").lowercase().contains(name)) { pkg = app.getString("package"); break }
+        }
+        // Spoken names often differ from the icon's ("YouTube Music" is "YT Music"): known
+        // packages first, then every word of the name in the label, then no spaces.
+        if (pkg.isBlank()) {
+            val known = mapOf(
+                "youtube music" to "com.google.android.apps.youtube.music", "yt music" to "com.google.android.apps.youtube.music",
+                "youtube studio" to "com.google.android.apps.youtube.creator", "yt studio" to "com.google.android.apps.youtube.creator",
+                "youtube create" to "com.google.android.apps.youtube.editor", "google maps" to "com.google.android.apps.maps",
+                "maps" to "com.google.android.apps.maps", "mapas" to "com.google.android.apps.maps",
+                "gmail" to "com.google.android.gm", "correo" to "com.google.android.gm", "calendario" to "com.google.android.calendar",
+                "calendar" to "com.google.android.calendar", "cámara" to "com.google.android.GoogleCamera", "camara" to "com.google.android.GoogleCamera",
+                "whatsapp business" to "com.whatsapp.w4b", "ajustes" to "com.android.settings", "configuración" to "com.android.settings",
+            )
+            known[name]?.takeIf { packageManager.getLaunchIntentForPackage(it) != null }?.let { pkg = it }
+        }
+        if (pkg.isBlank()) {
+            val words = name.replace("youtube", "yt").split(Regex("\\s+")).filter { it.isNotBlank() }
+            val squash = { t: String -> t.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "") }
+            for (i in 0 until list.length()) {
+                val app = list.getJSONObject(i)
+                val label = app.getString("name").lowercase().replace("youtube", "yt")
+                if (words.isNotEmpty() && words.all { label.contains(it) } || squash(label) == squash(name)) { pkg = app.getString("package"); break }
+            }
+        }
+        return pkg.ifBlank { null }
+    }
+
+    /**
+     * Closes an app the way a person does: the recent apps open, its card is found (scrolling the
+     * row if needed) and swiped up off the screen; "all" presses Clear all. Then Faro comes back.
+     * A player is paused first, since closing its card does not always stop the sound. The answer
+     * says whether the card really went away.
+     */
+    private fun closeApp(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        val spoken = args.optString("name").trim().lowercase()
+        val all = args.optBoolean("all") || spoken in setOf("all", "all apps", "todas", "todo", "todas las apps", "todas las aplicaciones")
+        var pkg = args.optString("package")
+        if (!all && pkg.isBlank()) pkg = findPackage(spoken) ?: run { done(null, "no app called \"$spoken\" (ask for the list of apps to see their names)"); return }
+        if (pkg == packageName) { done(null, "Faro itself is not closed this way"); return }
+        if (!all && isPrivate(pkg)) { done(null, "$pkg is on the private list"); return }
+        val label = if (all) "" else try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() } catch (_: Exception) { spoken }
+        if (!all && pkg in PLAYERS && audio.isMusicActive) mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)
+        if (all && audio.isMusicActive) mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)
+        val (w, h) = screenSize()
+        val finish = { result: JSONObject ->
+            // Back to Faro (or the home screen when Faro is not linked); the answer is what happened.
+            if (Prefs.url(this).isNullOrBlank()) { performGlobalAction(GLOBAL_ACTION_HOME); done(result, null) }
+            else backToFaro { _, _ -> done(result, null) }
+        }
+        val clearWords = listOf("clear all", "close all", "borrar todo", "cerrar todo", "cerrar todas", "eliminar todo", "quitar todo", "limpiar todo")
+        val find: () -> Found? = {
+            val nodes = visibleNodes(600)
+            if (all) nodes.firstOrNull { f -> clearWords.any { f.label.lowercase().trim() == it || f.label.lowercase().startsWith(it) } }
+            else {
+                val want = label.lowercase().trim()
+                nodes.firstOrNull { it.label.lowercase().trim() == want } ?: nodes.firstOrNull { it.label.lowercase().split(" · ", ",").any { part -> part.trim() == want } }
+            }
+        }
+        val slide = { toRight: Boolean ->
+            val y = h * 0.5f
+            val path = Path().apply { if (toRight) { moveTo(w * 0.2f, y); lineTo(w * 0.85f, y) } else { moveTo(w * 0.8f, y); lineTo(w * 0.15f, y) } }
+            dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 260)).build(), null, null)
+        }
+        performGlobalAction(GLOBAL_ACTION_RECENTS)
+        var tries = 0
+        lateinit var look: Runnable
+        look = Runnable {
+            val found = find()
+            if (found == null) {
+                // Older apps lie one way, the newest the other: six slides each way at most.
+                tries++
+                if (tries <= 12) { slide(tries <= 6); main.postDelayed(look, 650); return@Runnable }
+                finish(JSONObject().put("closed", !all).put("open", false).put("note", if (all) "no Clear all button found in the recent apps" else "\"$label\" was not among the open apps: it was already closed"))
+                return@Runnable
+            }
+            if (all) {
+                var target: AccessibilityNodeInfo? = found.node
+                while (target != null && !target.isClickable) target = target.parent
+                if (target == null || !target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                    val p = Path().apply { moveTo(found.bounds.exactCenterX(), found.bounds.exactCenterY()) }
+                    dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, 60)).build(), null, null)
+                }
+                main.postDelayed({ finish(JSONObject().put("closed", "all")) }, 900)
+                return@Runnable
+            }
+            // The card hangs under its name: a quick swipe up from its middle throws it away.
+            val x = found.bounds.exactCenterX().coerceIn(w * 0.1f, w * 0.9f)
+            val from = (found.bounds.bottom + h * 0.28f).coerceAtMost(h * 0.78f)
+            val path = Path().apply { moveTo(x, from); lineTo(x, h * 0.03f) }
+            dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 200)).build(), null, null)
+            main.postDelayed({
+                val still = find()
+                if (still == null) finish(JSONObject().put("closed", true).put("app", label))
+                else {
+                    // Once more, a little higher on the card.
+                    val again = Path().apply { moveTo(x, (still.bounds.bottom + h * 0.15f).coerceAtMost(h * 0.7f)); lineTo(x, h * 0.02f) }
+                    dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(again, 0, 180)).build(), null, null)
+                    main.postDelayed({ finish(JSONObject().put("closed", find() == null).put("app", label)) }, 800)
+                }
+            }, 800)
+        }
+        main.postDelayed(look, 900)
+    }
+
     private fun open(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
         var pkg = args.optString("package")
         if (pkg.isBlank()) {
             val name = args.optString("name").trim().lowercase()
             if (name.isBlank()) { done(null, "give package or name"); return }
-            val list = apps()
-            for (i in 0 until list.length()) {
-                val app = list.getJSONObject(i)
-                if (app.getString("name").lowercase() == name) { pkg = app.getString("package"); break }
-            }
-            if (pkg.isBlank()) for (i in 0 until list.length()) {
-                val app = list.getJSONObject(i)
-                if (app.getString("name").lowercase().contains(name)) { pkg = app.getString("package"); break }
-            }
-            // Spoken names often differ from the icon's ("YouTube Music" is "YT Music"): known
-            // packages first, then every word of the name in the label, then no spaces.
-            if (pkg.isBlank()) {
-                val known = mapOf(
-                    "youtube music" to "com.google.android.apps.youtube.music", "yt music" to "com.google.android.apps.youtube.music",
-                    "youtube studio" to "com.google.android.apps.youtube.creator", "yt studio" to "com.google.android.apps.youtube.creator",
-                    "youtube create" to "com.google.android.apps.youtube.editor", "google maps" to "com.google.android.apps.maps",
-                    "maps" to "com.google.android.apps.maps", "mapas" to "com.google.android.apps.maps",
-                    "gmail" to "com.google.android.gm", "correo" to "com.google.android.gm", "calendario" to "com.google.android.calendar",
-                    "calendar" to "com.google.android.calendar", "cámara" to "com.google.android.GoogleCamera", "camara" to "com.google.android.GoogleCamera",
-                    "whatsapp business" to "com.whatsapp.w4b", "ajustes" to "com.android.settings", "configuración" to "com.android.settings",
-                )
-                known[name]?.takeIf { packageManager.getLaunchIntentForPackage(it) != null }?.let { pkg = it }
-            }
-            if (pkg.isBlank()) {
-                val words = name.replace("youtube", "yt").split(Regex("\\s+")).filter { it.isNotBlank() }
-                val squash = { t: String -> t.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "") }
-                for (i in 0 until list.length()) {
-                    val app = list.getJSONObject(i)
-                    val label = app.getString("name").lowercase().replace("youtube", "yt")
-                    if (words.isNotEmpty() && words.all { label.contains(it) } || squash(label) == squash(name)) { pkg = app.getString("package"); break }
-                }
-            }
-            if (pkg.isBlank()) { done(null, "no app called \"$name\" (ask for the list of apps to see their names)"); return }
+            pkg = findPackage(name) ?: run { done(null, "no app called \"$name\" (ask for the list of apps to see their names)"); return }
         }
         if (isPrivate(pkg)) { done(null, "$pkg is on the private list"); return }
         val intent = packageManager.getLaunchIntentForPackage(pkg)
@@ -1115,6 +1201,9 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         if (fromCompanion) main.postDelayed({ appFrame.show(pkg) }, 350)
         done(JSONObject().put("opened", pkg), null)
     }
+
+    /** Apps that play sound: paused before their card is closed. */
+    private val PLAYERS = setOf("com.google.android.apps.youtube.music", "com.google.android.youtube", "com.spotify.music", "com.amazon.mp3", "com.apple.android.music", "com.pandora.android", "com.soundcloud.android", "com.netflix.mediaclient")
 
     /** Whether the music app keeps playing with Faro in front (false once it was seen to stop there). */
     @Volatile private var musicPlaysBehind = true
