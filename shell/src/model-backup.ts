@@ -10,3 +10,43 @@ export function backupModel(chosen: string, choices: string[]): string | null {
   const others = choices.filter((c) => c !== chosen && c.split('/')[0] === provider && !/preview|exp|image|tts|live|embed/i.test(c));
   return others.find((c) => /lite/i.test(c)) ?? others.find((c) => /flash|mini|haiku/i.test(c)) ?? others[0] ?? null;
 }
+
+/**
+ * A model from another connected account, for when the chosen account cannot answer at all (no
+ * balance, refused, signed out): a light one first.
+ */
+export function otherAccountModel(chosen: string, choices: string[]): string | null {
+  const provider = chosen.split('/')[0];
+  const others = choices.filter((c) => c.split('/')[0] !== provider && !/preview|exp|image|tts|live|embed/i.test(c));
+  return others.find((c) => /flash|haiku|mini|sonnet/i.test(c)) ?? others[0] ?? null;
+}
+
+type Request = <T = unknown>(method: string, params?: unknown, timeoutMs?: number) => Promise<T>;
+
+/**
+ * The one model the agent thinks with, everywhere: the chat, the animated screen, WhatsApp, the
+ * modes and the automations. Its backups: a lighter one of the same account, then another account.
+ */
+export async function setAgentModel(request: Request, agentId: string, model: string, choices: string[]): Promise<void> {
+  await request('agents.update', { agentId, model });
+  const fallbacks = [backupModel(model, choices), otherAccountModel(model, choices)].filter((m): m is string => !!m);
+  try {
+    const { hash } = await request<{ hash?: string }>('config.get', {});
+    await request('config.patch', {
+      raw: JSON.stringify({ agents: { entries: { [agentId]: { model: { primary: model, fallbacks } } } } }),
+      replacePaths: [`agents.entries.${agentId}.model.fallbacks`],
+      ...(hash ? { baseHash: hash } : {}),
+    });
+  } catch {
+    /* the agent works without backups */
+  }
+  // Every conversation of the agent follows it (a conversation kept its own model before, and
+  // the animated screen then thought with another one than the chat).
+  const list = await request<{ sessions?: Array<{ key?: string; model?: string; modelProvider?: string }> }>('sessions.list', { limit: 500 }).catch(() => ({ sessions: [] }));
+  for (const s of list.sessions ?? []) {
+    const key = String(s.key ?? '');
+    if (!key.startsWith(`agent:${agentId}:`) || /:subagent:/.test(key)) continue;
+    if (s.modelProvider && s.model && `${s.modelProvider}/${s.model}` === model) continue;
+    await request('sessions.patch', { key, model }).catch(() => undefined);
+  }
+}

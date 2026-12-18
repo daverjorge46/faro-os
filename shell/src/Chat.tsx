@@ -4,6 +4,7 @@ import { useTranslated } from './translate.ts';
 import { Icon } from './Icons.tsx';
 import { useUpdatesAvailable } from './UpdateAll.tsx';
 import { PowerButton } from './Power.tsx';
+import { setAgentModel } from './model-backup.ts';
 import { type CareCall, asCareCall } from './companion-call.tsx';
 import { withoutVoiceTags } from './voice-tags.ts';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -1851,7 +1852,13 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
                   const value = e.target.value;
                   if (value.startsWith('faro:')) return setTarget(value.slice(5) as ApiTarget);
                   setTarget('');
-                  if (value !== session.model) patchSession({ model: value });
+                  // The agent's one model: the chat, the animated screen, WhatsApp and the rest follow it.
+                  const gw = gateway.current;
+                  const agentNow = /^agent:([^:]+):/.exec(sessionKey.current)?.[1];
+                  if (value !== session.model && gw && agentNow)
+                    void setAgentModel((m, p, ms) => gw.request(m, p as Record<string, unknown>, ms), agentNow, value, models.map((m) => m.value))
+                      .catch((error: unknown) => setNotice(errorText(error)))
+                      .finally(loadSession);
                 }}
                 aria-label={t.chatModel}
                 title={t.chatModel}

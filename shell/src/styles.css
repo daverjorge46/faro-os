@@ -9270,3 +9270,48 @@ a.companion-button {
   border-bottom: 1px solid var(--line);
   font-size: 0.9rem;
 }
+
+/* ── Brain and voice (menu): what the agent thinks with, what speaks in calls ── */
+.mind {
+  display: grid;
+  gap: 12px;
+}
+.mind-card {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg);
+}
+.mind-card.quiet {
+  opacity: 0.85;
+}
+.mind-card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.mind-card p {
+  margin: 0;
+}
+.mind-now {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--lamp);
+}
+.mind-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.mind-card .link {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lamp);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}

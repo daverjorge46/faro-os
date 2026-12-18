@@ -1,4 +1,5 @@
 import { CareSection } from './care-settings.tsx';
+import { MindSection } from './mind-settings.tsx';
 import { FamilyPanel } from './companion-family.tsx';
 import { ManualSection } from './Manual.tsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -112,7 +113,7 @@ function RootSection({ root, agentName, onChange, onError }: { root: RootState; 
   );
 }
 
-export type PanelSection = 'menu' | 'manual' | 'faces' | 'care' | 'ask' | 'brain' | 'vault' | 'people' | 'family' | 'usage' | 'devices' | 'phones' | 'root' | 'voice' | 'settings' | 'update';
+export type PanelSection = 'menu' | 'manual' | 'faces' | 'care' | 'mind' | 'ask' | 'brain' | 'vault' | 'people' | 'family' | 'usage' | 'devices' | 'phones' | 'root' | 'voice' | 'settings' | 'update';
 
 function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | null; onChange: (next: UpdateStatus) => void; onError: (cause: unknown) => void }) {
   const [busy, setBusy] = useState(false);
@@ -200,6 +201,7 @@ function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | n
 }
 
 const ICONS: Record<string, string> = {
+  mind: 'M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.9V16h5v-.2c0-.8.4-1.5 1-1.9A6 6 0 0 0 12 3Z',
   care: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z',
   faces: 'M8 10a2.5 2.5 0 1 0 0-5a2.5 2.5 0 0 0 0 5Z M16 10a2.5 2.5 0 1 0 0-5a2.5 2.5 0 0 0 0 5Z M3 19c0-3 2.2-5 5-5s5 2 5 5 M11 19c0-3 2.2-5 5-5s5 2 5 5',
   manual: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5zM4 21a2 2 0 0 1 2-2h13M9 7h6M9 11h4',
@@ -397,6 +399,7 @@ export function Panel({
     manual: t.manual,
     faces: t.famTitle,
     care: t.careTitle,
+    mind: t.mindTitle,
     ask: t.ask,
     voice: t.voiceSettings,
     brain: t.brain,
@@ -436,6 +439,7 @@ export function Panel({
               {admin && (
                 <>
                   <h3 className="nav-group">{state.agentName}</h3>
+                  <NavItem icon="mind" title={t.mindTitle} hint={fill(t.mindHint, { agent: state.agentName })} onClick={() => open('mind')} />
                   <NavItem icon="voice" title={t.voiceSettings} hint={fill(t.voiceSettingsHint, { agent: state.agentName })} onClick={() => open('voice')} />
                   <NavItem icon="brain" title={t.brain} hint={brain ? (brain.ready ? fill(t.brainHint, { count: brain.files.length }) : t.brainOff) : undefined} badge={brain?.error ? '!' : undefined} onClick={() => open('brain')} />
                   <NavItem icon="family" title={t.family} hint={fill(t.familyHint, { agent: state.agentName })} onClick={() => open('family')} />
@@ -485,6 +489,7 @@ export function Panel({
         {section === 'manual' && <ManualSection agentName={state.agentName} />}
         {section === 'faces' && <FamilyPanel agent={state.agentName} embedded />}
         {section === 'care' && <CareSection agent={state.agentName} />}
+        {section === 'mind' && <MindSection agent={state.agentName} onVoice={admin ? () => open('voice') : undefined} onKeys={admin ? () => open('vault') : undefined} />}
         {section === 'usage' && admin && <UsageSection onError={report} />}
         {section === 'family' && admin && <FamilySection agentName={state.agentName} onError={report} />}
         {section === 'vault' && hub && <VaultSection hub={hub} agentName={state.agentName} onChange={setHub} onError={report} />}
