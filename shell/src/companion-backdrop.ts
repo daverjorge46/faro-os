@@ -139,3 +139,41 @@ export function backdropAskedIn(text: string): Backdrop | 'auto' | null {
   const words = said.replace(/(^|[^\p{L}])(fondo|background|wallpaper|pantalla|animada|screen)(?=[^\p{L}]|$)/gu, ' ');
   return parseBackdrop(words.replace(/[^\p{L}\p{N}\p{Extended_Pictographic}\u200D\uFE0F#\s]/gu, ' '));
 }
+
+/**
+ * The tone of the hour laid over a chosen background: the same drawing, only its colours change
+ * slowly through the day (cool and dark at night, warm at dawn, clear by day, rosy at dusk).
+ * A colour to mix in, how much, and how bright the drawing looks.
+ */
+export function hourTone(date: Date): { tint: string; amount: number; light: number } {
+  const h = date.getHours() + date.getMinutes() / 60;
+  // Key moments of the day, blended smoothly between them.
+  const keys: Array<[number, [number, number, number], number, number]> = [
+    [0, [20, 30, 90], 0.34, 0.78],
+    [5, [30, 36, 96], 0.32, 0.8],
+    [6.5, [255, 140, 90], 0.3, 0.9],
+    [9, [120, 190, 255], 0.16, 1],
+    [15, [110, 180, 255], 0.14, 1],
+    [18, [255, 120, 110], 0.3, 0.92],
+    [19.5, [150, 70, 160], 0.3, 0.85],
+    [21, [24, 32, 92], 0.34, 0.8],
+    [24, [20, 30, 90], 0.34, 0.78],
+  ];
+  let i = 0;
+  while (i < keys.length - 2 && h >= keys[i + 1]![0]) i++;
+  const [h0, c0, a0, l0] = keys[i]!;
+  const [h1, c1, a1, l1] = keys[i + 1]!;
+  const k = Math.min(1, Math.max(0, (h - h0) / (h1 - h0)));
+  const ease = k * k * (3 - 2 * k);
+  const mix = (a: number, b: number) => a + (b - a) * ease;
+  const rgb = c0.map((v, j) => Math.round(mix(v, c1[j]!)));
+  return { tint: `rgb(${rgb.join(',')})`, amount: mix(a0, a1), light: mix(l0, l1) };
+}
+
+/** The sky of a chosen background at this time of day: its own colours, toned by the hour. */
+export function backdropSkyAt(b: Backdrop, date: Date): [string, string] {
+  const [a, c] = backdropSky(b);
+  const { tint, amount } = hourTone(date);
+  const pct = Math.round(amount * 100);
+  return [`color-mix(in srgb, ${a} ${100 - pct}%, ${tint})`, `color-mix(in srgb, ${c} ${100 - Math.round(pct / 2)}%, ${tint})`];
+}

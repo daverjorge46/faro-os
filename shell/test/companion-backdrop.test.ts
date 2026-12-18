@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { backdropAskedIn, parseBackdrop, screenMarksIn } from '../src/companion-backdrop.ts';
+import { backdropAskedIn, hourTone, parseBackdrop, screenMarksIn } from '../src/companion-backdrop.ts';
 import { type FamilyFace, whoIs } from '../src/face-family.ts';
 
 test('backgrounds: colours, scenes and designs in English or Spanish, and auto', () => {
@@ -44,4 +44,13 @@ test('a background asked for in what the owner types is drawn at once', () => {
   assert.equal(scene('pon música de fondo'), null);
   assert.equal(scene('¿de qué color es el fondo del mar?'), null);
   assert.equal(scene('pon una ciudad'), null);
+});
+
+test('the tone of the hour: darker at night, clearer by day, changing smoothly', () => {
+  const at = (h: number, m = 0) => hourTone(new Date(2026, 11, 18, h, m));
+  assert.ok(at(2).light < at(12).light);
+  assert.ok(at(23).light < at(10).light);
+  assert.equal(at(12).light, 1);
+  // A minute later it has hardly moved: no jumps.
+  assert.ok(Math.abs(at(18, 30).amount - at(18, 31).amount) < 0.01);
 });

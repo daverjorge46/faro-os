@@ -36,6 +36,8 @@ export function BackdropSettings() {
   const [chosen, setChosen] = useState<Backdrop | null>(() => savedBackdrop());
   const [own, setOwn] = useState('');
   const [missed, setMissed] = useState(false);
+  // Folded by default: one line saying which background is on; the choices open on a touch.
+  const [open, setOpen] = useState(false);
   const pick = (next: Backdrop | null) => {
     saveBackdrop(next);
     setChosen(next);
@@ -61,9 +63,18 @@ export function BackdropSettings() {
   };
   const preset = PRESETS.map((p) => ({ ...p, backdrop: parseBackdrop(p.spec) as Backdrop }));
   const custom = chosen && !preset.some((p) => same(p.backdrop, chosen)) ? chosen : null;
+  const current = !chosen ? t.backdropAuto : custom ? t.backdropYours : t.backdropNames[preset.find((p) => same(p.backdrop, chosen))!.name];
   return (
-    <div className="backdrop-settings">
-      <strong>{t.backdropTitle}</strong>
+    <div className={`backdrop-settings${open ? ' open' : ''}`}>
+      <button type="button" className="backdrop-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>
+          <strong>{t.backdropTitle}</strong>
+          <span className="muted small">{current}</span>
+        </span>
+        <svg className="backdrop-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      {open && (
+      <>
       <p className="muted small">{t.backdropHint}</p>
       <div className="backdrop-grid">
         {tile('auto', t.backdropAuto, null)}
@@ -81,6 +92,8 @@ export function BackdropSettings() {
         <button className="button" type="submit" disabled={!own.trim()}>{t.backdropOwn}</button>
       </form>
       <p className="muted small">{missed ? t.backdropMissed : t.backdropOwnHint}</p>
+      </>
+      )}
     </div>
   );
 }
