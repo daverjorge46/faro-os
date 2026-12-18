@@ -23,6 +23,7 @@ interface PhoneApp {
   companion?(on: boolean): void;
   sky?(): string;
   musicPlaying?(): boolean;
+  nowPlaying?(): string;
   watchFaces?(on: boolean): string;
   gaze?(): string;
   media?(action: string): void;
@@ -322,20 +323,31 @@ export function Companion({
 
   // Music playing on the phone (any app): notes and bars behind a dancing face, and big controls.
   const [music, setMusic] = useState(() => !!app?.musicPlaying?.());
+  // What the agent put on (the name asked for), and when music last sounded: the player stays a
+  // while after a pause, so play is one touch away.
+  const [playingWhat, setPlayingWhat] = useState(() => app?.nowPlaying?.() ?? '');
+  const [musicAt, setMusicAt] = useState(() => (app?.musicPlaying?.() ? Date.now() : 0));
+  const readMusic = () => {
+    const on = !!app?.musicPlaying?.();
+    setMusic(on);
+    if (on) setMusicAt(Date.now());
+    setPlayingWhat(app?.nowPlaying?.() ?? '');
+  };
   useEffect(() => {
     if (!app?.musicPlaying) return;
-    const tick = window.setInterval(() => setMusic(!!app.musicPlaying?.()), 2000);
+    const tick = window.setInterval(readMusic, 2000);
     return () => window.clearInterval(tick);
   }, [app]);
   const mediaKey = (action: string) => {
     touch();
     app?.media?.(action);
-    window.setTimeout(() => setMusic(!!app?.musicPlaying?.()), 700);
+    window.setTimeout(readMusic, 700);
   };
   const dancing = music && call === 'off';
 
   // The time and the day, big, for anyone who looks at the screen from across the room.
   const [now, setNow] = useState(() => new Date());
+  const player = call === 'off' && (music || (musicAt > 0 && now.getTime() - musicAt < 15 * 60_000));
   useEffect(() => {
     const tick = window.setInterval(() => setNow(new Date()), 20_000);
     return () => window.clearInterval(tick);
@@ -715,11 +727,14 @@ export function Companion({
 
       {/* The controls: one column of round buttons on the right, where the thumb is (lower right
           when upright, middle right when sideways), so the face keeps the centre. */}
-      {dancing && (
+      {player && (
         <div className="companion-media" role="group" aria-label={t.compMusic}>
-          <button type="button" onClick={() => mediaKey('previous')} aria-label={t.mediaPrevious}>⏮︎</button>
-          <button type="button" className="main" onClick={() => mediaKey('toggle')} aria-label={t.mediaPause}>⏸︎</button>
-          <button type="button" onClick={() => mediaKey('next')} aria-label={t.mediaNext}>⏭︎</button>
+          <p className="companion-media-what">{music ? '🎵' : '⏸︎'} {playingWhat || (music ? t.compPlaying : t.compPaused)}</p>
+          <div className="companion-media-keys">
+            <button type="button" onClick={() => mediaKey('previous')} aria-label={t.mediaPrevious}>⏮︎</button>
+            <button type="button" className="main" onClick={() => mediaKey('toggle')} aria-label={t.mediaPause}>{music ? '⏸︎' : '▶︎'}</button>
+            <button type="button" onClick={() => mediaKey('next')} aria-label={t.mediaNext}>⏭︎</button>
+          </div>
         </div>
       )}
       <nav className="companion-rail" aria-label={t.compTitle}>
