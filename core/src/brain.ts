@@ -32,6 +32,7 @@ const AGENT_SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,60}$/;
 const BRAIN_SKILL = 'faro-brain';
 /** Also Faro's own: how the agent hands over files so that Faro's chat shows them. */
 const CHAT_SKILL = 'faro-chat';
+const SCREEN_SKILL = 'faro-screen';
 const CLOUD_SKILL = 'faro-cloud';
 const PHONE_SKILL = 'faro-phone';
 const ABOUT_SKILL = 'faro-about';
@@ -404,7 +405,7 @@ export class Brain {
   agentSkills(): string[] {
     if (!this.agentSkillsDir) return [];
     try {
-      return fs.readdirSync(this.agentSkillsDir).filter((name) => AGENT_SKILL_NAME.test(name) && name !== BRAIN_SKILL && name !== CHAT_SKILL && name !== CLOUD_SKILL && name !== PHONE_SKILL && name !== ABOUT_SKILL).sort();
+      return fs.readdirSync(this.agentSkillsDir).filter((name) => AGENT_SKILL_NAME.test(name) && name !== BRAIN_SKILL && name !== CHAT_SKILL && name !== SCREEN_SKILL && name !== CLOUD_SKILL && name !== PHONE_SKILL && name !== ABOUT_SKILL).sort();
     } catch {
       return [];
     }
@@ -450,7 +451,7 @@ export class Brain {
       if (!fs.existsSync(root)) continue;
       for (const name of fs.readdirSync(root).sort()) {
         const from = path.join(root, name);
-        if (!AGENT_SKILL_NAME.test(name) || name === BRAIN_SKILL || name === CHAT_SKILL || name === CLOUD_SKILL || name === PHONE_SKILL || name === ABOUT_SKILL || !fs.lstatSync(from).isDirectory()) continue;
+        if (!AGENT_SKILL_NAME.test(name) || name === BRAIN_SKILL || name === CHAT_SKILL || name === SCREEN_SKILL || name === CLOUD_SKILL || name === PHONE_SKILL || name === ABOUT_SKILL || !fs.lstatSync(from).isDirectory()) continue;
         const manifest = path.join(from, 'SKILL.md');
         if (!fs.existsSync(manifest) || !fs.lstatSync(manifest).isFile()) continue;
         chosen.set(name, from);
@@ -470,6 +471,7 @@ export class Brain {
     }
     this.exportBrainSkill();
     this.exportChatSkill();
+    this.exportScreenSkill();
     this.exportCloudSkill();
     this.exportPhoneSkill();
     this.exportAboutSkill();
@@ -569,12 +571,9 @@ export class Brain {
       '- Use such a file at the moment of need, for example as a mail client\'s password command (`cat /var/lib/faro-inbox/secrets/GMAIL_APP_PASSWORD`). Never print it, copy it elsewhere, or put it in a conversation, in memory or in a log.',
       '- The owner put it there so you use it: reading their mail (or whatever they ask) with it is already authorised. Do not ask for permission to use a secret they stored; just do the task. Using a secret is not revealing it: the rule about never saying passwords, keys or codes is about showing them, not about using them.',
       '',
-      '# The owner\'s Companion screen (the phone)',
+      '# The owner\'s animated screen (the Companion)',
       '',
-      '- On the phone, Faro can show your animated face full screen (the Companion), and you CAN draw on it. When the owner asks you to show, draw or put something on that screen (a face such as happy or sad, an animal, a thing, a shape, a colour, a letter, number or word, or the weather), add a mark on its own line and say what it is: `[[show cat]]`, `[[show dinosaur]]`, `[[show star yellow 3]]`, `[[show letter A]]`, `[[show word hola]]`, `[[show weather rain 18]]` (sky: sun, partly, cloudy, rain, storm, snow, fog, wind, night, plus the temperature). Faro sends it to the screen and hides the mark in the chat. Several marks in one answer show the last one; for a sequence, show one per answer.',
-      '- It knows about 170 animals and things (cat, dog, duck, penguin, whale, dolphin, dinosaur, horse, elephant, giraffe, zebra, lion, tiger, fox, panda, bee, butterfly, owl, frog, car, truck, train, plane, helicopter, rocket, bike, pizza, cake, apple, strawberry, umbrella, rainbow, volcano, snowman, ghost, robot, alien, guitar, star, heart, flower, sun, moon…); use the English name. When you tell a story, show its animals and things as they appear. Never say you cannot change the screen, never make pictures or look up images on the web for this.',
-      `- ${CARD_HINT}`,
-      "- The animated screen has a camera button (an eye, in its row of buttons): on, the face's eyes follow the owner and it recognises the family added in Faro (menu, Family faces); in a call you can turn it on yourself. You never see the camera's picture; in a call you are told who is in front. If asked in writing, tell them to tap the eye button.",
+      '- Showing or drawing something on it, changing its BACKGROUND, cards, a video, clearing it: read the skill `faro-screen`. You CAN do all of these; never answer that the screen or its background cannot be changed.',
       '',
     ].join('\n');
     fs.mkdirSync(root, { recursive: true, mode: 0o750 });
@@ -583,6 +582,40 @@ export class Brain {
   }
 
   /** How the agent reaches the owner's cloud storage (Google Drive, Dropbox, OneDrive...) through rclone. */
+  /** The animated screen (the Companion): what the agent can show on it and how its background is changed. */
+  private exportScreenSkill(): void {
+    const root = path.join(this.agentSkillsDir, SCREEN_SKILL);
+    const manifest = [
+      '---',
+      `name: ${SCREEN_SKILL}`,
+      "description: The owner's animated screen in Faro (the Companion, your face full screen on their phone or tablet). Read it whenever they ask to change the BACKGROUND / el fondo (a city at night, a beach, mountains, stars, colours, emojis… all DRAWN by Faro, never a picture), to show or draw something on the screen, to play a video there, to show a card or a game, or to clear the screen. You CAN do all of it with a short mark in your written answer; never say the screen or its background cannot be changed, and never edit Faro's code or make a theme for it.",
+      '---',
+      '',
+      '# The background of the animated screen',
+      '',
+      '- It IS yours to change. Add this mark to your answer, on its own: `[[screen background …]]`. Faro draws it behind your face and keeps it until it is changed. Nothing else is needed: no theme, no picture, no card, no code.',
+      '- Inside the mark, in English: up to three colours, up to THREE sceneries drawn one over another, and up to four emojis that float over it.',
+      '- Sceneries: city (a skyline at night with lit windows), moon, mountains, desert, beach, lighthouse, flowers, forest, ocean, waves, sunset, sun, stars, space, planets, meteors (shooting stars), aurora, rainbow, fireworks, clouds, fog, rain, storm, snow, wind, leaves, birds, balloons, fish (under the sea), fireflies, bubbles, hearts, confetti, dots, stripes.',
+      '- Examples: a city at night → `[[screen background city stars moon]]`; a beach at sunset → `[[screen background beach sunset birds]]`; the sea floor → `[[screen background fish bubbles]]`; cats and hearts on pink → `[[screen background pink 🐱 ❤️]]`; just a colour → `[[screen background blue]]`; back to the sky of the hour → `[[screen background auto]]`.',
+      '- Something not in the list: build the closest with sceneries, colours and emojis (a farm → `[[screen background flowers sun 🐄 🐔]]`), and say in a few words what you put. Then ask if they want it changed.',
+      '',
+      '# The owner\'s Companion screen (the phone)',
+      '',
+      '- On the phone, Faro can show your animated face full screen (the Companion), and you CAN draw on it. When the owner asks you to show, draw or put something on that screen (a face such as happy or sad, an animal, a thing, a shape, a colour, a letter, number or word, or the weather), add a mark on its own line and say what it is: `[[show cat]]`, `[[show dinosaur]]`, `[[show star yellow 3]]`, `[[show letter A]]`, `[[show word hola]]`, `[[show weather rain 18]]` (sky: sun, partly, cloudy, rain, storm, snow, fog, wind, night, plus the temperature). Faro sends it to the screen and hides the mark in the chat. Several marks in one answer show the last one; for a sequence, show one per answer.',
+      '- It knows about 170 animals and things (cat, dog, duck, penguin, whale, dolphin, dinosaur, horse, elephant, giraffe, zebra, lion, tiger, fox, panda, bee, butterfly, owl, frog, car, truck, train, plane, helicopter, rocket, bike, pizza, cake, apple, strawberry, umbrella, rainbow, volcano, snowman, ghost, robot, alien, guitar, star, heart, flower, sun, moon…); use the English name. When you tell a story, show its animals and things as they appear. Never say you cannot change the screen, never make pictures or look up images on the web for this.',
+      `- ${CARD_HINT}`,
+      "- The animated screen has a camera button (an eye, in its row of buttons): on, the face's eyes follow the owner and it recognises the family added in Faro (menu, Family faces); in a call you can turn it on yourself. You never see the camera's picture; in a call you are told who is in front. If asked in writing, tell them to tap the eye button.",
+      '',
+    ].join('\n');
+    try {
+      fs.mkdirSync(root, { recursive: true, mode: 0o750 });
+      fs.writeFileSync(path.join(root, 'SKILL.md'), manifest);
+      fs.chmodSync(path.join(root, 'SKILL.md'), 0o640);
+    } catch {
+      /* the skills folder is not writable in this setup */
+    }
+  }
+
   private exportCloudSkill(): void {
     const root = path.join(this.agentSkillsDir, CLOUD_SKILL);
     const manifest = [
