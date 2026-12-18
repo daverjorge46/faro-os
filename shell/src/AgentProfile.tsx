@@ -127,7 +127,10 @@ export function AgentProfile({
       let made = '';
       try {
         const { image } = await makeAvatar(prompt.trim());
-        const blob = await (await fetch(image)).blob();
+        // Read straight from the data: URL (the page's security policy does not let fetch() open one).
+        const [head = '', b64 = ''] = image.split(',', 2);
+        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        const blob = new Blob([bytes], { type: /^data:([^;]+)/.exec(head)?.[1] ?? 'image/png' });
         made = await squareImage(new File([blob], 'avatar', { type: blob.type || 'image/png' }));
       } catch (e) {
         if (!(e instanceof Error) || !/Key vault/i.test(e.message)) throw e;
