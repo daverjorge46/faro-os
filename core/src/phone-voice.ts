@@ -1332,6 +1332,7 @@ export class PhoneVoice {
       const count = Math.max(1, Math.min(10, Number.parseInt(text('count'), 10) || 1));
       // A feeling asked for stays: the faces that follow the voice's words wait until it has been seen.
       if ((FACES as readonly string[]).includes(thing)) rt.faceAt = Date.now() + 8_000;
+      this.logCall(`show: ${thing}${color ? ` ${color}` : ''}`);
       this.phones.toPhone(rt.phoneId, {
         type: 'show',
         thing,

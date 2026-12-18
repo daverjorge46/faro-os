@@ -345,6 +345,9 @@ export function Companion({
   }, [working, call]);
   const resting = call === 'off' ? (working ? 'working' : asleep ? 'sleeping' : 'rest') : muted ? 'muted' : call === 'speaking' ? 'talking' : working && call !== 'listening' ? 'working' : call;
   const face = feeling || (dancing && resting === 'rest' ? 'dance' : resting);
+  // Something asked for is on the screen right now (the camera rests meanwhile).
+  const onScreen = useRef(false);
+  onScreen.current = !!feeling || !!shownSpec || !!card;
   const look: Face = FACES[face] ?? FACES.rest!;
   // Something on the stage (a thing shown, the weather, a card): the face steps into a corner.
   const staged = !!card || !!shownSpec;
@@ -470,7 +473,9 @@ export function Companion({
       }
       setEyeState(t.eyeNobody);
       while (!stopped) {
-        if (!document.hidden) {
+        // The camera rests while a face, a drawing or a card is on the screen (looking is heavy on a
+        // phone and made what was asked for stutter or not show), and looks less once it knows who it is.
+        if (!document.hidden && !onScreen.current) {
           const sight = await lookOnce().catch(() => null);
           gazeNow.current = sight ? `${sight.x},${sight.y}` : '';
           if (sight) {
@@ -524,7 +529,7 @@ export function Companion({
             }
           }
         }
-        await new Promise((r) => setTimeout(r, 700));
+        await new Promise((r) => setTimeout(r, current ? 2_000 : 900));
       }
     })();
     return () => {

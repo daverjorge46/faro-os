@@ -276,7 +276,7 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
         if (top > 0.01) {
           lctx.save();
           lctx.translate(0, -h / 2 + top * h);
-          lctx.rotate(side * p.lidAngle * 0.45);
+          lctx.rotate(-side * p.lidAngle * 0.45);
           lctx.fillRect(-w, -h * 2, w * 2, h * 2);
           lctx.restore();
         }
