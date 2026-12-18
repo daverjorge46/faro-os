@@ -1131,7 +1131,7 @@ export class PhoneVoice {
       '- show: draws on the owner\'s screen (the Companion: your face, full screen), in its glowing style, for a few seconds: a face (happy, sad, love, dance…), an animal or a thing (cat, dog, dinosaur, whale, car, rocket, cake…), a shape or colour, a letter, number or word, or the weather (thing weather, text "rain 18"). Use it at once whenever they ask to see, show or draw something, also "pon una cara de…", "enséñame un…", "¿qué tiempo hace?" (say the weather and show it), and for each animal or thing as it appears in a story. Faces include yawn, stretch and sneeze ("bosteza", "estírate"). Never search the web or send a task for it.',
       '- care_calls: you also call the owner yourself at the times they chose (Care in the menu). When they ask you to call less, not tomorrow, at another time, or to stop or start again, change it with care_calls and confirm in a few words.',
       '- clear_screen: when they ask to clear, clean or close what is on the animated screen (a video, a card, a game, a drawing): it all goes at once. Do it, no need to say much.',
-      '- screen_background: when they ask for another background on the animated screen: a colour (azul, rosa…), the weather (rain, snow, sun, storm…), a scene (stars, space, ocean, forest, sunset, aurora) or a design (dots, stripes, bubbles, hearts, confetti, waves) with up to three colours of your choice; "auto" goes back to the sky of the hour. When they leave it to you, invent one that fits (e.g. "stars purple pink"). Never say you cannot change it.',
+      '- screen_background: when they ask for another background on the animated screen: colours, up to three sceneries drawn one over another (a city at night: "city stars moon"; a beach at sunset: "beach sunset birds"; the sea floor: "fish bubbles"; mountains, desert, lighthouse, flowers, planets, fireworks, rainbow, balloons…) and up to four emojis that float over it ("pink 🐱 ❤️"); "auto" goes back to the sky of the hour. For something not in its list, build the closest with sceneries, colours and emojis and say what you put. When they leave it to you, invent one that fits (e.g. "stars purple pink"). Never say you cannot change it, and never use a card or a picture for a background.',
       '- screen_camera: when they ask you to look at them, see where they are or who is there, or to stop looking: turn the animated screen\'s camera on or off. You never see the picture; you are told who is in front (the family added in Faro). Never say you cannot use the camera.',
       '- game: a touch game on the screen (cards to tap: animals, letters, numbers, coloured shapes). Use it when they ask to play or practise ("juguemos", "un juego de animales", "practicar letras"): one question per round, then wait for what is touched.',
       '- read_chat: the latest messages of your chat with the owner, where you also answer (news, lists, results, things you showed). The start of it is below; when they ask about something you wrote or showed in the chat ("léeme las noticias del chat", "lo que me pusiste"), call read_chat and read it to them. Never say the chat has nothing without calling it. You and the chat are the same agent: what is there, you said.',
@@ -1364,7 +1364,7 @@ export class PhoneVoice {
     if (name === 'screen_background') {
       const rt = this.rt;
       if (!rt) return 'no call';
-      const spec = text('background').replace(/[^\p{L}\p{N}#\s,]/gu, ' ').trim().slice(0, 80);
+      const spec = text('background').replace(/[^\p{L}\p{N}\p{Extended_Pictographic}\u200D\uFE0F#\s,]/gu, ' ').trim().slice(0, 80);
       if (!spec) return 'say the background: a colour, a scene or a design, or "auto"';
       this.phones.toPhone(rt.phoneId, { type: 'card', card: { kind: 'screen', do: `background ${spec}` } });
       this.logCall(`background: ${spec}`);
@@ -1978,7 +1978,7 @@ const LIVE_TOOLS: LiveTool[] = [
     name: 'screen_background',
     description: 'Changes the animated screen\'s background (it stays until changed). A colour, the weather, a scene or a design, moving softly behind the face.',
     parameters: {
-      background: 'Words in English: up to three colours (red, blue, purple, pink, gold… or #rrggbb) and/or one scene: rain, snow, storm, sun, clouds, fog, wind, stars, space, fireflies, aurora, bubbles, hearts, confetti, leaves, waves, dots, stripes, sunset, ocean, forest. E.g. "blue", "rain", "stars purple pink", "dots teal gold". "auto" for the sky of the hour.',
+      background: 'Words in English: up to three colours (red, blue, purple, pink, gold… or #rrggbb) up to three sceneries drawn one over another, and up to four emojis that float over it. Sceneries: city, moon, mountains, desert, beach, lighthouse, flowers, forest, ocean, waves, sunset, sun, stars, space, planets, meteors, aurora, rainbow, fireworks, clouds, fog, rain, storm, snow, wind, leaves, birds, balloons, fish, fireflies, bubbles, hearts, confetti, dots, stripes. E.g. "blue", "city stars moon", "beach sunset birds", "stars purple pink", "pink 🐱 ❤️". "auto" for the sky of the hour.',
     },
     required: ['background'],
   },

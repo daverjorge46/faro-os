@@ -14,6 +14,11 @@ test('backgrounds: colours, scenes and designs in English or Spanish, and auto',
   assert.equal(parseBackdrop('fondo normal'), 'auto');
   assert.equal(parseBackdrop('something odd'), null);
   assert.deepEqual(screenMarksIn('ok [[screen clear]] [[screen background rain]]'), ['clear', 'background rain']);
+  // Sceneries layered (up to three), in Spanish too, and emojis that float over them.
+  assert.equal((parseBackdrop('ciudad de noche con luna') as { scene: string }).scene, 'city stars moon');
+  assert.equal((parseBackdrop('beach sunset birds fish') as { scene: string }).scene, 'beach sunset birds');
+  assert.deepEqual(parseBackdrop('pink 🐱 ❤️'), { colors: ['#ec407a'], scene: '', glyphs: ['🐱', '❤️'] });
+  assert.equal((parseBackdrop('montañas') as { scene: string }).scene, 'mountains');
 });
 
 test('family faces: only clearly one person, never between two alike', () => {

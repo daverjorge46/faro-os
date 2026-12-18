@@ -1,14 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Backdrop } from './companion-backdrop.ts';
-
-interface Bit {
-  x: number;
-  y: number;
-  r: number;
-  v: number;
-  p: number;
-  c: string;
-}
+import { type Bit, SCENERY, paintGlyphs, sceneOrder } from './companion-scenery.ts';
 
 /** The scene, moving softly behind the face (still when the phone asks for less motion). */
 export function BackdropScene({ backdrop }: { backdrop: Backdrop }) {
@@ -16,8 +8,8 @@ export function BackdropScene({ backdrop }: { backdrop: Backdrop }) {
   useEffect(() => {
     const el = canvas.current;
     const ctx = el?.getContext('2d');
-    if (!el || !ctx || !backdrop.scene) return;
-    const scene = backdrop.scene;
+    const glyphs = backdrop.glyphs ?? [];
+    if (!el || !ctx || (!backdrop.scene && !glyphs.length)) return;
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const dpr = Math.min(1.5, window.devicePixelRatio || 1);
     let w = 0;
@@ -35,7 +27,14 @@ export function BackdropScene({ backdrop }: { backdrop: Backdrop }) {
     const many: Record<string, number> = { rain: 90, storm: 110, snow: 70, stars: 110, space: 150, fireflies: 26, bubbles: 22, hearts: 16, confetti: 60, leaves: 22, wind: 26, dots: 0, clouds: 7, fog: 6 };
     const rnd = (a: number, b: number) => a + Math.random() * (b - a);
     const palette = ['#ff5a7a', '#ffd54a', '#4fc3f7', '#81c784', '#ba68c8', '#ff8a50'];
-    const bits: Bit[] = Array.from({ length: many[scene] ?? 0 }, () => ({ x: rnd(0, 1), y: rnd(0, 1), r: rnd(0.4, 1), v: rnd(0.5, 1), p: rnd(0, Math.PI * 2), c: palette[Math.floor(Math.random() * palette.length)]! }));
+    const make = (n: number): Bit[] => Array.from({ length: n }, () => ({ x: rnd(0, 1), y: rnd(0, 1), r: rnd(0.4, 1), v: rnd(0.5, 1), p: rnd(0, Math.PI * 2), c: palette[Math.floor(Math.random() * palette.length)]! }));
+    // Up to three sceneries, one over another: the sky first, then the ground, then what floats in front.
+    const layers = backdrop.scene
+      .split(' ')
+      .filter(Boolean)
+      .sort((a, b) => sceneOrder(a) - sceneOrder(b))
+      .map((scene) => ({ scene, bits: make(SCENERY[scene]?.bits ?? many[scene] ?? 0) }));
+    const glyphBits = make(glyphs.length ? 14 : 0);
     let flash = 0;
     let raf = 0;
     let last = 0;
@@ -67,6 +66,14 @@ export function BackdropScene({ backdrop }: { backdrop: Backdrop }) {
           b.x = rnd(0, 1);
         }
       };
+      for (const { scene, bits } of layers) {
+      const scenery = SCENERY[scene];
+      if (scenery) {
+        ctx.save();
+        scenery.paint({ ctx, w, h, t, dt, still: !!still, bits });
+        ctx.restore();
+        continue;
+      }
       switch (scene) {
         case 'rain':
         case 'storm': {
@@ -306,6 +313,8 @@ export function BackdropScene({ backdrop }: { backdrop: Backdrop }) {
           break;
         }
       }
+      }
+      if (glyphs.length) paintGlyphs({ ctx, w, h, t, dt, still: !!still, bits: glyphBits }, glyphs);
       if (!still) raf = requestAnimationFrame(draw);
     };
     const start = () => {

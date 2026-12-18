@@ -8,13 +8,16 @@
 export interface Backdrop {
   /** One to three colours, darkened when drawn so the face and its words stay readable. */
   colors: string[];
-  /** A moving scene or pattern drawn over the colours ('' for colour alone). */
+  /** Up to three sceneries drawn over the colours, one over another, separated by spaces ('' for colour alone). */
   scene: string;
+  /** Emojis floating softly over it all (up to four). */
+  glyphs?: string[];
 }
 
 export const SCENES = [
   'rain', 'snow', 'storm', 'sun', 'clouds', 'fog', 'wind', 'stars', 'space', 'fireflies', 'aurora',
   'bubbles', 'hearts', 'confetti', 'leaves', 'waves', 'dots', 'stripes', 'sunset', 'ocean', 'forest',
+  'city', 'moon', 'mountains', 'desert', 'beach', 'rainbow', 'fireworks', 'balloons', 'meteors', 'fish', 'lighthouse', 'flowers', 'birds', 'planets',
 ] as const;
 
 const SCENE_WORDS: Record<string, string> = {
@@ -24,6 +27,12 @@ const SCENE_WORDS: Record<string, string> = {
   luciernagas: 'fireflies', 'luciérnagas': 'fireflies', aurora: 'aurora', burbujas: 'bubbles', bubble: 'bubbles', corazones: 'hearts', heart: 'hearts',
   confeti: 'confetti', fiesta: 'confetti', party: 'confetti', hojas: 'leaves', otoño: 'leaves', autumn: 'leaves', olas: 'waves', mar: 'ocean', sea: 'ocean',
   oceano: 'ocean', 'océano': 'ocean', puntos: 'dots', rayas: 'stripes', atardecer: 'sunset', puesta: 'sunset', bosque: 'forest', selva: 'forest',
+  ciudad: 'city', edificios: 'city', edificio: 'city', rascacielos: 'city', skyline: 'city', buildings: 'city', building: 'city',
+  luna: 'moon', 'montañas': 'mountains', 'montaña': 'mountains', mountain: 'mountains', sierra: 'mountains', desierto: 'desert', dunas: 'desert', cactus: 'desert',
+  playa: 'beach', palmera: 'beach', palmeras: 'beach', arcoiris: 'rainbow', 'arcoíris': 'rainbow', fuegos: 'fireworks', artificiales: 'fireworks', firework: 'fireworks',
+  globos: 'balloons', balloon: 'balloons', fugaces: 'meteors', meteoros: 'meteors', meteor: 'meteors', cometa: 'meteors', cometas: 'meteors',
+  peces: 'fish', pez: 'fish', acuario: 'fish', aquarium: 'fish', underwater: 'fish', faro: 'lighthouse', flores: 'flowers', flower: 'flowers', 'jardín': 'flowers', jardin: 'flowers', garden: 'flowers',
+  'pájaros': 'birds', pajaros: 'birds', aves: 'birds', bird: 'birds', planetas: 'planets', planet: 'planets', planeta: 'planets',
 };
 
 /** The colours a scene brings when none were asked for. */
@@ -34,6 +43,9 @@ const SCENE_COLORS: Record<string, string[]> = {
   hearts: ['#9a2f5e', '#24081a'], confetti: ['#5a2d8a', '#120720'], leaves: ['#8a4a1e', '#1e0f06'], waves: ['#1b5f8f', '#04121f'],
   dots: ['#3b3f8f', '#0a0b22'], stripes: ['#3a5a8a', '#0a1222'], sunset: ['#d8653a', '#4a1650'], ocean: ['#1e6fa8', '#03192b'],
   forest: ['#2f6b3a', '#06140a'],
+  city: ['#3a2a6e', '#06081a'], moon: ['#22346e', '#04060f'], mountains: ['#3d5f9a', '#0a1022'], desert: ['#d8803a', '#3a1640'], beach: ['#2a9ac8', '#0a2a4a'],
+  rainbow: ['#4a8fd0', '#12284a'], fireworks: ['#1a1f52', '#03040c'], balloons: ['#3f8fd8', '#10264a'], meteors: ['#1c2a66', '#03050b'], fish: ['#1479a8', '#031c30'],
+  lighthouse: ['#27407a', '#050a18'], flowers: ['#4aa0c8', '#10283a'], birds: ['#e08a4a', '#3a1a4a'], planets: ['#2b1b5a', '#020208'],
 };
 
 const COLOR_WORDS: Record<string, string> = {
@@ -54,17 +66,30 @@ export function parseBackdrop(spec: string): Backdrop | null | 'auto' {
   const words = spec.toLowerCase().normalize('NFC').split(/[\s,;/+]+/).filter(Boolean);
   if (words.some((w) => ['auto', 'normal', 'default', 'reset', 'original', 'hora', 'automatico', 'automático'].includes(w))) return 'auto';
   const colors: string[] = [];
-  let scene = '';
+  const scenes: string[] = [];
+  const glyphs: string[] = [];
+  const add = (scene: string) => {
+    if (!scenes.includes(scene) && scenes.length < 3) scenes.push(scene);
+  };
   for (const word of words) {
+    // An emoji (or a few together): it floats over the background.
+    if (/\p{Extended_Pictographic}/u.test(word)) {
+      for (const g of word.match(/\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/gu) ?? []) if (glyphs.length < 4 && !glyphs.includes(g)) glyphs.push(g);
+      continue;
+    }
     // Spanish plurals and feminine forms: "moradas", "rosas", "azules", "verdes".
     const w = COLOR_WORDS[word] || SCENE_WORDS[word] || (SCENES as readonly string[]).includes(word) ? word : [word.replace(/es$/, ''), word.replace(/s$/, ''), word.replace(/as$/, 'o'), word.replace(/a$/, 'o')].find((x) => COLOR_WORDS[x] || SCENE_WORDS[x]) ?? word;
     if (/^#[0-9a-f]{6}$/.test(w) || /^#[0-9a-f]{3}$/.test(w)) colors.push(w);
     else if (COLOR_WORDS[w]) colors.push(COLOR_WORDS[w]!);
-    else if ((SCENES as readonly string[]).includes(w)) scene = w;
-    else if (SCENE_WORDS[w]) scene = SCENE_WORDS[w]!;
+    else if ((SCENES as readonly string[]).includes(w)) add(w);
+    else if (SCENE_WORDS[w]) add(SCENE_WORDS[w]!);
   }
-  if (!colors.length && !scene) return null;
-  return { colors: (colors.length ? colors : SCENE_COLORS[scene] ?? ['#1e88e5']).slice(0, 3), scene };
+  if (!colors.length && !scenes.length && !glyphs.length) return null;
+  // With no colour asked for, the colours of the scenery that sets the place (the ground) or else the first.
+  const lead = scenes.find((sc) => ['city', 'mountains', 'desert', 'beach', 'lighthouse', 'flowers', 'forest', 'ocean', 'fish'].includes(sc)) ?? scenes[0] ?? '';
+  const backdrop: Backdrop = { colors: (colors.length ? colors : SCENE_COLORS[lead] ?? ['#1e2a66', '#05060f']).slice(0, 3), scene: scenes.join(' ') };
+  if (glyphs.length) backdrop.glyphs = glyphs;
+  return backdrop;
 }
 
 const KEY = 'faro.companion.backdrop';
