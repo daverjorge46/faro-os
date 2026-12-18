@@ -32,6 +32,7 @@ const AGENT_SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,60}$/;
 const BRAIN_SKILL = 'faro-brain';
 /** Also Faro's own: how the agent hands over files so that Faro's chat shows them. */
 const CHAT_SKILL = 'faro-chat';
+const SCREEN_SKILL = 'faro-screen';
 const CLOUD_SKILL = 'faro-cloud';
 const PHONE_SKILL = 'faro-phone';
 const ABOUT_SKILL = 'faro-about';
@@ -404,7 +405,7 @@ export class Brain {
   agentSkills(): string[] {
     if (!this.agentSkillsDir) return [];
     try {
-      return fs.readdirSync(this.agentSkillsDir).filter((name) => AGENT_SKILL_NAME.test(name) && name !== BRAIN_SKILL && name !== CHAT_SKILL && name !== CLOUD_SKILL && name !== PHONE_SKILL && name !== ABOUT_SKILL).sort();
+      return fs.readdirSync(this.agentSkillsDir).filter((name) => AGENT_SKILL_NAME.test(name) && name !== BRAIN_SKILL && name !== CHAT_SKILL && name !== SCREEN_SKILL && name !== CLOUD_SKILL && name !== PHONE_SKILL && name !== ABOUT_SKILL).sort();
     } catch {
       return [];
     }
@@ -450,7 +451,7 @@ export class Brain {
       if (!fs.existsSync(root)) continue;
       for (const name of fs.readdirSync(root).sort()) {
         const from = path.join(root, name);
-        if (!AGENT_SKILL_NAME.test(name) || name === BRAIN_SKILL || name === CHAT_SKILL || name === CLOUD_SKILL || name === PHONE_SKILL || name === ABOUT_SKILL || !fs.lstatSync(from).isDirectory()) continue;
+        if (!AGENT_SKILL_NAME.test(name) || name === BRAIN_SKILL || name === CHAT_SKILL || name === SCREEN_SKILL || name === CLOUD_SKILL || name === PHONE_SKILL || name === ABOUT_SKILL || !fs.lstatSync(from).isDirectory()) continue;
         const manifest = path.join(from, 'SKILL.md');
         if (!fs.existsSync(manifest) || !fs.lstatSync(manifest).isFile()) continue;
         chosen.set(name, from);
@@ -583,10 +584,10 @@ export class Brain {
   /** How the agent reaches the owner's cloud storage (Google Drive, Dropbox, OneDrive...) through rclone. */
   /** The animated screen (the Companion): what the agent can show on it and how its background is changed. */
   private exportScreenSkill(): void {
-    const root = path.join(this.agentSkillsDir, 'faro-screen');
+    const root = path.join(this.agentSkillsDir, SCREEN_SKILL);
     const manifest = [
       '---',
-      'name: faro-screen',
+      `name: ${SCREEN_SKILL}`,
       "description: The owner's animated screen in Faro (the Companion, your face full screen on their phone or tablet). Read it whenever they ask to change the BACKGROUND / el fondo (a city at night, a beach, mountains, stars, colours, emojis… all DRAWN by Faro, never a picture), to show or draw something on the screen, to play a video there, to show a card or a game, or to clear the screen. You CAN do all of it with a short mark in your written answer; never say the screen or its background cannot be changed, and never edit Faro's code or make a theme for it.",
       '---',
       '',
