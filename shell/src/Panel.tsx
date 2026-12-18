@@ -489,7 +489,7 @@ export function Panel({
         {section === 'manual' && <ManualSection agentName={state.agentName} />}
         {section === 'faces' && <FamilyPanel agent={state.agentName} embedded />}
         {section === 'care' && <CareSection agent={state.agentName} />}
-        {section === 'mind' && <MindSection agent={state.agentName} onVoice={admin ? () => open('voice') : undefined} onKeys={admin ? () => open('vault') : undefined} />}
+        {section === 'mind' && <MindSection agent={state.agentName} onVoice={admin ? () => open('voice') : undefined} onKeys={admin ? () => open('vault') : undefined} onError={report} />}
         {section === 'usage' && admin && <UsageSection onError={report} />}
         {section === 'family' && admin && <FamilySection agentName={state.agentName} onError={report} />}
         {section === 'vault' && hub && <VaultSection hub={hub} agentName={state.agentName} onChange={setHub} onError={report} />}

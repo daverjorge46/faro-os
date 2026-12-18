@@ -1,23 +1,57 @@
 import { useEffect, useRef, useState } from 'react';
 import { Gateway } from './gateway.ts';
 import { fill, t } from './i18n.ts';
-import { setAgentModel } from './model-backup.ts';
+import { setAgentModel, setCompanionModel } from './model-backup.ts';
+import { HandsSection } from './VoiceSettings.tsx';
 
 interface Choice {
   value: string;
   label: string;
+  provider: string;
+}
+
+interface Roles {
+  companion: string;
+  voice: { model: string; voice: string; hasKey: boolean };
+  hands: { provider: 'agent' | 'gemini' | 'anthropic'; model: string };
+  media: { image: string[]; video: string[] };
+}
+
+interface AuthStatus {
+  providers?: Array<{ provider?: string; profiles?: Array<{ type?: string }>; nativeAuth?: { kind?: string; plan?: string } }>;
 }
 
 /**
- * "Brain and voice": what the agent thinks with (one model, for everything it does), what speaks in
- * calls (Gemini Live), and the direct questions that skip the agent. In plain words, in one place.
+ * Which account each provider's models come from, in the owner's words: a subscription
+ * (ChatGPT, Claude) or an API key, or both.
  */
-export function MindSection({ agent, onVoice, onKeys }: { agent: string; onVoice?: () => void; onKeys?: () => void }) {
+export function accountLabels(status: AuthStatus): Record<string, string> {
+  const types = (provider: string) => new Set((status.providers ?? []).filter((p) => p.provider === provider).flatMap((p) => (p.profiles ?? []).map((x) => x.type ?? '')));
+  const claudeSub = (status.providers ?? []).find((p) => p.provider === 'claude-cli' && p.nativeAuth?.kind === 'subscription');
+  const both = (a: boolean, b: boolean, sub: string, key: string) => (a && b ? `${sub} + ${key}` : a ? sub : key);
+  const openai = types('openai');
+  const anthropic = types('anthropic');
+  return {
+    openai: openai.has('oauth') ? `ChatGPT · ${both(true, openai.has('api_key'), t.aiSubscription, t.aiApiKey)}` : `OpenAI · ${t.aiApiKey}`,
+    'openai-codex': `ChatGPT · ${t.aiSubscription}`,
+    anthropic: claudeSub ? `Claude · ${both(true, anthropic.has('api_key'), `${t.aiSubscription}${claudeSub.nativeAuth?.plan ? ` ${claudeSub.nativeAuth.plan}` : ''}`, t.aiApiKey)}` : `Anthropic · ${t.aiApiKey}`,
+    google: `Google Gemini · ${t.aiApiKey}`,
+    xai: `xAI Grok · ${t.aiApiKey}`,
+  };
+}
+
+/**
+ * Menu → AI models: one card per job, each saying which provider and model does it, chosen among
+ * the accounts this Faro has (a subscription, an API key, or both).
+ */
+export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string; onVoice?: () => void; onKeys?: () => void; onError: (error: unknown) => void }) {
   const gateway = useRef<Gateway | null>(null);
   const [agentId, setAgentId] = useState('');
   const [model, setModel] = useState('');
   const [fallbacks, setFallbacks] = useState<string[]>([]);
   const [choices, setChoices] = useState<Choice[]>([]);
+  const [labels, setLabels] = useState<Record<string, string>>({});
+  const [roles, setRoles] = useState<Roles | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -38,10 +72,19 @@ export function MindSection({ agent, onVoice, onKeys }: { agent: string; onVoice
         for (const m of list.models ?? []) {
           const tags = Array.isArray(m.tags) ? m.tags.map(String) : [];
           if (m.available === false || !(m.recommended === true || tags.some((tag) => tag === 'default' || tag === 'configured'))) continue;
-          out.push({ value: `${String(m.provider ?? '')}/${String(m.id)}`, label: String(m.name ?? m.id) });
+          const provider = String(m.provider ?? '');
+          out.push({ value: `${provider}/${String(m.id)}`, label: String(m.name ?? m.id), provider });
         }
         setChoices(out);
       })
+      .catch(() => undefined);
+    void gw
+      .request<AuthStatus>('models.authStatus', {})
+      .then((status) => setLabels(accountLabels(status)))
+      .catch(() => undefined);
+    void fetch('/faro/api/ai-roles')
+      .then((r) => r.json())
+      .then((r: Roles) => setRoles(r))
       .catch(() => undefined);
   };
 
@@ -52,14 +95,37 @@ export function MindSection({ agent, onVoice, onKeys }: { agent: string; onVoice
     return () => gw.stop();
   }, []);
 
-  const name = (value: string) => choices.find((c) => c.value === value)?.label ?? value.split('/')[1] ?? value;
-  const change = async (value: string) => {
+  const account = (provider: string) => labels[provider] ?? provider;
+  const name = (value: string) => {
+    const found = choices.find((c) => c.value === value);
+    return found ? found.label : (value.split('/')[1] ?? value);
+  };
+  const full = (value: string) => (value ? `${name(value)} · ${account(value.split('/')[0] ?? '')}` : '—');
+  const providers = [...new Set(choices.map((c) => c.provider))];
+  const picker = (value: string, onPick: (v: string) => void, extra?: { value: string; label: string }) => (
+    <select value={value} disabled={busy} onChange={(e) => onPick(e.target.value)}>
+      {extra && <option value={extra.value}>{extra.label}</option>}
+      {value && value !== extra?.value && !choices.some((c) => c.value === value) && <option value={value}>{full(value)}</option>}
+      {providers.map((p) => (
+        <optgroup key={p} label={account(p)}>
+          {choices
+            .filter((c) => c.provider === p)
+            .map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+        </optgroup>
+      ))}
+    </select>
+  );
+  const run = async (job: (gw: Gateway) => Promise<void>) => {
     const gw = gateway.current;
-    if (!gw || !agentId || !value || value === model) return;
+    if (!gw || !agentId) return;
     setBusy(true);
     setError('');
     try {
-      await setAgentModel((m, p, ms) => gw.request(m, p as Record<string, unknown>, ms), agentId, value, choices.map((c) => c.value));
+      await job(gw);
       load(gw);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -67,30 +133,27 @@ export function MindSection({ agent, onVoice, onKeys }: { agent: string; onVoice
       setBusy(false);
     }
   };
+  const request = (gw: Gateway) => <T,>(m: string, p?: unknown, ms?: number) => gw.request<T>(m, p as Record<string, unknown>, ms);
+  const changeAgent = (value: string) => value && value !== model && void run((gw) => setAgentModel(request(gw), agentId, value, choices.map((c) => c.value)));
+  const changeCompanion = (value: string) => void run((gw) => setCompanionModel(request(gw), agentId, value, model));
 
   return (
     <div className="mind">
+      <p className="muted">{fill(t.aiIntro, { agent })}</p>
+
       <section className="mind-card">
         <h3>
-          <span aria-hidden="true">🧠</span> {fill(t.mindThinkTitle, { agent })}
+          <span aria-hidden="true">🧠</span> {fill(t.aiAgentTitle, { agent })}
         </h3>
-        <p className="mind-now">{model ? name(model) : t.loading}</p>
-        <p className="muted">{fill(t.mindThinkHint, { agent })}</p>
+        <p className="mind-now">{model ? full(model) : t.loading}</p>
+        <p className="muted">{fill(t.aiAgentHint, { agent })}</p>
         {choices.length > 0 && (
           <label className="mind-pick">
             <span>{t.mindChange}</span>
-            <select value={model} disabled={busy} onChange={(e) => void change(e.target.value)}>
-              {!choices.some((c) => c.value === model) && model && <option value={model}>{name(model)}</option>}
-              {choices.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
+            {picker(model, changeAgent)}
           </label>
         )}
-        {fallbacks.length > 0 && <p className="muted small">{fill(t.mindBackups, { list: fallbacks.map(name).join(' → ') })}</p>}
-        {error && <p className="error small">{error}</p>}
+        {fallbacks.length > 0 && <p className="muted small">{fill(t.mindBackups, { list: fallbacks.map(full).join(' → ') })}</p>}
         {onKeys && (
           <button type="button" className="link" onClick={onKeys}>
             {t.mindAccounts}
@@ -100,15 +163,50 @@ export function MindSection({ agent, onVoice, onKeys }: { agent: string; onVoice
 
       <section className="mind-card">
         <h3>
+          <span aria-hidden="true">🤖</span> {t.aiScreenTitle}
+        </h3>
+        <p className="mind-now">{roles ? (roles.companion === 'same' ? fill(t.aiSameAsAgent, { agent, model: name(model) }) : full(roles.companion)) : t.loading}</p>
+        <p className="muted">{fill(t.aiScreenHint, { agent })}</p>
+        {roles && choices.length > 0 && (
+          <label className="mind-pick">
+            <span>{t.mindChange}</span>
+            {picker(roles.companion, changeCompanion, { value: 'same', label: fill(t.aiSameAsAgentShort, { agent }) })}
+          </label>
+        )}
+      </section>
+
+      <section className="mind-card">
+        <h3>
           <span aria-hidden="true">🗣️</span> {t.mindVoiceTitle}
         </h3>
-        <p className="mind-now">Gemini Live</p>
+        <p className="mind-now">{roles ? (roles.voice.hasKey ? `${roles.voice.model || 'Gemini Live'} · ${account('google')}` : t.aiVoiceNoKey) : t.loading}</p>
         <p className="muted">{fill(t.mindVoiceHint, { agent })}</p>
+        {roles?.voice.voice && <p className="muted small">{fill(t.aiVoiceName, { voice: roles.voice.voice })}</p>}
         {onVoice && (
           <button type="button" className="link" onClick={onVoice}>
             {t.mindVoiceChange}
           </button>
         )}
+      </section>
+
+      <section className="mind-card">
+        <h3>
+          <span aria-hidden="true">✋</span> {t.aiHandsTitle}
+        </h3>
+        <HandsSection agentName={agent} onError={onError} />
+      </section>
+
+      <section className="mind-card">
+        <h3>
+          <span aria-hidden="true">🎨</span> {t.aiMediaTitle}
+        </h3>
+        <p className="muted">{t.aiMediaHint}</p>
+        <p className="small">
+          {t.aiImages}: {roles?.media.image.length ? roles.media.image.map(full).join(' → ') : fill(t.aiSameAsAgentShort, { agent })}
+        </p>
+        <p className="small">
+          {t.aiVideos}: {roles?.media.video.length ? roles.media.video.map(full).join(' → ') : '—'}
+        </p>
       </section>
 
       <section className="mind-card quiet">
@@ -117,6 +215,7 @@ export function MindSection({ agent, onVoice, onKeys }: { agent: string; onVoice
         </h3>
         <p className="muted">{fill(t.mindDirectHint, { agent })}</p>
       </section>
+      {error && <p className="error small">{error}</p>}
     </div>
   );
 }

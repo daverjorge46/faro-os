@@ -40,13 +40,31 @@ export async function setAgentModel(request: Request, agentId: string, model: st
   } catch {
     /* the agent works without backups */
   }
+  // The animated screen may have a model of its own (Menu → AI models); otherwise it follows too.
+  const roles: { companion?: string } = await fetch('/faro/api/ai-roles')
+    .then((r) => (r.ok ? (r.json() as Promise<{ companion?: string }>) : {}))
+    .catch(() => ({}));
+  const companionOwn = roles.companion && roles.companion !== 'same' ? roles.companion : '';
   // Every conversation of the agent follows it (a conversation kept its own model before, and
   // the animated screen then thought with another one than the chat).
   const list = await request<{ sessions?: Array<{ key?: string; model?: string; modelProvider?: string }> }>('sessions.list', { limit: 500 }).catch(() => ({ sessions: [] }));
   for (const s of list.sessions ?? []) {
     const key = String(s.key ?? '');
     if (!key.startsWith(`agent:${agentId}:`) || /:subagent:/.test(key)) continue;
-    if (s.modelProvider && s.model && `${s.modelProvider}/${s.model}` === model) continue;
-    await request('sessions.patch', { key, model }).catch(() => undefined);
+    const want = companionOwn && /:faro-mode-companion$/.test(key) ? companionOwn : model;
+    if (s.modelProvider && s.model && `${s.modelProvider}/${s.model}` === want) continue;
+    await request('sessions.patch', { key, model: want }).catch(() => undefined);
+  }
+}
+
+/** Sets the animated screen's own model ('same' follows the agent's). */
+export async function setCompanionModel(request: Request, agentId: string, choice: string, agentModel: string): Promise<void> {
+  await fetch('/faro/api/ai-roles', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ companion: choice }) });
+  const model = choice === 'same' ? agentModel : choice;
+  if (!model) return;
+  const list = await request<{ sessions?: Array<{ key?: string }> }>('sessions.list', { limit: 500 }).catch(() => ({ sessions: [] }));
+  for (const s of list.sessions ?? []) {
+    const key = String(s.key ?? '');
+    if (key.startsWith(`agent:${agentId}:`) && /:faro-mode-companion$/.test(key)) await request('sessions.patch', { key, model }).catch(() => undefined);
   }
 }

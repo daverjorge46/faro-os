@@ -9315,3 +9315,14 @@ a.companion-button {
   font-weight: 650;
   cursor: pointer;
 }
+.mind-card .voice-settings > h3:first-child {
+  display: none;
+}
+.mind-card .voice-settings {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.mind-pick select {
+  max-width: 100%;
+}
