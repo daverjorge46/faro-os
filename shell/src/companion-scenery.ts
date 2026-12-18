@@ -42,7 +42,7 @@ const hash = (i: number, salt = 0): number => {
 
 const stars = ({ ctx, w, h, t, still }: Paint, many: number, salt: number, top = 0.7): void => {
   for (let i = 0; i < many; i++) {
-    const a = still ? 0.55 : 0.25 + 0.5 * (0.5 + 0.5 * Math.sin(t * (0.8 + hash(i, salt + 2)) + i));
+    const a = 0.25 + 0.5 * (0.5 + 0.5 * Math.sin(t * (0.8 + hash(i, salt + 2)) + i));
     ctx.fillStyle = `rgba(255,255,255,${a})`;
     ctx.beginPath();
     ctx.arc(hash(i, salt) * w, hash(i, salt + 1) * h * top, 0.5 + hash(i, salt + 3) * 1.2, 0, Math.PI * 2);
@@ -76,7 +76,7 @@ const city: Scenery = {
           for (let cy = 0; cy < rows; cy++) {
             const id = i * 131 + cx * 17 + cy * 7 + row * 1000;
             if (hash(id, 3) > 0.42) continue;
-            const blink = still ? 1 : 0.5 + 0.5 * Math.sin(t * (0.05 + hash(id, 4) * 0.12) + hash(id, 5) * 40);
+            const blink = 0.5 + 0.5 * Math.sin(t * (0.05 + hash(id, 4) * 0.12) + hash(id, 5) * 40);
             if (blink < 0.25) continue;
             ctx.fillStyle = hash(id, 6) > 0.8 ? `rgba(150,220,255,${0.3 + row * 0.12})` : `rgba(255,214,130,${0.28 + row * 0.14})`;
             ctx.fillRect(x + cx * gapX + gapX * 0.28, top + cy * gapY + gapY * 0.3, Math.max(1.5, gapX * 0.42), Math.max(2, gapY * 0.36));
@@ -305,14 +305,14 @@ const balloons: Scenery = {
         b.y = 1.15;
         b.x = Math.random();
       }
-      const x = (b.x + Math.sin(t * 0.6 + b.p) * 0.015) * w;
+      const x = b.x * w;
       const y = b.y * h;
       const r = 13 + b.r * 12;
       ctx.strokeStyle = 'rgba(255,255,255,0.22)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(x, y + r * 1.2);
-      ctx.quadraticCurveTo(x + Math.sin(t + b.p) * 6, y + r * 2.2, x, y + r * 3.2);
+      ctx.quadraticCurveTo(x + Math.sin(b.p) * 6, y + r * 2.2, x, y + r * 3.2);
       ctx.stroke();
       ctx.fillStyle = b.c;
       ctx.globalAlpha = 0.5;
@@ -381,7 +381,7 @@ const fish: Scenery = {
       if (b.x > 1.15) b.x = -0.15;
       if (b.x < -0.15) b.x = 1.15;
       const x = b.x * w;
-      const y = (0.15 + b.y * 0.75) * h + Math.sin(t * 0.8 + b.p) * 6;
+      const y = (0.15 + b.y * 0.75) * h;
       const s = 9 + b.r * 12;
       const wag = still ? 0 : Math.sin(t * 6 * (0.6 + b.v) + b.p) * 0.35;
       ctx.fillStyle = b.c;
@@ -529,7 +529,7 @@ const birds: Scenery = {
         b.y = Math.random();
       }
       const x = b.x * w;
-      const y = (0.06 + b.y * 0.36) * h + Math.sin(t + b.p) * 5;
+      const y = (0.06 + b.y * 0.36) * h;
       const s = 7 + b.r * 8;
       const flap = still ? 0.4 : 0.15 + 0.5 * (0.5 + 0.5 * Math.sin(t * 7 * (0.7 + b.v * 0.5) + b.p));
       ctx.beginPath();
@@ -595,7 +595,7 @@ export function paintGlyphs({ ctx, w, h, t, dt, still, bits }: Paint, glyphs: st
       b.x = Math.random();
     }
     ctx.font = `${Math.round(22 + b.r * 22)}px system-ui, "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
-    ctx.fillText(glyphs[i % glyphs.length]!, (b.x + Math.sin(t * 0.5 + b.p) * 0.02) * w, b.y * h);
+    ctx.fillText(glyphs[i % glyphs.length]!, b.x * w, b.y * h);
   });
   ctx.globalAlpha = 1;
 }

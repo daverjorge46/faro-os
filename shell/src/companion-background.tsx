@@ -2,7 +2,11 @@ import { useEffect, useRef } from 'react';
 import type { Backdrop } from './companion-backdrop.ts';
 import { type Bit, SCENERY, paintGlyphs, sceneOrder } from './companion-scenery.ts';
 
-/** The scene, moving softly behind the face (still when the phone asks for less motion). */
+/**
+ * The background behind the face: the drawing never moves (nothing falls, flies or swims); only
+ * small lights twinkle in place (stars, lit windows, fireflies), and not at all when the phone asks
+ * for less motion or in the small previews of Settings.
+ */
 export function BackdropScene({ backdrop, preview = false, light = 1 }: { backdrop: Backdrop; preview?: boolean; light?: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -10,10 +14,10 @@ export function BackdropScene({ backdrop, preview = false, light = 1 }: { backdr
     const ctx = el?.getContext('2d');
     const glyphs = backdrop.glyphs ?? [];
     if (!el || !ctx || (!backdrop.scene && !glyphs.length)) return;
-    // Backgrounds stay still: drawn once (and again when the screen changes size), never moving,
-    // so the face in front is what draws the eye.
+    // Nothing moves: `still` holds every position. The clock keeps going only for the lights that
+    // twinkle in place, and stops (one fixed moment) for less motion or a preview.
     const still = true;
-    void preview;
+    const twinkle = !preview && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const dpr = Math.min(1.5, window.devicePixelRatio || 1);
     let w = 0;
     let h = 0;
@@ -50,8 +54,15 @@ export function BackdropScene({ backdrop, preview = false, light = 1 }: { backdr
       ctx.bezierCurveTo(x + s * 0.5, y, x, y, x, y + s * 0.3);
       ctx.fill();
     };
+    let drawnAt = 0;
     const draw = (time: number) => {
-      const t = time / 1000;
+      // Twinkling is slow: about twelve frames a second are plenty, and spare the battery.
+      if (twinkle && drawnAt && time - drawnAt < 80) {
+        raf = requestAnimationFrame(draw);
+        return;
+      }
+      drawnAt = time;
+      const t = twinkle ? time / 1000 : 7.3;
       const dt = last ? Math.min(0.05, t - last) : 0.016;
       last = t;
       ctx.clearRect(0, 0, w, h);
@@ -105,7 +116,7 @@ export function BackdropScene({ backdrop, preview = false, light = 1 }: { backdr
           ctx.fillStyle = 'rgba(255,255,255,0.55)';
           for (const b of bits) {
             fall(b, still ? 0 : 0.12);
-            const x = (b.x + Math.sin(t * 0.6 + b.p) * 0.01) * w;
+            const x = b.x * w;
             ctx.beginPath();
             ctx.arc(x, b.y * h, 1.2 + b.r * 2.4, 0, Math.PI * 2);
             ctx.fill();
@@ -115,7 +126,7 @@ export function BackdropScene({ backdrop, preview = false, light = 1 }: { backdr
         case 'space':
           for (const b of bits) {
             const a = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * (1 + b.v) + b.p));
-            ctx.fillStyle = `rgba(255,255,255,${still ? 0.6 : a})`;
+            ctx.fillStyle = `rgba(255,255,255,${a})`;
             ctx.beginPath();
             ctx.arc(b.x * w, b.y * h, 0.5 + b.r * 1.3, 0, Math.PI * 2);
             ctx.fill();
@@ -130,11 +141,11 @@ export function BackdropScene({ backdrop, preview = false, light = 1 }: { backdr
           break;
         case 'fireflies':
           for (const b of bits) {
-            const x = (b.x + Math.sin(t * 0.3 * b.v + b.p) * 0.05) * w;
-            const y = (b.y + Math.cos(t * 0.25 * b.v + b.p) * 0.05) * h;
+            const x = b.x * w;
+            const y = b.y * h;
             const a = 0.3 + 0.6 * (0.5 + 0.5 * Math.sin(t * 2 * b.v + b.p));
             const g = ctx.createRadialGradient(x, y, 0, x, y, 12);
-            g.addColorStop(0, `rgba(230,255,140,${still ? 0.7 : a})`);
+            g.addColorStop(0, `rgba(230,255,140,${a})`);
             g.addColorStop(1, 'rgba(230,255,140,0)');
             ctx.fillStyle = g;
             ctx.fillRect(x - 12, y - 12, 24, 24);
@@ -146,7 +157,7 @@ export function BackdropScene({ backdrop, preview = false, light = 1 }: { backdr
           for (const b of bits) {
             rise(b, still ? 0 : 0.06);
             ctx.beginPath();
-            ctx.arc((b.x + Math.sin(t + b.p) * 0.01) * w, b.y * h, 6 + b.r * 16, 0, Math.PI * 2);
+            ctx.arc(b.x * w, b.y * h, 6 + b.r * 16, 0, Math.PI * 2);
             ctx.stroke();
           }
           break;
@@ -154,15 +165,15 @@ export function BackdropScene({ backdrop, preview = false, light = 1 }: { backdr
           for (const b of bits) {
             rise(b, still ? 0 : 0.05);
             ctx.fillStyle = 'rgba(255,120,170,0.26)';
-            heart((b.x + Math.sin(t * 0.8 + b.p) * 0.015) * w, b.y * h, 12 + b.r * 18);
+            heart(b.x * w, b.y * h, 12 + b.r * 18);
           }
           break;
         case 'confetti':
           for (const b of bits) {
             fall(b, still ? 0 : 0.18);
             ctx.save();
-            ctx.translate((b.x + Math.sin(t + b.p) * 0.01) * w, b.y * h);
-            ctx.rotate(t * 2 * b.v + b.p);
+            ctx.translate(b.x * w, b.y * h);
+            ctx.rotate(b.p);
             ctx.fillStyle = b.c;
             ctx.globalAlpha = 0.55;
             ctx.fillRect(-4, -2, 8, 4);
@@ -173,8 +184,8 @@ export function BackdropScene({ backdrop, preview = false, light = 1 }: { backdr
           for (const b of bits) {
             fall(b, still ? 0 : 0.09);
             ctx.save();
-            ctx.translate((b.x + Math.sin(t * 0.9 + b.p) * 0.03) * w, b.y * h);
-            ctx.rotate(Math.sin(t + b.p) * 0.9);
+            ctx.translate(b.x * w, b.y * h);
+            ctx.rotate(Math.sin(b.p) * 0.9);
             ctx.fillStyle = ['rgba(230,140,50,0.5)', 'rgba(200,80,40,0.5)', 'rgba(240,190,70,0.5)'][Math.floor(b.r * 3) % 3]!;
             ctx.beginPath();
             ctx.ellipse(0, 0, 9, 4.5, 0, 0, Math.PI * 2);
@@ -193,7 +204,7 @@ export function BackdropScene({ backdrop, preview = false, light = 1 }: { backdr
             }
             ctx.beginPath();
             ctx.moveTo(b.x * w, b.y * h);
-            ctx.quadraticCurveTo(b.x * w + 40, b.y * h - 8 * Math.sin(t + b.p), b.x * w + 90 * b.r, b.y * h);
+            ctx.quadraticCurveTo(b.x * w + 40, b.y * h - 8 * Math.sin(b.p), b.x * w + 90 * b.r, b.y * h);
             ctx.stroke();
           }
           break;
@@ -318,7 +329,7 @@ export function BackdropScene({ backdrop, preview = false, light = 1 }: { backdr
       }
       }
       if (glyphs.length) paintGlyphs({ ctx, w, h, t, dt, still: !!still, bits: glyphBits }, glyphs);
-      if (!still) raf = requestAnimationFrame(draw);
+      if (twinkle) raf = requestAnimationFrame(draw);
     };
     const start = () => {
       cancelAnimationFrame(raf);
