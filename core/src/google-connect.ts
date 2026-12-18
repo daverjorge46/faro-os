@@ -1,0 +1,117 @@
+import { createHash } from 'node:crypto';
+import type { GoogleFlow } from './google.ts';
+
+/**
+ * Connect with Google: one sign-in gives the agent Gmail, Calendar, Drive and YouTube directly
+ * (no phone, no app password). Google gives Faro a permission it can renew (a refresh token, kept
+ * in the vault) and that the owner can take back at any time; never their password. The agent's
+ * tools read a short-lived access token from its secrets folder, renewed before it expires.
+ */
+
+const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
+
+export const GOOGLE_SERVICES = {
+  gmail: 'https://www.googleapis.com/auth/gmail.modify',
+  calendar: 'https://www.googleapis.com/auth/calendar',
+  drive: 'https://www.googleapis.com/auth/drive',
+  youtube: 'https://www.googleapis.com/auth/youtube',
+} as const;
+export type GoogleService = keyof typeof GOOGLE_SERVICES;
+
+/** The vault entry with the refresh token, and the agent's file with the access token. */
+export const GOOGLE_REFRESH_NAME = 'google-connect';
+export const GOOGLE_TOKEN_FILE = 'GOOGLE_ACCESS_TOKEN';
+
+export function googleConnectUrl(input: { clientId: string; redirectUri: string; flow: GoogleFlow; loginHint?: string }): string {
+  const url = new URL(AUTH_URL);
+  url.search = new URLSearchParams({
+    client_id: input.clientId,
+    redirect_uri: input.redirectUri,
+    response_type: 'code',
+    scope: ['openid', 'email', ...Object.values(GOOGLE_SERVICES)].join(' '),
+    state: input.flow.state,
+    nonce: input.flow.nonce,
+    code_challenge: createHash('sha256').update(input.flow.verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+    // A permission Faro can renew by itself, asked for every time so Google always gives it.
+    access_type: 'offline',
+    prompt: 'consent',
+    include_granted_scopes: 'true',
+    ...(input.loginHint ? { login_hint: input.loginHint } : {}),
+  }).toString();
+  return url.toString();
+}
+
+export interface GoogleGrant {
+  refreshToken: string;
+  accessToken: string;
+  expiresAt: number;
+  email: string;
+  /** The services Google actually allowed (the owner can untick some). */
+  services: GoogleService[];
+}
+
+export function servicesIn(scope: string): GoogleService[] {
+  const granted = new Set(scope.split(/\s+/));
+  return (Object.keys(GOOGLE_SERVICES) as GoogleService[]).filter((s) => granted.has(GOOGLE_SERVICES[s]));
+}
+
+type Fetch = typeof fetch;
+
+/** Exchanges Google's code for the permission. */
+export async function googleGrant(input: { code: string; clientId: string; clientSecret: string; redirectUri: string; verifier: string; fetch?: Fetch }): Promise<GoogleGrant> {
+  const response = await (input.fetch ?? fetch)(TOKEN_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'authorization_code', code: input.code, client_id: input.clientId, client_secret: input.clientSecret, redirect_uri: input.redirectUri, code_verifier: input.verifier }).toString(),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const body = (await response.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string; id_token?: string; error?: string };
+  if (!response.ok || !body.access_token) throw new Error(`Google refused (${body.error ?? response.status})`);
+  if (!body.refresh_token) throw new Error('Google gave no lasting permission: remove Faro in your Google account (Security → third-party access) and connect again');
+  let email = '';
+  try {
+    const claims = JSON.parse(Buffer.from(String(body.id_token ?? '').split('.')[1] ?? '', 'base64url').toString('utf8')) as { email?: string };
+    email = String(claims.email ?? '').toLowerCase();
+  } catch {
+    /* the address is only shown */
+  }
+  return { refreshToken: body.refresh_token, accessToken: body.access_token, expiresAt: Date.now() + (body.expires_in ?? 3600) * 1000, email, services: servicesIn(body.scope ?? '') };
+}
+
+/** A fresh access token from the lasting permission. */
+export async function googleRefresh(input: { refreshToken: string; clientId: string; clientSecret: string; fetch?: Fetch }): Promise<{ accessToken: string; expiresAt: number; services: GoogleService[] }> {
+  const response = await (input.fetch ?? fetch)(TOKEN_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: input.refreshToken, client_id: input.clientId, client_secret: input.clientSecret }).toString(),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const body = (await response.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; scope?: string; error?: string };
+  if (!response.ok || !body.access_token) throw new Error(`Google refused to renew (${body.error ?? response.status})`);
+  return { accessToken: body.access_token, expiresAt: Date.now() + (body.expires_in ?? 3600) * 1000, services: servicesIn(body.scope ?? '') };
+}
+
+/** Takes the permission back at Google (best effort: it is forgotten here anyway). */
+export async function googleRevoke(token: string, fetcher: Fetch = fetch): Promise<void> {
+  await fetcher(REVOKE_URL, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token }).toString(), signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
+}
+
+/** For the agent's notes: how to use what is connected, with its token file. */
+export function googleNote(services: GoogleService[], secretsDir: string): string {
+  if (!services.length) return '';
+  const auth = `-H "Authorization: Bearer $(cat ${secretsDir}/${GOOGLE_TOKEN_FILE})"`;
+  const lines: Record<GoogleService, string> = {
+    gmail: `Gmail: https://gmail.googleapis.com/gmail/v1/users/me/messages?q=is:unread (then …/messages/ID?format=full; send with …/messages/send and a base64url raw message).`,
+    calendar: `Calendar: https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=…&singleEvents=true&orderBy=startTime (POST the same address to add an event).`,
+    drive: `Drive: https://www.googleapis.com/drive/v3/files?q=name contains '…' (download with …/files/ID?alt=media).`,
+    youtube: `YouTube: https://www.googleapis.com/youtube/v3/search?part=snippet&q=…&type=video (the owner's playlists: …/playlists?mine=true).`,
+  };
+  return [
+    `Google is connected directly for: ${services.join(', ')}. Prefer it over the phone or a mail password for these: call Google's REST APIs with curl ${auth} (read the file at the moment of need; never print it, copy it or put it in a message).`,
+    ...services.map((s) => lines[s]),
+    'If Google answers 401, wait a minute and try again (the token is renewed by itself); if it keeps failing, tell the owner to connect Google again in Menu → Connections.',
+  ].join('\n');
+}

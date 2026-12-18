@@ -9483,3 +9483,14 @@ a.companion-button {
   text-decoration: none;
   cursor: pointer;
 }
+
+.conn-google-button.on {
+  border-color: var(--lamp);
+  background: var(--lamp);
+  color: var(--bg);
+  cursor: pointer;
+}
+.conn-google-on {
+  margin: 0;
+  font-weight: 650;
+}

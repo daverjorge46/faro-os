@@ -27,6 +27,45 @@ export function ConnectionsSection({ agent, onTry }: { agent: string; onTry: (te
   const [phone, setPhone] = useState(true);
   const [open, setOpen] = useState('');
   const [busy, setBusy] = useState(false);
+  const [google, setGoogle] = useState<{ ready: boolean; connected: boolean; email: string; services: string[]; error: string } | null>(null);
+  const [going, setGoing] = useState(false);
+  const loadGoogle = () =>
+    void fetch('/faro/api/connect/google')
+      .then((r) => r.json())
+      .then(setGoogle)
+      .catch(() => undefined);
+  const connectGoogle = () => {
+    setGoing(true);
+    void fetch('/faro/api/connect/google/start', { method: 'POST' })
+      .then((r) => r.json())
+      .then((body: { url?: string }) => {
+        // On the phone this opens in the phone's browser (Google signs in only there).
+        if (body.url) window.location.href = body.url;
+      })
+      .catch(() => undefined)
+      .finally(() => window.setTimeout(() => setGoing(false), 4000));
+  };
+  const disconnectGoogle = () => {
+    if (!confirm(fill(t.connGoogleOffSure, { agent }))) return;
+    void fetch('/faro/api/connect/google/disconnect', { method: 'POST' })
+      .then(() => {
+        loadGoogle();
+        load(true);
+      })
+      .catch(() => undefined);
+  };
+  // Back from Google (the phone's browser, or this tab): look again.
+  useEffect(() => {
+    loadGoogle();
+    const again = () => {
+      if (document.hidden) return;
+      loadGoogle();
+      load();
+    };
+    document.addEventListener('visibilitychange', again);
+    return () => document.removeEventListener('visibilitychange', again);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const load = (fresh = false) => {
     setBusy(true);
     void fetch(`/faro/api/connections?lang=${lang === 'en' ? 'en' : 'es'}${fresh ? '&fresh=1' : ''}`)
@@ -64,9 +103,30 @@ export function ConnectionsSection({ agent, onTry }: { agent: string; onTry: (te
             <p className="muted small">{fill(t.connGoogleHint, { agent })}</p>
           </div>
         </div>
-        <button type="button" className="conn-google-button" disabled>
-          {t.connGoogleSoon}
-        </button>
+        {google?.connected ? (
+          <>
+            <p className="conn-google-on">
+              ✅ {fill(t.connGoogleOn, { email: google.email || 'Google' })}
+              <br />
+              <span className="muted small">{google.services.map((x) => t.connGoogleServices[x as 'gmail'] ?? x).join(' · ')}</span>
+            </p>
+            {google.error && <p className="conn-warn">{t.connGoogleBroken}</p>}
+            <div className="conn-actions">
+              {google.error && (
+                <button type="button" onClick={connectGoogle} disabled={going}>
+                  {t.connGoogleAgain}
+                </button>
+              )}
+              <button type="button" onClick={disconnectGoogle}>
+                {t.connGoogleOff}
+              </button>
+            </div>
+          </>
+        ) : (
+          <button type="button" className="conn-google-button on" onClick={connectGoogle} disabled={going || google?.ready === false}>
+            {going ? t.connGoogleGoing : google?.ready === false ? t.connGoogleNotReady : t.connGoogleButton}
+          </button>
+        )}
       </section>
 
       {GROUPS.map((group) => {

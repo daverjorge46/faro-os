@@ -40,6 +40,7 @@ import { Documents, MAX_DOCUMENT_BYTES, cleanCategory, cleanExpires, cleanTitle,
 import { phoneLinkLanguage, renderPhoneLinkPage } from './phone-link-page.ts';
 import { CARE_STYLES, Care } from './care.ts';
 import { connectionsView } from './connections.ts';
+import { GOOGLE_REFRESH_NAME, GOOGLE_TOKEN_FILE, type GoogleService, googleConnectUrl, googleGrant, googleNote, googleRefresh, googleRevoke } from './google-connect.ts';
 import type { CareAnswer } from './care.ts';
 import type { BrainOptions } from './brain.ts';
 
@@ -56,7 +57,7 @@ const ATTACHMENT_DAYS = 30;
 const MAX_NAME_LENGTH = 40;
 
 interface Flow {
-  kind: 'enroll' | 'login' | 'google' | 'unlock' | 'dockey';
+  kind: 'enroll' | 'login' | 'google' | 'gconnect' | 'unlock' | 'dockey';
   challenge: string;
   expiresAt: number;
   code?: string;
@@ -151,6 +152,61 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   const users = new Users(store, vault);
   const googleRedirect = `${config.origin}/faro/api/google/callback`;
   const googleCookie = config.dev ? 'faro_dev_google' : '__Host-faro_google';
+  const connectRedirect = `${config.origin}/faro/api/connect/google/callback`;
+  // Connect with Google: what is connected (no secret here; the lasting permission is in the vault).
+  interface GoogleLink {
+    email: string;
+    services: GoogleService[];
+    expiresAt: number;
+    error?: string;
+  }
+  const googleLink = (): GoogleLink | null => {
+    try {
+      const link = JSON.parse(store.getMeta('google_connect') ?? 'null') as GoogleLink | null;
+      return link && vault.has(GOOGLE_REFRESH_NAME) ? link : null;
+    } catch {
+      return null;
+    }
+  };
+  const secretsDir = config.agentInboxDir ? path.join(config.agentInboxDir, 'secrets') : '';
+  /** The agent's access token file and its notes on how to use Google, kept in step with the link. */
+  const googleForAgent = (accessToken: string | null, services: GoogleService[]) => {
+    if (secretsDir && fs.existsSync(path.dirname(secretsDir))) {
+      fs.mkdirSync(secretsDir, { recursive: true });
+      const file = path.join(secretsDir, GOOGLE_TOKEN_FILE);
+      if (accessToken) fs.writeFileSync(file, `${accessToken}\n`, { mode: 0o640 });
+      else fs.rmSync(file, { force: true });
+    }
+    if (config.agentSkillsDir) {
+      const dir = path.join(config.agentSkillsDir, 'google-direct');
+      if (!accessToken || !services.length) fs.rmSync(dir, { recursive: true, force: true });
+      else {
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(
+          path.join(dir, 'SKILL.md'),
+          ['---', 'name: google-direct', `description: The owner's Google (${services.join(', ')}) is connected directly. Read it before any mail, calendar, Drive or YouTube task.`, '---', '', '# Google, connected directly', '', googleNote(services, '/var/lib/faro-inbox/secrets'), ''].join('\n'),
+        );
+      }
+    }
+  };
+  /** Renews the access token before it runs out (Google's last an hour). */
+  const renewGoogle = async (force = false): Promise<void> => {
+    const link = googleLink();
+    const refreshToken = vault.reveal(GOOGLE_REFRESH_NAME);
+    if (!link || !refreshToken || !users.clientId() || !users.clientSecret()) return;
+    if (!force && link.expiresAt - Date.now() > 12 * 60_000) return;
+    try {
+      const fresh = await googleRefresh({ refreshToken, clientId: users.clientId()!, clientSecret: users.clientSecret()!, fetch: options.fetch ?? fetch });
+      const services = fresh.services.length ? fresh.services : link.services;
+      store.setMeta('google_connect', JSON.stringify({ email: link.email, services, expiresAt: fresh.expiresAt }));
+      googleForAgent(fresh.accessToken, services);
+    } catch (error) {
+      store.setMeta('google_connect', JSON.stringify({ ...link, error: error instanceof Error ? error.message.slice(0, 200) : 'renewal failed' }));
+      console.warn(`[faro-core] Google connection: ${error instanceof Error ? error.message : 'renewal failed'}`);
+    }
+  };
+  setInterval(() => void renewGoogle(), 5 * 60_000).unref();
+  setTimeout(() => void renewGoogle(true), 15_000).unref();
   /** Google sign-ins finished in the phone's browser for Faro Phone, waiting for the app (two minutes). */
   const appSignIns = new Map<string, { token: string; expiresAt: number; challenge: string; until: number }>();
   const cookieName = config.dev ? 'faro_dev_session' : '__Host-faro_session';
@@ -688,6 +744,43 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return void res.end();
     }
 
+    // ---- Connect with Google: Google comes back here (no session cookie on a cross-site return;
+    // the attempt's own cookie, set by the owner's start, ties it to them).
+    if (route === 'GET /api/connect/google/callback') {
+      limitSecret(req);
+      const query = new URL(req.url ?? '/', 'http://faro.invalid').searchParams;
+      const finish = (outcome: 'ok' | 'denied' | 'failed', why = '') => {
+        if (why) console.warn(`[faro-core] Connect with Google: ${why}`);
+        const es = (req.headers['accept-language'] ?? '').toLowerCase().startsWith('es');
+        const words = {
+          ok: es ? ['Google conectado', 'Ya puedes volver a Faro.'] : ['Google connected', 'You can go back to Faro now.'],
+          denied: es ? ['No se dio permiso', 'Vuelve a Faro e inténtalo otra vez, marcando lo que quieras permitir.'] : ['No permission given', 'Go back to Faro and try again, ticking what you want to allow.'],
+          failed: es ? ['No se pudo conectar', 'Vuelve a Faro y pulsa otra vez "Conectar con Google".'] : ['Could not connect', 'Go back to Faro and tap "Connect with Google" again.'],
+        }[outcome];
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+        res.end(`<!doctype html><html lang="${es ? 'es' : 'en'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${words[0]}</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1220;color:#eef4ff;font:18px system-ui,sans-serif;text-align:center"><div style="padding:24px"><div style="font-size:56px">${outcome === 'ok' ? '✅' : '⚠️'}</div><h1 style="font-size:24px">${words[0]}</h1><p>${words[1]}</p><p><a style="color:#ffb547" href="/faro/?section=connections">Faro</a></p></div></body></html>`);
+      };
+      let flow: Flow;
+      try {
+        flow = takeFlow(query.get('state') ?? '', 'gconnect');
+      } catch {
+        return finish('failed', 'the attempt expired');
+      }
+      if (query.get('error')) return finish('denied', String(query.get('error')).slice(0, 60));
+      const code = query.get('code');
+      if (!code || !flow.google || query.get('state') !== flow.google.state || !users.clientId() || !users.clientSecret()) return finish('failed', 'bad answer');
+      try {
+        const grant = await googleGrant({ code, clientId: users.clientId()!, clientSecret: users.clientSecret()!, redirectUri: connectRedirect, verifier: flow.google.verifier, fetch: options.fetch ?? fetch });
+        vault.set(GOOGLE_REFRESH_NAME, grant.refreshToken);
+        store.setMeta('google_connect', JSON.stringify({ email: grant.email, services: grant.services, expiresAt: grant.expiresAt }));
+        googleForAgent(grant.accessToken, grant.services);
+        console.log(`[faro-core] Google connected: ${grant.services.join(', ') || 'nothing allowed'}`);
+        return finish(grant.services.length ? 'ok' : 'denied');
+      } catch (error) {
+        return finish('failed', error instanceof Error ? error.message : 'exchange failed');
+      }
+    }
+
     // ---- everything below requires a signed-in device or person -----------
     const auth = authenticate(req);
     if (!auth) throw new HttpError(401, 'Sign in first');
@@ -1059,6 +1152,28 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return;
     }
     // The conversation the phone's calls talk to: the main one, or a fun mode opened in Faro.
+    // ---- Connect with Google: start, state, disconnect ---------------------------------
+    if (route === 'POST /api/connect/google/start') {
+      if (!users.clientId() || !users.clientSecret()) throw new HttpError(409, 'Google is not set up on this server');
+      // The attempt is known by its state alone (only the signed-in owner can start one): Google
+      // asks for it in a real browser, which on the phone is not the one Faro is signed in to.
+      const google = newGoogleFlow();
+      const flowId = newFlow({ kind: 'gconnect', challenge: '', google });
+      google.state = flowId;
+      return sendJson(res, 200, { url: googleConnectUrl({ clientId: users.clientId()!, redirectUri: connectRedirect, flow: google, loginHint: googleLink()?.email || users.adminEmail() || undefined }) });
+    }
+    if (route === 'GET /api/connect/google') {
+      const link = googleLink();
+      return sendJson(res, 200, { ready: Boolean(users.clientId() && users.clientSecret()), connected: Boolean(link), email: link?.email ?? '', services: link?.services ?? [], error: link?.error ?? '' });
+    }
+    if (route === 'POST /api/connect/google/disconnect') {
+      const refreshToken = vault.reveal(GOOGLE_REFRESH_NAME);
+      if (refreshToken) await googleRevoke(refreshToken, options.fetch ?? fetch);
+      vault.delete(GOOGLE_REFRESH_NAME);
+      store.setMeta('google_connect', 'null');
+      googleForAgent(null, []);
+      return sendJson(res, 200, { connected: false });
+    }
     // ---- Connections: the services the owner uses and how the agent reaches each one ----
     if (route === 'GET /api/connections') {
       const query = new URL(req.url ?? '/', 'http://faro.invalid').searchParams;
@@ -1068,7 +1183,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         const list = Array.isArray(got?.apps) ? (got.apps as Array<{ package?: unknown }>) : null;
         if (list) phoneApps = { at: Date.now(), packages: new Set(list.map((a) => String(a.package ?? ''))) };
       }
-      const googleOn = new Set<string>(vault.list().some((e) => /gmail/i.test(e.name)) ? ['gmail'] : []);
+      const link = googleLink();
+      const googleOn = new Set<string>([...(link && !link.error ? link.services : []), ...(vault.list().some((e) => /gmail/i.test(e.name)) ? ['gmail'] : [])]);
       const lang = query.get('lang') === 'en' ? 'en' : 'es';
       return sendJson(res, 200, { services: connectionsView(phoneApps?.packages ?? null, googleOn, lang), phone: phones.list().length > 0, checkedAt: phoneApps?.at ?? null });
     }
