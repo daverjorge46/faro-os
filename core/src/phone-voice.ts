@@ -1092,7 +1092,7 @@ export class PhoneVoice {
       '- send_message, phone_call, set_alarm: do these yourself, at once. Before sending a message say back to whom and what and wait for their yes, then send_message with send "true"; if they already said exactly that, send it. Before phone_call, say who you are calling. If several contacts match, ask which.',
       '- Music: "pon la música", "ponme música", "dale play", "sigue", "quita la pausa" with NOTHING named → media_control play (it resumes what was there; never search). A song, artist, album, a playlist ("mi lista de viaje") or a kind of music named → play_music with exactly that. Only ONE tool, ONCE: never also do_task or phone_task for music, never open the app first.',
       '- play_music: music in YouTube Music, started by the phone itself (never look for a play button). In a call it starts right after the call: say the one line its answer asks for, nothing more.',
-      '- media_control: play, pause, next or previous song, the volume. "toggle" only if they literally say pause-or-play.',
+      '- media_control: play, pause, next or previous song, the volume. "toggle" only if they literally say pause-or-play. "play" is for "reproduce lo que está", "dale play", "sigue", "play what is there" (music or a video in YouTube): the phone itself resumes it right after the call, you never look for a play button and never pass it to do_task or phone_task. After play, next or previous the call ends by itself so the music is heard: say only the one line its answer asks for.',
       '- Two different volumes. The MUSIC (songs, videos, the web): "sube/baja la música", "más alto la música" → media_control volume-up / volume-down / volume. While you talk the music is kept low so you hear each other; the level they ask for is where it comes back when the call ends. YOUR OWN voice: "habla más alto", "no te oigo", "sube tu volumen" → media_control voice-up / voice-down. Never change one when they asked for the other.',
       '- navigate: directions in Google Maps.',
       '- search_memory: something they told you before that is not below.',
@@ -1158,7 +1158,7 @@ export class PhoneVoice {
     rt.goHome = false;
     setTimeout(() => this.hangUp(rt), 12_000).unref();
         const line = {
-      music: `Say only a few words that the music is starting (e.g. "Ahí va"). Nothing else.`,
+      music: `Say ONE short line: that it is playing and that you hang up so they can hear it (e.g. "Ya suena, cuelgo para que la escuches"). Nothing else.`,
       video: `Say in one short sentence what the video is, and that it is starting on the screen (e.g. "Ahí tienes el vídeo"). Nothing else.`,
       noise: `Say nothing at all.`,
       quiet: `Say nothing at all.`,
@@ -1187,6 +1187,62 @@ export class PhoneVoice {
     return !!this.rt?.musicAt && Date.now() - this.rt.musicAt < 20_000;
   }
 
+  /**
+   * Music asked for in a call, named (`query`) or not ('' = what was there). The call holds the
+   * sound, so it steps aside: one short line, the call ends, and then the phone starts the music
+   * itself, at a volume that is heard, and shows it on Faro's screen with the player's buttons.
+   * If no sound comes out, the phone's hands finish it; only if they cannot is the owner told.
+   */
+  private playAfterCall(rt: Realtime, query: string): string {
+    rt.musicAt = Date.now();
+    const agent = this.agentName();
+    const en = !!rt.lang?.startsWith('en');
+    const what = query ? `"${query}"` : 'the music';
+    const failed = () =>
+      this.phones.notify({
+        kind: 'done',
+        title: agent,
+        body: query
+          ? en ? `I could not start “${query}”. Open YouTube Music and press play.` : `No pude poner «${query}». Abre YouTube Music y dale a play.`
+          : en ? 'I could not start the music. Open YouTube Music and press play.' : 'No pude poner la música. Abre YouTube Music y dale a play.',
+      });
+    const hands = () => {
+      if (!this.handsOn()) return failed();
+      this.logCall(`play: the hands finish ${what.slice(0, 40)}`);
+      const task = query
+        ? `In YouTube Music, play "${query}": search it, tap the best matching song or playlist, and make sure it is playing. Then stop.`
+        : 'Open YouTube Music and start the music that is there: press the play button of the player at the bottom (or of the song or video on screen); if there is none, play the first mix on its home screen. Make sure it is playing. Then stop.';
+      void this.phoneTask(task).then(
+        (r) => {
+          this.logCall(`play by hands: ${r.ok ? 'playing' : 'failed'}`);
+          if (!r.ok) failed();
+        },
+        () => failed(),
+      );
+    };
+    const start = async (): Promise<Raw> => {
+      try {
+        return (await this.phones.command(rt.phoneId, 'play', { query, afterCall: true }, 60_000)) as Raw;
+      } catch (e) {
+        // A phone app from before "play what was there" refuses an empty name: its old way, once the call has ended.
+        if (query || !(e instanceof Error) || !/what to play/i.test(e.message)) throw e;
+        const until = Date.now() + 15_000;
+        while (this.rt === rt && Date.now() < until) await new Promise((r) => setTimeout(r, 400));
+        await new Promise((r) => setTimeout(r, 1200));
+        const old = (await this.phones.command(rt.phoneId, 'media', { action: 'play' }, 15_000)) as Raw;
+        return { ...old, sound: old?.playing === true };
+      }
+    };
+    void start().then(
+      (result) => {
+        this.logCall(`play after call: ${JSON.stringify(result).slice(0, 120)}`);
+        if (result?.sound !== true) hands();
+      },
+      () => hands(),
+    );
+    return this.standbyAfter(`Starting ${what} as soon as this call ends.`, 'music');
+  }
+
   /** What the voice model asked for: the agent, music, directions, the memory. */
   private async runLiveTool(name: string, args: Record<string, unknown>): Promise<string> {
     const text = (key: string) => (typeof args[key] === 'string' ? (args[key] as string).trim() : '');
@@ -1204,39 +1260,10 @@ export class PhoneVoice {
     if (name === 'play_music') {
       const query = text('query');
       if (!query) return 'say what to play';
-      // Nothing named ("pon la música"): play what was there, never a search.
+      // Nothing named ("pon la música", "reproduce lo que está"): play what was there, never a search.
       if (GENERIC_MUSIC.test(query)) return this.runLiveTool('media_control', { action: 'play' });
       if (this.musicJustHandled()) return 'The music was already started a moment ago: do not start it again. Say in a few words that it is on.';
-      const rt = this.rt;
-      if (rt) {
-        // In a call the call holds the sound: the music could not start (or would be kept low) and
-        // the hands went hunting for a play button. So the call steps aside: one short line, the
-        // call ends, and then the phone starts the music, at a volume that is heard, with the
-        // microphone off until the wake phrase.
-        rt.musicAt = Date.now();
-        const agent = this.agentName();
-        void (this.phones.command(rt.phoneId, 'play', { query, afterCall: true }, 45_000) as Promise<Raw>).then(
-          (result) => {
-            this.logCall(`play after call: ${JSON.stringify(result).slice(0, 120)}`);
-            if (result?.sound === true) return;
-            // Not sounding yet: the phone's hands finish it (search, tap the song) before anyone
-            // is told it failed. Only if they cannot either does the owner get a note.
-            const failed = () =>
-              this.phones.notify({ kind: 'done', title: agent, body: rt.lang?.startsWith('en') ? `I could not start “${query}”. Open YouTube Music and press play.` : `No pude poner «${query}». Abre YouTube Music y dale a play.` });
-            if (!this.handsOn()) return failed();
-            this.logCall(`play: the hands finish "${query.slice(0, 40)}"`);
-            void this.phoneTask(`In YouTube Music, play "${query}": search it, tap the best matching song or playlist, and make sure it is playing. Then stop.`).then(
-              (r) => {
-                this.logCall(`play by hands: ${r.ok ? 'playing' : 'failed'}`);
-                if (!r.ok) failed();
-              },
-              () => failed(),
-            );
-          },
-          () => undefined,
-        );
-        return this.standbyAfter(`Starting "${query}" as soon as this call ends.`, 'music');
-      }
+      if (this.rt) return this.playAfterCall(this.rt, query);
       const result = (await this.phones.command(undefined, 'play', { query }, 15_000)) as Raw;
       return JSON.stringify(result);
     }
@@ -1415,10 +1442,20 @@ export class PhoneVoice {
       if (action === 'volume') params.level = value;
       else if (value > 0) params.steps = value;
       if (this.rt && ['volume-up', 'volume-down', 'volume'].includes(action)) this.rt.musicAt = Date.now();
+      // "Reproduce lo que está", "dale play", "sigue": in a call the call holds the sound, so the
+      // call says one line and hangs up, and the phone itself resumes what was there (no hunting
+      // for a play button while the call keeps the music down).
+      if (this.rt && action === 'play') {
+        if (this.musicJustHandled()) return 'The music was already started a moment ago: do not start it again. Say in a few words that it is on.';
+        return this.playAfterCall(this.rt, '');
+      }
       if (this.rt && ['play', 'pause', 'toggle', 'next', 'previous'].includes(action)) this.rt.musicAt = Date.now();
       const result = (await this.phones.command(this.rt?.phoneId, 'media', params, 10_000)) as Raw;
-      // Started, paused or skipped: done. A volume change is usually followed by another word: the call goes on.
-      return result && !result.error && ['play', 'pause', 'next', 'previous'].includes(action) ? this.finishAfter(JSON.stringify(result)) : JSON.stringify(result);
+      if (!result || result.error) return JSON.stringify(result);
+      // Another song: the call ends at once, so it is heard (while the call lasts the music is kept down).
+      if (this.rt && (action === 'next' || action === 'previous')) return this.standbyAfter(JSON.stringify(result), 'music');
+      // Paused: done. A volume change is usually followed by another word: the call goes on.
+      return action === 'pause' ? this.finishAfter(JSON.stringify(result)) : JSON.stringify(result);
     }
     if (name === 'search_memory') {
       const query = text('query');
@@ -1429,6 +1466,8 @@ export class PhoneVoice {
     if (name === 'do_task' || name === 'ask_agent') {
       const request = text('request');
       if (MUSIC_WORDS.test(request) && this.musicJustHandled()) return 'The music is already handled by play_music / media_control: do not ask for it again.';
+      // "Dale play", "reproduce lo que está": never a task for the agent (it would hunt for a button).
+      if (JUST_PLAY.test(request.trim())) return this.runLiveTool('media_control', { action: 'play' });
       return this.consult(request);
     }
     return `unknown tool ${name}`;
@@ -2024,7 +2063,9 @@ const SO_FAR_MARK = '[call so far]';
 /** The answer to something the voice started (do_task, phone_task). */
 const RESULT_MARK = '[result]';
 /** "Pon la música" with nothing named: play what was there. */
-const GENERIC_MUSIC = /^(la |mi |tu |algo de |un poco de |some |the |my )?(m[uú]sica|music|canci[oó]n|songs?|algo|lo que (sea|estaba|hab[ií]a)|what was playing|play|reproduce|reproducir|dale play)$/i;
+const GENERIC_MUSIC = /^(la |mi |tu |algo de |un poco de |some |the |my )?(m[uú]sica|music|canci[oó]n|songs?|v[ií]deo|algo|lo que (sea|est[aá]|estaba|hab[ií]a|hay|ten[ií]a|tengo)( puest[oa]| ah[ií]| sonando| en pantalla)?|what(ever)? (was|is) (playing|there|on)|play|resume|reproduce|reproducir|reanuda|sigue|contin[uú]a|dale( al)? play)$/i;
+/** Only "press play" / "play what is there", however it was worded: the phone resumes it itself. */
+export const JUST_PLAY = /^(por favor,? ?|please,? ?)?(dale( al)? play|press play|hit play|pulsa (el )?play|toca (el )?play|play|resume|reproduce|reprod[uú]ce(lo|la)|reproducir|reanuda|ponl[oa] a sonar)( (el |the )?(bot[oó]n|button)( de play)?)?( (lo|la|el|what|whatever)( que)? ?(est[aá]|hay|estaba|hab[ií]a|is|was)?( there| playing| on| puest[oa]| ah[ií]| sonando| en (la )?pantalla| en youtube( music)?)*| (la |el |the |my |mi )?(m[uú]sica|music|canci[oó]n|song|v[ií]deo))?( (en|in|on) (youtube music|youtube|yt music))?[.!]*$/i;
 /** A request about music (for keeping one actor on it). */
 const MUSIC_WORDS = /\b(m[uú]sica|music|canci[oó]n|song|playlist|lista de (reproducci[oó]n|m[uú]sica)|reproduc|youtube music|spotify|pon(me)? (la|una|algo)|dale play)\b/i;
 /** The phone is ringing (or stopped). */

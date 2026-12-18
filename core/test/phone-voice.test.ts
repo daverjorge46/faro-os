@@ -353,3 +353,9 @@ test('notes wait for the end of the owner\'s sentence (who is in front too)', as
   voice.whoChanged('', false);
   assert.equal(told.length, 1);
 });
+
+test('"press play" with nothing named is the phone\'s own play, never a task for the agent', async () => {
+  const { JUST_PLAY } = await import('../src/phone-voice.ts');
+  for (const said of ['reproduce lo que está', 'Reproduce lo que está.', 'dale play', 'press play', 'play what is there', 'reproduce la música', 'reproduce lo que está en YouTube Music', 'reproduce el vídeo']) assert.ok(JUST_PLAY.test(said), said);
+  for (const said of ['reproduce a Juan Luis Guerra', 'play salsa', 'busca un vídeo de gatos', 'sigue buscando el correo', 'sigue']) assert.ok(!JUST_PLAY.test(said), said);
+});

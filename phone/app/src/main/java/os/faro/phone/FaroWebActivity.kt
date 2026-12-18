@@ -710,6 +710,10 @@ class FaroWebActivity : Activity() {
         @JavascriptInterface
         fun musicPlaying(): Boolean = getSystemService(android.media.AudioManager::class.java).isMusicActive
 
+        /** What the agent last put on, to show with the player's buttons ("" when it only resumed). */
+        @JavascriptInterface
+        fun nowPlaying(): String = if (fromFaro()) NowPlaying.label else ""
+
         /** How loud the agent's voice is right now (0..1): the Companion's mouth follows it. */
         @JavascriptInterface
         fun voiceLevel(): Float = if (fromFaro()) Conversation.voiceLevel else 0f

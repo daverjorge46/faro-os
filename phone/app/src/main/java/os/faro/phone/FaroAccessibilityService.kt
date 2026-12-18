@@ -1116,24 +1116,92 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         done(JSONObject().put("opened", pkg), null)
     }
 
+    /** Whether the music app keeps playing with Faro in front (false once it was seen to stop there). */
+    @Volatile private var musicPlaysBehind = true
+
     /** Music the owner asked for, played in YouTube Music (their music app) without tapping. */
     private fun play(args: JSONObject, done: (JSONObject?, String?) -> Unit) {
+        // No name ("reproduce lo que está", "dale play"): what was there plays again.
         val query = args.optString("query").trim().take(200)
-        if (query.isEmpty()) { done(null, "say what to play"); return }
         conversation.ownerChoseMusic()
+        val afterCall = args.optBoolean("afterCall")
+        // Once sound comes out after a call, Faro's screen comes back in front: the animation,
+        // what is playing and the player's buttons (the music app keeps playing behind it).
+        val finish: (JSONObject?, String?) -> Unit = { result, error ->
+            if (result?.optBoolean("sound") == true) {
+                NowPlaying.label = query
+                if (afterCall && musicPlaysBehind && !NortonMediaService.carConnected && !faroVisible() && !Prefs.url(this).isNullOrBlank()) {
+                    try {
+                        startActivity(Intent(this, FaroWebActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+                    } catch (_: Exception) {}
+                    // A music app that stops when it leaves the screen (no background play): it comes
+                    // back in front, plays again, and from then on it is left in front.
+                    main.postDelayed({
+                        if (!audio.isMusicActive) {
+                            musicPlaysBehind = false
+                            packageManager.getLaunchIntentForPackage("com.google.android.apps.youtube.music")?.let {
+                                try { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                            }
+                            main.postDelayed({ if (!audio.isMusicActive) mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY) }, 1500)
+                        }
+                    }, 3000)
+                }
+            }
+            done(result, error)
+        }
+        val start = { if (query.isEmpty()) resumeNow(finish) else playNow(query, finish) }
         // Asked in a call: the call holds the sound, so the music starts once it has ended (the
         // call says one line and hangs up), never by hunting for a play button on the screen.
-        if (args.optBoolean("afterCall") && conversation.active) {
+        if (afterCall && conversation.active) {
             val since = android.os.SystemClock.uptimeMillis()
             lateinit var wait: Runnable
             wait = Runnable {
                 if (conversation.active && android.os.SystemClock.uptimeMillis() - since < 20_000) main.postDelayed(wait, 250)
-                else main.postDelayed({ playNow(query, done) }, 900)
+                else main.postDelayed({ start() }, 900)
             }
             main.postDelayed(wait, 250)
             return
         }
-        playNow(query, done)
+        start()
+    }
+
+    /**
+     * Plays what was there, with no name given: the app that was playing takes the play key; if
+     * nothing sounds, the play button on screen (YouTube Music or YouTube); if still nothing,
+     * YouTube Music is opened and asked again; and if it has nothing to pick up, it plays music
+     * of its own choice. The answer says whether sound really comes out.
+     */
+    private fun resumeNow(done: (JSONObject?, String?) -> Unit) {
+        audibleMusic()
+        val music = "com.google.android.apps.youtube.music"
+        val ok = { note: String -> done(JSONObject().put("playing", true).put("sound", true).put("note", note), null) }
+        if (audio.isMusicActive) { ok("already playing"); return }
+        mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+        checkPlaying(1500) { resumed ->
+            if (resumed) { ok("resumed"); return@checkPlaying }
+            val tapped = pressPlayOnScreen("")
+            checkPlaying(if (tapped != null) 2500 else 0) { byTap ->
+                if (byTap) { ok("tapped $tapped"); return@checkPlaying }
+                val launch = packageManager.getLaunchIntentForPackage(music)
+                if (launch == null || isPrivate(music)) {
+                    done(JSONObject().put("playing", false).put("sound", false).put("note", "nothing to resume, and YouTube Music is not available"), null)
+                    return@checkPlaying
+                }
+                try { startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                main.postDelayed({
+                    mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+                    checkPlaying(2000) { inApp ->
+                        if (inApp) { ok("resumed in YouTube Music"); return@checkPlaying }
+                        val again = pressPlayOnScreen("")
+                        checkPlaying(if (again != null) 2500 else 0) { byTapInApp ->
+                            if (byTapInApp) ok("tapped $again")
+                            // Nothing to pick up: YouTube Music plays music of its own choice.
+                            else playNow("", done)
+                        }
+                    }
+                }, 2500)
+            }
+        }
     }
 
     /** Starts the music now, loud enough to be heard, and checks that sound really comes out. */
@@ -1191,9 +1259,12 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         if (pkg != "com.google.android.apps.youtube.music" && pkg != "com.google.android.youtube") return null
         val nodes = visibleNodes(800)
         val top = screenSize().second * 0.16
-        val playWords = listOf("play", "reproducir", "play all", "reproducir todo", "shuffle", "aleatorio", "reproducir aleatoriamente")
+        val playWords = listOf(
+            "play", "reproducir", "play all", "reproducir todo", "shuffle", "aleatorio", "reproducir aleatoriamente",
+            "play video", "reproducir video", "reproducir vídeo", "play music", "reproducir música", "resume", "reanudar", "play song", "reproducir canción",
+        )
         val words = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }
-        val button = nodes.firstOrNull { f -> f.bounds.top > top && f.label.lowercase().split(" · ").any { it in playWords } }
+        val button = nodes.firstOrNull { f -> f.bounds.top > top && f.label.lowercase().split(" · ").any { it.trim() in playWords } }
         val result = button ?: nodes.firstOrNull { f ->
             val label = f.label.lowercase()
             !f.node.isEditable && f.bounds.top > top && words.isNotEmpty() && words.count { label.contains(it) } * 2 >= words.size
@@ -1245,23 +1316,9 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         if (args.optString("action") in setOf("play", "pause", "toggle", "next", "previous")) conversation.ownerChoseMusic()
         when (val action = args.optString("action")) {
             "play" -> {
-                mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
-                // Nothing took the play key (no music app was playing lately): open YouTube Music,
-                // which picks up where it was, and press play there.
-                checkPlaying(1500) { playing ->
-                    val music = packageManager.getLaunchIntentForPackage("com.google.android.apps.youtube.music")
-                    if (playing || music == null || isPrivate("com.google.android.apps.youtube.music")) {
-                        done(JSONObject().put("playing", playing).put("volume", audio.getStreamVolume(stream) * 100 / max), null)
-                        return@checkPlaying
-                    }
-                    try { startActivity(music.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
-                    android.os.Handler(mainLooper).postDelayed({
-                        mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
-                        checkPlaying(2000) { now ->
-                            done(JSONObject().put("playing", now).put("app", "YouTube Music").put("volume", audio.getStreamVolume(stream) * 100 / max)
-                                .apply { if (!now) put("note", "YouTube Music is open but nothing is playing: ask what to play") }, null)
-                        }
-                    }, 2500)
+                resumeNow { result, error ->
+                    if (result?.optBoolean("sound") == true) NowPlaying.label = ""
+                    done(result?.put("volume", audio.getStreamVolume(stream) * 100 / max), error)
                 }
                 return
             }
