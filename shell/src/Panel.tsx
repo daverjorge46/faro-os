@@ -16,6 +16,7 @@ import { VaultSection } from './Vault.tsx';
 import { CallVoiceSection, HandsSection, VoiceSection } from './VoiceSettings.tsx';
 import { FamilySection } from './FamilySettings.tsx';
 import { UsageSection } from './UsageSettings.tsx';
+import { BackdropSettings } from './backdrop-settings.tsx';
 import { prefs as currentPrefs, setPrefs } from './prefs.ts';
 import type { EnterSends, StartView, TextSize, Theme } from './prefs.ts';
 import { fill, formatDate, languageChoice, setLanguageChoice, t } from './i18n.ts';
@@ -583,6 +584,7 @@ export function Panel({
               </select>
             </label>
             <Appearance />
+            <BackdropSettings />
             <div className="setup-again">
               <div>
                 <strong>{t.setupAgain}</strong>

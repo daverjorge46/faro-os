@@ -9514,3 +9514,68 @@ a.companion-button {
   margin: 0;
   font-weight: 650;
 }
+
+/* ── Settings: the background of the animated screen, picked by touch ───────────── */
+.backdrop-settings {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.backdrop-settings > p {
+  margin: 2px 0 10px;
+}
+.backdrop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
+}
+.backdrop-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.backdrop-tile-art {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  aspect-ratio: 3 / 4;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.backdrop-tile.on .backdrop-tile-art {
+  border-color: var(--accent, #ff8a3d);
+  box-shadow: 0 0 0 1px var(--accent, #ff8a3d), 0 0 14px color-mix(in srgb, var(--accent, #ff8a3d) 45%, transparent);
+}
+.backdrop-tile-art .companion-backdrop {
+  z-index: 0;
+}
+.backdrop-tile-auto {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 30px;
+}
+.backdrop-tile-name {
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+.backdrop-own {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.backdrop-own input {
+  flex: 1;
+  min-width: 0;
+}

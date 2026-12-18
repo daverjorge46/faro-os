@@ -30,7 +30,7 @@ const SCENE_WORDS: Record<string, string> = {
   nocturna: 'stars', nocturno: 'stars', ciudad: 'city', edificios: 'city', edificio: 'city', rascacielos: 'city', skyline: 'city', buildings: 'city', building: 'city',
   luna: 'moon', 'montañas': 'mountains', 'montaña': 'mountains', mountain: 'mountains', sierra: 'mountains', desierto: 'desert', dunas: 'desert', cactus: 'desert',
   playa: 'beach', palmera: 'beach', palmeras: 'beach', arcoiris: 'rainbow', 'arcoíris': 'rainbow', fuegos: 'fireworks', artificiales: 'fireworks', firework: 'fireworks',
-  globos: 'balloons', balloon: 'balloons', fugaces: 'meteors', meteoros: 'meteors', meteor: 'meteors', cometa: 'meteors', cometas: 'meteors',
+  globos: 'balloons', balloon: 'balloons', shooting: 'meteors', fugaces: 'meteors', meteoros: 'meteors', meteor: 'meteors', cometa: 'meteors', cometas: 'meteors',
   peces: 'fish', pez: 'fish', acuario: 'fish', aquarium: 'fish', underwater: 'fish', faro: 'lighthouse', flores: 'flowers', flower: 'flowers', 'jardín': 'flowers', jardin: 'flowers', garden: 'flowers',
   'pájaros': 'birds', pajaros: 'birds', aves: 'birds', bird: 'birds', planetas: 'planets', planet: 'planets', planeta: 'planets',
 };

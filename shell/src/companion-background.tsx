@@ -3,14 +3,15 @@ import type { Backdrop } from './companion-backdrop.ts';
 import { type Bit, SCENERY, paintGlyphs, sceneOrder } from './companion-scenery.ts';
 
 /** The scene, moving softly behind the face (still when the phone asks for less motion). */
-export function BackdropScene({ backdrop }: { backdrop: Backdrop }) {
+export function BackdropScene({ backdrop, preview = false }: { backdrop: Backdrop; preview?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = canvas.current;
     const ctx = el?.getContext('2d');
     const glyphs = backdrop.glyphs ?? [];
     if (!el || !ctx || (!backdrop.scene && !glyphs.length)) return;
-    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    // A small preview (the choices in Settings) is drawn once and stays still.
+    const still = preview || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const dpr = Math.min(1.5, window.devicePixelRatio || 1);
     let w = 0;
     let h = 0;
@@ -330,7 +331,7 @@ export function BackdropScene({ backdrop }: { backdrop: Backdrop }) {
       window.removeEventListener('resize', size);
       document.removeEventListener('visibilitychange', start);
     };
-  }, [backdrop]);
+  }, [backdrop, preview]);
   return <canvas ref={canvas} className="companion-backdrop" aria-hidden="true" />;
 }
 
