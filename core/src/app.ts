@@ -39,6 +39,7 @@ import { readManagedNotice } from './managed-notice.ts';
 import { Documents, MAX_DOCUMENT_BYTES, cleanCategory, cleanExpires, cleanTitle, mimeFor } from './documents.ts';
 import { phoneLinkLanguage, renderPhoneLinkPage } from './phone-link-page.ts';
 import { CARE_STYLES, Care } from './care.ts';
+import { connectionsView } from './connections.ts';
 import type { CareAnswer } from './care.ts';
 import type { BrainOptions } from './brain.ts';
 
@@ -1058,6 +1059,19 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return;
     }
     // The conversation the phone's calls talk to: the main one, or a fun mode opened in Faro.
+    // ---- Connections: the services the owner uses and how the agent reaches each one ----
+    if (route === 'GET /api/connections') {
+      const query = new URL(req.url ?? '/', 'http://faro.invalid').searchParams;
+      const fresh = query.get('fresh') === '1';
+      if (fresh || !phoneApps || Date.now() - phoneApps.at > 10 * 60_000) {
+        const got = await phones.command(undefined, 'apps', {}, 10_000).catch(() => null);
+        const list = Array.isArray(got?.apps) ? (got.apps as Array<{ package?: unknown }>) : null;
+        if (list) phoneApps = { at: Date.now(), packages: new Set(list.map((a) => String(a.package ?? ''))) };
+      }
+      const googleOn = new Set<string>(vault.list().some((e) => /gmail/i.test(e.name)) ? ['gmail'] : []);
+      const lang = query.get('lang') === 'en' ? 'en' : 'es';
+      return sendJson(res, 200, { services: connectionsView(phoneApps?.packages ?? null, googleOn, lang), phone: phones.list().length > 0, checkedAt: phoneApps?.at ?? null });
+    }
     // ---- The AI roles, in one place: the agent's brain, the animated screen, the call's voice,
     // the phone's hands, images and videos (Menu → AI models).
     if (route === 'GET /api/ai-roles') {
@@ -1733,6 +1747,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   });
   const phoneVoice = new PhoneVoice(config, phones, agentName);
   phoneVoice.liveKey = () => vault.reveal('gemini') ?? null;
+  // The apps on the owner's phone (for Connections), looked at now and then.
+  let phoneApps: { at: number; packages: Set<string> } | null = null;
   // Care calls: on the schedule the owner chose, the phone rings with the agent's face.
   const care = new Care({
     load: () => store.getMeta('care'),

@@ -9326,3 +9326,160 @@ a.companion-button {
 .mind-pick select {
   max-width: 100%;
 }
+
+/* ── Connections (menu): the services and how the agent reaches each one ── */
+.conn {
+  display: grid;
+  gap: 14px;
+}
+.conn-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 650;
+}
+.conn .link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lamp);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.conn-warn {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--lamp) 12%, transparent);
+}
+.conn-google {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg);
+}
+.conn-google-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.conn-google-head p {
+  margin: 4px 0 0;
+}
+.conn-g {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--lamp);
+  font-weight: 800;
+  font-size: 1.2rem;
+}
+.conn-google-button {
+  justify-self: start;
+  min-height: 42px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--muted);
+  font: inherit;
+  font-weight: 650;
+}
+.conn-group h3 {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+.conn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+}
+.conn-card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.conn-card.direct,
+.conn-card.phone {
+  border-color: color-mix(in srgb, var(--lamp) 40%, var(--line));
+}
+.conn-card.none {
+  opacity: 0.75;
+}
+.conn-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.conn-icon {
+  flex: none;
+  font-size: 1.5rem;
+}
+.conn-name {
+  flex: 1;
+  font-weight: 650;
+}
+.conn-chip {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--bg-raised);
+  color: var(--muted);
+}
+.conn-chip.direct {
+  background: color-mix(in srgb, var(--ok) 18%, transparent);
+  color: var(--ok);
+}
+.conn-chip.phone {
+  background: color-mix(in srgb, var(--lamp) 16%, transparent);
+  color: var(--lamp);
+}
+.conn-more {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+.conn-more p {
+  margin: 0;
+}
+.conn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.conn-actions button,
+.conn-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: none;
+  cursor: pointer;
+}

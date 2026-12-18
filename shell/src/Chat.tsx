@@ -1072,6 +1072,17 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       .catch((error: unknown) => setNotice(fill(t.asideFailed, { name, reason: errorText(error) })))
       .finally(() => setAsking(false));
   };
+  // "Try" on a card in Menu → Connections: the example is asked in the chat.
+  const sendNow = useRef(send);
+  sendNow.current = send;
+  useEffect(() => {
+    const onTry = (e: Event) => {
+      const text = String((e as CustomEvent).detail ?? '').slice(0, 300);
+      if (text) sendNow.current(text);
+    };
+    window.addEventListener('faro:try', onTry);
+    return () => window.removeEventListener('faro:try', onTry);
+  }, []);
 
   const replyTo = useCallback((target: ReplyTarget) => {
     setReplying(target);
