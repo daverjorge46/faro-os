@@ -11,7 +11,7 @@ import { modeSession } from './modes.ts';
 import { MusicLayer, WeatherScene, parseWeather, weatherFromSky } from './companion-scenes.tsx';
 import { LiveFace, type Move } from './companion-face.tsx';
 import { CompanionChat, type CompanionLine } from './companion-chat.tsx';
-import { type Backdrop, backdropSky, parseBackdrop, saveBackdrop, savedBackdrop, screenMarksIn } from './companion-backdrop.ts';
+import { type Backdrop, backdropSkyAt, hourTone, parseBackdrop, saveBackdrop, savedBackdrop, screenMarksIn } from './companion-backdrop.ts';
 import { BackdropScene } from './companion-background.tsx';
 import { type CareCall, CareCallScreen } from './companion-call.tsx';
 import { closest, familyFaces, look as lookOnce, startEye, stopEye, whoIs } from './face-family.ts';
@@ -182,8 +182,6 @@ export function Companion({
   }, [app]);
   // A background the owner asked for (a colour, a scene, a design) instead of the sky of the hour.
   const [backdrop, setBackdrop] = useState<Backdrop | null>(() => savedBackdrop());
-  const [skyA, skyB] = backdrop ? backdropSky(backdrop) : SKY[sky.part];
-  const skyCentre = !backdrop && WEATHER_TINT[sky.weather] ? `color-mix(in srgb, ${skyA} 55%, ${WEATHER_TINT[sky.weather]})` : skyA;
 
   const [feeling, setFeeling] = useState('');
   const feelTimer = useRef(0);
@@ -354,6 +352,10 @@ export function Companion({
 
   // The time and the day, big, for anyone who looks at the screen from across the room.
   const [now, setNow] = useState(() => new Date());
+  // The chosen background stays still; only its colours follow the hour of the day.
+  const [skyA, skyB] = backdrop ? backdropSkyAt(backdrop, now) : SKY[sky.part];
+  const skyCentre = !backdrop && WEATHER_TINT[sky.weather] ? `color-mix(in srgb, ${skyA} 55%, ${WEATHER_TINT[sky.weather]})` : skyA;
+  const drawLight = backdrop ? hourTone(now).light : 1;
   const player = call === 'off' && (music || (musicAt > 0 && now.getTime() - musicAt < 15 * 60_000));
   useEffect(() => {
     const tick = window.setInterval(() => setNow(new Date()), 20_000);
@@ -700,7 +702,7 @@ export function Companion({
   }, [glow]);
   return (
     <div className={`companion${more ? ' more' : ''}${staged ? ' staged' : ''}${chatting ? ' chatting' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
-      {backdrop && (backdrop.scene || backdrop.glyphs?.length) && <BackdropScene backdrop={backdrop} />}
+      {backdrop && (backdrop.scene || backdrop.glyphs?.length) && <BackdropScene backdrop={backdrop} light={drawLight} />}
       {dancing && <MusicLayer />}
       {staged && (
         <button type="button" className="companion-mini" onClick={tapFace} aria-label={agent}>

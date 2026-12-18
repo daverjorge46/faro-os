@@ -3,15 +3,17 @@ import type { Backdrop } from './companion-backdrop.ts';
 import { type Bit, SCENERY, paintGlyphs, sceneOrder } from './companion-scenery.ts';
 
 /** The scene, moving softly behind the face (still when the phone asks for less motion). */
-export function BackdropScene({ backdrop, preview = false }: { backdrop: Backdrop; preview?: boolean }) {
+export function BackdropScene({ backdrop, preview = false, light = 1 }: { backdrop: Backdrop; preview?: boolean; light?: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = canvas.current;
     const ctx = el?.getContext('2d');
     const glyphs = backdrop.glyphs ?? [];
     if (!el || !ctx || (!backdrop.scene && !glyphs.length)) return;
-    // A small preview (the choices in Settings) is drawn once and stays still.
-    const still = preview || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    // Backgrounds stay still: drawn once (and again when the screen changes size), never moving,
+    // so the face in front is what draws the eye.
+    const still = true;
+    void preview;
     const dpr = Math.min(1.5, window.devicePixelRatio || 1);
     let w = 0;
     let h = 0;
@@ -324,14 +326,19 @@ export function BackdropScene({ backdrop, preview = false }: { backdrop: Backdro
       if (!document.hidden) raf = requestAnimationFrame(draw);
     };
     start();
-    window.addEventListener('resize', size);
+    const resized = () => {
+      size();
+      start();
+    };
+    window.addEventListener('resize', resized);
     document.addEventListener('visibilitychange', start);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener('resize', size);
+      window.removeEventListener('resize', resized);
       document.removeEventListener('visibilitychange', start);
     };
   }, [backdrop, preview]);
-  return <canvas ref={canvas} className="companion-backdrop" aria-hidden="true" />;
+  // The drawing itself never moves: the hour only makes it a little darker at night, clearer by day.
+  return <canvas ref={canvas} className="companion-backdrop" aria-hidden="true" style={light === 1 ? undefined : { filter: `brightness(${light.toFixed(2)})` }} />;
 }
 

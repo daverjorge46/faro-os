@@ -9005,6 +9005,7 @@ a.companion-button {
   height: 100%;
   z-index: -1;
   pointer-events: none;
+  transition: filter 60s linear;
 }
 
 /* The modes over the animated screen (or the car view): glass over the sky, in the face's light. */
@@ -9523,7 +9524,40 @@ a.companion-button {
   border-radius: 16px;
 }
 .backdrop-settings > p {
-  margin: 2px 0 10px;
+  margin: 10px 0;
+}
+.backdrop-head {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.backdrop-head > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.backdrop-chevron {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.2s;
+}
+.backdrop-settings.open .backdrop-chevron {
+  transform: rotate(180deg);
 }
 .backdrop-grid {
   display: grid;
