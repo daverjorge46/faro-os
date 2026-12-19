@@ -205,7 +205,7 @@ export class PhoneChannel {
         phone.view.inCall = msg.on === true;
         this.note(phone.view.inCall ? 'call: started' : 'call: ended');
         const session = typeof msg.session === 'string' && /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,159}$/.test(msg.session) ? msg.session : undefined;
-        // A quick action (car screen, simple view's buttons): the call starts with that request.
+        // A quick action (car screen, the animated screen's options): the call starts with that request.
         const ask = typeof msg.ask === 'string' && msg.ask.trim() ? msg.ask.trim().slice(0, 800) : undefined;
         if (was !== phone.view.inCall) this.onCall?.(id, phone.view.inCall, str(msg.lang, 10), session, ask);
         // After a call the car screen's list of conversations is brought up to date.

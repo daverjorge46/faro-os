@@ -1,6 +1,6 @@
 /**
  * Faro's line icons: one stroke weight, rounded ends, drawn on a 24-unit grid. Simple, clear
- * shapes that read at a glance (the simple view's buttons, the documents).
+ * shapes that read at a glance (the menus, the animated screen's buttons, the documents).
  */
 const PATHS: Record<string, string> = {
   sun: 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8Z M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4',

@@ -18,6 +18,7 @@ const en: ManualSection[] = [
     body: `Faro is your own assistant, **{agent}**, on your own private server. You talk to {agent} like to a person: by writing in the chat, or by voice.
 
 - **Connect your AI** first: tap the agent's picture → *AI accounts* (your ChatGPT, Claude or Gemini account, or a key). Faro never sees your AI password.
+- **Its name and picture**: tap the agent's picture to change them. *Create with AI* draws a new picture from a few words (it uses the Gemini or xAI key in the Key vault).
 - **On your phone**, install **Faro Phone** (Android). It lets you call {agent}, use the animated screen and let {agent} help with the phone.
 - On an iPhone or a computer, use Faro in the browser.
 
@@ -43,11 +44,22 @@ Talk normally. You do not need special words.`,
 - **The face is alive**: it breathes, blinks and looks around; it listens (soft rings), thinks (little dots), works (a small sign circles it: ✉️ mail, 🌤️ weather, 📅 calendar, 🔎 web…), and its mouth moves with {agent}'s voice.
 - **Feelings**: ask *"make a happy face"*, *"ponte triste"*: happy, sad, angry, scared, shy, surprised, in love, sleepy, silly, calm and more.
 - **Tap the face** to talk. Left alone for two minutes, it falls asleep; a tap wakes it.
+- **Stroke it**: a stroke makes it react (a different face each time); keep stroking slowly and it purrs, rub quickly and it gets tickles.
 - **Buttons on the right**: home (tap twice to leave), chat, behaviour modes, options (stories, songs, games, learning, today, music, shapes, animals), microphone and call.
 - The big clock and the date are at the top; tap the weather chip to see the sky.
 - **The camera button** (👁, in the row of buttons): on, its eyes follow you, it is glad when you come back, and it recognises the family. Off, the camera is not used at all. **Menu → Family faces** (under Family on WhatsApp, in Faro Phone): add the people at home (a few looks at the camera, whether a child, how to be with them); {agent} greets them by name, and with a child keeps to games, stories and things fine for a child. Faces stay on the phone only.
 - **Touch games**: ask *"let's play"*, *"find the cat"*, *"practise letters"*: big cards appear to tap, with stars when right.
 - **Chat**: the chat button opens the conversation right there, under the face.`,
+  },
+  {
+    id: 'background',
+    icon: '🌃',
+    title: 'The background',
+    body: `Behind the face there is a background, drawn by Faro itself (never a photo). It stays still, with only small lights twinkling (stars, lit windows), and its colours follow the time of day.
+
+- **Pick one** in *Settings → Background of the animated screen*: city at night, beach at sunset, mountains and moon, desert, lighthouse, under the sea, garden and rainbow, fireworks, planets, northern lights and more. *Sky of the hour* goes back to the automatic sky.
+- **Make your own** there with a few words: *"beach with a moon and 🐬"*. Up to three scenes together, colours and up to four emojis.
+- **Or just ask** {agent}: *"put a city at night as the background"*, *"pon de fondo una playa"*.`,
   },
   {
     id: 'show',
@@ -83,7 +95,8 @@ Close it with ✕; otherwise it goes away a while after {agent} stops talking.`,
     title: 'Videos and apps',
     body: `- **Videos**: *"put on a video of puppies"*, *"ábreme YouTube con…"*. {agent} finds it on YouTube and it plays **inside the animated screen**, in a soft glowing frame. {agent} says one line and stops listening so the microphone does not hear the video. Close it with ✕. A few videos do not allow playing outside YouTube; then the frame stays empty.
 - **Apps**: *"open WhatsApp"*, *"abre Maps"*. The app opens as usual, with a soft glow around the edges and {agent}'s little face at the bottom. Touch the app normally. Going back to Faro removes the frame.
-- **Music**: *"play some salsa"* plays in YouTube Music; on the animated screen you get big play, pause and next buttons.`,
+- **Music**: *"play some salsa"*, or *"play what's there"* to resume. In a call {agent} says one line and hangs up so you hear it; the animated screen then shows what is playing with big play, pause and next buttons, which stay a while after a pause.
+- **Closing apps**: *"close YouTube Music"*, *"close all apps"*. {agent} does it as you would, from the recent apps, and comes back to Faro. A player is paused first.`,
   },
   {
     id: 'care',
@@ -155,6 +168,7 @@ const es: ManualSection[] = [
     body: `Faro es tu propio asistente, **{agent}**, en tu propio servidor privado. Le hablas a {agent} como a una persona: escribiendo en el chat o con la voz.
 
 - **Conecta tu IA** primero: toca la imagen del agente → *Cuentas de IA* (tu cuenta de ChatGPT, Claude o Gemini, o una clave). Faro nunca ve la contraseña de tu IA.
+- **Su nombre y su foto**: toca la foto del agente para cambiarlos. *Crear con IA* dibuja una foto nueva a partir de unas palabras (usa la clave de Gemini o de xAI del Baúl de claves).
 - **En el teléfono**, instala **Faro Phone** (Android). Con él puedes llamar a {agent}, usar la pantalla animada y dejar que {agent} te ayude con el teléfono.
 - En un iPhone o un ordenador, usa Faro en el navegador.
 
@@ -180,11 +194,22 @@ Habla normal. No hacen falta palabras especiales.`,
 - **La cara está viva**: respira, parpadea y mira alrededor; escucha (anillos suaves), piensa (puntitos), trabaja (un icono le da vueltas: ✉️ correo, 🌤️ tiempo, 📅 calendario, 🔎 web…), y mueve la boca con la voz de {agent}.
 - **Sentimientos**: pide *"pon cara de feliz"*, *"ponte triste"*: feliz, triste, enfadado, asustado, tímido, sorprendido, enamorado, con sueño, tonto, tranquilo y más.
 - **Toca la cara** para hablar. Si nadie le habla en dos minutos, se duerme; un toque la despierta.
+- **Acaríciala**: una caricia la hace reaccionar (cada vez con una cara distinta); si sigues despacio ronronea, y si frotas rápido le dan cosquillas.
 - **Botones a la derecha**: inicio (dos toques para salir), chat, modos de comportamiento, opciones (cuentos, canciones, juegos, aprender, el día, música, formas, animales), micrófono y llamada.
 - Arriba están la hora y la fecha en grande; toca el tiempo para ver el cielo.
 - **El botón de la cámara** (👁, en la fila de botones): encendido, sus ojos te siguen, se alegra cuando vuelves y reconoce a la familia. Apagado, la cámara no se usa para nada. **Menú → Caras de la familia** (bajo Familia de WhatsApp, en Faro Phone): añade a las personas de casa (unas miradas a la cámara, si es menor y cómo tratarla); {agent} las saluda por su nombre y, con un niño, se queda en juegos, cuentos y cosas aptas para niños. Las caras se quedan solo en el teléfono.
 - **Juegos táctiles**: pide *"juguemos"*, *"¿dónde está el gato?"*, *"practicar letras"*: salen tarjetas grandes para tocar, con estrellas al acertar.
 - **Chat**: el botón de chat abre la conversación ahí mismo, bajo la cara.`,
+  },
+  {
+    id: 'background',
+    icon: '🌃',
+    title: 'El fondo',
+    body: `Detrás de la cara hay un fondo dibujado por Faro (nunca una foto). Está quieto, solo con pequeñas luces que titilan (estrellas, ventanas encendidas), y sus colores siguen la hora del día.
+
+- **Elige uno** en *Ajustes → Fondo de la pantalla animada*: ciudad de noche, playa al atardecer, montañas con luna, desierto, faro, fondo del mar, jardín con arcoíris, fuegos artificiales, planetas, aurora boreal y más. *Cielo de la hora* vuelve al cielo automático.
+- **Crea el tuyo** ahí con unas palabras: *"playa con luna y 🐬"*. Hasta tres escenas juntas, colores y hasta cuatro emojis.
+- **O pídeselo** a {agent}: *"pon de fondo una ciudad de noche"*, *"put a beach as the background"*.`,
   },
   {
     id: 'show',
@@ -220,7 +245,8 @@ Ciérrala con la ✕; si no, se va sola un rato después de que {agent} deje de 
     title: 'Vídeos y aplicaciones',
     body: `- **Vídeos**: *"pon un vídeo de perritos"*, *"ábreme YouTube con…"*. {agent} lo busca en YouTube y se reproduce **dentro de la pantalla animada**, en un marco que brilla suave. {agent} dice una frase y deja de escuchar para que el micrófono no oiga el vídeo. Ciérralo con la ✕. Algunos vídeos no se dejan poner fuera de YouTube; entonces el marco se queda vacío.
 - **Aplicaciones**: *"abre WhatsApp"*, *"abre Maps"*. La app se abre normal, con un brillo suave en los bordes y la carita de {agent} abajo. Úsala como siempre. Al volver a Faro, el marco se va.
-- **Música**: *"pon salsa"* suena en YouTube Music; en la pantalla animada tienes botones grandes de reproducir, pausa y siguiente.`,
+- **Música**: *"pon salsa"*, o *"reproduce lo que está"* para seguir. En una llamada {agent} dice una frase y cuelga para que la escuches; luego la pantalla animada muestra lo que suena con botones grandes de reproducir, pausa y siguiente, que siguen un rato después de pausar.
+- **Cerrar apps**: *"cierra YouTube Music"*, *"cierra todas las apps"*. {agent} lo hace como tú, desde las apps recientes, y vuelve a Faro. Si es un reproductor, primero lo pausa.`,
   },
   {
     id: 'care',

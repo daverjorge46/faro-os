@@ -664,7 +664,7 @@ export function Companion({
     tapFace();
   };
 
-  // The way out, like the simple view's: one tap asks, a second tap within a few seconds leaves.
+  // The way out: one tap asks, a second tap within a few seconds leaves.
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
     if (!leaving) return;

@@ -39,7 +39,7 @@ export function usePower(): ['on' | 'off' | null, (on: boolean) => void] {
  * The ⏻ button: off stops everything on this phone (calls, the wake phrase, the agent using the
  * phone) and nothing turns it back on by itself; on brings it back. Turning off asks once.
  */
-export function PowerButton({ agent, variant }: { agent: string; variant: 'simple' | 'head' }) {
+export function PowerButton({ agent }: { agent: string }) {
   const [state, set] = usePower();
   if (!state) return null;
   const off = state === 'off';
@@ -48,32 +48,9 @@ export function PowerButton({ agent, variant }: { agent: string; variant: 'simpl
     if (!off && !confirm(fill(t.powerConfirm, { agent }))) return;
     set(off);
   };
-  if (variant === 'head') {
-    return (
-      <button type="button" className={`chat-head-button head-power${off ? ' off' : ''}`} onClick={click} aria-label={label} title={label}>
-        <Icon name="power" size={22} />
-      </button>
-    );
-  }
   return (
-    <button type="button" className={`simple-power${off ? ' off' : ''}`} onClick={click} aria-label={label} title={label}>
+    <button type="button" className={`chat-head-button head-power${off ? ' off' : ''}`} onClick={click} aria-label={label} title={label}>
       <Icon name="power" size={22} />
     </button>
-  );
-}
-
-/** What the simple view shows while switched off: what that means, and the way back. */
-export function PowerOffNotice({ agent }: { agent: string }) {
-  const [state, set] = usePower();
-  if (state !== 'off') return null;
-  return (
-    <div className="power-off" role="alert">
-      <Icon name="power" size={40} />
-      <strong>{fill(t.powerOffTitle, { agent })}</strong>
-      <p>{fill(t.powerOffBody, { agent })}</p>
-      <button type="button" className="simple-big power-on" onClick={() => set(true)}>
-        {fill(t.powerTurnOn, { agent })}
-      </button>
-    </div>
   );
 }

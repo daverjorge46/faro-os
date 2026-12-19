@@ -35,14 +35,14 @@ The first goal of a call is a natural, fluid conversation while the work happens
 | You talk | Everything goes to the realtime voice, which decides when you have finished. |
 | You talk over the agent | It stops at once and listens. While it speaks, only a voice clearly louder than the room (someone talking to the phone) gets through, so a TV or people around do not cut it off; the moments just before go along, so no word is lost. |
 | Something that takes time (email, the web, a task in the phone's apps) | One line ("I'm on it; I'll rest the microphone meanwhile and tell you"). The microphone rests, so no other voice gets in, but the **phone keeps listening by itself** for the agent's name or a word like "para", "espera", "cancela": the name opens the conversation, a stop word stops the work. Now and then it says what it is doing. When the answer is back the microphone opens and it tells you. |
-| An answer with something to look at (a picture, a document, a link) | It says the main point and that it leaves it on your screen. On Faro, the simple view and the Companion show it over themselves with one big Back button; when Faro is not in front, a notification says "Tap to see what you asked for". |
+| An answer with something to look at (a picture, a document, a link) | It says the main point and that it leaves it on your screen. On Faro, the Companion shows it over itself with one big Back button; when Faro is not in front, a notification says "Tap to see what you asked for". |
 | The last thing is done | One short line, no "anything else?". The call **keeps listening about 8 seconds** in case you add something; then it steps aside. |
-| Music | A song, artist or playlist named: one line ("it's starting; say Oye <agent> when you need me"), the call ends, the music starts in YouTube Music at a volume that is heard (raised to half if it was under a third), and the microphone stays off until the wake phrase. "Pon la música" with nothing named resumes what was playing. While the agent talks during a call the music is kept low. |
+| Music | Named (a song, artist or playlist) or not ("reproduce lo que está", "dale play"): one line ("Ya suena, cuelgo para que la escuches"), the call ends, and the phone itself starts it: the play key, then the play button on screen, then YouTube Music, at a volume that is heard (raised to half if it was under a third). It checks that sound really comes out; if not, the phone's hands finish it, and only then is the owner told. Next and previous end the call too. Faro's animated screen comes back with what is playing and the player's buttons. While the agent talks during a call the music is kept low. |
 | The volume ("sube la música", "habla más alto") | Changed, and the call goes on. |
 | Background voices in another language, talk not meant for it, or 45 s of quiet | One short line and it steps aside, waiting for the wake phrase. |
-| After any call | "Oye <agent>" stays on for a while, even outside the simple view and the Companion: three hours after music, background voices or quiet; fifteen minutes otherwise. |
+| After any call | "Oye <agent>" stays on for a while, even outside the Companion: three hours after music, background voices or quiet; fifteen minutes otherwise. |
 | A task that shows you something (the home screen, an app, a map) | The phone stays there. Faro and the Companion's face come back only when you open them or ask. |
-| You hang up | You stay where you are. When the agent ends the call with a task done, Faro comes back to the view you chose in Settings → Appearance (normal, simple, car or Companion). |
+| You hang up | You stay where you are. When the agent ends the call with a task done, Faro comes back to the view you chose in Settings → Appearance (Companion, normal or car). |
 
 ## Talking with the agent
 
@@ -76,19 +76,27 @@ When you ask ("open WhatsApp and call Ana", "turn on Bluetooth"), the agent read
 
 It never looks at or uses banking, wallet, authenticator or password apps, never reads or types into password fields, and does nothing while paused (from its notification or the app's settings).
 
-## Simple view
+## Incoming calls
 
-Settings → Appearance → **Faro opens in** chooses, on each device, which view Faro opens in: normal, simple, car or the Companion.
-
-For people who see, read or move with difficulty (or anyone who wants it plain): the four-squares button at the top of the chat (or `?simple=1` in a browser) opens a view with the last exchange in large letters (what you asked, and the agent's answer without links or markdown), the agent's face (tap it to talk, tap again to hang up), a **Today** card with the day's care reminders (pills, treatment, water, exercise, meals, measurements, appointments: the agent's scheduled tasks about care, with a big Done that also tells the agent; late ones are outlined; + starts a call to ask for a new one), and four big, colored buttons that each do one thing: Talk (Mute during a call), Music (play or pause), My day, and Messages (Hang up during a call). Every press vibrates, the focus ring is thick and white, animations stop when the phone asks for reduced motion, and leaving takes a second tap so nobody leaves by accident. The device remembers it, so it opens straight into it.
-
-**Incoming calls.** When the phone rings, the agent tells you who it is: in a call with it, its voice says who is calling and asks whether to answer ("sí" answers on the loudspeaker and the call with the agent ends; "no" declines); otherwise it says "Te está llamando …" out loud in its own voice, even with the ringer off. The simple view shows who is calling with two huge buttons, Answer and Decline. A number not in your contacts is said as such. Faro Phone asks for the Phone, Call log and Answer calls permissions for this. The agent can answer or decline too (`answer`, `decline`), only when you say so.
+When the phone rings, the agent tells you who it is: in a call with it, its voice says who is calling and asks whether to answer ("sí" answers on the loudspeaker and the call with the agent ends; "no" declines); otherwise it says "Te está llamando …" out loud in its own voice, even with the ringer off. A number not in your contacts is said as such. Faro Phone asks for the Phone, Call log and Answer calls permissions for this. The agent can answer or decline too (`answer`, `decline`), only when you say so.
 
 In a realtime call you can also say "cuelga" or "adiós" to hang up (it says goodbye first) and "silencia el micrófono" to mute; the agent can do both too (`hangup`, `mute`).
 
+## Closing apps
+
+"Cierra YouTube Music", "cierra todas las apps": the agent closes them the way a person does. The phone opens the recent apps, finds the app's card (sliding the row if it is not in view), swipes it up and checks it is gone, then brings Faro back; "all" presses Clear all. A player (YouTube Music, YouTube, Spotify…) is paused first, since closing its card does not always stop the sound. The agent only says an app is closed when the card really went away (`close <app>`, `close all`; `close_app` in a call).
+
 ## Companion
 
-The agent's face, full screen, for anyone (children, older people, or whoever likes it): kaomoji faces that change with what it is doing and saying (resting, listening, thinking, working, talking, happy, surprised, dancing…), drawn with CSS only so they cost nothing to the conversation. Behind it, soft colours that follow the time of day and the weather. On the right, round buttons within reach of the thumb, upright or sideways: home (two taps to leave), more (story, sing, play, learn, today, music), mute in a call, and talk or hang up. What it says scrolls in a box that never covers the buttons. Open it from the robot icon in the simple view, or choose it in **Settings → Appearance → Faro opens in** (inside Faro Phone it is the default); leaving it lasts until Faro opens again and does not change that setting. A call made from it goes to its own conversation.
+The agent's face, full screen: Faro's home view on the phone, for anyone (children, older people, or whoever likes it). Choose the view in **Settings → Appearance → Faro opens in** (Companion, normal or car); inside Faro Phone the Companion is the default, and old links to the simple view (`?simple=1`, the widget) open it.
+
+- **The face** is drawn live: it breathes, blinks and looks around; it listens, thinks, works (a small sign of what: mail, weather, calendar, web…), and its mouth follows the agent's voice. Asked for, it makes faces (happy, sad, surprised, in love, sleepy, silly…). Left alone two minutes, it falls asleep.
+- **Stroking it** makes it react with a different face each time; a slow stroke that goes on makes it purr, a quick rub gives it tickles.
+- **The background** is drawn by Faro, never a picture: the sky of the hour by default, or a chosen scene (city at night, beach at sunset, mountains and moon, desert, lighthouse, under the sea, garden and rainbow, fireworks, planets, northern lights…), up to three layered with colours and up to four emojis. It stays still, with only small lights twinkling in place (stars, lit windows, fireflies), and its colours follow the time of day. Pick it in **Settings → Background of the animated screen** (ready-made scenes, or make one from a few words), or ask the agent ("pon de fondo una ciudad de noche"): a background asked for in the chat is drawn at once by Faro itself.
+- **What the agent shows**: about 170 animals and things, shapes, letters, numbers and words, the weather, cards with mail, messages and lists, touch games, and YouTube videos inside a glowing frame.
+- **Music**: while something plays, a card shows what it is with big previous, play/pause and next buttons; they stay a while after a pause.
+- **Buttons** on the right, within reach of the thumb: home (two taps to leave), chat (the conversation slides in under the face), the camera (its eyes follow you and it recognises the family), modes, options (stories, songs, games, learning, today, music, shapes, animals), and talk or hang up.
+- **The agent calls you** at the times set in **Menu → Care**: its face comes up with Talk, Not now, In writing and Later.
 
 ## My documents
 
