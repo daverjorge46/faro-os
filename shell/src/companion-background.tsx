@@ -22,10 +22,21 @@ export function BackdropScene({ backdrop, preview = false, light = 1 }: { backdr
     let w = 0;
     let h = 0;
     const size = () => {
-      w = el.clientWidth;
-      h = el.clientHeight;
-      el.width = Math.round(w * dpr);
-      el.height = Math.round(h * dpr);
+      const cw = el.clientWidth;
+      const ch = el.clientHeight;
+      el.width = Math.round(cw * dpr);
+      el.height = Math.round(ch * dpr);
+      if (preview) {
+        // A small preview is drawn as wide as a phone's screen and scaled down to the tile, so its
+        // stars, birds and fish keep their real size against the scene, not a crowded close-up.
+        const k = cw / 412;
+        w = 412;
+        h = ch / k;
+        ctx.setTransform(dpr * k, 0, 0, dpr * k, 0, 0);
+        return;
+      }
+      w = cw;
+      h = ch;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     size();
