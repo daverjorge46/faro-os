@@ -577,8 +577,11 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const [modeId, setModeId] = useState<string | null>(() => modeOfSession(sessionKey.current)?.id ?? null);
   const [modesOpen, setModesOpen] = useState(false);
   const mode = modeById(modeId);
-  const callTalksTo = (key: string) =>
-    void fetch('/faro/api/voice/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) }).catch(() => undefined);
+  // Which conversation a call talks to. Before a call it is where the call will go; during a call
+  // it moves only when the owner chose it here (move: a mode, a conversation picked), never because
+  // a screen opened or a button was pressed with a stale call state.
+  const callTalksTo = (key: string, move = false) =>
+    void fetch('/faro/api/voice/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, move }) }).catch(() => undefined);
   const pickMode = (id: string | null) => {
     setModesOpen(false);
     const gw = gateway.current;
@@ -587,7 +590,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     if (!next) {
       setModeId(null);
       openConversation('');
-      callTalksTo('main');
+      callTalksTo('main', true);
       return;
     }
     const short = modeSession(next.id);
@@ -604,7 +607,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         key = again.sessions?.find((s) => sameSession(s.key, short))?.key ?? short;
       }
       openConversation(key);
-      callTalksTo(short);
+      callTalksTo(short, true);
       if (!fresh) return;
       const remembered = await gw
         .request<{ file?: { content?: string } }>('sessions.files.get', { sessionKey: 'main', path: modeMemoryPath(next.id) })
@@ -844,7 +847,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       sessionKey.current = key;
       store(SESSION_KEY, key || null);
       // During the app's call, the call follows to the conversation opened.
-      if ((phoneApp?.callState?.() ?? 'off') !== 'off') callTalksTo(key || 'main');
+      if ((phoneApp?.callState?.() ?? 'off') !== 'off') callTalksTo(key || 'main', true);
       setModeId(modeOfSession(key)?.id ?? null);
       pinned.current = true;
       setChat(emptyChat);
