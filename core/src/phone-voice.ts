@@ -5,7 +5,7 @@ import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
 import { DEFAULT_LIVE_VOICE, GeminiLive, pickLiveModel, type LiveTool } from './gemini-live.ts';
 import { CallTurns, TurnService } from './turns.ts';
 import { cardMarkIn, cleanCard, guessCard, screenMarksIn, withoutScreenMarks } from './cards.ts';
-import { FACES, MODES, SHOW_COLORS, SHOW_THINGS, faceFor, thingsSaid, showMarkIn, showThingFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession, modeById } from './modes.ts';
+import { FACES, MODES, SHOW_COLORS, SHOW_THINGS, faceFor, faceSaid, thingsSaid, showMarkIn, showThingFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession, modeById } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
 import type { Config } from './config.ts';
@@ -1257,8 +1257,20 @@ export class PhoneVoice {
     if (done <= from) return;
     rt.drawnUpTo = done;
     const now = Date.now();
-    if (now - (rt.drawnAt ?? 0) < 3000 || now - (rt.screenAt ?? 0) < 6000) return;
-    const thing = thingsSaid(said.slice(from, done)).find((t) => t !== rt.drawnThing || now - (rt.drawnAt ?? 0) > 20_000);
+    if (now - (rt.screenAt ?? 0) < 6000) return;
+    if (now - (rt.drawnAt ?? 0) < 3000 && !faceSaid(said.slice(from, done))) return;
+    const words = said.slice(from, done);
+    // A face it names as a face ("pongo cara triste") is drawn even right after another drawing.
+    const face = faceSaid(words);
+    if (face && face !== rt.drawnThing) {
+      rt.drawnAt = now;
+      rt.drawnThing = face;
+      rt.faceAt = now + 8_000;
+      this.logCall(`show (from its words): ${face}`);
+      this.phones.toPhone(rt.phoneId, { type: 'show', thing: face, color: '', text: '', count: 1 });
+      return;
+    }
+    const thing = thingsSaid(words).find((t) => t !== rt.drawnThing || now - (rt.drawnAt ?? 0) > 20_000);
     if (!thing) return;
     rt.drawnAt = now;
     rt.drawnThing = thing;
@@ -1331,8 +1343,9 @@ export class PhoneVoice {
       '- game: a touch game on the screen (cards to tap: animals, letters, numbers, coloured shapes). Use it when they ask to play or practise ("juguemos", "un juego de animales", "practicar letras"): one question per round, then wait for what is touched.',
       '- read_chat: the latest messages of your chat with the owner, where you also answer (news, lists, results, things you showed). The start of it is below; when they ask about something you wrote or showed in the chat ("léeme las noticias del chat", "lo que me pusiste"), call read_chat and read it to them. Never say the chat has nothing without calling it. You and the chat are the same agent: what is there, you said.',
       'Never say something is done, or that it failed, unless a tool\'s answer or a [result] message says so: while work is under way you only know that it is under way. Never say passwords, keys or codes.',
+      'Your tools are actions, never words: never say aloud a tool\'s name ("show", "game"…), brackets or what you pass to it. To draw something, call the tool and say only what it is ("¡Mira, un gato!").',
       // The warm companion's way of talking, on the animated screen too when no other mode is on.
-      mode?.companion ? `\n${mode.prompt}` : !mode && this.view === 'companion' ? `\n${modeById('companion')?.prompt ?? ''}` : '',
+      voicePrompt(mode?.companion ? mode.prompt : !mode && this.view === 'companion' ? (modeById('companion')?.prompt ?? '') : ''),
       this.view === 'companion' || mode?.companion
         ? '\nThe owner has the animated screen open (your face, full screen). Use it: while you tell a story the screen draws by itself the animals and things you name (say their names clearly; do not call show for them); in a game with animals, shapes, colours, letters or numbers use the game tool (cards to tap) or show, one round at a time. The big buttons on that screen send their request to you as if the owner said it: do it yourself in this call (never do_task for a story, a song, a game or something to show).'
         : '',
@@ -2445,4 +2458,10 @@ export interface Turn {
 export function sameSession(a: string, b: string): boolean {
   const short = (k: string) => k.replace(/^agent:[^:]+:/, '');
   return short(a) === short(b);
+}
+
+/** A mode's text for the voice: without what is only for written replies ([[show …]] marks), which it would read aloud. */
+export function voicePrompt(prompt: string): string {
+  if (!prompt) return '';
+  return `\n${prompt.replace(/;?\s*in a written reply by adding \[\[show[^]*?\]\]\.\s*/g, '. ').replace(/\[\[[^\]]*\]\]/g, '')}`;
 }

@@ -226,7 +226,7 @@ export function setupMessage(options: LiveOptions): Record<string, unknown> {
     // is not taken as the end.
     realtimeInputConfig: {
       automaticActivityDetection: options.turnTaking
-        ? { endOfSpeechSensitivity: 'END_SENSITIVITY_LOW', silenceDurationMs: options.silenceMs ?? 2600, prefixPaddingMs: 120 }
+        ? { endOfSpeechSensitivity: 'END_SENSITIVITY_LOW', silenceDurationMs: options.silenceMs ?? 2000, prefixPaddingMs: 120 }
         : { endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH', silenceDurationMs: options.silenceMs ?? 650, prefixPaddingMs: 120 },
     },
   };
