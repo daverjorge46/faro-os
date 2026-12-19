@@ -120,6 +120,17 @@ let eye: Eye | null = null;
 let starting: Promise<Eye> | null = null;
 
 async function openEye(): Promise<Eye> {
+  // The camera can be taken away under us (another app used it, the phone slept, Android stopped
+  // it): an ended track gives no frames ever again, so it is opened afresh, keeping its users.
+  if (eye && eye.stream.getVideoTracks().every((track) => track.readyState === 'ended')) {
+    const users = eye.users;
+    eye.video.srcObject = null;
+    eye.video.remove();
+    eye = null;
+    const fresh = await openEye();
+    fresh.users = users;
+    return fresh;
+  }
   if (eye) return eye;
   starting ??= (async () => {
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } }, audio: false });
@@ -176,6 +187,8 @@ async function openEye(): Promise<Eye> {
 /** Looks once: where the face is and its fingerprint, or null when nobody is in front. */
 export async function look(): Promise<Sight | null> {
   const e = await openEye();
+  // A video that stopped (paused by the system) is started again before looking.
+  if (e.video.paused) await e.video.play().catch(() => undefined);
   const result = await e.human.detect(e.video);
   const face = result.face?.[0];
   if (!face?.box) return null;

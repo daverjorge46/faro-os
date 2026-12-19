@@ -149,22 +149,72 @@ function VideoCard({ card, onClose, closeLabel, hold }: { card: Card; onClose: (
   // A call on: the video waits (the microphone would hear it), and plays when the call ends.
   const frame = useRef<HTMLIFrameElement>(null);
   const held = useRef(hold);
+  const origin = 'https://www.youtube-nocookie.com';
   // Fixed when it opens: changing it would reload the video.
-  const src = useRef(`https://www.youtube-nocookie.com/embed/${card.video}?autoplay=${hold ? 0 : 1}&playsinline=1&rel=0&modestbranding=1&enablejsapi=1`).current;
+  const src = useRef(`${origin}/embed/${card.video}?autoplay=${hold ? 0 : 1}&playsinline=1&rel=0&modestbranding=1&enablejsapi=1`).current;
+  // What the player says about itself (YouTube's iframe messages): playing or not, where, any error.
+  const state = useRef({ playing: !hold, at: 0 });
+  const [blocked, setBlocked] = useState(false);
+  const command = (func: string, args: unknown[] = []) => frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), origin);
   useEffect(() => {
-    const player = frame.current?.contentWindow;
-    if (!player || hold === held.current) return;
+    if (hold === held.current) return;
     held.current = hold;
-    player.postMessage(JSON.stringify({ event: 'command', func: hold ? 'pauseVideo' : 'playVideo', args: [] }), 'https://www.youtube-nocookie.com');
-  }, [hold]);
+    command(hold ? 'pauseVideo' : 'playVideo');
+  }, [hold]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== origin || e.source !== frame.current?.contentWindow) return;
+      let data: { event?: string; info?: unknown } = {};
+      try {
+        data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+      } catch {
+        return;
+      }
+      const info = data.info as { playerState?: number; currentTime?: number } | number | undefined;
+      if (data.event === 'onError') {
+        // 101 / 150: its owner does not allow it outside YouTube; 100: gone.
+        setBlocked(true);
+        window.dispatchEvent(new CustomEvent('faro:video-blocked', { detail: { title: card.title ?? '', video: card.video ?? '' } }));
+        return;
+      }
+      if (info && typeof info === 'object') {
+        if (typeof info.playerState === 'number') state.current.playing = info.playerState === 1 || info.playerState === 3;
+        if (typeof info.currentTime === 'number') state.current.at = info.currentTime;
+      }
+    };
+    window.addEventListener('message', onMessage);
+    // Faro's own player buttons (under the screen) drive this video while it is up.
+    const onKey = (e: Event) => {
+      const action = (e as CustomEvent).detail as string;
+      if (action === 'toggle' || action === 'play' || action === 'pause') {
+        const play = action === 'play' || (action === 'toggle' && !state.current.playing);
+        command(play ? 'playVideo' : 'pauseVideo');
+        state.current.playing = play;
+      } else if (action === 'next' || action === 'previous') {
+        command('seekTo', [Math.max(0, state.current.at + (action === 'next' ? 15 : -15)), true]);
+      }
+    };
+    window.addEventListener('faro:tv', onKey);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      window.removeEventListener('faro:tv', onKey);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Asks the player to report its state (YouTube's iframe API starts talking after "listening").
+  const listen = () => frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: card.video, channel: 'widget' }), origin);
   return (
     <section className="stage-tv" aria-label={card.title ?? 'YouTube'}>
       <div className="stage-tv-screen">
-        <iframe ref={frame} src={src} title={card.title ?? 'YouTube'} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+        <iframe ref={frame} src={src} onLoad={listen} title={card.title ?? 'YouTube'} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
         <span className="stage-tv-glass" aria-hidden="true" />
       </div>
       <footer>
         {card.title && <strong>{card.title}</strong>}
+        {blocked && card.video && (
+          <a className="stage-tv-open" href={`https://www.youtube.com/watch?v=${card.video}`} target="_blank" rel="noreferrer">
+            YouTube ↗
+          </a>
+        )}
         <button type="button" className="stage-card-close" onClick={onClose} aria-label={closeLabel}>
           ✕
         </button>

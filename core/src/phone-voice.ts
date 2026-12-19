@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
 import { DEFAULT_LIVE_VOICE, GeminiLive, pickLiveModel, type LiveTool } from './gemini-live.ts';
 import { cardMarkIn, cleanCard, guessCard, screenMarksIn, withoutScreenMarks } from './cards.ts';
@@ -82,6 +84,41 @@ export class PhoneVoice {
   logCall(line: string): void {
     this.seen.callLog.unshift(`${new Date().toISOString().slice(11, 19)} ${line}`.slice(0, 200));
     this.seen.callLog.length = Math.min(this.seen.callLog.length, 60);
+    this.keepLog(line);
+  }
+
+  /**
+   * The call log is also kept on disk (dated, kept across restarts and updates), so a day of calls
+   * can be looked at afterwards: what started, closed, renewed or moved a call, which tools ran,
+   * what the screen sent. Never what was said. About 5 MB, then the older half is dropped.
+   */
+  private keepLog(line: string): void {
+    const dir = this.config?.dataDir;
+    if (!dir) return;
+    const file = path.join(dir, 'call-log.txt');
+    const entry = `${new Date().toISOString()} ${line.replace(/\s+/g, ' ').slice(0, 300)}\n`;
+    fs.appendFile(file, entry, { mode: 0o600 }, (error) => {
+      if (error) return;
+      fs.stat(file, (e, st) => {
+        if (e || st.size < CALL_LOG_MAX) return;
+        fs.rename(file, `${file}.1`, () => undefined);
+      });
+    });
+  }
+
+  /** The latest lines of the call log on disk, oldest first (for the owner's diagnostics). */
+  callLogLines(count: number): string[] {
+    const dir = this.config?.dataDir;
+    if (!dir) return [];
+    const read = (name: string) => {
+      try {
+        return fs.readFileSync(path.join(dir, name), 'utf8').split('\n').filter(Boolean);
+      } catch {
+        return [];
+      }
+    };
+    const lines = [...read('call-log.txt.1'), ...read('call-log.txt')];
+    return lines.slice(-Math.max(1, Math.min(count, 5000)));
   }
   /** The turn of the call now running: when each step happened, to see where the seconds go. */
   private turn: Turn | null = null;
@@ -808,6 +845,7 @@ export class PhoneVoice {
           },
           tools: (calls) => {
             if (this.rt !== rt) return;
+            this.logCall(`tool asked: ${calls.map((c) => c.name).join(', ')}`);
             rt.modelAt = Date.now();
             rt.toolsOut = (rt.toolsOut ?? 0) + 1;
             rt.toolsAt = Date.now();
@@ -1844,6 +1882,7 @@ export class PhoneVoice {
    * and while they look at the chat (reading or typing) the call waits much longer before resting.
    */
   viewChanged(view: string): void {
+    if (view !== this.view) this.logCall(`screen: ${view}${this.rt ? ' (in a call)' : ''}`);
     this.view = view;
     if (this.rt) this.rt.lastHeardAt = Date.now();
   }
@@ -2292,6 +2331,8 @@ const MUSIC_WORDS = /\b(m[uú]sica|music|canci[oó]n|song|playlist|lista de (rep
 const RING_MARK = '[phone]';
 /** What the agent did from the chat during a call, for the voice to know. */
 const NOTE_MARK = '[done meanwhile]';
+/** The call log on disk turns over at this size. */
+const CALL_LOG_MAX = 5 * 1024 * 1024;
 
 /**
  * How many times this call's voice was renewed lately. Google ends a session every several minutes,
