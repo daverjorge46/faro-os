@@ -7155,7 +7155,13 @@ button.companion-sky {
 
 /* A video inside the Companion: a soft little TV, its edges fading into the sky. */
 .stage-tv {
-  width: min(94vw, 720px);
+  /* Inside the stage's padding, never wider than the screen: a long title stays on one line,
+     cut, instead of widening the card past the edge. */
+  width: min(100%, 720px);
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 10px;
   animation: stage-card-in 0.5s cubic-bezier(0.2, 1.2, 0.4, 1) both;
@@ -7192,8 +7198,18 @@ button.companion-sky {
   gap: 12px;
   padding: 0 6px;
 }
+.stage-tv-open {
+  flex: none;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--glow) 30%, transparent);
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
 .stage-tv footer strong {
   flex: 1;
+  min-width: 0;
   font-size: clamp(16px, 4.4vw, 22px);
   overflow: hidden;
   text-overflow: ellipsis;

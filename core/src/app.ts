@@ -1006,6 +1006,11 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     if (route === 'GET /api/phones/app') {
       return sendJson(res, 200, { build: await phoneBuild(), phones: phones.list(), attempts: phones.connectionLog(), voice: phoneVoice.seen, on: phonesOn() });
     }
+    if (route === 'GET /api/voice/log') {
+      // The call log kept on disk (events only, never what was said), for looking back at a day of calls.
+      const count = Number(new URL(req.url ?? '/', 'http://faro.invalid').searchParams.get('lines')) || 400;
+      return sendJson(res, 200, { lines: phoneVoice.callLogLines(count) });
+    }
     if (route === 'POST /api/phones/app-link') {
       if (!phonesOn()) throw new HttpError(409, 'Turn on phones first');
       const key = randomBytes(32).toString('base64url');

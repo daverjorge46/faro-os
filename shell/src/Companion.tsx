@@ -354,8 +354,27 @@ export function Companion({
     const tick = window.setInterval(readMusic, 2000);
     return () => window.clearInterval(tick);
   }, [app]);
+  // A video its owner does not allow outside YouTube: in a call the voice is told, so it finds
+  // another (the card itself offers to open it in YouTube).
+  useEffect(() => {
+    const blocked = (e: Event) => {
+      const d = (e as CustomEvent).detail as { title?: string } | undefined;
+      if ((app?.callState?.() ?? call) === 'off') return;
+      const text = `(The video "${(d?.title ?? '').slice(0, 80)}" cannot play on the screen: its owner allows it only on YouTube. Say so in a few words and put another video of the same on the screen.)`;
+      void fetch('/faro/api/voice/say', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) }).catch(() => undefined);
+    };
+    window.addEventListener('faro:video-blocked', blocked);
+    return () => window.removeEventListener('faro:video-blocked', blocked);
+  }, [call]); // eslint-disable-line react-hooks/exhaustive-deps
   const mediaKey = (action: string) => {
     touch();
+    // A video on the screen: the buttons drive it (play, pause, back and forward 15 s). The phone's
+    // media keys do not reach a video playing inside Faro.
+    if (card?.kind === 'video') {
+      window.dispatchEvent(new CustomEvent('faro:tv', { detail: action }));
+      window.setTimeout(readMusic, 700);
+      return;
+    }
     app?.media?.(action);
     window.setTimeout(readMusic, 700);
   };
