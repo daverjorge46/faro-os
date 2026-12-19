@@ -1586,7 +1586,11 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     }
     if (chat.run || !lastAnswerId || lastAnswerId === resultSeen.current) return;
     resultSeen.current = lastAnswerId;
-    if (companion && hasSomethingToSee(chat.messages.find((m) => m.id === lastAnswerId))) setResultId(lastAnswerId);
+    // Only an answer to something asked a moment ago comes over the animated screen: a late one
+    // (a task that finished long after, after it was cancelled or forgotten) waits in the chat.
+    const asked = [...chat.messages].reverse().find((m) => m.role === 'user');
+    const fresh = !!asked && Date.now() - asked.at < 3 * 60_000;
+    if (companion && fresh && hasSomethingToSee(chat.messages.find((m) => m.id === lastAnswerId))) setResultId(lastAnswerId);
   }, [loaded, lastAnswerId, chat.run, companion, chat.messages]);
   const resultMessage = resultId ? chat.messages.find((m) => m.id === resultId) : undefined;
   const slash = /^\/([\w-]*)$/.exec(draft);

@@ -745,7 +745,9 @@ export function Companion({
           // What was touched goes to the call's voice (it carries the game on), or else to the chat.
           const said = `${option}${right === true ? ' (right)' : right === false ? ' (wrong)' : ''}`;
           const written = fill(right === true ? t.compGameRight : right === false ? t.compGameWrong : t.compGamePicked, { choice: option });
-          if (call === 'off') return onSay(written);
+          // The call had ended: it starts again with what was touched, so the voice goes on with the game
+          // (the written chat never takes over a game: it cannot show anything here).
+          if (call === 'off') return talk(written);
           void fetch('/faro/api/voice/tap', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: said }) })
             .then((r) => (r.ok ? r.json() : { told: false }))
             .then((r: { told?: boolean }) => { if (!r.told) onSay(written); })

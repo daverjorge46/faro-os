@@ -335,6 +335,8 @@ export class PhoneVoice {
   private liveCall = false;
   /** Answers that came while no voice session was there to tell (between two sessions). */
   private liveLater: Raw[] = [];
+  /** Buttons pressed and cards touched on the animated screen while no voice session was ready. */
+  private liveSays: string[] = [];
 
   /** The agent's last answer, for the phone's widget (sent as it comes, and on every reconnect). */
   private lastReply: { text: string; at: number } | null = null;
@@ -635,6 +637,9 @@ export class PhoneVoice {
     this.liveCall = true;
     // Answers that came between two voice sessions wait for this one.
     (rt.later ??= []).push(...this.liveLater.splice(0));
+    // So are buttons pressed and cards touched meanwhile: said as soon as the session is ready.
+    const pressed = this.liveSays.splice(0);
+    if (pressed.length) rt.ask = [rt.ask, ...pressed].filter(Boolean).join('\n\n');
     try {
       const [model, instructions] = await Promise.all([pickLiveModel(key), this.liveInstructions(lang)]);
       if (this.rt !== rt) return;
@@ -833,8 +838,11 @@ export class PhoneVoice {
       const watch = setInterval(() => {
         if (this.rt !== rt || rt.hungUp) return clearInterval(watch);
         if (!rt.ready || rt.ringing || rt.endAfterTurn || rt.mutedForWork || this.tasks.length > 0 || rt.replayed) return;
-        const last = Math.max(rt.lastHeardAt ?? 0, rt.lastSaidAt ?? 0, rt.openedAt ?? 0);
-        if (last && Date.now() - last > (this.view === 'chat' ? CHAT_QUIET_MS : QUIET_STANDBY_MS)) this.standbyNow(rt, 'quiet');
+        const last = Math.max(rt.lastHeardAt ?? 0, rt.lastSaidAt ?? 0, rt.openedAt ?? 0, rt.screenAt ?? 0);
+        // On the animated screen people play, listen to stories and think before they tap: the call
+        // waits much longer there (it hung up after 45 s, and the game's taps then went nowhere).
+        const quiet = this.view === 'chat' || this.view === 'companion' ? CHAT_QUIET_MS : QUIET_STANDBY_MS;
+        if (last && Date.now() - last > quiet) this.standbyNow(rt, 'quiet');
       }, 5_000);
       watch.unref();
       // The owner spoke and nothing comes back: steady sound around them (a TV, a fan) can keep the
@@ -968,6 +976,7 @@ export class PhoneVoice {
     }
     this.liveCall = false;
     this.liveLater = [];
+    this.liveSays = [];
     // Requests still at work finish in the conversation, as written answers.
     for (const task of this.tasks) clearInterval(task.timer);
     this.tasks = [];
@@ -1434,6 +1443,7 @@ export class PhoneVoice {
     if (name === 'game') {
       const rt = this.rt;
       if (!rt) return 'no call';
+      rt.screenAt = Date.now();
       const options = text('options').split(/[,;\n]+/).map((o) => o.trim()).filter(Boolean).slice(0, 6);
       if (options.length < 2) return 'give 2 to 6 options, separated by commas';
       const card = cleanCard({ kind: 'game', title: text('prompt'), options, answer: text('answer') });
@@ -1452,6 +1462,7 @@ export class PhoneVoice {
       // A feeling asked for stays: the faces that follow the voice's words wait until it has been seen.
       if ((FACES as readonly string[]).includes(thing)) rt.faceAt = Date.now() + 8_000;
       this.logCall(`show: ${thing}${color ? ` ${color}` : ''}`);
+      rt.screenAt = Date.now();
       this.phones.toPhone(rt.phoneId, {
         type: 'show',
         thing,
@@ -1818,7 +1829,14 @@ export class PhoneVoice {
    */
   said(text: string): boolean {
     const rt = this.rt;
-    if (!rt?.live || !rt.ready) return false;
+    // Between two voice sessions of the same call: the next one hears it, nothing is lost.
+    if (!rt?.live || !rt.ready) {
+      if (!this.liveCall && !rt) return false;
+      this.liveSays.push(`${SAY_MARK} (the owner pressed a button on the animated screen, meaning) ${text.slice(0, 400)}`);
+      this.logCall(`screen button kept for the next voice session: ${text.slice(0, 50)}`);
+      return true;
+    }
+    rt.screenAt = Date.now();
     rt.lastHeardAt = Date.now();
     this.logCall(`screen button: ${text.slice(0, 60)}`);
     rt.live.sendText(text.slice(0, 400));
@@ -1840,7 +1858,12 @@ export class PhoneVoice {
   /** Something touched on the animated screen (a game's card): the call's voice hears it. */
   tapped(text: string): boolean {
     const rt = this.rt;
-    if (!rt?.live || !rt.ready) return false;
+    if (!rt?.live || !rt.ready) {
+      if (!this.liveCall && !rt) return false;
+      this.liveSays.push(`${TAP_MARK} ${text.slice(0, 80)}`);
+      return true;
+    }
+    rt.screenAt = Date.now();
     rt.lastHeardAt = Date.now();
     this.logCall(`tapped on the screen: ${text.slice(0, 40)}`);
     rt.live.sendText(`${TAP_MARK} ${text.slice(0, 80)}`);
@@ -1926,6 +1949,8 @@ interface Realtime {
   linger?: NodeJS.Timeout;
   /** The call ends by stepping aside (music, background voices, quiet): the wake phrase stays on longer. */
   standby?: boolean;
+  /** When something was last put on the animated screen or touched there (a picture, a game). */
+  screenAt?: number;
   /** After hanging up, the phone goes back to Faro's animated screen (false when an app was opened for them). */
   goHome?: boolean;
   hungUp?: boolean;
