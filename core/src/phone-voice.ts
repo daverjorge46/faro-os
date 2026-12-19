@@ -607,7 +607,8 @@ export class PhoneVoice {
     // The phone starts "a call" while this one goes on (a button on the animated screen, a mode,
     // Faro opened again): the call is not started over (a fresh voice would forget the game, the
     // story, the task under way). The request goes to the voice; another conversation moves it there.
-    if (this.rt?.phoneId === phoneId && this.rt.ready && !this.rt.grace && this.callOn.has(phoneId)) {
+    // (Also while its voice session is connecting or being renewed: nothing is closed for it.)
+    if (this.callOn.has(phoneId) && ((this.rt?.phoneId === phoneId && !this.rt.grace) || (this.liveCall && !this.rt))) {
       this.logCall('the phone asked again during the call: it goes on');
       if (session && !sameSession(session, this.sessionKey)) this.chooseSession(session);
       else if (ask) this.said(ask);

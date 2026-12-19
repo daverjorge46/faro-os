@@ -327,3 +327,16 @@ test('call flow: a renewed session that never opens ends the call; it never goes
     clock.reset();
   }
 });
+
+test('call flow: the phone asking again while the voice is still connecting does not open a second session', async () => {
+  const s = simulate();
+  s.voice.callChanged('p1', true, 'es-ES', 'faro-mode-companion');
+  await settle();
+  // Not ready yet, and the phone says "call" again with a button's request.
+  s.voice.callChanged('p1', true, 'es-ES', 'faro-mode-companion', 'Cuéntame un cuento');
+  await settle();
+  assert.equal(s.lives.length, 1);
+  s.live().on.ready();
+  await settle();
+  assert.ok(s.live().sent.some((t) => t.includes('Cuéntame un cuento')));
+});
