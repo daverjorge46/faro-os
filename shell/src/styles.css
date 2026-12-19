@@ -6983,6 +6983,54 @@ button.companion-sky {
     padding-left: 156px;
   }
 }
+/* Sideways with something on the stage: the left column under the little face holds the player
+   and the camera line, so the video gets the whole height on the right and is never cut at the top
+   (a stage taller than the screen scrolls from its top instead of overflowing both ways). */
+@media (orientation: landscape) {
+  .companion.staged .companion-stage {
+    justify-content: safe center;
+    overflow-y: auto;
+  }
+  .companion.staged.with-player { --tv-reserve: 110px; }
+  .companion.staged.with-player .companion-stage {
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .companion.staged .companion-media {
+    left: 10px;
+    top: calc(max(10px, env(safe-area-inset-top)) + 110px);
+    bottom: auto;
+    transform: none;
+    width: 136px;
+    max-width: 136px;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 3;
+  }
+  .companion.staged .companion-media-what {
+    max-width: 136px;
+    padding: 4px 10px;
+    font-size: 13px;
+  }
+  .companion.staged .companion-media-keys { gap: 6px; }
+  .companion.staged .companion-media button {
+    width: 40px;
+    height: 40px;
+    font-size: 17px;
+  }
+  .companion.staged .companion-media button.main {
+    width: 46px;
+    height: 46px;
+  }
+  .companion.staged .companion-eye-state {
+    position: absolute;
+    left: 10px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    width: 136px;
+    margin: 0;
+    font-size: 12px;
+    z-index: 3;
+  }
+}
 
 /* Animals and things: big, glowing, each one moving its own way. */
 .stage-things {

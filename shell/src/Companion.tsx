@@ -7,7 +7,6 @@ import type { CarCall } from './CarMode.tsx';
 import { fill, lang, t } from './i18n.ts';
 import { readable } from './care.ts';
 import { Icon } from './Icons.tsx';
-import { modeSession } from './modes.ts';
 import { MusicLayer, WeatherScene, parseWeather, weatherFromSky } from './companion-scenes.tsx';
 import { LiveFace, type Move } from './companion-face.tsx';
 import { CompanionChat, type CompanionLine } from './companion-chat.tsx';
@@ -154,7 +153,8 @@ export function Companion({
   modeKey?: string;
 }) {
   const app = (window as unknown as { FaroPhone?: PhoneApp }).FaroPhone;
-  const session = modeKey || modeSession('companion');
+  // The chat's own conversation (main, or the mode chosen): what is said and done here shows in its chat.
+  const session = modeKey || 'main';
   useEffect(() => {
     app?.keepAwake?.(true);
     app?.immersive?.(true);
@@ -899,6 +899,18 @@ export function Companion({
       )}
       {more && !incoming && (
         <div className="companion-sheet">
+          <button
+            type="button"
+            className="companion-button"
+            onClick={() => {
+              touch();
+              setMore(false);
+              screenDo('clear');
+            }}
+          >
+            <span className="companion-button-icon" aria-hidden="true">🧹</span>
+            {t.compClear}
+          </button>
           {buttons().map((b) => (
             <button
               key={b.label}

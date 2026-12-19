@@ -4,7 +4,7 @@ import path from 'node:path';
 import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
 import { DEFAULT_LIVE_VOICE, GeminiLive, pickLiveModel, type LiveTool } from './gemini-live.ts';
 import { cardMarkIn, cleanCard, guessCard, screenMarksIn, withoutScreenMarks } from './cards.ts';
-import { FACES, MODES, SHOW_COLORS, SHOW_THINGS, faceFor, showMarkIn, showThingFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession } from './modes.ts';
+import { FACES, MODES, SHOW_COLORS, SHOW_THINGS, faceFor, showMarkIn, showThingFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession, modeById } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
 import type { Config } from './config.ts';
@@ -596,6 +596,12 @@ export class PhoneVoice {
 
   /** A phone's call started or ended. */
   callChanged(phoneId: string, on: boolean, lang: string, session?: string, ask?: string, dropped = false): void {
+    // The animated screen used to talk in a conversation of its own ("Companion"): it now talks in
+    // the agent's main conversation, so its chat shows everything said and done in its calls.
+    if (session && /(^|:)faro-mode-companion$/.test(session)) {
+      session = 'main';
+      this.view = 'companion';
+    }
     if (lang) this.lastLang = lang.startsWith('en') ? 'en' : 'es';
     this.logCall(`phone: call ${on ? 'on' : 'off'}${dropped ? ' (line dropped)' : ''}${session ? ` in ${session}` : ''}${ask ? `, asking "${ask.slice(0, 50)}"` : ''}${this.rt ? ' (a voice session is open)' : ''}`);
     if (!on) {
@@ -787,7 +793,7 @@ export class PhoneVoice {
             rt.said += text;
             rt.lastSaidAt = Date.now();
             // The Companion's face follows what the voice says (no tool call, so no delay).
-            if (modeOfSession(rt.sessionKey)?.companion || modeOfSession(this.sessionKey)?.companion) {
+            if (this.view === 'companion' || modeOfSession(rt.sessionKey)?.companion || modeOfSession(this.sessionKey)?.companion) {
               const face = faceFor(text);
               if (face && Date.now() - (rt.faceAt ?? 0) > 2500) {
                 rt.faceAt = Date.now();
@@ -1282,7 +1288,8 @@ export class PhoneVoice {
       '- game: a touch game on the screen (cards to tap: animals, letters, numbers, coloured shapes). Use it when they ask to play or practise ("juguemos", "un juego de animales", "practicar letras"): one question per round, then wait for what is touched.',
       '- read_chat: the latest messages of your chat with the owner, where you also answer (news, lists, results, things you showed). The start of it is below; when they ask about something you wrote or showed in the chat ("léeme las noticias del chat", "lo que me pusiste"), call read_chat and read it to them. Never say the chat has nothing without calling it. You and the chat are the same agent: what is there, you said.',
       'Never say something is done, or that it failed, unless a tool\'s answer or a [result] message says so: while work is under way you only know that it is under way. Never say passwords, keys or codes.',
-      mode?.companion ? `\n${mode.prompt}` : '',
+      // The warm companion's way of talking, on the animated screen too when no other mode is on.
+      mode?.companion ? `\n${mode.prompt}` : !mode && this.view === 'companion' ? `\n${modeById('companion')?.prompt ?? ''}` : '',
       this.view === 'companion' || mode?.companion
         ? '\nThe owner has the animated screen open (your face, full screen). Use it: while telling a story, show its animals and things with the show tool as they come up, one at a time; in a game with animals, shapes, colours, letters or numbers use the game tool (cards to tap) or show, one round at a time. The big buttons on that screen send their request to you as if the owner said it: do it yourself in this call (never do_task for a story, a song, a game or something to show).'
         : '',

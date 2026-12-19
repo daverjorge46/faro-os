@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Gateway } from './gateway.ts';
 import { fill, t } from './i18n.ts';
-import { setAgentModel, setCompanionModel } from './model-backup.ts';
+import { setAgentModel } from './model-backup.ts';
 import { HandsSection } from './VoiceSettings.tsx';
 
 interface Choice {
@@ -135,7 +135,6 @@ export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string
   };
   const request = (gw: Gateway) => <T,>(m: string, p?: unknown, ms?: number) => gw.request<T>(m, p as Record<string, unknown>, ms);
   const changeAgent = (value: string) => value && value !== model && void run((gw) => setAgentModel(request(gw), agentId, value, choices.map((c) => c.value)));
-  const changeCompanion = (value: string) => void run((gw) => setCompanionModel(request(gw), agentId, value, model));
 
   return (
     <div className="mind">
@@ -165,14 +164,8 @@ export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string
         <h3>
           <span aria-hidden="true">🤖</span> {t.aiScreenTitle}
         </h3>
-        <p className="mind-now">{roles ? (roles.companion === 'same' ? fill(t.aiSameAsAgent, { agent, model: name(model) }) : full(roles.companion)) : t.loading}</p>
+        <p className="mind-now">{fill(t.aiSameAsAgent, { agent, model: name(model) })}</p>
         <p className="muted">{fill(t.aiScreenHint, { agent })}</p>
-        {roles && choices.length > 0 && (
-          <label className="mind-pick">
-            <span>{t.mindChange}</span>
-            {picker(roles.companion, changeCompanion, { value: 'same', label: fill(t.aiSameAsAgentShort, { agent }) })}
-          </label>
-        )}
       </section>
 
       <section className="mind-card">
