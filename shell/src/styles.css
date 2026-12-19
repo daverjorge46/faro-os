@@ -6932,8 +6932,20 @@ button.companion-sky {
   background: rgba(201, 155, 255, 0.25);
   border-color: rgba(201, 155, 255, 0.6);
 }
+/* The player under a video: room is kept for it, so the picture never goes under its buttons. */
+.companion.with-player { --tv-reserve: 260px; }
+.companion.with-player.staged .companion-stage {
+  padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 92px + 150px);
+}
 @media (orientation: landscape) {
   .companion-media { bottom: max(14px, env(safe-area-inset-bottom)); }
+  /* Sideways the player is one low row (what plays beside its buttons), under the picture. */
+  .companion-media { flex-direction: row; max-width: min(70vw, 560px); gap: 14px; }
+  .companion-media-what { max-width: 240px; }
+  .companion.with-player { --tv-reserve: 190px; }
+  .companion.with-player.staged .companion-stage {
+    padding-bottom: calc(max(14px, env(safe-area-inset-bottom)) + 84px);
+  }
   .music-bars { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 76px); }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -7156,8 +7168,10 @@ button.companion-sky {
 /* A video inside the Companion: a soft little TV, its edges fading into the sky. */
 .stage-tv {
   /* Inside the stage's padding, never wider than the screen: a long title stays on one line,
-     cut, instead of widening the card past the edge. */
-  width: min(100%, 720px);
+     cut, instead of widening the card past the edge. Never taller either: sideways the screen is
+     low, so the width also follows the height left for the picture (its title row and, when the
+     player shows, the player's buttons are kept out of it). */
+  width: min(100%, 720px, calc((100dvh - var(--tv-reserve, 110px)) * 16 / 9));
   max-width: 100%;
   min-width: 0;
   box-sizing: border-box;
