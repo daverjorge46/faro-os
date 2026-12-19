@@ -1,4 +1,5 @@
 import { type ShowSpec, canShow, showsIn } from './companion-shows.ts';
+import { modeSession } from './modes.ts';
 import { CardView, ShowStage, cardsIn, cleanCard, type Card } from './companion-stage.tsx';
 import { prefs } from './prefs.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -154,7 +155,10 @@ export function Companion({
 }) {
   const app = (window as unknown as { FaroPhone?: PhoneApp }).FaroPhone;
   // The chat's own conversation (main, or the mode chosen): what is said and done here shows in its chat.
-  const session = modeKey || 'main';
+  // The call's conversation: the mode chosen, or else the animated screen's own name for it, which
+  // the server takes as the agent's main conversation (the phone only starts calls in a mode's name),
+  // so what is said and done here shows in the chat too.
+  const session = modeKey || modeSession('companion');
   useEffect(() => {
     app?.keepAwake?.(true);
     app?.immersive?.(true);
@@ -845,6 +849,12 @@ export function Companion({
             {modeIcon ? <span className="companion-mode-icon" aria-hidden="true">{modeIcon}</span> : <Icon name="sparkles" size={24} />}
           </button>
         )}
+        {/* Something on the screen (a card, a video, a story's pictures): one tap takes it all away. */}
+        {staged && (
+          <button type="button" className="companion-round" onClick={() => { touch(); setMore(false); screenDo('clear'); }} aria-label={t.compClear} title={t.compClear}>
+            <Icon name="sweep" size={24} />
+          </button>
+        )}
         <button type="button" className={`companion-round${more ? ' on' : ''}`} onClick={() => { touch(); setMore(!more); }} aria-expanded={more} aria-label={more ? t.close : t.compMore} title={t.compMore}>
           <Icon name={more ? 'close' : 'sliders'} size={24} />
         </button>
@@ -899,18 +909,6 @@ export function Companion({
       )}
       {more && !incoming && (
         <div className="companion-sheet">
-          <button
-            type="button"
-            className="companion-button"
-            onClick={() => {
-              touch();
-              setMore(false);
-              screenDo('clear');
-            }}
-          >
-            <span className="companion-button-icon" aria-hidden="true">🧹</span>
-            {t.compClear}
-          </button>
           {buttons().map((b) => (
             <button
               key={b.label}

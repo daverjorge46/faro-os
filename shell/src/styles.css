@@ -6739,6 +6739,20 @@ button.chat-title {
     height: 52px;
   }
 }
+/* All the buttons out at once (in a call, with something on the screen to clear): a little smaller,
+   so the row (or the column sideways) still fits the screen. */
+@media (orientation: portrait) and (max-width: 420px) {
+  .companion-rail:has(> :nth-child(8)) { gap: 6px; padding: 0 6px; }
+  .companion-rail:has(> :nth-child(8)) .companion-round { width: 42px; height: 42px; }
+  .companion-rail:has(> :nth-child(8)) .companion-round.talk,
+  .companion-rail:has(> :nth-child(8)) .companion-round.hangup { width: 50px; height: 50px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .companion-rail:has(> :nth-child(7)) { gap: 6px; }
+  .companion-rail:has(> :nth-child(7)) .companion-round { width: 40px; height: 40px; }
+  .companion-rail:has(> :nth-child(7)) .companion-round.talk,
+  .companion-rail:has(> :nth-child(7)) .companion-round.hangup { width: 46px; height: 46px; }
+}
 
 /* The time and day, big and calm, at the top. */
 .companion-clock {

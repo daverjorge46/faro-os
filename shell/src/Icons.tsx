@@ -44,6 +44,7 @@ const PATHS: Record<string, string> = {
   plus: 'M12 5v14 M5 12h14',
   back: 'M15 5l-7 7 7 7',
   close: 'M6 6l12 12 M18 6L6 18',
+  sweep: 'M20 4l-8.5 8.5 M9 11l4 4 M9 11c-2 0-4 2-5 5l-1 4l4-1c3-1 5-3 5-5 M6 17l2.5-2.5',
   up: 'M6 15l6-6 6 6',
   down: 'M6 9l6 6 6-6',
   sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8Z',
