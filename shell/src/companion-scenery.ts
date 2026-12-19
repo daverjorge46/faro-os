@@ -248,7 +248,7 @@ const rainbow: Scenery = {
 };
 
 const fireworks: Scenery = {
-  bits: 6,
+  bits: 3,
   z: 0,
   paint({ ctx, w, h, t, still, bits }) {
     bits.forEach((b, i) => {
@@ -257,7 +257,7 @@ const fireworks: Scenery = {
       const round = still ? 0 : Math.floor((t + b.p * 3) / period);
       const x = (0.12 + hash(i, round + 41) * 0.76) * w;
       const y = (0.1 + hash(i, round + 42) * 0.34) * h;
-      const size = Math.min(w, h) * (0.1 + hash(i, round + 43) * 0.1);
+      const size = Math.min(w, h) * (0.08 + hash(i, round + 43) * 0.06);
       if (at < 0.25) {
         // The rocket going up.
         const k = at / 0.25;
@@ -296,7 +296,7 @@ const fireworks: Scenery = {
 };
 
 const balloons: Scenery = {
-  bits: 9,
+  bits: 5,
   z: 2,
   paint({ ctx, w, h, t, dt, still, bits }) {
     for (const b of bits) {
@@ -334,7 +334,7 @@ const meteors: Scenery = {
   z: 0,
   paint(p) {
     const { ctx, w, h, t, still, bits } = p;
-    stars(p, 70, 51);
+    stars(p, 55, 51);
     bits.forEach((b, i) => {
       const period = 3.5 + b.v * 4;
       const at = still ? 0.2 : ((t + b.p * 5) % period) / period;
@@ -358,7 +358,7 @@ const meteors: Scenery = {
 };
 
 const fish: Scenery = {
-  bits: 9,
+  bits: 6,
   z: 2,
   paint({ ctx, w, h, t, dt, still, bits }) {
     // Light coming down through the water.
@@ -382,7 +382,7 @@ const fish: Scenery = {
       if (b.x < -0.15) b.x = 1.15;
       const x = b.x * w;
       const y = (0.15 + b.y * 0.75) * h;
-      const s = 9 + b.r * 12;
+      const s = 7 + b.r * 8;
       const wag = still ? 0 : Math.sin(t * 6 * (0.6 + b.v) + b.p) * 0.35;
       ctx.fillStyle = b.c;
       ctx.globalAlpha = 0.5;
@@ -516,7 +516,7 @@ const flowers: Scenery = {
 };
 
 const birds: Scenery = {
-  bits: 7,
+  bits: 5,
   z: 2,
   paint({ ctx, w, h, t, dt, still, bits }) {
     ctx.strokeStyle = 'rgba(235,240,255,0.5)';
@@ -546,7 +546,7 @@ const planets: Scenery = {
   z: 0,
   paint(p) {
     const { ctx, w, h, t, still } = p;
-    stars(p, 80, 71, 1);
+    stars(p, 60, 71, 1);
     const unit = Math.min(w, h);
     const ball = (x: number, y: number, r: number, light: string, dark: string) => {
       const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
