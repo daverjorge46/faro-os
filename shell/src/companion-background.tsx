@@ -22,16 +22,28 @@ export function BackdropScene({ backdrop, preview = false, light = 1 }: { backdr
     let w = 0;
     let h = 0;
     const size = () => {
-      w = el.clientWidth;
-      h = el.clientHeight;
-      el.width = Math.round(w * dpr);
-      el.height = Math.round(h * dpr);
+      const cw = el.clientWidth;
+      const ch = el.clientHeight;
+      el.width = Math.round(cw * dpr);
+      el.height = Math.round(ch * dpr);
+      if (preview) {
+        // A small preview is drawn as wide as a phone's screen and scaled down to the tile, so its
+        // stars, birds and fish keep their real size against the scene, not a crowded close-up.
+        const k = cw / 412;
+        w = 412;
+        h = ch / k;
+        ctx.setTransform(dpr * k, 0, 0, dpr * k, 0, 0);
+        return;
+      }
+      w = cw;
+      h = ch;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     size();
     const tint = backdrop.colors.map((c) => c);
     const light = tint[1] ?? tint[0] ?? '#ffffff';
-    const many: Record<string, number> = { rain: 90, storm: 110, snow: 70, stars: 110, space: 150, fireflies: 26, bubbles: 22, hearts: 16, confetti: 60, leaves: 22, wind: 26, dots: 0, clouds: 7, fog: 6 };
+    // Calm, not crowded: the face in front must stay the first thing the eye finds.
+    const many: Record<string, number> = { rain: 60, storm: 70, snow: 45, stars: 80, space: 100, fireflies: 16, bubbles: 9, hearts: 9, confetti: 28, leaves: 12, wind: 14, dots: 0, clouds: 6, fog: 5 };
     const rnd = (a: number, b: number) => a + Math.random() * (b - a);
     const palette = ['#ff5a7a', '#ffd54a', '#4fc3f7', '#81c784', '#ba68c8', '#ff8a50'];
     const make = (n: number): Bit[] => Array.from({ length: n }, () => ({ x: rnd(0, 1), y: rnd(0, 1), r: rnd(0.4, 1), v: rnd(0.5, 1), p: rnd(0, Math.PI * 2), c: palette[Math.floor(Math.random() * palette.length)]! }));
@@ -41,7 +53,7 @@ export function BackdropScene({ backdrop, preview = false, light = 1 }: { backdr
       .filter(Boolean)
       .sort((a, b) => sceneOrder(a) - sceneOrder(b))
       .map((scene) => ({ scene, bits: make(SCENERY[scene]?.bits ?? many[scene] ?? 0) }));
-    const glyphBits = make(glyphs.length ? 14 : 0);
+    const glyphBits = make(glyphs.length ? 9 : 0);
     let flash = 0;
     let raf = 0;
     let last = 0;
@@ -157,7 +169,7 @@ export function BackdropScene({ backdrop, preview = false, light = 1 }: { backdr
           for (const b of bits) {
             rise(b, still ? 0 : 0.06);
             ctx.beginPath();
-            ctx.arc(b.x * w, b.y * h, 6 + b.r * 16, 0, Math.PI * 2);
+            ctx.arc(b.x * w, b.y * h, 5 + b.r * 10, 0, Math.PI * 2);
             ctx.stroke();
           }
           break;
