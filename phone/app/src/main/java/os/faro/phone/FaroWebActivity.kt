@@ -583,6 +583,9 @@ class FaroWebActivity : Activity() {
         fun startCallIn(session: String, ask: String) {
             if (!fromFaro()) return
             if (!Regex("^faro-mode-[a-z-]{2,40}$").matches(session)) return
+            // A call is already on: nothing is kept for "the next call" (an old button's request
+            // would open a later call, long after); the page sends it to the call going on instead.
+            if (Prefs.talking(this@FaroWebActivity)) return
             Prefs.setCallTarget(this@FaroWebActivity, session, null, ask.trim().take(800).ifEmpty { null })
             runOnUiThread { startNativeCall() }
         }

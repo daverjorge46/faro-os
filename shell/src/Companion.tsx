@@ -20,6 +20,7 @@ interface PhoneApp {
   keepAwake?(on: boolean): void;
   immersive?(on: boolean): void;
   startCallIn?(session: string, ask: string): void;
+  callState?(): string;
   companion?(on: boolean): void;
   sky?(): string;
   musicPlaying?(): boolean;
@@ -419,11 +420,19 @@ export function Companion({
     setLastActive(Date.now());
     // In a call the big buttons go to the call's voice, as if said aloud: it tells the story, plays
     // and draws on this screen itself. Only if the voice cannot take it does the chat get it.
-    if (call !== 'off') {
+    // The phone's own call state, read now (the one on screen is polled and can be a moment old).
+    const callNow = app?.callState?.() ?? call;
+    if (callNow !== 'off') {
       if (!ask) return undefined;
       void fetch('/faro/api/voice/say', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: ask }) })
         .then((r) => (r.ok ? r.json() : { told: false }))
-        .then((r: { told?: boolean }) => { if (!r.told) onSay(ask); })
+        .then((r: { told?: boolean }) => {
+          if (r.told) return;
+          // Faro has no call: it starts one with this request (never the written chat, which
+          // cannot tell the story or play on this screen).
+          if (app?.startCallIn) app.startCallIn(session, ask);
+          else onSay(ask);
+        })
         .catch(() => onSay(ask));
       return undefined;
     }
@@ -745,7 +754,9 @@ export function Companion({
           // What was touched goes to the call's voice (it carries the game on), or else to the chat.
           const said = `${option}${right === true ? ' (right)' : right === false ? ' (wrong)' : ''}`;
           const written = fill(right === true ? t.compGameRight : right === false ? t.compGameWrong : t.compGamePicked, { choice: option });
-          if (call === 'off') return onSay(written);
+          // The call had ended: it starts again with what was touched, so the voice goes on with the game
+          // (the written chat never takes over a game: it cannot show anything here).
+          if (call === 'off') return talk(written);
           void fetch('/faro/api/voice/tap', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: said }) })
             .then((r) => (r.ok ? r.json() : { told: false }))
             .then((r: { told?: boolean }) => { if (!r.told) onSay(written); })

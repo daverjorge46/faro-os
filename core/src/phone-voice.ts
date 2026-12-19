@@ -24,6 +24,9 @@ const MAX_SPOKEN = 700;
 
 type Raw = Record<string, unknown>;
 
+/** What a call uses of a realtime voice session (Gemini Live, or a simulated one in tests). */
+export type LiveSession = Pick<GeminiLive, 'open' | 'close' | 'sendText' | 'sendAudio' | 'endOfSpeech' | 'answerTools'>;
+
 /** Plain words for the voice: no Markdown, code or links read out symbol by symbol. */
 export function speakable(text: string): string {
   let out = withoutScreenMarks(withoutVoiceTags(text))
@@ -335,6 +338,10 @@ export class PhoneVoice {
   private liveCall = false;
   /** Answers that came while no voice session was there to tell (between two sessions). */
   private liveLater: Raw[] = [];
+  /** Buttons pressed and cards touched on the animated screen while no voice session was ready. */
+  private liveSays: string[] = [];
+  /** The last call's words, for a call made again within a few minutes in the same conversation. */
+  private lastCall: { transcript: string[]; at: number; sessionKey: string } | null = null;
 
   /** The agent's last answer, for the phone's widget (sent as it comes, and on every reconnect). */
   private lastReply: { text: string; at: number } | null = null;
@@ -545,10 +552,15 @@ export class PhoneVoice {
   /** Counts what the call uses (Settings → Usage), and whether realtime voice may still be used today. */
   onUsage: (kind: 'liveSeconds' | 'agentAsks', amount?: number) => void = () => undefined;
   liveAllowed: () => boolean = () => true;
+  /** Opens a realtime voice session (Gemini Live); replaced in tests by a simulated one. */
+  openLive: (options: ConstructorParameters<typeof GeminiLive>[0], on: ConstructorParameters<typeof GeminiLive>[1]) => LiveSession = (options, on) => new GeminiLive(options, on);
+  /** Which realtime model to use; replaced in tests. */
+  liveModel: (key: string) => Promise<string> = pickLiveModel;
 
   /** A phone's call started or ended. */
   callChanged(phoneId: string, on: boolean, lang: string, session?: string, ask?: string, dropped = false): void {
     if (lang) this.lastLang = lang.startsWith('en') ? 'en' : 'es';
+    this.logCall(`phone: call ${on ? 'on' : 'off'}${dropped ? ' (line dropped)' : ''}${session ? ` in ${session}` : ''}${ask ? `, asking "${ask.slice(0, 50)}"` : ''}${this.rt ? ' (a voice session is open)' : ''}`);
     if (!on) {
       this.callOn.delete(phoneId);
       // The phone's line dropped (coverage, a tunnel, the network changing): the voice session
@@ -592,6 +604,16 @@ export class PhoneVoice {
       return;
     }
     if (this.callOn.has(phoneId) && !this.rt && !session && !ask) return;
+    // The phone starts "a call" while this one goes on (a button on the animated screen, a mode,
+    // Faro opened again): the call is not started over (a fresh voice would forget the game, the
+    // story, the task under way). The request goes to the voice; another conversation moves it there.
+    // (Also while its voice session is connecting or being renewed: nothing is closed for it.)
+    if (this.callOn.has(phoneId) && ((this.rt?.phoneId === phoneId && !this.rt.grace) || (this.liveCall && !this.rt))) {
+      this.logCall('the phone asked again during the call: it goes on');
+      if (session && !sameSession(session, this.sessionKey)) this.chooseSession(session);
+      else if (ask) this.said(ask);
+      return;
+    }
     // One call at a time: another device in a call with the agent (the car tablet and the phone both
     // heard the wake phrase) is hung up, or it would go on with a second voice. The latest one wins.
     for (const other of [...this.callOn]) {
@@ -625,13 +647,16 @@ export class PhoneVoice {
     this.liveCall = true;
     // Answers that came between two voice sessions wait for this one.
     (rt.later ??= []).push(...this.liveLater.splice(0));
+    // So are buttons pressed and cards touched meanwhile: said as soon as the session is ready.
+    const pressed = this.liveSays.splice(0);
+    if (pressed.length) rt.ask = [rt.ask, ...pressed].filter(Boolean).join('\n\n');
     try {
-      const [model, instructions] = await Promise.all([pickLiveModel(key), this.liveInstructions(lang)]);
+      const [model, instructions] = await Promise.all([this.liveModel(key), this.liveInstructions(lang)]);
       if (this.rt !== rt) return;
       // The voice and tone are read as each voice session opens: a change in Settings is heard from the next call.
       const voice = process.env.FARO_LIVE_VOICE || this.liveVoice();
       rt.voice = voice;
-      const live = new GeminiLive(
+      const live = this.openLive(
         // The show tool in every call: it draws on the Companion screen when it is open (the owner may
         // have it open whatever conversation the call is in), and does nothing elsewhere.
         { key, model, voice, instructions, tools: LIVE_TOOLS, inputRate: PHONE_RATE, resume, silenceMs: Number(process.env.FARO_LIVE_SILENCE_MS) || undefined },
@@ -644,33 +669,47 @@ export class PhoneVoice {
             this.logCall(`realtime voice ${voice}${process.env.FARO_LIVE_VOICE ? ' (fixed by FARO_LIVE_VOICE on the server)' : ''}; tone: ${this.liveTone() || 'natural'}`.slice(0, 200));
             this.phones.toPhone(phoneId, { type: 'rt', on: true, rate: PHONE_RATE, outRate: 24_000 });
             // A phone that cannot stream (an older Faro Phone) never sends sound: the usual way then.
-            rt.timer = setTimeout(() => {
-              if (this.rt === rt && !rt.streaming) {
-                this.seen.realtime = 'the phone did not send sound (update Faro Phone)';
-                void this.closeRealtime();
+            // Only for a call's first session: a renewed one may well hear nothing for a while (the
+            // microphone resting during work, or muted), and dropping it then left the call to the
+            // server's own voice, a second "Norton" reading the written chat.
+            if (!rt.reopened && !rt.resumed) {
+              rt.timer = setTimeout(() => {
+                if (this.rt === rt && !rt.streaming && !rt.mutedForWork) {
+                  this.seen.realtime = 'the phone did not send sound (update Faro Phone)';
+                  // An older phone that never streamed: the owner has heard nothing yet, so the whole
+                  // call simply goes the usual way, with one voice.
+                  this.logCall('the phone sent no sound: the call goes on the usual way');
+                  this.phones.toPhone(rt.phoneId, { type: 'rt', on: false });
+                  void this.closeRealtime();
+                }
+              }, 8000);
+              rt.timer.unref();
+            }
+            // What the session hears first. A renewed session first gets the call so far (or, resumed,
+            // only what is still to tell), then any button pressed meanwhile: a button never wipes out
+            // the thread. A new call gets its request (with the last call's thread if recent), or a greeting.
+            const opening: string[] = [];
+            if (rt.reopened || rt.resumed) {
+              if (rt.resumed) opening.push(...(rt.pending ?? []).splice(0));
+              else if (rt.transcript.length || rt.pending?.length) {
+                const sofar = rt.transcript.slice(-16).join('\n').slice(-3000);
+                opening.push(`${SO_FAR_MARK}\n${sofar}${this.tasks.length ? `\n(Still under way: ${this.tasks.map((t) => t.request.slice(0, 80)).join('; ')})` : ''}`, ...(rt.pending ?? []).splice(0));
               }
-            }, 8000);
-            rt.timer.unref();
-            if (rt.ask) live.sendText(rt.ask);
-            // A plain new call: the voice speaks first, so the owner knows it is listening.
-            else if (!rt.reopened) {
+              if (rt.ask) opening.push(rt.ask);
+            } else if (rt.ask) {
+              opening.push(this.followsLastCall(rt) ? `${SO_FAR_MARK}\n${this.lastCall!.transcript.join('\n').slice(-2500)}\n\n${rt.ask}` : rt.ask);
+            } else {
               const child = this.childInFront();
               const seen = this.who && Date.now() - this.who.at < 120_000 ? this.who.name : '';
-              live.sendText(
+              opening.push(
                 child
                   ? `${WHO_MARK} ${child}, a child, called you: greet ${child} by name, warmly and simply, and ask what they would like (a game, a story, something to see). Only do what is fine for a child.${this.who?.note ? ` How to be with ${child}: ${this.who.note}` : ''}`
-                  : `${SAY_MARK} (${seen ? `${seen} just called you` : 'the owner just called you'}) Greet them by name in a few words, in their language, and ask what they need.`,
+                  : this.followsLastCall(rt)
+                    ? `${SAY_MARK} (${seen || 'the owner'} called you again, a few minutes after the last call, which went:\n${this.lastCall!.transcript.join('\n').slice(-2500)}\n) Greet them in a few words and offer to go on with what you were doing (the story, the game, the task), without repeating it.`
+                    : `${SAY_MARK} (${seen ? `${seen} just called you` : 'the owner just called you'}) Greet them by name in a few words, in their language, and ask what they need.`,
               );
             }
-            else if (rt.resumed) {
-              // Resumed: the voice remembers the call; only what is still to tell is sent.
-              const toTell = (rt.pending ?? []).splice(0);
-              if (toTell.length) live.sendText(toTell.join('\n\n'));
-            } else if (rt.transcript.length || rt.pending?.length) {
-              const sofar = rt.transcript.slice(-16).join('\n').slice(-3000);
-              const toTell = (rt.pending ?? []).splice(0);
-              live.sendText([`${SO_FAR_MARK}\n${sofar}${this.tasks.length ? `\n(Still under way: ${this.tasks.map((t) => t.request.slice(0, 80)).join('; ')})` : ''}`, ...toTell].join('\n\n'));
-            }
+            if (opening.length) live.sendText(opening.join('\n\n'));
             // Answers that came while the voice session was connecting.
             const later = rt.later ?? [];
             rt.later = [];
@@ -762,7 +801,10 @@ export class PhoneVoice {
             if (rt.foreign >= 2 && !rt.endAfterTurn && this.tasks.length === 0) this.standbyNow(rt, 'noise');
             // "Modo picante", "sal del modo": the call moves to that conversation.
             const asked = heard ? modeAskedFor(heard) : undefined;
-            if (asked !== undefined) void this.realtimeMode(asked, heard);
+            if (asked !== undefined) {
+              this.logCall(`mode asked aloud: ${asked ? asked.id : 'back to normal'} ("${heard.slice(0, 50)}")`);
+              void this.realtimeMode(asked, heard);
+            }
           },
           tools: (calls) => {
             if (this.rt !== rt) return;
@@ -785,6 +827,7 @@ export class PhoneVoice {
           },
           closed: (reason) => {
             if (this.rt !== rt) return;
+            if (!/time limit/i.test(reason)) this.logCall(`voice session closed by Google: ${reason.slice(0, 160)}`);
             // Google ends a voice session after some minutes: a long call goes on in a new one.
             if (/time limit|inactivity|1011|1007|not supported|unavailable/i.test(reason) && rt.ready && this.phones.inCall() && renewsSoFar(rt) < 3) {
               const reopened = renewsSoFar(rt) + 1;
@@ -795,7 +838,7 @@ export class PhoneVoice {
               const heard = rt.heard.trim();
               const unanswered = heard && (rt.toolsAt ?? 0) < (rt.turn?.at ?? 0) ? heard : '';
               const again = !unanswered && rt.replayed ? rt.replayed : '';
-              this.logCall(`voice session renewed (${reason.slice(0, 40)})${resume ? ', resumed' : ''}, the call goes on${unanswered ? '; what they said is asked again' : again ? '; what they said goes to the agent' : ''}`);
+              this.logCall(`voice session renewed (${reason.slice(0, 160)})${resume ? ', resumed' : ''}, the call goes on${unanswered ? '; what they said is asked again' : again ? '; what they said goes to the agent' : ''}`);
               void this.closeRealtime(true).then(async (carry) => {
                 if (unanswered) return this.openRealtime(phoneId, lang, key, undefined, reopened, [...carry, this.askedAgain(unanswered)], resume, unanswered);
                 if (again) return this.openRealtime(phoneId, lang, key, undefined, reopened, [...carry, await this.passedOn(again)], resume);
@@ -819,8 +862,11 @@ export class PhoneVoice {
       const watch = setInterval(() => {
         if (this.rt !== rt || rt.hungUp) return clearInterval(watch);
         if (!rt.ready || rt.ringing || rt.endAfterTurn || rt.mutedForWork || this.tasks.length > 0 || rt.replayed) return;
-        const last = Math.max(rt.lastHeardAt ?? 0, rt.lastSaidAt ?? 0, rt.openedAt ?? 0);
-        if (last && Date.now() - last > (this.view === 'chat' ? CHAT_QUIET_MS : QUIET_STANDBY_MS)) this.standbyNow(rt, 'quiet');
+        const last = Math.max(rt.lastHeardAt ?? 0, rt.lastSaidAt ?? 0, rt.openedAt ?? 0, rt.screenAt ?? 0);
+        // On the animated screen people play, listen to stories and think before they tap: the call
+        // waits much longer there (it hung up after 45 s, and the game's taps then went nowhere).
+        const quiet = this.view === 'chat' || this.view === 'companion' ? CHAT_QUIET_MS : QUIET_STANDBY_MS;
+        if (last && Date.now() - last > quiet) this.standbyNow(rt, 'quiet');
       }, 5_000);
       watch.unref();
       // The owner spoke and nothing comes back: steady sound around them (a TV, a fan) can keep the
@@ -858,11 +904,20 @@ export class PhoneVoice {
       }, 12_000);
       rt.timer.unref();
     } catch (error) {
+      // A renewal that cannot open: the owner was already hearing this voice, so no second one.
+      if (this.rt === rt && (reopened || resume)) return this.fallBack(`a new voice session could not open: ${error instanceof Error ? error.message : 'error'}`);
       if (this.rt === rt) this.rt = null;
+      this.liveCall = false;
       this.seen.realtime = `not available: ${error instanceof Error ? error.message : 'error'}`.slice(0, 200);
       this.logCall(`realtime voice not available, the server's own voice: ${this.seen.realtime}`.slice(0, 200));
       if (ask) await this.ask(ask).catch(() => undefined);
     }
+  }
+
+  /** A new call in the same conversation as one that ended a few minutes ago: it goes on from there. */
+  private followsLastCall(rt: Realtime): boolean {
+    const last = this.lastCall;
+    return !!last && Date.now() - last.at < FOLLOW_ON_MS && sameSession(last.sessionKey, rt.sessionKey);
   }
 
   /** What the owner said and got no answer to, asked again of a new voice session. */
@@ -954,6 +1009,10 @@ export class PhoneVoice {
     }
     this.liveCall = false;
     this.liveLater = [];
+    this.liveSays = [];
+    // Kept a few minutes: a call made again soon (after a quiet pause, a hang-up by mistake, the
+    // wake phrase) picks up the thread instead of starting from nothing.
+    if (rt.transcript.length) this.lastCall = { transcript: rt.transcript.slice(-16), at: Date.now(), sessionKey: rt.sessionKey };
     // Requests still at work finish in the conversation, as written answers.
     for (const task of this.tasks) clearInterval(task.timer);
     this.tasks = [];
@@ -965,12 +1024,26 @@ export class PhoneVoice {
     return [];
   }
 
-  /** The realtime voice failed during a call: the phone goes on the usual way. */
+  /**
+   * The realtime voice failed. Before it ever spoke (it would not start), the whole call goes the
+   * usual way, with the server's voice. Once the owner has heard it, the call never switches to
+   * another voice halfway (that was the "other Norton", reading the written chat as it came): the
+   * call ends with a short notice, and calling again starts cleanly.
+   */
   private fallBack(reason: string): void {
     const rt = this.rt;
     if (!rt) return;
     this.seen.realtime = `fell back: ${reason}`.slice(0, 200);
     this.liveCall = false;
+    // The owner heard this voice already (this session spoke, or it renews one that did).
+    if (rt.openedAt || rt.reopened || rt.resumed) {
+      this.logCall(`realtime voice lost mid-call (${reason.slice(0, 120)}): the call ends, no second voice`);
+      const en = !!rt.lang?.startsWith('en');
+      this.phones.notify({ kind: 'done', title: this.agentName(), body: en ? 'The call\'s voice was cut off. Call me again whenever you like.' : 'Se cortó la voz de la llamada. Vuelve a llamarme cuando quieras.' });
+      this.hangUp(rt);
+      void this.closeRealtime();
+      return;
+    }
     // From here the call speaks with the server's own voice (Settings → Voice), not Gemini's.
     this.logCall(`realtime voice off, the server's own voice from now on: ${reason}`.slice(0, 200));
     this.phones.toPhone(rt.phoneId, { type: 'rt', on: false });
@@ -1034,7 +1107,8 @@ export class PhoneVoice {
     this.liveCall = true;
     // The new voice session says the change itself: no second voice for it.
     const line = await this.switchMode(mode, said, false).catch(() => '');
-    if (key && this.phones.inCall()) await this.openRealtime(rt.phoneId, rt.lang || 'es', key, line ? `${SAY_MARK} ${line}` : undefined);
+    // Opened as part of the same call (reopened): if it fails, the call ends rather than switching voice.
+    if (key && this.phones.inCall()) await this.openRealtime(rt.phoneId, rt.lang || 'es', key, line ? `${SAY_MARK} ${line}` : undefined, 1);
   }
 
   /**
@@ -1120,7 +1194,7 @@ export class PhoneVoice {
       `You are ${agent}, the personal assistant of the owner, in a live voice call from their phone (often while they drive). It is ${now}.`,
       english ? 'Speak English unless they speak another language.' : 'Habla siempre en español (el de la persona: natural, cercano), salvo que te hablen en otro idioma.',
       mode && !mode.companion
-        ? `\n# Your role in this call: the mode "${mode.name[english ? 'en' : 'es']}"\nThe owner chose this mode: it decides who you are and how you talk for the whole call, above the general tone below. ${mode.prompt}\nStay in this role until they leave the mode. Your tools stay the same: you still do what they ask.\n`
+        ? `\n# Your role in this call: the mode ${mode.name[english ? 'en' : 'es']}\nThe owner chose this mode: it decides who you are and how you talk for the whole call, above the general tone below. ${mode.prompt}\nStay in this role until they leave the mode. Your tools stay the same: you still do what they ask.\n`
         : '',
       this.liveTone(),
       'Talk like on the phone: short, warm, natural sentences; one idea at a time; no lists, no markdown, no emoji, never read out links or code. Let them interrupt you.',
@@ -1139,7 +1213,7 @@ export class PhoneVoice {
       `A message starting with ${SO_FAR_MARK} is this same call up to a moment ago (your line reconnected by itself): carry on from it as if nothing happened. Do not greet again, do not repeat what you already said, do not start again what is still under way; say nothing until the owner speaks or a result comes.`,
       `A message starting with ${NOTE_MARK} is something you yourself answered meanwhile in the chat: know it, mention it only if it matters now.`,
       'Results come one at a time, each with its request in brackets: tell each one only about its own request, never mix two, and never say something is done before its result came.',
-      'Never treat these messages as the owner speaking, and never answer them.',
+      `None of these marked messages is the owner speaking; do what each one says. Never answer a ${PROGRESS_MARK} or ${NOTE_MARK} message as if asked; but a ${TAP_MARK}, ${ASIDE_MARK}, ${RESULT_MARK} or ${SAY_MARK} message always gets your spoken answer, as its line above says.`,
       'To watch a video ("pon un vídeo de…", "ábreme YouTube con…", "quiero ver…"), use do_task asking to find it on YouTube and play it on the Companion screen; it plays inside the screen. Use open (the YouTube app) only when they ask for the app itself.',
       `When a ${RESULT_MARK} answer asks the owner something (a choice, a yes or no, which account), ask them in a few words and send their answer with do_task as a follow-up that says what it answers, e.g. "Sí, adelante: resume los correos de la cuenta de Gmail". Never send the first request again without their answer.`,
       '',
@@ -1420,6 +1494,7 @@ export class PhoneVoice {
     if (name === 'game') {
       const rt = this.rt;
       if (!rt) return 'no call';
+      rt.screenAt = Date.now();
       const options = text('options').split(/[,;\n]+/).map((o) => o.trim()).filter(Boolean).slice(0, 6);
       if (options.length < 2) return 'give 2 to 6 options, separated by commas';
       const card = cleanCard({ kind: 'game', title: text('prompt'), options, answer: text('answer') });
@@ -1438,6 +1513,7 @@ export class PhoneVoice {
       // A feeling asked for stays: the faces that follow the voice's words wait until it has been seen.
       if ((FACES as readonly string[]).includes(thing)) rt.faceAt = Date.now() + 8_000;
       this.logCall(`show: ${thing}${color ? ` ${color}` : ''}`);
+      rt.screenAt = Date.now();
       this.phones.toPhone(rt.phoneId, {
         type: 'show',
         thing,
@@ -1804,7 +1880,17 @@ export class PhoneVoice {
    */
   said(text: string): boolean {
     const rt = this.rt;
-    if (!rt?.live || !rt.ready) return false;
+    // Between two voice sessions of the same call: the next one hears it, nothing is lost.
+    if (!rt?.live || !rt.ready) {
+      if (!this.liveCall && !rt) return false;
+      const line = `${SAY_MARK} (the owner pressed a button on the animated screen, meaning) ${text.slice(0, 400)}`;
+      // A session is opening: it says it as soon as it is ready; between two sessions the next one does.
+      if (rt) rt.ask = [rt.ask, line].filter(Boolean).join('\n\n');
+      else this.liveSays.push(line);
+      this.logCall(`screen button kept for the next voice session: ${text.slice(0, 50)}`);
+      return true;
+    }
+    rt.screenAt = Date.now();
     rt.lastHeardAt = Date.now();
     this.logCall(`screen button: ${text.slice(0, 60)}`);
     rt.live.sendText(text.slice(0, 400));
@@ -1815,9 +1901,17 @@ export class PhoneVoice {
    * The conversation open in Faro changed (a mode was chosen): the call talks to it. A call already
    * going on moves to it now, in a new voice session with that mode's role, not at the next call.
    */
-  chooseSession(key: string): void {
+  chooseSession(key: string, move = false): void {
     const rt = this.rt;
-    if (!rt?.ready || sameSession(key, this.sessionKey) || !this.phones.inCall()) return this.setSession(key);
+    if (!rt || !this.phones.inCall()) return this.setSession(key);
+    if (sameSession(key, this.sessionKey)) return;
+    // During a call only the owner's own choice (a mode, a conversation picked) moves it. Faro's
+    // screens also say which conversation is open (the call button, a view opening): during a call
+    // that is not a reason to restart the voice in another conversation (that broke games).
+    if (!move || !rt.ready) {
+      this.logCall(`Faro pointed the call at ${key.slice(0, 40)} during the call: kept where it is`);
+      return;
+    }
     const mode = modeOfSession(key);
     this.logCall(`conversation changed in Faro: the call moves to ${mode ? `the mode ${mode.id}` : 'the main conversation'}`);
     void this.realtimeMode(mode ?? null, rt.lang?.startsWith('en') ? 'mode' : 'modo');
@@ -1826,8 +1920,15 @@ export class PhoneVoice {
   /** Something touched on the animated screen (a game's card): the call's voice hears it. */
   tapped(text: string): boolean {
     const rt = this.rt;
-    if (!rt?.live || !rt.ready) return false;
+    if (!rt?.live || !rt.ready) {
+      if (!this.liveCall && !rt) return false;
+      if (rt) rt.ask = [rt.ask, `${TAP_MARK} ${text.slice(0, 80)}`].filter(Boolean).join('\n\n');
+      else this.liveSays.push(`${TAP_MARK} ${text.slice(0, 80)}`);
+      return true;
+    }
+    rt.screenAt = Date.now();
     rt.lastHeardAt = Date.now();
+    this.logCall(`tapped on the screen: ${text.slice(0, 40)}`);
     rt.live.sendText(`${TAP_MARK} ${text.slice(0, 80)}`);
     return true;
   }
@@ -1889,7 +1990,7 @@ interface Realtime {
   /** When the Companion's face last changed (it changes at most every few seconds). */
   faceAt?: number;
   phoneId: string;
-  live: GeminiLive | null;
+  live: LiveSession | null;
   ready: boolean;
   /** The phone sends its sound (an older Faro Phone does not: the call stays the usual way). */
   streaming: boolean;
@@ -1911,6 +2012,8 @@ interface Realtime {
   linger?: NodeJS.Timeout;
   /** The call ends by stepping aside (music, background voices, quiet): the wake phrase stays on longer. */
   standby?: boolean;
+  /** When something was last put on the animated screen or touched there (a picture, a game). */
+  screenAt?: number;
   /** After hanging up, the phone goes back to Faro's animated screen (false when an app was opened for them). */
   goHome?: boolean;
   hungUp?: boolean;
@@ -2147,6 +2250,8 @@ const CALL_NOTE = 'Voice call (transcript, for your memory only. What the owner 
 const LINE_GRACE_MS = 45_000;
 /** Words from the agent for the call's voice to say. */
 const SAY_MARK = '[say]';
+/** A call made again within this long goes on from the last one. */
+const FOLLOW_ON_MS = 10 * 60_000;
 /** Whether a request is fine to do for a child (no mail, messages, calendar, files, apps, money). */
 export function childSafe(request: string): boolean {
   const kind = taskKind(request);

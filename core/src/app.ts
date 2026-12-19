@@ -1268,11 +1268,12 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return sendJson(res, 200, { view });
     }
     if (route === 'POST /api/voice/session') {
-      const body = (await readJson(req).catch(() => ({}))) as { key?: unknown };
+      const body = (await readJson(req).catch(() => ({}))) as { key?: unknown; move?: unknown };
       // The conversation open in Faro when a call starts there (or a mode's): the call talks to it.
+      // During a call it moves only when the owner chose it (move: a mode, a conversation picked).
       const key = typeof body.key === 'string' && /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,159}$/.test(body.key) ? body.key : null;
       if (!key) return sendJson(res, 400, { error: 'key is a conversation key' });
-      phoneVoice.chooseSession(key);
+      phoneVoice.chooseSession(key, body.move === true);
       return sendJson(res, 200, { key });
     }
     if (route === 'POST /api/phones/app/cmd') {
