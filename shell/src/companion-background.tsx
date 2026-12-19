@@ -22,8 +22,10 @@ export function BackdropScene({ backdrop, preview = false, light = 1 }: { backdr
     let w = 0;
     let h = 0;
     const size = () => {
-      const cw = el.clientWidth;
-      const ch = el.clientHeight;
+      // Not laid out yet (a hidden tile, a panel still opening): nothing to draw. Drawing at zero
+      // width made the height infinite, and the city's window loop never ended (the app froze).
+      const cw = Math.max(1, el.clientWidth);
+      const ch = Math.max(1, el.clientHeight);
       el.width = Math.round(cw * dpr);
       el.height = Math.round(ch * dpr);
       if (preview) {

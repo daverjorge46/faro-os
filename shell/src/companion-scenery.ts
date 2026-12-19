@@ -68,8 +68,9 @@ const city: Scenery = {
         // A few roofs carry an antenna or a stepped top.
         if (hash(i, row + 11) > 0.72) ctx.fillRect(x + bw * 0.45, top - bh * 0.12, 2, bh * 0.12);
         else if (hash(i, row + 11) < 0.2) ctx.fillRect(x + bw * 0.2, top - 6, bw * 0.6 - 2, 6);
-        const cols = Math.max(2, Math.floor(bw / 9));
-        const rows = Math.max(2, Math.floor(bh / 12));
+        // Bounded, whatever the size: a building never has more than 40 by 120 windows.
+        const cols = Math.min(40, Math.max(2, Math.floor(bw / 9) || 2));
+        const rows = Math.min(120, Math.max(2, Math.floor(bh / 12) || 2));
         const gapX = (bw - 2) / cols;
         const gapY = bh / rows;
         for (let cx = 0; cx < cols; cx++)
