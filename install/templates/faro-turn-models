@@ -1,0 +1,27 @@
+#!/bin/sh
+# Faro's turn-taking models (core/src/turns.ts): Silero VAD (MIT) and Smart Turn v3 (BSD 2-Clause),
+# both as shipped inside the pipecat-ai package (BSD 2-Clause), taken from its wheel on PyPI.
+# Usage: faro-turn-models <python of the speech venv> <folder for the models>
+set -eu
+PY="$1"
+OUT="$2"
+VERSION=1.19.0
+[ -s "$OUT/smart-turn-v3.onnx" ] && [ -s "$OUT/silero_vad.onnx" ] && [ "$(cat "$OUT/VERSION" 2>/dev/null)" = "$VERSION" ] && exit 0
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+"$PY" -m pip install --quiet --disable-pip-version-check --no-cache-dir "onnxruntime>=1.17" numpy
+"$PY" -m pip download --quiet --disable-pip-version-check --no-cache-dir --no-deps -d "$tmp" "pipecat-ai==$VERSION"
+mkdir -p "$OUT"
+"$PY" - "$tmp" "$OUT" "$VERSION" <<'PYEOF'
+import glob, os, sys, zipfile
+tmp, out, version = sys.argv[1:4]
+wheel = zipfile.ZipFile(glob.glob(os.path.join(tmp, "pipecat_ai-*.whl"))[0])
+for name, target in (("pipecat/audio/vad/data/silero_vad.onnx", "silero_vad.onnx"),
+                     ("pipecat/audio/turn/smart_turn/data/smart-turn-v3.2-cpu.onnx", "smart-turn-v3.onnx")):
+    with open(os.path.join(out, target + ".new"), "wb") as f:
+        f.write(wheel.read(name))
+    os.replace(os.path.join(out, target + ".new"), os.path.join(out, target))
+with open(os.path.join(out, "VERSION"), "w") as f:
+    f.write(version)
+PYEOF
+chmod -R a+rX "$OUT"

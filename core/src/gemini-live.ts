@@ -32,6 +32,8 @@ export interface LiveOptions {
   resume?: string;
   /** How long a silence ends the owner's turn (ms): shorter answers sooner. */
   silenceMs?: number;
+  /** Faro decides when the owner's turn ends (core/src/turns.ts); the voice's own end is a long safety net. */
+  turnTaking?: boolean;
 }
 
 export interface LiveEvents {
@@ -219,8 +221,13 @@ export function setupMessage(options: LiveOptions): Record<string, unknown> {
     // Resumable: a reconnect keeps what was said (no summary, no greeting again).
     sessionResumption: options.resume ? { handle: options.resume } : {},
     // The owner's turn ends after a short silence, so the answer starts sooner.
+    // With Faro's turn-taking (core/src/turns.ts) the end of a turn is decided on this server, from
+    // how the phrase ends; the voice's own end is then only a long safety net, so a pause to think
+    // is not taken as the end.
     realtimeInputConfig: {
-      automaticActivityDetection: { endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH', silenceDurationMs: options.silenceMs ?? 650, prefixPaddingMs: 120 },
+      automaticActivityDetection: options.turnTaking
+        ? { endOfSpeechSensitivity: 'END_SENSITIVITY_LOW', silenceDurationMs: options.silenceMs ?? 2600, prefixPaddingMs: 120 }
+        : { endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH', silenceDurationMs: options.silenceMs ?? 650, prefixPaddingMs: 120 },
     },
   };
 }

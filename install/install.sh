@@ -240,7 +240,7 @@ install -o root -g root -m 0644 "$REPO_DIR/root/faro-root.mjs" "$REPO_DIR/root/f
 rm -rf "$PREFIX/engine-plugins"
 cp -r "$REPO_DIR/engine-plugins" "$PREFIX/engine-plugins"
 chown -R root:root "$PREFIX/engine-plugins" && chmod -R u=rwX,go=rX "$PREFIX/engine-plugins"
-cp -r "$REPO_DIR/core/src" "$REPO_DIR/core/package.json" "$REPO_DIR/core/package-lock.json" "$PREFIX/core/"
+cp -r "$REPO_DIR/core/src" "$REPO_DIR/core/turn" "$REPO_DIR/core/package.json" "$REPO_DIR/core/package-lock.json" "$PREFIX/core/"
 (cd "$PREFIX/core" && npm ci --no-audit --no-fund --omit=dev >/dev/null)
 # The shell shares a few modules with core (core/src/modes.ts): ../../core/src from the build dir is $PREFIX/core/src, copied above.
 cp -r "$REPO_DIR/shell/." "$PREFIX/.shell-build/"
@@ -424,6 +424,11 @@ if [[ ! -x /opt/faro/stt-venv/bin/python3 ]] || ! /opt/faro/stt-venv/bin/python3
   log "Installing speech to text (faster-whisper)"
   { python3 -m venv /opt/faro/stt-venv && /opt/faro/stt-venv/bin/pip install --quiet --disable-pip-version-check "faster-whisper>=1.1,<2"; } \
     || echo "WARNING: speech to text could not be installed; spoken conversations fall back to the browser's recognition"
+fi
+# Turn-taking in voice calls (core/src/turns.ts): Silero VAD and Smart Turn v3, small open models run here.
+if [[ -x /opt/faro/stt-venv/bin/python3 ]]; then
+  sh "$TEMPLATES/faro-turn-models" /opt/faro/stt-venv/bin/python3 /opt/faro/turn-models \
+    || echo "WARNING: the turn-taking models could not be installed; in calls the voice decides alone when to answer"
 fi
 # cosign (Sigstore, Apache-2.0): updates are installed only when the release CI signed is genuine.
 COSIGN_VERSION=2.4.1

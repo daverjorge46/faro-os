@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
 import { DEFAULT_LIVE_VOICE, GeminiLive, pickLiveModel, type LiveTool } from './gemini-live.ts';
+import { CallTurns, TurnService } from './turns.ts';
 import { cardMarkIn, cleanCard, guessCard, screenMarksIn, withoutScreenMarks } from './cards.ts';
 import { FACES, MODES, SHOW_COLORS, SHOW_THINGS, faceFor, showMarkIn, showThingFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession, modeById } from './modes.ts';
 import type { Mode } from './modes.ts';
@@ -590,6 +591,8 @@ export class PhoneVoice {
   onUsage: (kind: 'liveSeconds' | 'agentAsks', amount?: number) => void = () => undefined;
   liveAllowed: () => boolean = () => true;
   /** Opens a realtime voice session (Gemini Live); replaced in tests by a simulated one. */
+  /** Faro's own turn-taking (when to answer, and talking over the agent): core/src/turns.ts. */
+  turnService: TurnService | null = new TurnService();
   openLive: (options: ConstructorParameters<typeof GeminiLive>[0], on: ConstructorParameters<typeof GeminiLive>[1]) => LiveSession = (options, on) => new GeminiLive(options, on);
   /** Which realtime model to use; replaced in tests. */
   liveModel: (key: string) => Promise<string> = pickLiveModel;
@@ -699,10 +702,21 @@ export class PhoneVoice {
       // The voice and tone are read as each voice session opens: a change in Settings is heard from the next call.
       const voice = process.env.FARO_LIVE_VOICE || this.liveVoice();
       rt.voice = voice;
+      const turns = new CallTurns(
+        {
+          toVoice: (pcm) => rt.live?.sendAudio(pcm),
+          endOfSpeech: () => rt.live?.endOfSpeech(),
+          toPhone: (pcm) => this.phones.toPhone(phoneId, { type: 'pcm', data: pcm }),
+          log: (line) => this.logCall(line),
+        },
+        this.turnService,
+      );
+      rt.turns = turns;
+      if (!reopened && !resume) this.logCall(turns.active ? 'turn-taking: on (the phrase decides when to answer)' : `turn-taking: off, the voice decides alone (${this.turnService?.missing() || 'not available'})`);
       const live = this.openLive(
         // The show tool in every call: it draws on the Companion screen when it is open (the owner may
         // have it open whatever conversation the call is in), and does nothing elsewhere.
-        { key, model, voice, instructions, tools: LIVE_TOOLS, inputRate: PHONE_RATE, resume, silenceMs: Number(process.env.FARO_LIVE_SILENCE_MS) || undefined },
+        { key, model, voice, instructions, tools: LIVE_TOOLS, inputRate: PHONE_RATE, resume, silenceMs: Number(process.env.FARO_LIVE_SILENCE_MS) || undefined, turnTaking: turns.active },
         {
           ready: () => {
             if (this.rt !== rt) return;
@@ -763,12 +777,13 @@ export class PhoneVoice {
             rt.modelAt = Date.now();
             if (rt.turn && !rt.turn.firstVoice) rt.turn.firstVoice = Date.now() - rt.turn.at;
             rt.talkingAt = Date.now();
-            this.phones.toPhone(phoneId, { type: 'pcm', data: pcm });
+            rt.turns ? rt.turns.fromVoice(pcm) : this.phones.toPhone(phoneId, { type: 'pcm', data: pcm });
           },
           resumable: (handle) => {
             if (this.rt === rt) rt.resume = handle;
           },
           interrupted: () => {
+            if (this.rt === rt) rt.turns?.voiceInterrupted();
             this.phones.toPhone(phoneId, { type: 'pcm-clear' });
             if (this.rt === rt) this.flushTold(rt);
           },
@@ -803,6 +818,7 @@ export class PhoneVoice {
           },
           turnDone: () => {
             if (this.rt !== rt) return;
+            rt.turns?.voiceTurnDone();
             rt.modelAt = Date.now();
             rt.nudgedAt = 0;
             if (rt.turn && rt.turn.done === 0) rt.turn.done = Date.now() - rt.turn.at;
@@ -1039,6 +1055,7 @@ export class PhoneVoice {
     this.rt = null;
     clearTimeout(rt.timer);
     clearTimeout(rt.grace);
+    rt.turns?.close();
     rt.live?.close();
     if (rt.openedAt) this.onUsage('liveSeconds', (Date.now() - rt.openedAt) / 1000);
     if (rt.heard.trim()) rt.transcript.push(`- ${this.ownerWord()}: ${rt.heard.trim()}`);
@@ -1107,12 +1124,14 @@ export class PhoneVoice {
     const rt = this.rt;
     if (!rt?.ready || rt.phoneId !== phoneId) return;
     rt.streaming = true;
-    rt.live?.sendAudio(pcm);
+    if (rt.turns) rt.turns.fromPhone(pcm);
+    else rt.live?.sendAudio(pcm);
   }
 
-  /** The owner spoke over the agent: the phone already stopped its voice; Gemini notices by itself. */
+  /** The phone stopped the agent's voice (a sound over it): turn-taking decides whether someone is really talking. */
   interrupted(phoneId: string): void {
-    void phoneId;
+    const rt = this.rt;
+    if (rt?.phoneId === phoneId) rt.turns?.phoneCut();
   }
 
   /**
@@ -2099,6 +2118,8 @@ interface Realtime {
   nudgedAt?: number;
   /** Tool calls still running (their wait is not a hang). */
   toolsOut?: number;
+  /** Turn-taking for this voice session (core/src/turns.ts). */
+  turns?: CallTurns;
 }
 
 /** The phone records and plays at 24 kHz in a realtime call (Faro Phone's Conversation). */

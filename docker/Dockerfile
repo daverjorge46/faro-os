@@ -32,6 +32,7 @@ RUN cd core && npm ci --no-audit --no-fund --omit=dev
 COPY shell/package.json shell/package-lock.json shell/
 RUN cd shell && npm ci --no-audit --no-fund
 COPY core/src core/src
+COPY core/turn core/turn
 COPY shell shell
 RUN cd shell && rm -rf dist && npm run build
 # node-edge-tts 1.2.12 signs requests the way Microsoft's voice service has required since
@@ -76,6 +77,9 @@ RUN apt-get update -qq \
 # Speech to text on this machine (faster-whisper, MIT). The models are downloaded into the volume on first use.
 RUN python3 -m venv /opt/faro/stt-venv \
  && /opt/faro/stt-venv/bin/pip install --quiet --no-cache-dir --disable-pip-version-check "faster-whisper>=1.1,<2"
+# Turn-taking in voice calls (core/src/turns.ts): two small open models, in the image (no download at run time).
+COPY install/templates/faro-turn-models /usr/local/bin/faro-turn-models
+RUN sh /usr/local/bin/faro-turn-models /opt/faro/stt-venv/bin/python3 /opt/faro/turn-models
 
 # Fixed ids: the volume outlives the image, so its owners must mean the same accounts in every version.
 RUN groupadd -g 990 faro && useradd -u 990 -g faro --system --no-create-home --home-dir /var/lib/faro --shell /usr/sbin/nologin faro \

@@ -54,6 +54,9 @@ check() {
   # Updates come as a new image: Settings must say so, and never offer to update itself.
   docker exec "$NAME" ls -ln /data | tee /dev/stderr | grep -q " 990 .* faro$" || fail "volume ownership"
   docker exec "$NAME" faro status || fail "faro status"
+  # Turn-taking in calls: the detector starts as Faro's user and loads both models.
+  docker exec "$NAME" setpriv --reuid=faro --regid=faro --init-groups sh -c 'echo | timeout 60 /opt/faro/stt-venv/bin/python3 /opt/faro/core/turn/turn_detect.py' \
+    | grep -q '"ready": true' || fail "the turn-taking detector does not start"
   # Faro's own engine plugin (Claude Pro/Max sign-in) must be found and enabled.
   plugins="$(docker exec "$NAME" setpriv --reuid=faro-agent --regid=faro-agent --init-groups env -i HOME=/var/lib/faro-agent \
     OPENCLAW_STATE_DIR=/var/lib/faro-agent/state PATH=/opt/faro/node/bin:/usr/bin:/bin \
