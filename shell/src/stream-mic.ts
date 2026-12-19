@@ -13,7 +13,7 @@ import type { Recognition } from './Voice.tsx';
  */
 
 const PAUSE_KEY = 'faro.voice-pause';
-export const PAUSES = [800, 1200, 2000, 3000] as const;
+export const PAUSES = [600, 800, 1200, 2000, 3000] as const;
 const PREROLL_FRAMES = 18;
 const MAX_PHRASE_MS = 25_000;
 const WAIT_FOR_SPEECH_MS = 60_000;
@@ -163,6 +163,7 @@ export class StreamRecognition extends EventTarget implements Recognition {
   onstart: Recognition['onstart'] = null;
   onend: Recognition['onend'] = null;
 
+  private readonly cancellation = new AbortController();
   private armed = false;
   private finished = false;
   private speaking = false;
@@ -189,6 +190,7 @@ export class StreamRecognition extends EventTarget implements Recognition {
         this.onstart?.();
       })
       .catch((error: unknown) => {
+        if (this.finished) return;
         this.armed = false;
         const denied = error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'SecurityError');
         this.onerror?.({ error: denied ? 'not-allowed' : 'audio-capture' });
@@ -205,6 +207,7 @@ export class StreamRecognition extends EventTarget implements Recognition {
 
   /** Drop everything, say nothing. */
   abort(): void {
+    this.cancellation.abort();
     this.finished = true;
     this.armed = false;
     if (current === this) current = null;
@@ -263,21 +266,22 @@ export class StreamRecognition extends EventTarget implements Recognition {
     const audio = toWav(this.phrase, this.rate);
     this.phrase = [];
     try {
-      const response = await fetch(`/faro/api/voice/transcribe?lang=${encodeURIComponent(this.lang)}`, { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: audio });
+      const response = await fetch(`/faro/api/voice/transcribe?lang=${encodeURIComponent(this.lang)}`, { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: audio, signal: this.cancellation.signal });
       const body = (await response.json().catch(() => ({}))) as { text?: string };
+      if (this.cancellation.signal.aborted) return;
       const text = (body.text ?? '').trim();
       // Whisper sometimes "hears" a stock line in noise; those are not the person.
       if (response.ok && text && !/^[.…\s]*$/.test(text) && !/amara\.org|suscr[ií]bete al canal/i.test(text)) this.emit(text, true);
     } catch {
-      this.onerror?.({ error: 'network' });
+      if (!this.cancellation.signal.aborted) this.onerror?.({ error: 'network' });
     }
-    this.onend?.();
+    if (!this.cancellation.signal.aborted) this.onend?.();
   }
 
   private end(): void {
     this.finished = true;
     this.armed = false;
     if (current === this) current = null;
-    queueMicrotask(() => this.onend?.());
+    queueMicrotask(() => { if (!this.cancellation.signal.aborted) this.onend?.(); });
   }
 }

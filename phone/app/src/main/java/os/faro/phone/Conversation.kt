@@ -514,7 +514,8 @@ class Conversation(private val host: CallHost) {
                         hearing = LocalHearing.begin(host.ctx, rate)
                         for (f in phrase) hearing?.write(f)
                         quietMs = 0
-                        phraseMs = 0
+                        // Count the consecutive onset frames, but not the earlier room noise.
+                        phraseMs = needed * 20
                         voice = level
                         // The owner spoke over the agent: it stops and listens.
                         if (talking) main.post { host.bargeIn() } else host.conversationHearing()
@@ -527,12 +528,15 @@ class Conversation(private val host: CallHost) {
                 voice = if (level > voice) level else maxOf(level, voice * 0.999)
                 val quietBelow = maxOf(maxOf(floor * 3.0, 220.0) * 0.8, voice * 0.28)
                 quietMs = if (level > quietBelow) 0 else quietMs + 20
-                if (quietMs >= Prefs.pauseMs(host.ctx) || phraseMs >= 25_000) {
+                val pauseMs = Prefs.pauseMs(host.ctx)
+                if (quietMs >= pauseMs || phraseMs >= 25_000) {
                     inPhrase = false
                     loud = 0
                     val local = hearing
                     hearing = null
-                    if (phraseMs - quietMs >= 350) {
+                    // Fast mode accepts short replies. A 180 ms interruption alone is insufficient.
+                    val minPhraseMs = if (pauseMs == 600) 240 else 350
+                    if (phraseMs - quietMs >= minPhraseMs) {
                         heardIt()
                         if (local == null) {
                             note(LocalHearing.problem)

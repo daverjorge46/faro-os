@@ -453,7 +453,7 @@ class MainActivity : Activity() {
         row(voice, getString(R.string.row_lang), end = langValue) { Prefs.setVoiceLang(c, if (Prefs.voiceLang(c).startsWith("es")) "en-US" else "es-ES") }
         pauseLenValue = value()
         row(voice, getString(R.string.row_pause), getString(R.string.row_pause_sub), pauseLenValue) {
-            val steps = listOf(800, 1000, 1200, 1500, 2200)
+            val steps = listOf(600, 800, 1000, 1200, 1500, 2200)
             Prefs.setPauseMs(c, steps[(steps.indexOf(Prefs.pauseMs(c)) + 1) % steps.size])
         }
         hearSwitch = switch { Prefs.setLocalHearing(c, it) }
