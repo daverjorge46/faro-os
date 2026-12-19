@@ -5,7 +5,7 @@ import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
 import { DEFAULT_LIVE_VOICE, GeminiLive, pickLiveModel, type LiveTool } from './gemini-live.ts';
 import { CallTurns, TurnService } from './turns.ts';
 import { cardMarkIn, cleanCard, guessCard, screenMarksIn, withoutScreenMarks } from './cards.ts';
-import { FACES, MODES, SHOW_COLORS, SHOW_THINGS, faceFor, showMarkIn, showThingFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession, modeById } from './modes.ts';
+import { FACES, MODES, SHOW_COLORS, SHOW_THINGS, faceFor, thingsSaid, showMarkIn, showThingFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession, modeById } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
 import type { Config } from './config.ts';
@@ -814,6 +814,7 @@ export class PhoneVoice {
                 rt.faceAt = Date.now();
                 this.phones.toPhone(phoneId, { type: 'face', expression: face });
               }
+              this.drawWhatIsSaid(rt);
             }
           },
           turnDone: () => {
@@ -835,6 +836,7 @@ export class PhoneVoice {
             }
             rt.heard = '';
             rt.said = '';
+            rt.drawnUpTo = 0;
             if (heard) rt.lastHeardAt = Date.now();
             if (said) rt.replayed = undefined;
             if (rt.endAfterTurn && said) this.hangUp(rt);
@@ -1242,6 +1244,28 @@ export class PhoneVoice {
     return this.lastLang === 'en' ? 'Owner' : 'Dueño';
   }
 
+  /**
+   * On the animated screen, a story's animals and things appear as the voice names them (complete
+   * words only, one every few seconds, never the same twice in a row), and not right after the voice
+   * drew something itself with the show tool.
+   */
+  private drawWhatIsSaid(rt: Realtime): void {
+    const said = rt.said;
+    const from = Math.min(rt.drawnUpTo ?? 0, said.length);
+    // Only words already finished (a word can arrive in two pieces): up to the last space or sign.
+    const done = said.match(/^[\s\S]*[^a-zA-Záéíóúñü]/)?.[0].length ?? 0;
+    if (done <= from) return;
+    rt.drawnUpTo = done;
+    const now = Date.now();
+    if (now - (rt.drawnAt ?? 0) < 3000 || now - (rt.screenAt ?? 0) < 6000) return;
+    const thing = thingsSaid(said.slice(from, done)).find((t) => t !== rt.drawnThing || now - (rt.drawnAt ?? 0) > 20_000);
+    if (!thing) return;
+    rt.drawnAt = now;
+    rt.drawnThing = thing;
+    this.logCall(`show (from its words): ${thing}`);
+    this.phones.toPhone(rt.phoneId, { type: 'show', thing, color: '', text: '', count: 1 });
+  }
+
   /** The model's instructions: who it is, who the owner is (their memory files), how to talk, its tools. */
   private async liveInstructions(lang: string): Promise<string> {
     const agent = this.agentName();
@@ -1299,7 +1323,7 @@ export class PhoneVoice {
       '- Two different volumes. The MUSIC (songs, videos, the web): "sube/baja la música", "más alto la música" → media_control volume-up / volume-down / volume. While you talk the music is kept low so you hear each other; the level they ask for is where it comes back when the call ends. YOUR OWN voice: "habla más alto", "no te oigo", "sube tu volumen" → media_control voice-up / voice-down. Never change one when they asked for the other.',
       '- navigate: directions in Google Maps.',
       '- search_memory: something they told you before that is not below.',
-      '- show: draws on the owner\'s screen (the Companion: your face, full screen), in its glowing style, for a few seconds: a face (happy, sad, love, dance…), an animal or a thing (cat, dog, dinosaur, whale, car, rocket, cake…), a shape or colour, a letter, number or word, or the weather (thing weather, text "rain 18"). Use it at once whenever they ask to see, show or draw something, also "pon una cara de…", "enséñame un…", "¿qué tiempo hace?" (say the weather and show it), and for each animal or thing as it appears in a story. Faces include yawn, stretch and sneeze ("bosteza", "estírate"). Never search the web or send a task for it.',
+      '- show: draws on the owner\'s screen (the Companion: your face, full screen), in its glowing style, for a few seconds: a face (happy, sad, love, dance…), an animal or a thing (cat, dog, dinosaur, whale, car, rocket, cake…), a shape or colour, a letter, number or word, or the weather (thing weather, text "rain 18"). Use it at once whenever they ask to see, show or draw something, also "pon una cara de…", "enséñame un…", "¿qué tiempo hace?" (say the weather and show it), Faces include yawn, stretch and sneeze ("bosteza", "estírate"). Never search the web or send a task for it.',
       '- care_calls: you also call the owner yourself at the times they chose (Care in the menu). When they ask you to call less, not tomorrow, at another time, or to stop or start again, change it with care_calls and confirm in a few words.',
       '- clear_screen: when they ask to clear, clean or close what is on the animated screen (a video, a card, a game, a drawing): it all goes at once. Do it, no need to say much.',
       '- screen_background: when they ask for another background on the animated screen: colours, up to three sceneries drawn one over another (a city at night: "city stars moon"; a beach at sunset: "beach sunset birds"; the sea floor: "fish bubbles"; mountains, desert, lighthouse, flowers, planets, fireworks, rainbow, balloons…) and up to four emojis that float over it ("pink 🐱 ❤️"); "auto" goes back to the sky of the hour. For something not in its list, build the closest with sceneries, colours and emojis and say what you put. When they leave it to you, invent one that fits (e.g. "stars purple pink"). Never say you cannot change it, and never use a card or a picture for a background.',
@@ -1310,7 +1334,7 @@ export class PhoneVoice {
       // The warm companion's way of talking, on the animated screen too when no other mode is on.
       mode?.companion ? `\n${mode.prompt}` : !mode && this.view === 'companion' ? `\n${modeById('companion')?.prompt ?? ''}` : '',
       this.view === 'companion' || mode?.companion
-        ? '\nThe owner has the animated screen open (your face, full screen). Use it: while telling a story, show its animals and things with the show tool as they come up, one at a time; in a game with animals, shapes, colours, letters or numbers use the game tool (cards to tap) or show, one round at a time. The big buttons on that screen send their request to you as if the owner said it: do it yourself in this call (never do_task for a story, a song, a game or something to show).'
+        ? '\nThe owner has the animated screen open (your face, full screen). Use it: while you tell a story the screen draws by itself the animals and things you name (say their names clearly; do not call show for them); in a game with animals, shapes, colours, letters or numbers use the game tool (cards to tap) or show, one round at a time. The big buttons on that screen send their request to you as if the owner said it: do it yourself in this call (never do_task for a story, a song, a game or something to show).'
         : '',
       soul ? `\n# Your character\n${soul.slice(0, 2500)}` : '',
       user ? `\n# The owner\n${user.slice(0, 6000)}` : '',
@@ -2118,6 +2142,10 @@ interface Realtime {
   nudgedAt?: number;
   /** Tool calls still running (their wait is not a hang). */
   toolsOut?: number;
+  /** What the voice said that was already looked at for things to draw, and the last thing drawn. */
+  drawnUpTo?: number;
+  drawnAt?: number;
+  drawnThing?: string;
   /** Turn-taking for this voice session (core/src/turns.ts). */
   turns?: CallTurns;
 }
@@ -2180,7 +2208,7 @@ const LIVE_TOOLS: LiveTool[] = [
   {
     name: 'show',
     description:
-      'Shows something on the Companion screen, in its glowing style, for about ten seconds: a face (happy, sad, angry, scared, shy, silly, calm, crying, love, surprised…), an animal, a thing, a shape, a colour, a letter, number or short word, or the weather (thing weather). Call it at once when they ask to see something, and say what it is; when telling a story, show its animals and things as they appear.',
+      'Shows something on the Companion screen, in its glowing style, for about ten seconds: a face (happy, sad, angry, scared, shy, silly, calm, crying, love, surprised…), an animal, a thing, a shape, a colour, a letter, number or short word, or the weather (thing weather). Call it at once when they ask to see something, and say what it is; in a story, the animals and things you name are drawn by themselves (no need to call it for them).',
     parameters: {
       thing: `One of: ${SHOW_THINGS.join(', ')}. For a colour alone use color; for text use letter, number or word with text.`,
       color: `Optional: ${SHOW_COLORS.join(', ')}.`,

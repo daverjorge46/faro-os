@@ -113,6 +113,19 @@ jobs:
           gh release delete latest-release --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
           gh release create latest-release release.json release.json.bundle --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "Faro OS ${GITHUB_SHA::7}" --notes "Signed by CI after every check passed." --latest
+          # Deleting and creating the release right away can leave the new one as a draft (GitHub still
+          # cleaning up the old tag), which no Faro sees: it is published here, and the job fails if not.
+          title="Faro OS ${GITHUB_SHA::7}"
+          for attempt in 1 2 3 4 5 6; do
+            if gh api "repos/$GITHUB_REPOSITORY/releases/tags/latest-release" >/dev/null 2>&1; then exit 0; fi
+            id="$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq "[.[] | select(.name == \"$title\")][0].id")"
+            if [ -n "$id" ] && [ "$id" != "null" ]; then
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -f tag_name=latest-release -f make_latest=true >/dev/null || true
+            fi
+            sleep 5
+          done
+          echo "The signed release was not published" >&2
+          exit 1
 
   # The one Faro Phone for every hosted Faro (YoYoClaw): built and signed once here with the
   # release key kept in this repository's secrets, published next to release.json and signed

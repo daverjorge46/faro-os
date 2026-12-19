@@ -86,3 +86,9 @@ void test('without a detector everything passes straight through', () => {
   turns.fromPhone('BBBB');
   assert.deepEqual(out, ['pAAAA', 'vBBBB']);
 });
+
+void test('the animated screen draws the things a story names, not loose words', async () => {
+  const { thingsSaid } = await import('../src/modes.ts');
+  assert.deepEqual(thingsSaid('Había una vez un gato y un perrito, y todo el mundo llegó a tiempo.'), ['cat', 'dog']);
+  assert.deepEqual(thingsSaid('Two dolphins met a fox. I am happy!'), ['dolphin', 'fox']);
+});

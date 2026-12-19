@@ -241,6 +241,27 @@ export function showMarkIn(text: string): { thing: string; color: string; text: 
 }
 
 /** The thing the voice asked for, as the screen names it (Spanish and plurals too), or null. */
+/** Words that name a thing too loosely to draw it every time it is said ("todo el mundo", "a tiempo"). */
+const NOT_DRAWN_FROM_WORDS = new Set(['tiempo', 'clima', 'letra', 'numero', 'número', 'palabra', 'mundo', 'tierra', 'amor', 'auto', 'hoja', 'ola', 'pan', 'tele', 'policia', 'policía', 'fiesta', 'musica', 'música', 'music', 'smile', 'sonrisa', 'key', 'llave', 'phone', 'telefono', 'teléfono', 'clock', 'reloj', 'book', 'libro', 'house', 'casa', 'fire', 'wave', 'star']);
+
+/**
+ * The things a sentence names (in Spanish or English) that the animated screen can draw: a story's
+ * animals and objects appear as they are said, without the voice having to call a tool (Google's
+ * voice sometimes drops the whole session when it calls one). Faces are left to faceFor.
+ */
+export function thingsSaid(text: string): string[] {
+  const faces = FACES as readonly string[];
+  const found: string[] = [];
+  for (const word of text.toLowerCase().match(/[a-záéíóúñü]+/g) ?? []) {
+    if (word.length < 3 || NOT_DRAWN_FROM_WORDS.has(word)) continue;
+    const thing = SHOW_ALIASES[word] ?? SHOW_ALIASES[word.replace(/(es|s)$/, '')] ?? [word, word.replace(/s$/, ''), word.replace(/es$/, '')].find((w) => (SHOW_THINGS as readonly string[]).includes(w)) ?? null;
+    if (!thing || faces.includes(thing) || NOT_DRAWN_FROM_WORDS.has(thing) || ['letter', 'number', 'word', 'weather'].includes(thing)) continue;
+    if (!(SHOW_THINGS as readonly string[]).includes(thing)) continue;
+    if (!found.includes(thing)) found.push(thing);
+  }
+  return found;
+}
+
 export function showThingFor(name: string): string | null {
   const w = name.toLowerCase().trim().replace(/\s+/g, '_');
   const known = SHOW_THINGS as readonly string[];
@@ -257,7 +278,7 @@ export const SHOW_COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'
 const FACE_HINT =
   'You have a face on the screen in front of them that follows what you say: laugh, sing, say wow, hmm or bravo naturally and it reacts. Never mention the face unless they ask to see something. ' +
   'When they ask to see something (a face such as sad or happy, an animal, a thing, a shape, a colour, a letter, a number or a word, also "three red stars"), show it on the screen at once and say what it is: ' +
-  'When they ask about the weather, say it and show the weather scene: thing weather with text = sun, partly, cloudy, rain, storm, snow, fog, wind or night, plus the temperature, e.g. "rain 18" (it draws the sky, the temperature and a short tip). While telling a story, show its animals and things as they appear (one at a time). ' +
+  'When they ask about the weather, say it and show the weather scene: thing weather with text = sun, partly, cloudy, rain, storm, snow, fog, wind or night, plus the temperature, e.g. "rain 18" (it draws the sky, the temperature and a short tip). While telling a story in a call, the animals and things you name are drawn by themselves as you say them (name them clearly; no tool needed); in a written story, add [[show …]] for each as it appears. ' +
   'in a call with the show tool (never search the internet or send it as a task: the screen draws it itself); in a written reply by adding [[show thing colour count]] on its own, e.g. [[show cat]], [[show star yellow 3]], [[show letter A]], [[show word hola]]. ' +
   'It is good for practising with children (also autistic children) and older people: show one thing at a time, name it, ask about it (what is it, what colour, how many), wait, and praise gently. Calm pace, no surprises. ';
 
