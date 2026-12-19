@@ -515,7 +515,10 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const [car, setCarState] = useState(() => {
     try {
       // A car tablet opens straight in it (Settings → Appearance, or remembered); Android Auto and the tablet's home button open it too.
-      return new URLSearchParams(location.search).get('car') === '1' || currentPrefs().startView === 'car' || localStorage.getItem('faro.car') === '1';
+      // On a phone (not a car tablet) the car is Android Auto's screen: a remembered car view does not come back.
+      const bridge = (window as unknown as { FaroPhone?: { isHome?(): boolean } }).FaroPhone;
+      const phoneOnly = !!bridge && !bridge.isHome?.();
+      return new URLSearchParams(location.search).get('car') === '1' || currentPrefs().startView === 'car' || (!phoneOnly && localStorage.getItem('faro.car') === '1');
     } catch {
       return false;
     }
@@ -2061,6 +2064,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           }}
           onModes={() => setModesOpen(true)}
           modeIcon={mode?.icon}
+          modeKey={mode ? modeSession(mode.id) : undefined}
           lines={chat.messages.slice(-40).map((m) => ({ id: m.id, role: m.role, text: withoutVoiceTags(m.text) }))}
           incoming={careCall}
           onIncomingDone={() => setCareCall(null)}

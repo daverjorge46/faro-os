@@ -107,7 +107,7 @@ The agent's face, full screen: Faro's home view on the phone, for anyone (childr
 
 ## Car mode
 
-In Android Auto (Faro Phone shows in its app list), on a car tablet whose home screen is Faro, or with Settings → Appearance → **Faro opens in: Car view**, Faro opens a dark, large screen for a dashboard tablet or a phone in a holder: one big button to talk with the agent (with mute and hang up), what it last said in large letters, the time, one-tap **Maps, Waze, music and phone**, and ready-made phrases. It keeps the screen on and is remembered on that device, so a car tablet opens straight into it. For a tablet without its own data, share the phone's hotspot.
+On a car tablet whose home screen is Faro (Settings → Appearance → **Faro opens in: Car view** appears only there), Faro opens a dark, large screen for a dashboard tablet: one big button to talk with the agent (with mute and hang up), what it last said in large letters, the time, one-tap **Maps, Waze, music and phone**, and ready-made phrases. It keeps the screen on and is remembered on that device, so a car tablet opens straight into it. For a tablet without its own data, share the phone's hotspot.
 
 On a car tablet with Faro Phone, three things make it work like a car's own screen (Android does not let an ordinary app show Maps or Spotify inside its window; only Android Auto can):
 
@@ -117,7 +117,7 @@ On a car tablet with Faro Phone, three things make it work like a car's own scre
 
 ## Android Auto
 
-Faro Phone is also an Android Auto app: plug the phone into any car screen with Android Auto (or connect wirelessly) and the agent appears in the car's app list, next to the music players (Android Auto lets apps from outside Google Play in only as media apps). Its one item, **Talk with <agent>**, starts the call with ▶; the screen then shows the call (listening, thinking, speaking), with a mute button, and ⏸ hangs up. Everything runs on the phone, as with Android Auto's own apps: the agent's voice and the music it puts on come out of the car's speakers, and the car's microphone hears you.
+Faro Phone is also an Android Auto app: plug the phone into any car screen with Android Auto (or connect wirelessly) and the agent appears in the car's app list, next to the music players (Android Auto lets apps from outside Google Play in only as media apps). **Talk with <agent>** starts the call with ▶ (also quick questions, the modes as cards and the latest conversations); the car screen then shows the agent's face, drawn like the animated screen and changing with the call (asleep, listening, thinking, busy, talking, muted), its last words, a mute button, and ⏸ hangs up. On a phone this is the car view: Faro's own car screen is only for a dashboard tablet. Everything runs on the phone, as with Android Auto's own apps: the agent's voice and the music it puts on come out of the car's speakers, and the car's microphone hears you.
 
 Because Faro Phone is installed from your own server and not from Google Play, Android Auto shows it only after this, once on the phone: open the Android Auto settings (Settings → Connected devices → Connection preferences → Android Auto), tap **Version** at the bottom ten times until it says developer settings are on, then in the ⋮ menu → **Developer settings** turn on **Unknown sources**. Then in Android Auto's settings → **Customize launcher**, make sure the agent is ticked. Unplug and plug the phone again.
 

@@ -120,6 +120,7 @@ export function Companion({
   onChat,
   onModes,
   modeIcon,
+  modeKey,
   lines = [],
   live = '',
   incoming = null,
@@ -148,9 +149,11 @@ export function Companion({
   onIncomingDone?: () => void;
   /** The emoji of the mode in use, if any. */
   modeIcon?: string;
+  /** The conversation of the mode chosen (its own role), if one is: calls from here go to it. */
+  modeKey?: string;
 }) {
   const app = (window as unknown as { FaroPhone?: PhoneApp }).FaroPhone;
-  const session = modeSession('companion');
+  const session = modeKey || modeSession('companion');
   useEffect(() => {
     app?.keepAwake?.(true);
     app?.immersive?.(true);
@@ -246,8 +249,12 @@ export function Companion({
   const written = showsIn(cardsIn(answer ?? '').text);
   const writtenCard = cardsIn(answer ?? '').card;
   const writtenKey = written.spec ? JSON.stringify(written.spec) : '';
+  // What the last answer showed before this screen opened (an elephant from an earlier game) is
+  // not drawn again: only a new answer's [[show …]] is.
+  const openedWith = useRef(writtenKey);
   useEffect(() => {
-    if (written.spec) showNow(written.spec);
+    if (written.spec && writtenKey !== openedWith.current) showNow(written.spec);
+    openedWith.current = '';
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [writtenKey]);
 
@@ -302,8 +309,11 @@ export function Companion({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [writtenScreen]);
   const writtenCardKey = writtenCard ? JSON.stringify(writtenCard) : '';
+  // The same for a card: an old answer's card does not come back each time the screen opens.
+  const openedWithCard = useRef(writtenCardKey);
   useEffect(() => {
-    if (writtenCard) showCard(writtenCard);
+    if (writtenCard && writtenCardKey !== openedWithCard.current) showCard(writtenCard);
+    openedWithCard.current = '';
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [writtenCardKey]);
   useEffect(() => {
@@ -407,7 +417,16 @@ export function Companion({
   }, [pendingSay, call, onSay]);
   const talk = (ask = '') => {
     setLastActive(Date.now());
-    if (call !== 'off') return ask ? onSay(ask) : undefined;
+    // In a call the big buttons go to the call's voice, as if said aloud: it tells the story, plays
+    // and draws on this screen itself. Only if the voice cannot take it does the chat get it.
+    if (call !== 'off') {
+      if (!ask) return undefined;
+      void fetch('/faro/api/voice/say', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: ask }) })
+        .then((r) => (r.ok ? r.json() : { told: false }))
+        .then((r: { told?: boolean }) => { if (!r.told) onSay(ask); })
+        .catch(() => onSay(ask));
+      return undefined;
+    }
     // Faro Phone: the call goes to the companion's own conversation (its voice, its rules).
     if (app?.startCallIn) return app.startCallIn(session, ask);
     if (ask) setPendingSay(ask);

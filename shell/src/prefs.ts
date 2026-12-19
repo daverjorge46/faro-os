@@ -19,6 +19,13 @@ export interface Prefs {
 const KEY = 'faro.prefs';
 /** Inside Faro Phone (the Android app): its bridge is on the page from the start. */
 const inPhoneApp = () => typeof window !== 'undefined' && 'FaroPhone' in window;
+const carHome = () => {
+  try {
+    return !!(window as unknown as { FaroPhone?: { isHome?(): boolean } }).FaroPhone?.isHome?.();
+  } catch {
+    return false;
+  }
+};
 // Faro Phone opens in the Companion (the agent's animated face) until the owner chooses otherwise; a computer opens the chat.
 const DEFAULTS: Prefs = { theme: 'auto', textSize: 'normal', enterSends: 'auto', startView: inPhoneApp() ? 'companion' : 'normal' };
 const SIZES: Record<TextSize, string> = { small: '15px', normal: '16px', large: '18px', larger: '20px' };
@@ -28,6 +35,9 @@ export function prefs(): Prefs {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Omit<Partial<Prefs>, 'startView'> & { startView?: string };
     // The simple view (big buttons) is gone: whoever had it opens in the animated screen.
     if (saved.startView === 'simple') saved.startView = 'companion';
+    // On a phone the car is Android Auto's own screen: the car view stays only on a tablet that has
+    // Faro as its home screen; a phone that had it opens in the animated screen.
+    if (saved.startView === 'car' && inPhoneApp() && !carHome()) saved.startView = 'companion';
     return { ...DEFAULTS, ...(saved as Partial<Prefs>) };
   } catch {
     return DEFAULTS;
