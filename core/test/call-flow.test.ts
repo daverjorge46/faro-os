@@ -308,3 +308,22 @@ test('call flow: calling again a few minutes later picks up the thread (the stor
   await s.call('faro-mode-therapist');
   assert.doesNotMatch(s.live().sent[0] ?? '', /called you again/);
 });
+
+test('call flow: a renewed session that never opens ends the call; it never goes on in another voice', async () => {
+  const clock = mock.timers;
+  clock.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 9_000_000 });
+  try {
+    const s = simulate();
+    await s.call();
+    s.live().on.closed('closed 1011 Internal error occurred.');
+    await settle();
+    // The new session never says it is ready.
+    clock.tick(13_000);
+    await settle();
+    assert.equal(s.callOn, false);
+    assert.match(String(s.notes[0]?.body), /Se cortó la voz/);
+    assert.equal(s.toCall.length, 0);
+  } finally {
+    clock.reset();
+  }
+});

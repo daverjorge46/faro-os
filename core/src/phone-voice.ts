@@ -903,7 +903,10 @@ export class PhoneVoice {
       }, 12_000);
       rt.timer.unref();
     } catch (error) {
+      // A renewal that cannot open: the owner was already hearing this voice, so no second one.
+      if (this.rt === rt && (reopened || resume)) return this.fallBack(`a new voice session could not open: ${error instanceof Error ? error.message : 'error'}`);
       if (this.rt === rt) this.rt = null;
+      this.liveCall = false;
       this.seen.realtime = `not available: ${error instanceof Error ? error.message : 'error'}`.slice(0, 200);
       this.logCall(`realtime voice not available, the server's own voice: ${this.seen.realtime}`.slice(0, 200));
       if (ask) await this.ask(ask).catch(() => undefined);
@@ -1031,7 +1034,8 @@ export class PhoneVoice {
     if (!rt) return;
     this.seen.realtime = `fell back: ${reason}`.slice(0, 200);
     this.liveCall = false;
-    if (rt.openedAt) {
+    // The owner heard this voice already (this session spoke, or it renews one that did).
+    if (rt.openedAt || rt.reopened || rt.resumed) {
       this.logCall(`realtime voice lost mid-call (${reason.slice(0, 120)}): the call ends, no second voice`);
       const en = !!rt.lang?.startsWith('en');
       this.phones.notify({ kind: 'done', title: this.agentName(), body: en ? 'The call\'s voice was cut off. Call me again whenever you like.' : 'Se cortó la voz de la llamada. Vuelve a llamarme cuando quieras.' });
@@ -1102,7 +1106,8 @@ export class PhoneVoice {
     this.liveCall = true;
     // The new voice session says the change itself: no second voice for it.
     const line = await this.switchMode(mode, said, false).catch(() => '');
-    if (key && this.phones.inCall()) await this.openRealtime(rt.phoneId, rt.lang || 'es', key, line ? `${SAY_MARK} ${line}` : undefined);
+    // Opened as part of the same call (reopened): if it fails, the call ends rather than switching voice.
+    if (key && this.phones.inCall()) await this.openRealtime(rt.phoneId, rt.lang || 'es', key, line ? `${SAY_MARK} ${line}` : undefined, 1);
   }
 
   /**
