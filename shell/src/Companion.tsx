@@ -343,6 +343,8 @@ export function Companion({
   // while after a pause, so play is one touch away.
   const [playingWhat, setPlayingWhat] = useState(() => app?.nowPlaying?.() ?? '');
   const [musicAt, setMusicAt] = useState(() => (app?.musicPlaying?.() ? Date.now() : 0));
+  // When the music was paused from Faro's own player (it stays a minute after that).
+  const [pausedHereAt, setPausedHereAt] = useState(0);
   const readMusic = () => {
     const on = !!app?.musicPlaying?.();
     setMusic(on);
@@ -368,6 +370,7 @@ export function Companion({
   }, [call]); // eslint-disable-line react-hooks/exhaustive-deps
   const mediaKey = (action: string) => {
     touch();
+    if (action === 'toggle' || action === 'pause') setPausedHereAt(music ? Date.now() : 0);
     // A video on the screen: the buttons drive it (play, pause, back and forward 15 s). The phone's
     // media keys do not reach a video playing inside Faro.
     if (card?.kind === 'video') {
@@ -386,7 +389,9 @@ export function Companion({
   const [skyA, skyB] = backdrop ? backdropSkyAt(backdrop, now) : SKY[sky.part];
   const skyCentre = !backdrop && WEATHER_TINT[sky.weather] ? `color-mix(in srgb, ${skyA} 55%, ${WEATHER_TINT[sky.weather]})` : skyA;
   const drawLight = backdrop ? hourTone(now).light : 1;
-  const player = call === 'off' && (music || (musicAt > 0 && now.getTime() - musicAt < 15 * 60_000));
+  // The player shows only while something plays (music, or a video on the screen). Paused from its
+  // own button it stays a minute, so play is one touch away; otherwise it goes when the sound stops.
+  const player = call === 'off' && (music || card?.kind === 'video' || (pausedHereAt > 0 && Date.now() - pausedHereAt < 60_000));
   useEffect(() => {
     const tick = window.setInterval(() => setNow(new Date()), 20_000);
     return () => window.clearInterval(tick);
@@ -547,9 +552,11 @@ export function Companion({
       }
       setEyeState(t.eyeNobody);
       while (!stopped) {
-        // The camera rests while a face, a drawing or a card is on the screen (looking is heavy on a
-        // phone and made what was asked for stutter or not show), and looks less once it knows who it is.
-        if (!document.hidden && !onScreen.current) {
+        // While a face, a drawing, a card or a video is on the screen it looks less often (looking is
+        // heavy on a phone and made what was shown stutter), but it never stops: it used to rest the
+        // whole time a card stayed up, or whenever the face followed the voice, and so stopped
+        // recognising anyone. It also looks less once it knows who is there.
+        if (!document.hidden) {
           const sight = await lookOnce().catch(() => null);
           gazeNow.current = sight ? `${sight.x},${sight.y}` : '';
           if (sight) {
@@ -569,8 +576,11 @@ export function Companion({
               if (votes.length > 5) votes.shift();
               const count = (id: string) => votes.filter((v) => v === id).length;
               const pct = String(Math.round(near.score * 100));
-              // Four of the last five good looks: it is them (and only then does it change person).
-              if (found && count(found.id) >= 4 && current !== found.id) {
+              // Sure enough: clearly them (a high likeness) twice running when nobody is known yet;
+              // otherwise four of the last five good looks. Changing from one known person to another
+              // always takes four, so it never flips between two people.
+              const quick = !current && near.score >= 0.7 && count(found?.id ?? '-') >= 2 && votes.slice(-2).every((v) => v === found?.id);
+              if (found && current !== found.id && (quick || count(found.id) >= 4)) {
                 current = found.id;
                 setPerson({ name: found.name, minor: found.minor });
                 tell({ name: found.name, minor: found.minor, note: found.note });
@@ -603,7 +613,7 @@ export function Companion({
             }
           }
         }
-        await new Promise((r) => setTimeout(r, current ? 2_000 : 900));
+        await new Promise((r) => setTimeout(r, onScreen.current ? 3_500 : current ? 2_000 : 900));
       }
     })();
     return () => {

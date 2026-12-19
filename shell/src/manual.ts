@@ -95,7 +95,7 @@ Close it with ✕; otherwise it goes away a while after {agent} stops talking.`,
     title: 'Videos and apps',
     body: `- **Videos**: *"put on a video of puppies"*, *"ábreme YouTube con…"*. {agent} finds it on YouTube and it plays **inside the animated screen**, in a soft glowing frame. {agent} says one line and stops listening so the microphone does not hear the video. Close it with ✕. A few videos do not allow playing outside YouTube; then the frame stays empty.
 - **Apps**: *"open WhatsApp"*, *"abre Maps"*. The app opens as usual, with a soft glow around the edges and {agent}'s little face at the bottom. Touch the app normally. Going back to Faro removes the frame.
-- **Music**: *"play some salsa"*, or *"play what's there"* to resume. In a call {agent} says one line and hangs up so you hear it; the animated screen then shows what is playing with big play, pause and next buttons, which stay a while after a pause.
+- **Music**: *"play some salsa"*, or *"play what's there"* to resume. In a call {agent} says one line and hangs up so you hear it; the animated screen then shows what is playing with big play, pause and next buttons while something plays (also a video on the screen, which they drive); paused from there, they stay a minute.
 - **Closing apps**: *"close YouTube Music"*, *"close all apps"*. {agent} does it as you would, from the recent apps, and comes back to Faro. A player is paused first.`,
   },
   {
@@ -245,7 +245,7 @@ Ciérrala con la ✕; si no, se va sola un rato después de que {agent} deje de 
     title: 'Vídeos y aplicaciones',
     body: `- **Vídeos**: *"pon un vídeo de perritos"*, *"ábreme YouTube con…"*. {agent} lo busca en YouTube y se reproduce **dentro de la pantalla animada**, en un marco que brilla suave. {agent} dice una frase y deja de escuchar para que el micrófono no oiga el vídeo. Ciérralo con la ✕. Algunos vídeos no se dejan poner fuera de YouTube; entonces el marco se queda vacío.
 - **Aplicaciones**: *"abre WhatsApp"*, *"abre Maps"*. La app se abre normal, con un brillo suave en los bordes y la carita de {agent} abajo. Úsala como siempre. Al volver a Faro, el marco se va.
-- **Música**: *"pon salsa"*, o *"reproduce lo que está"* para seguir. En una llamada {agent} dice una frase y cuelga para que la escuches; luego la pantalla animada muestra lo que suena con botones grandes de reproducir, pausa y siguiente, que siguen un rato después de pausar.
+- **Música**: *"pon salsa"*, o *"reproduce lo que está"* para seguir. En una llamada {agent} dice una frase y cuelga para que la escuches; luego la pantalla animada muestra lo que suena con botones grandes de reproducir, pausa y siguiente mientras algo suena (también un vídeo en la pantalla, que manejan); si pausas desde ahí, siguen un minuto.
 - **Cerrar apps**: *"cierra YouTube Music"*, *"cierra todas las apps"*. {agent} lo hace como tú, desde las apps recientes, y vuelve a Faro. Si es un reproductor, primero lo pausa.`,
   },
   {
