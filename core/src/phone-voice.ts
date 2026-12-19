@@ -328,6 +328,14 @@ export class PhoneVoice {
     return { modes, conversations, reply: this.lastReply };
   }
 
+  /**
+   * A realtime call is going on (its voice session may be renewing right now): written answers wait
+   * for the voice, never spoken by the server's own voice meanwhile (that was a second "Norton").
+   */
+  private liveCall = false;
+  /** Answers that came while no voice session was there to tell (between two sessions). */
+  private liveLater: Raw[] = [];
+
   /** The agent's last answer, for the phone's widget (sent as it comes, and on every reconnect). */
   private lastReply: { text: string; at: number } | null = null;
 
@@ -381,10 +389,14 @@ export class PhoneVoice {
     // What the agent answers goes back to the voice model, which says it in its own words.
     // One voice only: in a realtime call the agent never speaks itself, not even while the voice
     // session is (re)connecting; its answer waits and the voice model tells it when ready.
-    if (inCall && this.rt) {
+    if (inCall && (this.rt || this.liveCall)) {
       // Work the owner stopped stays silent: its late answer must not reach the call.
       const stopped = typeof payload.runId === 'string' && this.stoppedRuns.has(payload.runId);
       if (!finished || stopped) return;
+      if (!this.rt) {
+        this.liveLater.push(payload);
+        return;
+      }
       if (!this.rt.ready) {
         (this.rt.later ??= []).push(payload);
         return;
@@ -610,6 +622,9 @@ export class PhoneVoice {
     const transcript = carry.filter((line) => !line.startsWith('['));
     const rt: Realtime = { phoneId, live: null, ready: false, streaming: false, timer: undefined, turn: null, heard: '', said: '', transcript, ask, sessionKey: this.sessionKey, reopened, lang, pending: told, resumed: !!resume, replayed };
     this.rt = rt;
+    this.liveCall = true;
+    // Answers that came between two voice sessions wait for this one.
+    (rt.later ??= []).push(...this.liveLater.splice(0));
     try {
       const [model, instructions] = await Promise.all([pickLiveModel(key), this.liveInstructions(lang)]);
       if (this.rt !== rt) return;
@@ -759,14 +774,20 @@ export class PhoneVoice {
             void Promise.all(calls.map(async (call) => ({ id: call.id, name: call.name, result: await this.runLiveTool(call.name, call.args).catch((e: unknown) => `error: ${e instanceof Error ? e.message : 'failed'}`) }))).then((responses) => {
               rt.toolsOut = Math.max(0, (rt.toolsOut ?? 1) - 1);
               rt.modelAt = Date.now();
-              if (this.rt === rt) rt.live?.answerTools(responses);
+              if (this.rt === rt) return rt.live?.answerTools(responses);
+              // The session was renewed while the tool worked: the new one hears its answer.
+              const now = this.rt;
+              for (const r of responses) {
+                if (r.name === 'show' || r.name === 'set_face') continue;
+                this.tell(now, `${SAY_MARK} (the answer of ${r.name}, from a moment ago) ${String(r.result).slice(0, 600)}`);
+              }
             });
           },
           closed: (reason) => {
             if (this.rt !== rt) return;
             // Google ends a voice session after some minutes: a long call goes on in a new one.
-            if (/time limit|inactivity|1011|1007|not supported|unavailable/i.test(reason) && rt.ready && this.phones.inCall() && (rt.reopened ?? 0) < 3) {
-              const reopened = (rt.reopened ?? 0) + 1;
+            if (/time limit|inactivity|1011|1007|not supported|unavailable/i.test(reason) && rt.ready && this.phones.inCall() && renewsSoFar(rt) < 3) {
+              const reopened = renewsSoFar(rt) + 1;
               const resume = rt.resume;
               // What the owner had just said and got no answer to (the session broke while the voice
               // was thinking, often while asking for a tool): it is not lost. The new session is
@@ -820,14 +841,14 @@ export class PhoneVoice {
           rt.live?.endOfSpeech();
           this.logCall('no answer after the owner spoke: told the voice they finished');
         } else if (step === 'renew') {
-          if ((rt.reopened ?? 0) >= 4) return this.fallBack('the voice stopped answering');
+          if (renewsSoFar(rt) >= 4) return this.fallBack('the voice stopped answering');
           const resume = rt.resume;
           const heard = rt.heard.trim();
           this.logCall('the voice stopped answering: renewed, the call goes on');
           void this.closeRealtime(true).then((carry) => {
             // What they had just said is asked again in the new session, so they need not repeat it.
             const told = heard ? [...carry, this.askedAgain(heard)] : carry;
-            return this.openRealtime(phoneId, lang, key, undefined, (rt.reopened ?? 0) + 1, told, resume, heard || undefined);
+            return this.openRealtime(phoneId, lang, key, undefined, renewsSoFar(rt) + 1, told, resume, heard || undefined);
           });
         }
       }, 1_000);
@@ -926,7 +947,13 @@ export class PhoneVoice {
     // The same call goes on in a new voice session: the work under way, what was said and what is
     // still to tell carry over, and nothing is posted to the conversation (that would start the
     // agent on the transcript while it works on the owner's request).
-    if (reopen) return [...rt.transcript, ...(rt.pending ?? [])];
+    if (reopen) {
+      // Answers still waiting for this session go to the next one.
+      this.liveLater.push(...(rt.later ?? []));
+      return [...rt.transcript, ...(rt.pending ?? [])];
+    }
+    this.liveCall = false;
+    this.liveLater = [];
     // Requests still at work finish in the conversation, as written answers.
     for (const task of this.tasks) clearInterval(task.timer);
     this.tasks = [];
@@ -943,6 +970,7 @@ export class PhoneVoice {
     const rt = this.rt;
     if (!rt) return;
     this.seen.realtime = `fell back: ${reason}`.slice(0, 200);
+    this.liveCall = false;
     // From here the call speaks with the server's own voice (Settings → Voice), not Gemini's.
     this.logCall(`realtime voice off, the server's own voice from now on: ${reason}`.slice(0, 200));
     this.phones.toPhone(rt.phoneId, { type: 'rt', on: false });
@@ -1002,6 +1030,8 @@ export class PhoneVoice {
     const key = this.liveKey();
     this.phones.toPhone(rt.phoneId, { type: 'pcm-clear' });
     await this.closeRealtime();
+    // Still the same call: answers meanwhile wait for the new voice session.
+    this.liveCall = true;
     // The new voice session says the change itself: no second voice for it.
     const line = await this.switchMode(mode, said, false).catch(() => '');
     if (key && this.phones.inCall()) await this.openRealtime(rt.phoneId, rt.lang || 'es', key, line ? `${SAY_MARK} ${line}` : undefined);
@@ -1089,6 +1119,9 @@ export class PhoneVoice {
     return [
       `You are ${agent}, the personal assistant of the owner, in a live voice call from their phone (often while they drive). It is ${now}.`,
       english ? 'Speak English unless they speak another language.' : 'Habla siempre en español (el de la persona: natural, cercano), salvo que te hablen en otro idioma.',
+      mode && !mode.companion
+        ? `\n# Your role in this call: the mode "${mode.name[english ? 'en' : 'es']}"\nThe owner chose this mode: it decides who you are and how you talk for the whole call, above the general tone below. ${mode.prompt}\nStay in this role until they leave the mode. Your tools stay the same: you still do what they ask.\n`
+        : '',
       this.liveTone(),
       'Talk like on the phone: short, warm, natural sentences; one idea at a time; no lists, no markdown, no emoji, never read out links or code. Let them interrupt you.',
       'If something you hear is plainly not said to you (a TV, a video, other people talking among themselves, another language than the owner\'s, talk unrelated to your conversation), say nothing; if it goes on, call go_standby with why "noise". Never answer background talk.',
@@ -1137,7 +1170,10 @@ export class PhoneVoice {
       '- game: a touch game on the screen (cards to tap: animals, letters, numbers, coloured shapes). Use it when they ask to play or practise ("juguemos", "un juego de animales", "practicar letras"): one question per round, then wait for what is touched.',
       '- read_chat: the latest messages of your chat with the owner, where you also answer (news, lists, results, things you showed). The start of it is below; when they ask about something you wrote or showed in the chat ("léeme las noticias del chat", "lo que me pusiste"), call read_chat and read it to them. Never say the chat has nothing without calling it. You and the chat are the same agent: what is there, you said.',
       'Never say something is done, or that it failed, unless a tool\'s answer or a [result] message says so: while work is under way you only know that it is under way. Never say passwords, keys or codes.',
-      mode ? `\nYou are in the mode "${mode.name[english ? 'en' : 'es']}". ${mode.prompt}` : '',
+      mode?.companion ? `\n${mode.prompt}` : '',
+      this.view === 'companion' || mode?.companion
+        ? '\nThe owner has the animated screen open (your face, full screen). Use it: while telling a story, show its animals and things with the show tool as they come up, one at a time; in a game with animals, shapes, colours, letters or numbers use the game tool (cards to tap) or show, one round at a time. The big buttons on that screen send their request to you as if the owner said it: do it yourself in this call (never do_task for a story, a song, a game or something to show).'
+        : '',
       soul ? `\n# Your character\n${soul.slice(0, 2500)}` : '',
       user ? `\n# The owner\n${user.slice(0, 6000)}` : '',
       memory ? `\n# What you remember\n${memory.slice(0, 8000)}` : '',
@@ -1761,6 +1797,32 @@ export class PhoneVoice {
     // Someone stepping away is not told: a note asks the voice for a turn, and it had nothing to say.
   }
 
+  /**
+   * A big button on the animated screen during a call (a story, a game, animals…): the call's voice
+   * gets it as the owner's own words, so it tells the story, plays and shows things itself, instead
+   * of the written chat doing it in another conversation.
+   */
+  said(text: string): boolean {
+    const rt = this.rt;
+    if (!rt?.live || !rt.ready) return false;
+    rt.lastHeardAt = Date.now();
+    this.logCall(`screen button: ${text.slice(0, 60)}`);
+    rt.live.sendText(text.slice(0, 400));
+    return true;
+  }
+
+  /**
+   * The conversation open in Faro changed (a mode was chosen): the call talks to it. A call already
+   * going on moves to it now, in a new voice session with that mode's role, not at the next call.
+   */
+  chooseSession(key: string): void {
+    const rt = this.rt;
+    if (!rt?.ready || sameSession(key, this.sessionKey) || !this.phones.inCall()) return this.setSession(key);
+    const mode = modeOfSession(key);
+    this.logCall(`conversation changed in Faro: the call moves to ${mode ? `the mode ${mode.id}` : 'the main conversation'}`);
+    void this.realtimeMode(mode ?? null, rt.lang?.startsWith('en') ? 'mode' : 'modo');
+  }
+
   /** Something touched on the animated screen (a game's card): the call's voice hears it. */
   tapped(text: string): boolean {
     const rt = this.rt;
@@ -2125,6 +2187,15 @@ const MUSIC_WORDS = /\b(m[uú]sica|music|canci[oó]n|song|playlist|lista de (rep
 const RING_MARK = '[phone]';
 /** What the agent did from the chat during a call, for the voice to know. */
 const NOTE_MARK = '[done meanwhile]';
+
+/**
+ * How many times this call's voice was renewed lately. Google ends a session every several minutes,
+ * so a long call renews many times: only renewals close together (a session that would not hold)
+ * count towards giving up on the realtime voice.
+ */
+function renewsSoFar(rt: { reopened?: number; openedAt?: number }): number {
+  return rt.openedAt && Date.now() - rt.openedAt > 90_000 ? 0 : (rt.reopened ?? 0);
+}
 /** The owner spoke to the agent while the call rested for work. */
 const ASIDE_MARK = '[owner while you work]';
 /** What that work is doing now. */

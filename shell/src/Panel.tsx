@@ -258,6 +258,15 @@ function PeopleSection({ people, agentName, onChange, onError }: { people: Peopl
   );
 }
 
+/** Faro is this tablet's home screen (a dashboard tablet): only there is the car view a start view. */
+const carTablet = () => {
+  try {
+    return !!(window as unknown as { FaroPhone?: { isHome?(): boolean } }).FaroPhone?.isHome?.();
+  } catch {
+    return false;
+  }
+};
+
 /** How Faro looks and behaves on this device. */
 function Appearance() {
   const [p, setP] = useState(currentPrefs());
@@ -300,7 +309,9 @@ function Appearance() {
         <select value={p.startView} onChange={(e) => pickStart(e.target.value as StartView)}>
           <option value="companion">{t.compTitle}</option>
           <option value="normal">{t.prefStartNormal}</option>
-          <option value="car">{t.prefStartCar}</option>
+          {/* The car view is for a dashboard tablet where Faro is the home screen; on a phone the
+              car is Android Auto's own screen (Faro Phone's "Talk with…" there), so it is not offered. */}
+          {(carTablet() || p.startView === 'car') && <option value="car">{t.prefStartCar}</option>}
         </select>
       </label>
       <p className="muted small">{t.prefNote}</p>
