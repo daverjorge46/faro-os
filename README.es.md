@@ -14,8 +14,9 @@ No es una distribución Linux nueva. Es una capa pequeña sobre Ubuntu y sobre e
 > **Proyecto en sus inicios.** Faro OS tiene pocas semanas y cambia a diario. Funciona todos los días en un servidor real, usado sobre todo desde el móvil; lo que se ha verificado, y cómo, está en [Estado](#estado). Nada de esto ha pasado una auditoría de seguridad independiente. No lo pongas delante de datos que no puedas permitirte perder.
 
 <p align="center">
-  <img src="docs/screenshots/home.png" alt="Pantalla de inicio de Faro OS" width="49%">
-  <img src="docs/screenshots/root-approval.png" alt="Aprobación de un comando de administrador" width="49%">
+  <img src="docs/screenshots/companion-es.webp" alt="La pantalla animada (Compañero), sobre una ciudad de noche" width="32%">
+  <img src="docs/screenshots/messages-es.webp" alt="Mensajes en la pantalla animada" width="32%">
+  <img src="docs/screenshots/backgrounds-es.webp" alt="Eligiendo un fondo dibujado en Ajustes" width="32%">
 </p>
 
 ## Qué hace

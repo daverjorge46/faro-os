@@ -18,8 +18,9 @@ It is not a new Linux distribution. It is a small layer on top of Ubuntu and the
 > **Early development.** Faro OS is a few weeks old and changes daily. It runs every day on one real server, used mostly from a phone; what has been verified, and how, is under [Status](#status). Nothing here has had an independent security audit. Do not put it in front of data you cannot afford to lose.
 
 <p align="center">
-  <img src="docs/screenshots/home.png" alt="Faro OS home screen" width="49%">
-  <img src="docs/screenshots/root-approval.png" alt="Approving a root command" width="49%">
+  <img src="docs/screenshots/companion-en.webp" alt="The animated screen (Companion), over a city at night" width="32%">
+  <img src="docs/screenshots/messages-en.webp" alt="Messages read on the animated screen" width="32%">
+  <img src="docs/screenshots/backgrounds-en.webp" alt="Picking a drawn background in Settings" width="32%">
 </p>
 
 ## What it does
