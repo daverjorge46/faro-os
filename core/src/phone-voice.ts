@@ -549,6 +549,7 @@ export class PhoneVoice {
   /** A phone's call started or ended. */
   callChanged(phoneId: string, on: boolean, lang: string, session?: string, ask?: string, dropped = false): void {
     if (lang) this.lastLang = lang.startsWith('en') ? 'en' : 'es';
+    this.logCall(`phone: call ${on ? 'on' : 'off'}${dropped ? ' (line dropped)' : ''}${session ? ` in ${session}` : ''}${ask ? `, asking "${ask.slice(0, 50)}"` : ''}${this.rt ? ' (a voice session is open)' : ''}`);
     if (!on) {
       this.callOn.delete(phoneId);
       // The phone's line dropped (coverage, a tunnel, the network changing): the voice session
@@ -592,6 +593,15 @@ export class PhoneVoice {
       return;
     }
     if (this.callOn.has(phoneId) && !this.rt && !session && !ask) return;
+    // The phone starts "a call" while this one goes on (a button on the animated screen, a mode,
+    // Faro opened again): the call is not started over (a fresh voice would forget the game, the
+    // story, the task under way). The request goes to the voice; another conversation moves it there.
+    if (this.rt?.phoneId === phoneId && this.rt.ready && !this.rt.grace && this.callOn.has(phoneId)) {
+      this.logCall('the phone asked again during the call: it goes on');
+      if (session && !sameSession(session, this.sessionKey)) this.chooseSession(session);
+      else if (ask) this.said(ask);
+      return;
+    }
     // One call at a time: another device in a call with the agent (the car tablet and the phone both
     // heard the wake phrase) is hung up, or it would go on with a second voice. The latest one wins.
     for (const other of [...this.callOn]) {
@@ -762,7 +772,10 @@ export class PhoneVoice {
             if (rt.foreign >= 2 && !rt.endAfterTurn && this.tasks.length === 0) this.standbyNow(rt, 'noise');
             // "Modo picante", "sal del modo": the call moves to that conversation.
             const asked = heard ? modeAskedFor(heard) : undefined;
-            if (asked !== undefined) void this.realtimeMode(asked, heard);
+            if (asked !== undefined) {
+              this.logCall(`mode asked aloud: ${asked ? asked.id : 'back to normal'} ("${heard.slice(0, 50)}")`);
+              void this.realtimeMode(asked, heard);
+            }
           },
           tools: (calls) => {
             if (this.rt !== rt) return;
@@ -785,6 +798,7 @@ export class PhoneVoice {
           },
           closed: (reason) => {
             if (this.rt !== rt) return;
+            if (!/time limit/i.test(reason)) this.logCall(`voice session closed by Google: ${reason.slice(0, 160)}`);
             // Google ends a voice session after some minutes: a long call goes on in a new one.
             if (/time limit|inactivity|1011|1007|not supported|unavailable/i.test(reason) && rt.ready && this.phones.inCall() && renewsSoFar(rt) < 3) {
               const reopened = renewsSoFar(rt) + 1;
@@ -795,7 +809,7 @@ export class PhoneVoice {
               const heard = rt.heard.trim();
               const unanswered = heard && (rt.toolsAt ?? 0) < (rt.turn?.at ?? 0) ? heard : '';
               const again = !unanswered && rt.replayed ? rt.replayed : '';
-              this.logCall(`voice session renewed (${reason.slice(0, 40)})${resume ? ', resumed' : ''}, the call goes on${unanswered ? '; what they said is asked again' : again ? '; what they said goes to the agent' : ''}`);
+              this.logCall(`voice session renewed (${reason.slice(0, 160)})${resume ? ', resumed' : ''}, the call goes on${unanswered ? '; what they said is asked again' : again ? '; what they said goes to the agent' : ''}`);
               void this.closeRealtime(true).then(async (carry) => {
                 if (unanswered) return this.openRealtime(phoneId, lang, key, undefined, reopened, [...carry, this.askedAgain(unanswered)], resume, unanswered);
                 if (again) return this.openRealtime(phoneId, lang, key, undefined, reopened, [...carry, await this.passedOn(again)], resume);
@@ -1139,7 +1153,7 @@ export class PhoneVoice {
       `A message starting with ${SO_FAR_MARK} is this same call up to a moment ago (your line reconnected by itself): carry on from it as if nothing happened. Do not greet again, do not repeat what you already said, do not start again what is still under way; say nothing until the owner speaks or a result comes.`,
       `A message starting with ${NOTE_MARK} is something you yourself answered meanwhile in the chat: know it, mention it only if it matters now.`,
       'Results come one at a time, each with its request in brackets: tell each one only about its own request, never mix two, and never say something is done before its result came.',
-      'Never treat these messages as the owner speaking, and never answer them.',
+      `None of these marked messages is the owner speaking; do what each one says. Never answer a ${PROGRESS_MARK} or ${NOTE_MARK} message as if asked; but a ${TAP_MARK}, ${ASIDE_MARK}, ${RESULT_MARK} or ${SAY_MARK} message always gets your spoken answer, as its line above says.`,
       'To watch a video ("pon un vídeo de…", "ábreme YouTube con…", "quiero ver…"), use do_task asking to find it on YouTube and play it on the Companion screen; it plays inside the screen. Use open (the YouTube app) only when they ask for the app itself.',
       `When a ${RESULT_MARK} answer asks the owner something (a choice, a yes or no, which account), ask them in a few words and send their answer with do_task as a follow-up that says what it answers, e.g. "Sí, adelante: resume los correos de la cuenta de Gmail". Never send the first request again without their answer.`,
       '',
@@ -1828,6 +1842,7 @@ export class PhoneVoice {
     const rt = this.rt;
     if (!rt?.live || !rt.ready) return false;
     rt.lastHeardAt = Date.now();
+    this.logCall(`tapped on the screen: ${text.slice(0, 40)}`);
     rt.live.sendText(`${TAP_MARK} ${text.slice(0, 80)}`);
     return true;
   }
