@@ -1006,6 +1006,10 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     if (route === 'GET /api/phones/app') {
       return sendJson(res, 200, { build: await phoneBuild(), phones: phones.list(), attempts: phones.connectionLog(), voice: phoneVoice.seen, on: phonesOn() });
     }
+    if (route === 'GET /api/voice/work') {
+      // What the agent is working on now (the animated screen shows it instead of falling asleep).
+      return sendJson(res, 200, { items: phoneVoice.work() });
+    }
     if (route === 'GET /api/voice/log') {
       // The call log kept on disk (events only, never what was said), for looking back at a day of calls.
       const count = Number(new URL(req.url ?? '/', 'http://faro.invalid').searchParams.get('lines')) || 400;

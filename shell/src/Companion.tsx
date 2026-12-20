@@ -112,7 +112,7 @@ export function Companion({
   agent,
   call,
   muted,
-  working = false,
+  working: chatWorking = false,
   answer,
   onCall,
   onMute,
@@ -406,6 +406,32 @@ export function Companion({
   const weatherKind = weatherAsked ? (weatherAsked.kind ?? weatherFromSky(sky.weather, sky.part === 'night')) : null;
   const weatherTemp = weatherAsked ? (weatherAsked.temp ?? sky.temp) : null;
 
+  // What the agent is working on (asked by voice, it goes on after the call): shown while it lasts,
+  // so the agent is seen at work instead of asleep. Asked of Faro every few seconds while shown.
+  const [work, setWork] = useState<Array<{ what: string; since: number; kind: string }>>([]);
+  useEffect(() => {
+    let gone = false;
+    const look = async () => {
+      if (document.hidden) return;
+      try {
+        const response = await fetch('/faro/api/voice/work');
+        const body = response.ok ? ((await response.json()) as { items?: Array<{ what: string; since: number; kind: string }> }) : null;
+        if (!gone && body) setWork(Array.isArray(body.items) ? body.items : []);
+      } catch {
+        /* offline: keep what was known */
+      }
+    };
+    void look();
+    const timer = window.setInterval(() => void look(), 4000);
+    return () => {
+      gone = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+  const working = chatWorking || work.length > 0;
+  useEffect(() => {
+    if (working) setAsleep(false);
+  }, [working]);
   useEffect(() => {
     if (!working && call === 'off') setTask('');
   }, [working, call]);
@@ -735,9 +761,17 @@ export function Companion({
 
   const caption = readable(written.text);
   const glow = look.glow;
+  const doing = work[0];
+  const workLine = doing
+    ? `${doing.what ? fill(t.compWorkingOn, { agent, what: doing.what }) : fill(t.compWorking, { agent })}${work.length > 1 ? ` (+${work.length - 1})` : ''} · ${Math.max(1, Math.round((now.getTime() - doing.since) / 60_000))} min`
+    : working
+      ? fill(t.compWorking, { agent })
+      : '';
   const line =
     call === 'off'
-      ? asleep
+      ? workLine
+        ? workLine
+        : asleep
         ? t.compAsleep
         : fill(t.compTap, { agent })
       : muted
@@ -767,7 +801,7 @@ export function Companion({
       {dancing && <MusicLayer />}
       {staged && (
         <button type="button" className="companion-mini" onClick={tapFace} aria-label={agent}>
-          <LiveFace face={face === 'rest' ? 'happy' : face} move={look.move} color={glow} talking={call === 'speaking' && !muted} task={working || call === 'thinking' ? task : ''} width={132} height={96} listening={call === 'listening' && !muted} follow={lookAtMe || recognising} gaze={recognising ? () => gazeNow.current : undefined} />
+          <LiveFace face={face === 'rest' ? 'happy' : face} move={look.move} color={glow} talking={call === 'speaking' && !muted} task={working || call === 'thinking' ? task || 'work' : ''} width={132} height={96} listening={call === 'listening' && !muted} follow={lookAtMe || recognising} gaze={recognising ? () => gazeNow.current : undefined} />
         </button>
       )}
       <div className="companion-clock" aria-hidden="true">
@@ -805,7 +839,7 @@ export function Companion({
         </button>
       ) : (
         <button type="button" className="companion-face live" onClick={tapIfTap} {...faceTouch} onPointerCancel={faceTouch.onPointerUp} aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent}>
-          <LiveFace face={face} move={look.move} color={glow} talking={call === 'speaking' && !muted} task={working || call === 'thinking' ? task : ''} width={Math.round(room.w)} height={Math.round(Math.min(room.h * 0.62, room.w / 1.25))} listening={call === 'listening' && !muted} follow={lookAtMe || recognising} gaze={recognising ? () => gazeNow.current : undefined} />
+          <LiveFace face={face} move={look.move} color={glow} talking={call === 'speaking' && !muted} task={working || call === 'thinking' ? task || 'work' : ''} width={Math.round(room.w)} height={Math.round(Math.min(room.h * 0.62, room.w / 1.25))} listening={call === 'listening' && !muted} follow={lookAtMe || recognising} gaze={recognising ? () => gazeNow.current : undefined} />
         </button>
       )}
       <p className="companion-line" aria-live="polite">{staged ? '' : hello || line}</p>

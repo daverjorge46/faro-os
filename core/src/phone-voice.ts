@@ -397,6 +397,7 @@ export class PhoneVoice {
     if (key && !sameSession(key, this.sessionKey)) return;
     if (key) this.sessionKey = key;
     const finished = payload.state === 'final' || payload.state === 'error' || payload.state === 'aborted';
+    this.trackWork(payload, finished);
     // A [[show …]] in a written answer (also the server's own voice in a call): the Companion screen draws it.
     if (payload.state === 'final') {
       const written = textOf((payload.message as Raw | undefined)?.content);
@@ -1529,6 +1530,7 @@ export class PhoneVoice {
         if (this.stoppedAt >= startedAt) return;
         if (rt) this.micBack(rt);
         this.phoneJobs = Math.max(0, this.phoneJobs - 1);
+        this.phoneGoals = this.phoneGoals.filter((g) => g.at !== startedAt);
         this.tell(this.rt, `${RESULT_MARK} (${goal.slice(0, 120)}) ${this.rt === rt && this.tasks.length === 0 && this.phoneJobs === 0 ? this.finishAfter(text, false, true) : text}`);
       };
       void this.phoneTask(goal).then(
@@ -1536,6 +1538,7 @@ export class PhoneVoice {
         (e: unknown) => tell(`it could not be done: ${e instanceof Error ? e.message : 'error'}`),
       );
       this.phoneJobs++;
+      this.phoneGoals.push({ what: goal, at: startedAt });
       if (this.rt) {
         this.rt.lingerAfterTurn = false;
         clearTimeout(this.rt.linger);
@@ -1735,6 +1738,37 @@ export class PhoneVoice {
   private tasks: Array<{ runId: string; request: string; at: number; lastNote: number; notes: number; timer?: NodeJS.Timeout; queued?: boolean }> = [];
   /** Phone tasks under way in this call (phone_task). */
   private phoneJobs = 0;
+  private phoneGoals: Array<{ what: string; at: number }> = [];
+
+  /**
+   * What the agent is working on for the owner, after the call too (a task passed on by voice goes
+   * on in the conversation): runs of the conversation not finished yet, with what was asked when it
+   * is known. The animated screen shows it, so the agent is seen working instead of asleep.
+   */
+  private readonly working = new Map<string, { what: string; since: number; seen: number }>();
+
+  private noteWork(runId: string, what: string): void {
+    const now = Date.now();
+    const known = this.working.get(runId);
+    this.working.set(runId, { what: what || known?.what || '', since: known?.since ?? now, seen: now });
+  }
+
+  private trackWork(payload: Raw, finished: boolean): void {
+    const runId = typeof payload.runId === 'string' ? payload.runId : '';
+    if (!runId) return;
+    if (finished) this.working.delete(runId);
+    else this.noteWork(runId, this.tasks.find((t) => t.runId === runId)?.request ?? '');
+  }
+
+  /** The work under way now (agent runs and the phone's hands), oldest first. */
+  work(): Array<{ what: string; since: number; kind: 'agent' | 'phone' }> {
+    const now = Date.now();
+    // A run that has said nothing for ten minutes is not waited for any more (its end was missed).
+    for (const [runId, item] of this.working) if (now - item.seen > 600_000) this.working.delete(runId);
+    const agent = [...this.working.values()].map((w) => ({ what: cleanWhat(w.what), since: w.since, kind: 'agent' as const }));
+    const phone = this.phoneGoals.map((g) => ({ what: cleanWhat(g.what), since: g.at, kind: 'phone' as const }));
+    return [...agent, ...phone].sort((a, b) => a.since - b.since);
+  }
   /** Runs the owner stopped by voice: their answers are not told. */
   private readonly stoppedRuns = new Set<string>();
   /** When the owner last said stop: phone work started before then reports nothing. */
@@ -1809,7 +1843,10 @@ export class PhoneVoice {
     this.showTask(task.request);
     try {
       const sent = (await this.request('chat.send', { sessionKey: rt?.sessionKey ?? this.sessionKey, message, deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') }, 10_000)) as { runId?: string } | undefined;
-      if (typeof sent?.runId === 'string') task.runId = sent.runId;
+      if (typeof sent?.runId === 'string') {
+        task.runId = sent.runId;
+        this.noteWork(sent.runId, task.request);
+      }
     } catch (e) {
       this.tasks = this.tasks.filter((t) => t !== task);
       this.logCall(`do_task failed to start: ${e instanceof Error ? e.message : 'error'}`);
@@ -2464,4 +2501,10 @@ export function sameSession(a: string, b: string): boolean {
 export function voicePrompt(prompt: string): string {
   if (!prompt) return '';
   return `\n${prompt.replace(/;?\s*in a written reply by adding \[\[show[^]*?\]\]\.\s*/g, '. ').replace(/\[\[[^\]]*\]\]/g, '')}`;
+}
+
+/** What was asked, short and readable for the screen (no marks or notes). */
+function cleanWhat(what: string): string {
+  const line = what.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+  return line.length > 90 ? `${line.slice(0, 88).trimEnd()}…` : line;
 }
