@@ -45,7 +45,7 @@ export interface Pose {
   arc: number;
 }
 
-export type Extra = 'hearts' | 'tears' | 'zzz' | 'blush' | 'sweat' | 'stars' | 'question' | 'dots' | 'ring' | 'tongue' | 'note';
+export type Extra = 'hearts' | 'tears' | 'zzz' | 'blush' | 'sweat' | 'stars' | 'question' | 'dots' | 'ring' | 'tongue' | 'note' | 'headphones' | 'steam' | 'confetti' | 'floathearts' | 'joytears';
 
 const BASE: Pose = { eyeW: 0.2, eyeH: 0.27, round: 0.5, tilt: 0, lidTop: 0, lidAngle: 0, lidBot: 0, asym: 1, wink: 0, gazeX: 0, gazeY: 0, mouthW: 0.14, mouthOpen: 0, mouthCurve: 0.45, browOn: 0, browY: 0, browAngle: 0, browAsym: 0, pupil: 0.42, arc: 0 };
 
@@ -64,12 +64,20 @@ export const POSES: Record<string, { pose: Pose; extras: Extra[] }> = {
   sleeping: P({ lidTop: 0.94, mouthW: 0.07, mouthCurve: 0.2, gazeY: 0.03 }, ['zzz']),
   sleepy: P({ lidTop: 0.75, mouthW: 0.07, mouthCurve: 0.1, browOn: 0.5, browY: 0.03, browAngle: -0.3 }, ['zzz']),
   happy: P({ arc: 1, mouthOpen: 0.35, mouthCurve: 1, mouthW: 0.17, browOn: 0.7, browY: -0.04 }),
-  love: P({ lidBot: 0.2, mouthOpen: 0.2, mouthCurve: 1, pupil: 0.75, browOn: 0.6, browY: -0.03, browAngle: -0.3 }, ['hearts', 'blush']),
+  love: P({ arc: 1, mouthOpen: 0.15, mouthCurve: 1, mouthW: 0.13, browOn: 0.6, browY: -0.03, browAngle: -0.3 }, ['floathearts', 'blush']),
+  // Heart eyes, kept for "I love it!" (asked for by name).
+  inlove: P({ lidBot: 0.2, mouthOpen: 0.2, mouthCurve: 1, pupil: 0.75, browOn: 0.6, browY: -0.03, browAngle: -0.3 }, ['hearts', 'blush']),
+  laugh: P({ arc: 1, mouthOpen: 0.75, mouthCurve: 1, mouthW: 0.19, browOn: 0.9, browY: -0.06, browAngle: -0.25 }, ['joytears']),
   amazed: P({ eyeW: 0.23, eyeH: 0.34, round: 1, mouthOpen: 0.65, mouthW: 0.1, mouthCurve: 0, pupil: 0.62, browOn: 1, browY: -0.08 }, ['stars']),
   surprised: P({ eyeW: 0.17, eyeH: 0.36, round: 1, mouthOpen: 0.8, mouthW: 0.08, mouthCurve: 0, pupil: 0.24, browOn: 1, browY: -0.09 }),
   wink: P({ wink: 1, lidBot: 0.25, mouthCurve: 0.9, mouthW: 0.15, browOn: 0.8, browAsym: -0.04, browY: -0.02 }),
   excited: P({ eyeH: 0.31, arc: 1, mouthOpen: 0.55, mouthCurve: 1, mouthW: 0.18, browOn: 0.9, browY: -0.06 }, ['stars']),
-  dance: P({ arc: 1, mouthOpen: 0.3, mouthCurve: 1, browOn: 0.6, browY: -0.04 }, ['note']),
+  // A task finished well: proud, with a burst of confetti.
+  celebrate: P({ arc: 1, mouthOpen: 0.5, mouthCurve: 1, mouthW: 0.18, browOn: 0.9, browY: -0.06 }, ['confetti']),
+  // Something went wrong: an "oops", a drop of sweat.
+  oops: P({ eyeH: 0.24, round: 0.8, gazeX: -0.04, mouthOpen: 0.12, mouthCurve: -0.35, mouthW: 0.1, browOn: 1, browY: -0.04, browAngle: -0.6, browAsym: 0.04 }, ['sweat']),
+  // Music on: headphones, eyes closed in a smile, and it grooves (nods, sways, sings) to the beat.
+  dance: P({ arc: 1, mouthOpen: 0.18, mouthCurve: 0.9, mouthW: 0.13, browOn: 0.6, browY: -0.04 }, ['headphones']),
   proud: P({ arc: 1, mouthCurve: 0.85, mouthW: 0.16, browOn: 0.8, browY: -0.03, browAngle: 0.2 }),
   hug: P({ arc: 1, mouthOpen: 0.2, mouthCurve: 1, browOn: 0.6, browAngle: -0.35 }, ['blush']),
   shrug: P({ eyeH: 0.24, tilt: -0.12, gazeX: 0.05, mouthCurve: -0.1, mouthW: 0.12, browOn: 1, browY: -0.05, browAngle: -0.5 }),
@@ -79,7 +87,7 @@ export const POSES: Record<string, { pose: Pose; extras: Extra[] }> = {
   tickle: P({ arc: 1, mouthOpen: 0.5, mouthCurve: 1, mouthW: 0.18, browOn: 0.8, browY: -0.05, browAngle: -0.3 }, ['blush']),
   sad: P({ lidTop: 0.2, lidAngle: -0.7, gazeY: 0.06, mouthCurve: -0.85, mouthW: 0.11, pupil: 0.55, browOn: 1, browY: -0.01, browAngle: -1 }),
   crying: P({ lidTop: 0.26, lidAngle: -0.8, gazeY: 0.05, mouthOpen: 0.25, mouthCurve: -0.85, mouthW: 0.13, pupil: 0.58, browOn: 1, browY: -0.02, browAngle: -1 }, ['tears']),
-  angry: P({ lidTop: 0.28, lidAngle: 0.9, mouthCurve: -0.6, mouthW: 0.13, pupil: 0.3, browOn: 1, browY: 0.035, browAngle: 1 }),
+  angry: P({ lidTop: 0.28, lidAngle: 0.9, mouthCurve: -0.6, mouthW: 0.13, pupil: 0.3, browOn: 1, browY: 0.035, browAngle: 1 }, ['steam']),
   scared: P({ eyeW: 0.15, eyeH: 0.3, round: 1, mouthOpen: 0.3, mouthCurve: -0.45, mouthW: 0.12, pupil: 0.2, browOn: 1, browY: -0.07, browAngle: -0.8 }, ['sweat']),
   shy: P({ lidBot: 0.4, gazeX: -0.06, gazeY: 0.06, mouthCurve: 0.4, mouthW: 0.08, browOn: 0.8, browAngle: -0.5 }, ['blush']),
   silly: P({ asym: 0.75, wink: 0.3, mouthOpen: 0.22, mouthCurve: 0.7, mouthW: 0.16, browOn: 1, browAsym: 0.08, browAngle: -0.2 }, ['tongue']),
@@ -136,7 +144,9 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
     // by itself when nothing happens (a yawn, a look at the clock, a stretch, a sneeze).
     const ears = { level: 0 };
     const eyes = { x: 0, y: 0, seen: false, frame: 0 };
-    const idle = { kind: '' as '' | 'yawn' | 'clock' | 'stretch' | 'sneeze', at: performance.now() + 15_000, start: 0, length: 0 };
+    const idle = { kind: '' as '' | 'yawn' | 'clock' | 'stretch' | 'sneeze' | 'look' | 'whistle' | 'wiggle', at: performance.now() + 12_000, start: 0, length: 0 };
+    // When the face last changed: each expression plays its gesture as it arrives (a hop, a shake, a pop).
+    const act = { face: live.current.face, at: performance.now() - 5000 };
     // It opens already showing its face (no morphing in from another one).
     const first = POSES[live.current.face] ?? REST;
     const now = { pose: { ...first.pose }, extras: new Map<Extra, number>(first.extras.map((x) => [x, 1])), mouth: 0, blinkAt: performance.now() + 1800 + Math.random() * 3000, blink: 0, glance: { x: 0, y: 0, at: 0 }, task: '', taskA: 0 };
@@ -149,6 +159,12 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
       last = t;
       const { face: f, move: m, color: c, talking: speaking, task: job, listening: hearing, follow: watching } = live.current;
       const target = POSES[f] ?? REST;
+      if (f !== act.face) {
+        act.face = f;
+        act.at = t;
+      }
+      // How long this face has been on (seconds): its gesture plays at the start, then settles.
+      const since = (t - act.at) / 1000;
       // How loud the owner is: the face opens its eyes a little and nods with their words.
       const heard = hearing && phone?.micLevel ? Number(phone.micLevel()) || 0 : 0;
       ears.level += (heard - ears.level) * (heard > ears.level ? 0.5 : 0.12);
@@ -168,10 +184,10 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
       if (!resting && f !== 'yawn' && f !== 'stretch' && f !== 'sneeze') idle.kind = '';
       if (resting && !idle.kind && t > idle.at) {
         const roll = Math.random();
-        idle.kind = roll < 0.35 ? 'clock' : roll < 0.65 ? 'yawn' : roll < 0.93 ? 'stretch' : 'sneeze';
+        idle.kind = roll < 0.2 ? 'look' : roll < 0.36 ? 'clock' : roll < 0.52 ? 'whistle' : roll < 0.66 ? 'yawn' : roll < 0.8 ? 'wiggle' : roll < 0.95 ? 'stretch' : 'sneeze';
         idle.start = t;
-        idle.length = { yawn: 2600, clock: 2200, stretch: 1400, sneeze: 1300 }[idle.kind];
-        idle.at = t + 16_000 + Math.random() * 20_000;
+        idle.length = { yawn: 2600, clock: 2200, stretch: 1400, sneeze: 1300, look: 3200, whistle: 3000, wiggle: 1600 }[idle.kind];
+        idle.at = t + 12_000 + Math.random() * 16_000;
       }
       // Asked for by name ("bosteza", "estírate"): the gesture now, again every few seconds while asked.
       if ((f === 'yawn' || f === 'stretch' || f === 'sneeze') && (!idle.kind || idle.kind !== f) && t - idle.start > idle.length + 600) {
@@ -234,7 +250,52 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
         beat: [0, 0, 0, 1 + Math.max(0, Math.sin(s * 6)) * 0.05],
         sway: [Math.sin(s * 3) * 0.05, -Math.abs(Math.cos(s * 3)) * 0.02, Math.sin(s * 3) * 0.12, 1],
       };
-      const [mx, my, rot, scale] = moves[m] ?? moves.float;
+      let [mx, my, rot, scale] = moves[m] ?? moves.float;
+      let squash = 1;
+      // Each feeling with its gesture (the way cartoons do it): it plays as the face arrives.
+      const fade = (d: number) => Math.max(0, 1 - since / d);
+      if (f === 'happy' || f === 'excited' || f === 'cheer' || f === 'celebrate') {
+        // A hop, landing with a little squash.
+        const hop = Math.abs(Math.sin(since * 7)) * fade(1.3);
+        my -= hop * 0.07;
+        squash = 1 + (hop < 0.15 && since < 1.3 ? (0.15 - hop) * 0.5 : 0) - hop * 0.04;
+      } else if (f === 'angry') {
+        mx += Math.sin(t / 22) * (0.012 * fade(0.9) + 0.002);
+      } else if (f === 'scared') {
+        mx += Math.sin(t / 30) * 0.006;
+      } else if (f === 'sad' || f === 'crying') {
+        my += 0.025 * (1 - fade(1.2));
+        rot += Math.sin(s * 0.8) * 0.03;
+      } else if (f === 'surprised' || f === 'amazed') {
+        scale *= 1 + 0.16 * Math.exp(-since * 5) * Math.cos(since * 18);
+      } else if (f === 'laugh' || f === 'tickle') {
+        my += Math.sin(t / 55) * 0.012;
+        rot += Math.sin(t / 110) * 0.03;
+      } else if (f === 'confused' || f === 'shrug') {
+        rot += Math.sin(s * 1.6) * 0.06 + 0.06 * (1 - fade(0.6));
+      } else if (f === 'oops') {
+        mx -= 0.02 * (1 - fade(0.4));
+        rot -= 0.05 * (1 - fade(0.4));
+      } else if (f === 'love' || f === 'inlove' || f === 'hug') {
+        rot += Math.sin(s * 2) * 0.05;
+        scale *= 1 + Math.max(0, Math.sin(s * 5)) * 0.02;
+      } else if (f === 'dance') {
+        // It grooves to a beat (about 112 a minute), changing moves every few seconds.
+        const beat = s * 1.87 * Math.PI * 2;
+        const groove = Math.floor(s / 6) % 3;
+        if (groove === 0) my += -Math.abs(Math.sin(beat / 2)) * 0.035;
+        else if (groove === 1) {
+          rot += Math.sin(beat / 2) * 0.12;
+          mx += Math.sin(beat / 2) * 0.04;
+        } else {
+          my += -Math.abs(Math.sin(beat / 2)) * 0.02;
+          rot += Math.sin(beat / 4) * 0.06;
+        }
+      } else if (since < 0.35) {
+        // Any other change: a small pop as the new face arrives.
+        scale *= 1 + 0.05 * Math.sin((since / 0.35) * Math.PI);
+      }
+      if (idle.kind === 'wiggle') rot += Math.sin(into * Math.PI * 6) * 0.07 * bell;
 
       // The pose of the moment, with what is happening on top (gestures, listening).
       const p = { ...now.pose };
@@ -246,10 +307,20 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
       } else if (idle.kind === 'clock') {
         p.gazeX -= 0.08 * bell;
         p.gazeY -= 0.1 * bell;
+      } else if (idle.kind === 'look') {
+        // A slow look to one side, then the other.
+        p.gazeX += Math.sin(into * Math.PI * 2) * 0.09;
+        p.browAsym += 0.03 * bell;
+      } else if (idle.kind === 'whistle') {
+        p.mouthW = p.mouthW * (1 - 0.55 * bell);
+        p.mouthOpen = Math.max(p.mouthOpen, 0.35 * bell);
+        p.mouthCurve = p.mouthCurve * (1 - bell);
+        p.gazeY -= 0.04 * bell;
       } else if (idle.kind === 'sneeze') {
         p.lidTop = Math.max(p.lidTop, into < 0.6 ? 0.8 * Math.sin((into / 0.6) * Math.PI * 0.5) : 0.9 * (1 - (into - 0.6) / 0.4));
         p.mouthOpen = Math.max(p.mouthOpen, into > 0.55 && into < 0.75 ? 0.6 : 0);
       }
+      if (f === 'dance' && !speaking && Math.floor(s / 6) % 3 === 2) p.mouthOpen = Math.max(p.mouthOpen, 0.2 + 0.25 * Math.abs(Math.sin(s * 1.87 * Math.PI)));
       const eyeGrow = 1 + ears.level * 0.14;
       p.eyeW *= eyeGrow;
       p.eyeH *= eyeGrow;
@@ -259,7 +330,7 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
       lctx.clearRect(0, 0, W, H);
       lctx.translate(W / 2 + mx * u, H / 2 + (my + breathe * 0.004 + ears.level * 0.025 + sneezeKick) * u);
       lctx.rotate(rot);
-      lctx.scale(u * scale / Math.sqrt(stretch), u * scale * (1 + breathe * 0.008) * stretch);
+      lctx.scale((u * scale) / Math.sqrt(stretch) / Math.sqrt(squash), u * scale * (1 + breathe * 0.008) * stretch * squash);
       lctx.fillStyle = c;
       lctx.strokeStyle = c;
 
@@ -342,8 +413,12 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
         if (hearts > 0.01) {
           lctx.save();
           lctx.globalAlpha = hearts;
-          lctx.fillStyle = '#ff7aa8';
+          lctx.fillStyle = '#ff4d6d';
           heart(lctx, cx, cy, 0.2 * (1 + Math.max(0, Math.sin(s * 6)) * 0.12));
+          lctx.fillStyle = 'rgba(255,255,255,0.85)';
+          lctx.beginPath();
+          lctx.ellipse(cx - 0.035, cy - 0.04, 0.018, 0.012, -0.6, 0, Math.PI * 2);
+          lctx.fill();
           lctx.restore();
         }
       }
@@ -399,7 +474,14 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
       }
       lctx.stroke();
 
-      extrasOn(lctx, now.extras, s, c);
+      extrasOn(lctx, now.extras, s, c, since);
+      if (idle.kind === 'whistle') {
+        lctx.save();
+        lctx.globalAlpha = bell;
+        lctx.fillStyle = c;
+        say(lctx, into < 0.5 ? '♪' : '♫', 0.16 + into * 0.2, 0.2 - into * 0.25, 0.09);
+        lctx.restore();
+      }
       // What it works on: a small sign circling the face.
       if (now.taskA > 0.02 && now.task) {
         const sign = TASK_SIGN[now.task] ?? '⚙️';
@@ -461,7 +543,7 @@ function heart(c: CanvasRenderingContext2D, x: number, y: number, size: number) 
 }
 
 /** The little things around a face: tears, zzz, blush, stars, a question mark, thinking dots… */
-function extrasOn(c: CanvasRenderingContext2D, extras: Map<Extra, number>, s: number, color: string) {
+function extrasOn(c: CanvasRenderingContext2D, extras: Map<Extra, number>, s: number, color: string, since = 9) {
   for (const [x, a] of extras) {
     c.save();
     c.globalAlpha = a;
@@ -472,13 +554,17 @@ function extrasOn(c: CanvasRenderingContext2D, extras: Map<Extra, number>, s: nu
         c.ellipse(side * 0.36, 0.1, 0.08, 0.035, 0, 0, Math.PI * 2);
         c.fill();
       }
-    } else if (x === 'tears') {
+    } else if (x === 'tears' || x === 'joytears') {
+      // Drops that gather, then fall faster and faster (joy: small ones flying sideways).
       c.fillStyle = '#7cc4ff';
       for (const side of [-1, 1]) {
-        const fall = (s * 0.5 + (side === 1 ? 0.5 : 0)) % 1;
-        c.globalAlpha = a * (1 - fall);
+        const phase = (s * (x === 'joytears' ? 0.9 : 0.55) + (side === 1 ? 0.5 : 0)) % 1;
+        const grow = Math.min(1, phase / 0.3);
+        const fall = phase < 0.3 ? 0 : ((phase - 0.3) / 0.7) ** 2;
+        c.globalAlpha = a * (1 - fall * 0.8);
         c.beginPath();
-        c.ellipse(side * 0.3, 0.05 + fall * 0.35, 0.022, 0.032, 0, 0, Math.PI * 2);
+        if (x === 'joytears') c.ellipse(side * (0.4 + fall * 0.15), -0.05 + fall * 0.15, 0.018 * grow, 0.026 * grow, side * 0.6, 0, Math.PI * 2);
+        else c.ellipse(side * 0.3, 0.05 + fall * 0.45, 0.022 * grow, 0.03 * grow * (1 + fall * 0.4), 0, 0, Math.PI * 2);
         c.fill();
       }
     } else if (x === 'zzz') {
@@ -499,6 +585,64 @@ function extrasOn(c: CanvasRenderingContext2D, extras: Map<Extra, number>, s: nu
         const ang = s * 0.9 + (i * Math.PI) / 2;
         c.globalAlpha = a * (0.5 + 0.5 * Math.sin(s * 4 + i));
         say(c, x === 'note' ? (i % 2 ? '♪' : '♫') : '✦', Math.cos(ang) * 0.6, -0.08 + Math.sin(ang) * 0.38, 0.09);
+      }
+    } else if (x === 'headphones') {
+      // Headphones: a band over the head and two cups, with notes floating out of them.
+      c.strokeStyle = color;
+      c.fillStyle = color;
+      c.lineWidth = 0.03;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.ellipse(0, -0.02, 0.56, 0.42, 0, Math.PI * 1.08, Math.PI * 1.92);
+      c.stroke();
+      for (const side of [-1, 1]) {
+        rounded(c, side * 0.56 - 0.055, -0.16, 0.11, 0.2, 0.05);
+        c.fill();
+        for (let i = 0; i < 2; i++) {
+          const up = (s * 0.45 + i * 0.5 + (side === 1 ? 0.25 : 0)) % 1;
+          c.globalAlpha = a * Math.sin(up * Math.PI) * 0.9;
+          say(c, (i + (side === 1 ? 1 : 0)) % 2 ? '♪' : '♫', side * (0.62 + up * 0.14), -0.12 - up * 0.32, 0.08 + up * 0.03);
+        }
+        c.globalAlpha = a;
+      }
+    } else if (x === 'steam') {
+      // Steam puffing from the head, two little clouds rising.
+      c.fillStyle = 'rgba(235,235,245,0.75)';
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 2; i++) {
+          const up = (s * 1.1 + i * 0.5 + (side === 1 ? 0.3 : 0)) % 1;
+          c.globalAlpha = a * (1 - up) * 0.8;
+          const r = 0.03 + up * 0.05;
+          c.beginPath();
+          c.arc(side * (0.52 + up * 0.06), -0.26 - up * 0.16, r, 0, Math.PI * 2);
+          c.arc(side * (0.52 + up * 0.06) + r * 0.8, -0.26 - up * 0.16 + r * 0.3, r * 0.7, 0, Math.PI * 2);
+          c.fill();
+        }
+      }
+    } else if (x === 'floathearts') {
+      // Small hearts rising around the face.
+      c.fillStyle = '#ff4d6d';
+      for (let i = 0; i < 4; i++) {
+        const up = (s * 0.35 + i / 4) % 1;
+        c.globalAlpha = a * Math.sin(up * Math.PI) * 0.9;
+        heart(c, (i % 2 ? 1 : -1) * (0.48 + Math.sin(s * 2 + i) * 0.05), 0.15 - up * 0.6, 0.07 + (i % 3) * 0.015);
+      }
+    } else if (x === 'confetti') {
+      // A burst of confetti as it arrives, then a few pieces still falling.
+      const colours = ['#ffd166', '#06d6a0', '#ef476f', '#118ab2', '#c77dff'];
+      for (let i = 0; i < 18; i++) {
+        const ang = (i / 18) * Math.PI * 2;
+        const life = since < 1.6 ? since / 1.6 : ((s * 0.4 + i / 18) % 1);
+        const burst = since < 1.6;
+        const px = burst ? Math.cos(ang) * life * 0.75 : -0.7 + ((i * 0.37) % 1.4);
+        const py = burst ? Math.sin(ang) * life * 0.5 + life * life * 0.3 - 0.1 : -0.5 + life * 1.0;
+        c.globalAlpha = a * (burst ? 1 - life * 0.6 : 0.55 * Math.sin(life * Math.PI));
+        c.fillStyle = colours[i % colours.length]!;
+        c.save();
+        c.translate(px, py);
+        c.rotate(s * 4 + i);
+        c.fillRect(-0.014, -0.007, 0.028, 0.014);
+        c.restore();
       }
     } else if (x === 'question') {
       c.fillStyle = color;

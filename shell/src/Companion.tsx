@@ -43,15 +43,19 @@ const FACES: Record<string, Face> = {
   talking: { move: 'bob', glow: '#7fd3ff' },
   muted: { move: 'still', glow: '#9aa4b8' },
   sleeping: { move: 'float', glow: '#6c7894' },
-  happy: { move: 'bounce', glow: '#ffd36e' },
-  love: { move: 'beat', glow: '#ff8fb8' },
+  happy: { move: 'float', glow: '#ffd36e' },
+  love: { move: 'float', glow: '#ffb38a' },
+  inlove: { move: 'beat', glow: '#ff8a8a' },
+  laugh: { move: 'still', glow: '#ffd36e' },
+  celebrate: { move: 'still', glow: '#ffd36e' },
+  oops: { move: 'still', glow: '#ffc48a' },
   amazed: { move: 'beat', glow: '#ffd36e' },
   surprised: { move: 'still', glow: '#8fd8ff' },
   wink: { move: 'float', glow: '#ffd36e' },
   excited: { move: 'bounce', glow: '#ffb347' },
-  dance: { move: 'sway', glow: '#c99bff' },
+  dance: { move: 'still', glow: '#c99bff' },
   proud: { move: 'bounce', glow: '#7fe0a8' },
-  hug: { move: 'beat', glow: '#ffa8c8' },
+  hug: { move: 'float', glow: '#ffb38a' },
   shrug: { move: 'still', glow: '#c9d3e6' },
   confused: { move: 'still', glow: '#b9a6ff' },
   cheer: { move: 'bounce', glow: '#ffd36e' },
@@ -215,7 +219,7 @@ export function Companion({
       }
       if (face === 'taskdone') {
         setTask('');
-        feel('happy', 1800);
+        feel('celebrate', 2600);
       } else if (face.startsWith('task')) setTask(face.slice(4));
       else if (FACES[face]) feel(face, face === 'dance' ? 9000 : 4500);
     };
@@ -309,8 +313,12 @@ export function Companion({
     return () => window.removeEventListener('faro:card', onCard);
   }, []);
   const writtenScreen = screenMarksIn(answer ?? '').join('|');
+  // Only a new answer's marks: an old answer's "[[screen background …]]" applied again each time the
+  // screen opened, undoing the background just chosen in Settings.
+  const openedWithScreen = useRef(writtenScreen);
   useEffect(() => {
-    if (writtenScreen) for (const what of writtenScreen.split('|')) screenDo(what);
+    if (writtenScreen && writtenScreen !== openedWithScreen.current) for (const what of writtenScreen.split('|')) screenDo(what);
+    openedWithScreen.current = '';
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [writtenScreen]);
   const writtenCardKey = writtenCard ? JSON.stringify(writtenCard) : '';

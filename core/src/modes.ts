@@ -127,7 +127,7 @@ export const MODES: Mode[] = [
 ];
 
 /** The faces the Companion's screen can show (kaomoji, drawn by Faro's screen). */
-export const FACES = ['happy', 'love', 'amazed', 'surprised', 'wink', 'excited', 'dance', 'proud', 'hug', 'shrug', 'confused', 'cheer', 'thinking', 'unimpressed', 'sleepy', 'sad', 'angry', 'scared', 'shy', 'silly', 'calm', 'crying', 'yawn', 'stretch', 'sneeze'] as const;
+export const FACES = ['happy', 'love', 'amazed', 'surprised', 'wink', 'excited', 'dance', 'proud', 'hug', 'shrug', 'confused', 'cheer', 'thinking', 'unimpressed', 'sleepy', 'sad', 'angry', 'scared', 'shy', 'silly', 'calm', 'crying', 'yawn', 'stretch', 'sneeze', 'laugh', 'celebrate', 'oops', 'inlove'] as const;
 export type Face = (typeof FACES)[number];
 
 /** What the voice says, read for a feeling: the Companion's face follows it at no cost (no tool call). */
@@ -136,6 +136,9 @@ const FACE_WORDS: Array<[Face, RegExp]> = [
   ['love', /♡|❤|(?<!\p{L})(te quiero|love you|qué bonito|que bonito|precios[oa]|cariño|sweet)(?!\p{L})/iu],
   ['amazed', /(?<!\p{L})(wow|guau|increíble|incredible|amazing|asombroso|impresionante)(?!\p{L})/iu],
   ['surprised', /(¡oh|(?<!\p{L})oh!|(?<!\p{L})vaya(?!\p{L})|(?<!\p{L})whoa(?!\p{L})|(?<!\p{L})really\?|¿en serio)/iu],
+  ['laugh', /(?<!\p{L})(ja ?ja ?ja|jaja+|je ?je ?je|haha+|hehe+|lol|qué risa|que risa|me parto|so funny)(?!\p{L})/iu],
+  ['oops', /(?<!\p{L})(uy|ups|oops|uh-oh|vaya por dios|me equivoqué|my bad|perdón|perdon)(?!\p{L})/iu],
+  ['celebrate', /(?<!\p{L})(¡listo|listo!|hecho!|ya está hecho|done!|all done|terminado|lo conseguí|lo conseguimos)/iu],
   ['happy', /(?<!\p{L})(ja ?ja|je ?je|haha|hehe|genial|great|qué bien|que bien|perfecto|awesome|estupendo)(?!\p{L})/iu],
   ['cheer', /(?<!\p{L})(bravo|muy bien|well done|good job|lo lograste|you did it|felicidades|congrat)/iu],
   ['proud', /(?<!\p{L})(campeón|campeona|champion|lo hice|i did it)(?!\p{L})/iu],
@@ -194,7 +197,7 @@ const SHOW_ALIASES: Record<string, string> = {
   feliz: 'happy', contento: 'happy', contenta: 'happy', alegre: 'happy', alegría: 'happy', alegria: 'happy', felicidad: 'happy', sonriente: 'happy',
   tristeza: 'sad', triste_cara: 'sad', enfado: 'angry', enojo: 'angry', rabia: 'angry', enfadada: 'angry', enojada: 'angry', furioso: 'angry', bravo_enojado: 'angry',
   susto: 'scared', asustada: 'scared', sorpresa: 'surprised', sorprendida: 'surprised', vergüenza: 'shy', verguenza: 'shy', timida: 'shy', tímida: 'shy',
-  llorar: 'crying', llanto: 'crying', enamorado: 'love', enamorada: 'love', aburrido: 'unimpressed', aburrida: 'unimpressed', cansado: 'sleepy', cansada: 'sleepy',
+  llorar: 'crying', llanto: 'crying', enamorado: 'inlove', enamorada: 'inlove', aburrido: 'unimpressed', aburrida: 'unimpressed', cansado: 'sleepy', cansada: 'sleepy',
   confundido: 'confused', confundida: 'confused', calma: 'calm', tranquila: 'calm', guiño: 'wink', guino: 'wink', orgulloso: 'proud', orgullosa: 'proud',
   emocionado: 'excited', emocionada: 'excited', asombrado: 'amazed', asombrada: 'amazed', triste: 'sad', enfadado: 'angry', enojado: 'angry', miedo: 'scared', asustado: 'scared', timido: 'shy', tímido: 'shy',
   tonto: 'silly', tranquilo: 'calm', llorando: 'crying', amor: 'love', sorprendido: 'surprised', sueño: 'sleepy', dormido: 'sleepy', baile: 'dance', bailando: 'dance',
@@ -212,7 +215,7 @@ const SHOW_ALIASES: Record<string, string> = {
   foco: 'bulb', ordenador: 'computer', computadora: 'computer', tele: 'tv', television: 'tv', televisión: 'tv', camara: 'camera', cámara: 'camera', iman: 'magnet',
   imán: 'magnet', extraterrestre: 'alien', marciano: 'alien', ovni: 'ufo', astronauta: 'astronaut', fiesta: 'party', fuegos_artificiales: 'fireworks',
   trofeo: 'trophy', medalla: 'medal', campana: 'bell', balon: 'ball', balón: 'ball', futbol: 'ball', fútbol: 'ball',
-  bostezar: 'yawn', bostezo: 'yawn', bosteza: 'yawn', estirarse: 'stretch', estirar: 'stretch', estírate: 'stretch', estirate: 'stretch', estornudar: 'sneeze', estornudo: 'sneeze', estornuda: 'sneeze', achis: 'sneeze', achís: 'sneeze', reir: 'happy', reír: 'happy', risa: 'happy', guiñar: 'wink', guiña: 'wink', pensar: 'thinking', pensando: 'thinking',
+  bostezar: 'yawn', bostezo: 'yawn', bosteza: 'yawn', estirarse: 'stretch', estirar: 'stretch', estírate: 'stretch', estirate: 'stretch', estornudar: 'sneeze', estornudo: 'sneeze', estornuda: 'sneeze', achis: 'sneeze', achís: 'sneeze', reir: 'laugh', reír: 'laugh', risa: 'laugh', carcajada: 'laugh', riendo: 'laugh', laugh: 'laugh', celebrar: 'celebrate', fiesta_cara: 'celebrate', ups: 'oops', oops: 'oops', guiñar: 'wink', guiña: 'wink', pensar: 'thinking', pensando: 'thinking',
   kitty: 'cat', puppy: 'dog', bunny: 'rabbit', dino: 'dinosaur', plane_: 'plane',
 };
 
