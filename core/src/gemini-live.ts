@@ -221,13 +221,11 @@ export function setupMessage(options: LiveOptions): Record<string, unknown> {
     // Resumable: a reconnect keeps what was said (no summary, no greeting again).
     sessionResumption: options.resume ? { handle: options.resume } : {},
     // The owner's turn ends after a short silence, so the answer starts sooner.
-    // With Faro's turn-taking (core/src/turns.ts) the end of a turn is decided on this server, from
-    // how the phrase ends; the voice's own end is then only a long safety net, so a pause to think
-    // is not taken as the end.
+    // Google's own end of turn decides when to answer: tried leaving it to Faro's detector
+    // (core/src/turns.ts) with Google's end set long, but Google then waited out its long end anyway
+    // (answers 2 to 9 s late), so the detector only measures and handles talking over the agent.
     realtimeInputConfig: {
-      automaticActivityDetection: options.turnTaking
-        ? { endOfSpeechSensitivity: 'END_SENSITIVITY_LOW', silenceDurationMs: options.silenceMs ?? 2000, prefixPaddingMs: 120 }
-        : { endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH', silenceDurationMs: options.silenceMs ?? 650, prefixPaddingMs: 120 },
+      automaticActivityDetection: { endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH', silenceDurationMs: options.silenceMs ?? 650, prefixPaddingMs: 120 },
     },
   };
 }

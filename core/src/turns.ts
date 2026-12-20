@@ -1,11 +1,11 @@
 /**
  * Turn-taking in voice calls (ideas from LiveKit Agents and Pipecat, on Faro's own pieces).
  *
- * The realtime voice (Gemini Live) still hears everything and still notices when the owner starts
- * talking, but it no longer decides alone when they have finished: a small model on this server
- * listens to how the phrase ends (core/turn/turn_detect.py, Smart Turn v3 + Silero VAD) and closes
- * the turn as soon as the phrase is finished, or waits while the owner only pauses to think. The
- * voice's own end-of-turn is set long and stays as a safety net.
+ * The realtime voice (Gemini Live) hears everything and decides when the owner has finished. A small
+ * model on this server (core/turn/turn_detect.py, Smart Turn v3 + Silero VAD) listens too: it measures
+ * each turn (how the phrase ended, how fast the voice answered), nudges the voice after a long
+ * silence with no answer, and tells a real interruption from a noise (below). Letting it close
+ * turns made Google wait out its own end anyway, so it does not.
  *
  * And while the agent speaks, a sound that stops it on the phone (a cough, a door, a short "ajá")
  * no longer throws its answer away: what the voice hears waits a moment until it is clear whether
@@ -154,8 +154,6 @@ const HOLD_MS = 900;
 const MUTE_OLD_MS = 1500;
 /** A little of what was already heard is played again, so the agent picks up its sentence naturally. */
 const BACKUP_MS = 400;
-/** After closing a turn, how long the voice may take to start answering before sound flows again. */
-const QUIET_AFTER_END_MS = 4000;
 
 export interface CallTurnsIO {
   /** Sound to the realtime voice. */
@@ -194,12 +192,6 @@ export class CallTurns {
   private endedBy = '';
   private voiceAt = 0;
   private readonly silent = new Map<number, string>();
-  /**
-   * After the turn was closed here: the voice is sent nothing until it answers (or the owner speaks
-   * again), because more sound, even silence, makes Google keep listening and wait out its own end.
-   */
-  private quietSince = 0;
-  private recent: Array<{ pcm: string; ms: number }> = [];
   /** For the call's log: how turns ended and how fast the voice answered. */
   readonly stats = { turns: 0, byModel: 0, bySilence: 0, resumed: 0, interrupted: 0, latencies: [] as number[] };
 
@@ -229,16 +221,6 @@ export class CallTurns {
   /** Sound from the phone. */
   fromPhone(pcm: string): void {
     this.stream?.feed(pcm, 24_000);
-    if (this.quietSince) {
-      if (this.now() - this.quietSince < QUIET_AFTER_END_MS) {
-        this.recent.push({ pcm, ms: Math.floor((pcm.length * 3) / 4 / BYTES_PER_MS) });
-        let kept = this.recent.reduce((n, p) => n + p.ms, 0);
-        while (kept > 1500 && this.recent.length > 1) kept -= this.recent.shift()!.ms;
-        return;
-      }
-      this.quietSince = 0;
-      this.recent = [];
-    }
     if (this.hold) {
       // Held: the voice hears silence meanwhile (it keeps its timing; nothing reaches it twice).
       this.hold.phone.push(pcm);
@@ -256,8 +238,6 @@ export class CallTurns {
       this.answer = [];
       this.newAnswer = false;
     }
-    this.quietSince = 0;
-    this.recent = [];
     const ms = Math.floor((pcm.length * 3) / 4 / BYTES_PER_MS);
     this.answer.push({ pcm, ms });
     // Some minutes at most are kept (a very long story is cut at its start).
@@ -317,18 +297,7 @@ export class CallTurns {
 
   private started(back: number): void {
     this.turnAt = this.now();
-    if (this.quietSince) {
-      // The owner goes on talking: the voice hears it, from the start of the new words.
-      this.quietSince = 0;
-      const out: string[] = [];
-      let need = back;
-      for (let i = this.recent.length - 1; i >= 0 && need > 0; i--) {
-        out.unshift(this.recent[i]!.pcm);
-        need -= this.recent[i]!.ms;
-      }
-      this.recent = [];
-      for (const pcm of out) this.io.toVoice(pcm);
-    }
+    void back;
     this.stats.turns += 1;
     if (!this.hold) return;
     // Someone is really talking over the agent: what was held goes to the voice (which stops its
@@ -370,9 +339,8 @@ export class CallTurns {
     else this.stats.bySilence += 1;
     // The voice is already answering: nothing to tell it.
     if (this.voiceAt >= this.turnAt && this.turnAt) return;
-    this.io.endOfSpeech();
-    this.quietSince = now;
-    this.recent = [];
+    // Only a long silence with no answer nudges the voice (it decides the end itself otherwise).
+    if (event.why !== 'model') this.io.endOfSpeech();
   }
 
   /** The last `ms` of the answer being played. */

@@ -25,7 +25,7 @@ void test('a finished phrase closes the turn at once; when the voice answers fir
   detector().start(400);
   tick(1500);
   detector().end({ why: 'model', p: 0.9, silence: 220 });
-  assert.equal(out.ends, 1);
+  assert.equal(out.ends, 0, 'the voice decides the end itself');
   tick(500);
   turns.fromVoice(pcm(100));
   assert.ok(out.log.some((l) => l.includes('answered 500 ms later')));
@@ -36,6 +36,13 @@ void test('a finished phrase closes the turn at once; when the voice answers fir
   tick(800);
   turns.fromVoice(pcm(100));
   detector().end({ why: 'silence', silence: 2000 });
+  assert.equal(out.ends, 0, 'it already answered');
+  // A long silence with no answer: the voice is nudged.
+  turns.voiceTurnDone();
+  tick(3000);
+  detector().start(300);
+  tick(1000);
+  detector().end({ why: 'silence', silence: 1600 });
   assert.equal(out.ends, 1);
 });
 
@@ -91,23 +98,4 @@ void test('the animated screen draws the things a story names, not loose words',
   const { thingsSaid } = await import('../src/modes.ts');
   assert.deepEqual(thingsSaid('Había una vez un gato y un perrito, y todo el mundo llegó a tiempo.'), ['cat', 'dog']);
   assert.deepEqual(thingsSaid('Two dolphins met a fox. I am happy!'), ['dolphin', 'fox']);
-});
-
-void test('after the turn is closed, the voice gets no sound until it answers; new words reach it from their start', () => {
-  const { turns, out, detector, tick } = setup();
-  detector().start(300);
-  tick(2000);
-  detector().end({ why: 'model', p: 0.9, silence: 220 });
-  const sent = out.voice.length;
-  turns.fromPhone(pcm(100, 3));
-  turns.fromPhone(pcm(100, 4));
-  assert.equal(out.voice.length, sent, 'nothing while it is about to answer');
-  detector().start(100); // the owner adds something
-  assert.equal(Buffer.from(out.voice.at(-1)!, 'base64')[0], 4);
-  turns.fromPhone(pcm(100, 5));
-  assert.equal(Buffer.from(out.voice.at(-1)!, 'base64')[0], 5);
-  detector().end({ why: 'model', p: 0.9, silence: 220 });
-  turns.fromVoice(pcm(100));
-  turns.fromPhone(pcm(100, 6));
-  assert.equal(Buffer.from(out.voice.at(-1)!, 'base64')[0], 6, 'flows again once it answers');
 });
