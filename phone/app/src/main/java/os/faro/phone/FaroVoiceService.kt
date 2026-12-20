@@ -20,6 +20,7 @@ class FaroVoiceService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        running = true
         if (intent?.action == ACTION_END) {
             endCall()
             stopSelf()
@@ -74,6 +75,7 @@ class FaroVoiceService : Service() {
     }
 
     override fun onDestroy() {
+        running = false
         endCall()
         super.onDestroy()
     }
@@ -83,9 +85,16 @@ class FaroVoiceService : Service() {
         private const val NOTIF_ID = 2
         const val ACTION_END = "os.faro.phone.END_CONVERSATION"
 
+        /** This service is up (a call may be on it). */
+        @Volatile var running = false
+            private set
+
         /** Ends the call, whichever line it is on. */
         fun end(context: Context) {
             FaroAccessibilityService.instance?.endConversation()
+            // Hanging up always shows the call as ended, even if nothing was there to end it.
+            Prefs.setCallState(context, "off")
+            Prefs.setTalking(context, false)
             stop(context)
         }
 

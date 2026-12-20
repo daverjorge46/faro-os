@@ -90,6 +90,11 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
         super.onServiceConnected()
         prefs = Prefs.of(this)
         instance = this
+        // Starting up, no call is on yet: one left marked from before (stopped or restarted mid-call) is over.
+        if (!FaroVoiceService.running && Prefs.callState(this) != "off") {
+            Prefs.setCallState(this, "off")
+            Prefs.setTalking(this, false)
+        }
         NortonWidgets.refresh(this)
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         val filter = IntentFilter(ACTION_PAUSE)
@@ -723,6 +728,9 @@ class FaroAccessibilityService : AccessibilityService(), CallHost {
             FaroVoiceService.stop(this)
         }
     }
+
+    /** A call is on in this service right now. */
+    fun conversationActive(): Boolean = ::conversation.isInitialized && conversation.active
 
     override fun conversationChanged(on: Boolean) {
         Prefs.setTalking(this, on)

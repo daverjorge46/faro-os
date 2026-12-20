@@ -645,7 +645,18 @@ class FaroWebActivity : Activity() {
 
         /** off, listening, thinking, working or speaking. */
         @JavascriptInterface
-        fun callState(): String = Prefs.callState(this@FaroWebActivity)
+        fun callState(): String {
+            val state = Prefs.callState(this@FaroWebActivity)
+            // A call left marked as on (the app stopped or the phone restarted mid-call) while no call
+            // is running anywhere: it is over, so the screen does not stay stuck in a call.
+            val live = FaroVoiceService.running || FaroAccessibilityService.instance?.conversationActive() == true
+            if (state != "off" && !live) {
+                Prefs.setCallState(this@FaroWebActivity, "off")
+                Prefs.setTalking(this@FaroWebActivity, false)
+                return "off"
+            }
+            return state
+        }
 
         /** The car view: opens a driver's app (maps, waze, music, phone). False if there is none. */
         @JavascriptInterface
