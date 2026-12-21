@@ -2070,6 +2070,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             setCompanion(false);
           }}
           onModes={() => setModesOpen(true)}
+          request={engineRequest}
           modeIcon={mode?.icon}
           modeKey={mode ? modeSession(mode.id) : undefined}
           lines={chat.messages.slice(-40).map((m) => ({ id: m.id, role: m.role, text: withoutVoiceTags(m.text) }))}

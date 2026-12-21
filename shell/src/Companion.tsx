@@ -11,6 +11,8 @@ import { Icon } from './Icons.tsx';
 import { MusicLayer, WeatherScene, parseWeather, weatherFromSky } from './companion-scenes.tsx';
 import { LiveFace } from './companion-face.tsx';
 import { direct } from './companion-director.ts';
+import { AgentMenu, PlayMenu } from './companion-menus.tsx';
+import { usePower } from './Power.tsx';
 import { fingerprint, firstTime } from './companion-once.ts';
 import { FACES, type Look as Face } from './companion-poses.ts';
 import { CompanionChat, type CompanionLine } from './companion-chat.tsx';
@@ -34,23 +36,6 @@ interface PhoneApp {
 }
 
 /** The faces the Companion makes: how the whole face moves, and its glow. The face itself is drawn live (companion-face.tsx). */
-
-interface Button {
-  icon: string;
-  label: string;
-  say: string;
-}
-
-const buttons = (): Button[] => [
-  { icon: '📖', label: t.compStory, say: t.compStorySay },
-  { icon: '🎵', label: t.compSing, say: t.compSingSay },
-  { icon: '🎲', label: t.compPlay, say: t.compPlaySay },
-  { icon: '🔤', label: t.compLearn, say: t.compLearnSay },
-  { icon: '📅', label: t.compToday, say: t.compTodaySay },
-  { icon: '🎧', label: t.compMusic, say: t.compMusicSay },
-  { icon: '🎨', label: t.compShapes, say: t.compShapesSay },
-  { icon: '🐾', label: t.compAnimals, say: t.compAnimalsSay },
-];
 
 /** The part of the day, for the background's colours (the phone also gives the weather). */
 type Part = 'dawn' | 'day' | 'dusk' | 'night';
@@ -86,6 +71,7 @@ export function Companion({
   onModes,
   modeIcon,
   modeKey,
+  request,
   lines = [],
   live = '',
   incoming = null,
@@ -116,6 +102,8 @@ export function Companion({
   modeIcon?: string;
   /** The conversation of the mode chosen (its own role), if one is: calls from here go to it. */
   modeKey?: string;
+  /** Asks the engine (the agent's automations, in its menu). */
+  request?: <T>(method: string, params?: unknown, timeoutMs?: number) => Promise<T>;
 }) {
   const app = (window as unknown as { FaroPhone?: PhoneApp }).FaroPhone;
   // The chat's own conversation (main, or the mode chosen): what is said and done here shows in its chat.
@@ -489,6 +477,9 @@ export function Companion({
 
   // The games, music and the rest: only from the options button (no swipes, so nothing opens by accident).
   const [more, setMore] = useState(false);
+  // The agent's menu: its work, automations, shortcuts and its on/off switch.
+  const [hub, setHub] = useState(false);
+  const [power, setPower] = usePower();
   // The chat inside the animated screen: the face moves up, the conversation slides in below.
   const [chatting, setChatting] = useState(false);
 
@@ -766,6 +757,7 @@ export function Companion({
     setAsleep(false);
     setLastActive(Date.now());
     setMore(false);
+    setHub(false);
     feel('happy', 4000, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incoming?.id]);
@@ -774,7 +766,7 @@ export function Companion({
     document.documentElement.style.setProperty('--comp-glow', glow);
   }, [glow]);
   return (
-    <div className={`companion${more ? ' more' : ''}${staged ? ' staged' : ''}${chatting ? ' chatting' : ''}${player ? ' with-player' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
+    <div className={`companion${more || hub ? ' more' : ''}${staged ? ' staged' : ''}${chatting ? ' chatting' : ''}${player ? ' with-player' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
       {backdrop && (backdrop.scene || backdrop.glyphs?.length) && <BackdropScene backdrop={backdrop} light={drawLight} />}
       {dancing && <MusicLayer />}
       {staged && (
@@ -845,11 +837,11 @@ export function Companion({
         <span className="companion-rail-item">
           {leaving && <span className="companion-rail-hint">{t.simpleExitSure}</span>}
           <button type="button" className={`companion-round${leaving ? ' sure' : ''}`} onClick={() => { touch(); if (leaving) onExit(); else setLeaving(true); }} aria-label={leaving ? t.simpleExitSure : t.compExit} title={t.compExit}>
-            <Icon name="home" size={24} />
+            <Icon name="home" size={24} soft />
           </button>
         </span>
-        {!childHere && <button type="button" className={`companion-round${chatting ? ' on' : ''}`} onClick={() => { touch(); setMore(false); setChatting(!chatting); }} aria-label={t.compChat} title={t.compChat} aria-expanded={chatting}>
-          <Icon name="messages" size={24} />
+        {!childHere && <button type="button" className={`companion-round${chatting ? ' on' : ''}`} onClick={() => { touch(); setMore(false); setHub(false); setChatting(!chatting); }} aria-label={t.compChat} title={t.compChat} aria-expanded={chatting}>
+          <Icon name="messages" size={24} soft />
         </button>}
         {app?.watchFaces && (
           <button type="button" className={`companion-round${lookAtMe ? ' on' : ''}`} onClick={() => { touch(); toggleLook(); }} aria-pressed={lookAtMe} aria-label={lookAtMe ? t.compCamera : t.compCameraOff} title={lookAtMe ? t.compCamera : t.compCameraOff}>
@@ -858,17 +850,23 @@ export function Companion({
         )}
         {onModes && (
           <button type="button" className={`companion-round${modeIcon ? ' on' : ''}`} onClick={() => { touch(); setMore(false); onModes(); }} aria-label={t.modesTitle} title={t.modesTitle}>
-            {modeIcon ? <span className="companion-mode-icon" aria-hidden="true">{modeIcon}</span> : <Icon name="sparkles" size={24} />}
+            {modeIcon ? <span className="companion-mode-icon" aria-hidden="true">{modeIcon}</span> : <Icon name="sparkles" size={24} soft />}
           </button>
         )}
         {/* Something on the screen (a card, a video, a story's pictures): one tap takes it all away. */}
         {staged && (
           <button type="button" className="companion-round" onClick={() => { touch(); setMore(false); screenDo('clear'); }} aria-label={t.compClear} title={t.compClear}>
-            <Icon name="sweep" size={24} />
+            <Icon name="sweep" size={24} soft />
           </button>
         )}
-        <button type="button" className={`companion-round${more ? ' on' : ''}`} onClick={() => { touch(); setMore(!more); }} aria-expanded={more} aria-label={more ? t.close : t.compMore} title={t.compMore}>
-          <Icon name={more ? 'close' : 'sliders'} size={24} />
+        {/* The agent's own things (its work, automations, shortcuts, its switch): not with a child in front. */}
+        {!childHere && (
+          <button type="button" className={`companion-round${hub ? ' on' : ''}`} onClick={() => { touch(); setMore(false); setHub(!hub); }} aria-expanded={hub} aria-label={hub ? t.close : fill(t.compAgentButton, { agent })} title={fill(t.compAgentButton, { agent })}>
+            <Icon name={hub ? 'close' : 'apps'} size={24} soft />
+          </button>
+        )}
+        <button type="button" className={`companion-round${more ? ' on' : ''}`} onClick={() => { touch(); setHub(false); setMore(!more); }} aria-expanded={more} aria-label={more ? t.close : t.compPlayButton} title={t.compPlayButton}>
+          <Icon name={more ? 'close' : 'playful'} size={24} soft />
         </button>
         {call !== 'off' && (
           <button type="button" className={`companion-round${muted ? ' muted' : ''}`} onClick={() => { touch(); onMute(); }} aria-pressed={muted} aria-label={muted ? t.compUnmute : t.compMute} title={muted ? t.compUnmute : t.compMute}>
@@ -920,27 +918,27 @@ export function Companion({
         />
       )}
       {more && !incoming && (
-        <div className="companion-sheet">
-          {buttons().map((b) => (
-            <button
-              key={b.label}
-              type="button"
-              className="companion-button"
-              onClick={() => {
-                touch();
-                setMore(false);
-                talk(b.say);
-              }}
-            >
-              <span className="companion-button-icon" aria-hidden="true">{b.icon}</span>
-              {b.label}
-            </button>
-          ))}
-          <a className="companion-button" href="/faro/?section=manual" onClick={() => touch()}>
-            <span className="companion-button-icon" aria-hidden="true">📘</span>
-            {t.manualShort}
-          </a>
-        </div>
+        <PlayMenu
+          onPick={(say) => {
+            touch();
+            setMore(false);
+            talk(say);
+          }}
+        />
+      )}
+      {hub && !incoming && !childHere && (
+        <AgentMenu
+          agent={agent}
+          work={work}
+          request={request}
+          power={power}
+          onPower={setPower}
+          onPick={(say) => {
+            touch();
+            setHub(false);
+            talk(say);
+          }}
+        />
       )}
 
     </div>

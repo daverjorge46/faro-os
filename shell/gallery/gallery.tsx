@@ -11,6 +11,7 @@ import { FACES as ASKABLE_FACES } from '../../core/src/modes.ts';
 import { LiveFace } from '../src/companion-face.tsx';
 import { FACES } from '../src/companion-poses.ts';
 import { CardView, ShowStage, type Card } from '../src/companion-stage.tsx';
+import { Companion } from '../src/Companion.tsx';
 
 const STATES = ['rest', 'sleeping', 'working', 'dance', 'muted', 'talking', 'listening', 'thinking'];
 const faces = [...STATES, ...ASKABLE_FACES.filter((f) => !STATES.includes(f))];
@@ -71,4 +72,26 @@ function Gallery() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Gallery />);
+/** #phone: the whole animated screen as on a phone (open its menus from the buttons). */
+function Phone() {
+  // As in Faro Phone: its on/off switch.
+  (window as unknown as { FaroPhone?: unknown }).FaroPhone ??= { powerState: () => 'on', setPower: () => undefined };
+  const jobs = { jobs: [{ id: 'a', name: 'Resumen de correo', state: { nextRunAtMs: Date.now() + 3_600_000 } }, { id: 'b', name: 'Informe de YouTube', state: { nextRunAtMs: Date.now() + 86_400_000 } }] };
+  return (
+    <Companion
+      agent="Norton"
+      call="off"
+      muted={false}
+      answer=""
+      onCall={() => undefined}
+      onMute={() => undefined}
+      onSay={() => undefined}
+      onExit={() => undefined}
+      onChat={() => undefined}
+      onModes={() => undefined}
+      request={(<T,>() => Promise.resolve(jobs as T)) as never}
+    />
+  );
+}
+
+createRoot(document.getElementById('root')!).render(location.hash === '#phone' ? <Phone /> : <Gallery />);

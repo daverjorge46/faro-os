@@ -3,6 +3,20 @@
  * shapes that read at a glance (the menus, the animated screen's buttons, the documents).
  */
 const PATHS: Record<string, string> = {
+  // The animated screen's menus (drawn soft: see .icon-soft).
+  dice: 'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M8.5 8.5h.01 M15.5 8.5h.01 M12 12h.01 M8.5 15.5h.01 M15.5 15.5h.01',
+  headphones: 'M4 15v-3a8 8 0 0 1 16 0v3 M4 15a2 2 0 0 1 2-2h1v7H6a2 2 0 0 1-2-2Z M20 15a2 2 0 0 0-2-2h-1v7h1a2 2 0 0 0 2-2Z',
+  palette: 'M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.5-1.9-.4-1.2.4-2.1 1.6-2.1H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10Z M7.5 11h.01 M10 7h.01 M15 7h.01 M17.5 11h.01',
+  paw: 'M12 13c-3 0-5 2.6-5 4.8 0 1.4 1.1 2.2 2.4 2.2 1.1 0 1.6-.6 2.6-.6s1.5.6 2.6.6c1.3 0 2.4-.8 2.4-2.2C17 15.6 15 13 12 13Z M3.9 10a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0Z M7.3 6.5a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0-3.4 0Z M13.3 6.5a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0-3.4 0Z M16.9 10a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0Z',
+  question: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6 M12 17h.01',
+  mail: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M3 7l9 6 9-6',
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4Z M10 20a2 2 0 0 0 4 0',
+  checklist: 'M10 6h10 M10 12h10 M10 18h10 M3.5 6l1.5 1.5L7.5 5 M3.5 12l1.5 1.5L7.5 11 M3.5 18l1.5 1.5L7.5 17',
+  bolt: 'M13 2L4 14h7l-1 8 9-12h-7Z',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 7v5l3 2',
+  pencil: 'M4 20l1-4L16 5l3 3L8 19Z M14 7l3 3',
+  playful: 'M3.5 7a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0Z M17 3l4 7h-8Z M13.5 14h7v7h-7Z M7 14l3.5 6.5h-7Z',
+  apps: 'M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z M15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z M5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z M15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z',
   sun: 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8Z M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4',
   moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z',
   eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6Z',
@@ -52,10 +66,20 @@ const PATHS: Record<string, string> = {
 
 export type IconName = keyof typeof PATHS;
 
-export function Icon({ name, size = 28, className }: { name: IconName | string; size?: number; className?: string }) {
+export function Icon({ name, size = 28, className, soft = false }: { name: IconName | string; size?: number; className?: string; soft?: boolean }) {
+  const d = PATHS[name] ?? PATHS.file;
+  // Soft: the same line, with a faint fill inside its shapes and a glow around it (the animated
+  // screen's look); plain elsewhere.
+  if (soft)
+    return (
+      <svg className={`icon-soft${className ? ` ${className}` : ''}`} viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={d} fill="currentColor" fillOpacity="0.16" stroke="none" />
+        <path d={d} />
+      </svg>
+    );
   return (
     <svg className={className} viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={PATHS[name] ?? PATHS.file} />
+      <path d={d} />
     </svg>
   );
 }
