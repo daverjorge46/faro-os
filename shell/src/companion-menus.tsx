@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type React from 'react';
 import { Icon } from './Icons.tsx';
 import { fill, t } from './i18n.ts';
 
@@ -43,6 +44,14 @@ export function agentItems(): MenuItem[] {
   ];
 }
 
+function CloseButton({ onClose }: { onClose: () => void }) {
+  return (
+    <button type="button" className="comp-close" onClick={onClose} aria-label={t.close}>
+      <Icon name="close" size={18} soft />
+    </button>
+  );
+}
+
 function Tile({ item, onPick }: { item: MenuItem; onPick: (say: string) => void }) {
   return (
     <button type="button" className="comp-tile" style={{ '--tile': item.color } as React.CSSProperties} onClick={() => onPick(item.say)}>
@@ -55,10 +64,14 @@ function Tile({ item, onPick }: { item: MenuItem; onPick: (say: string) => void 
 }
 
 /** Stories, songs, games and learning. */
-export function PlayMenu({ onPick }: { onPick: (say: string) => void }) {
+export function PlayMenu({ onPick, onClose }: { onPick: (say: string) => void; onClose: () => void }) {
   return (
-    <div className="companion-sheet comp-menu" role="menu" aria-label={t.compPlayMenu}>
-      <p className="comp-menu-title">{t.compPlayMenu}</p>
+    <div className="companion-sheet comp-menu" role="menu" aria-label={t.compPlayMenu} {...slideDownToClose(onClose)}>
+      <span className="comp-grabber" aria-hidden="true" />
+      <div className="comp-hub-head">
+        <p className="comp-menu-title">{t.compPlayMenu}</p>
+        <CloseButton onClose={onClose} />
+      </div>
       <div className="comp-tiles">
         {playItems().map((item) => (
           <Tile key={item.say} item={item} onPick={onPick} />
@@ -91,6 +104,7 @@ export function AgentMenu({
   power,
   onPower,
   onPick,
+  onClose,
 }: {
   agent: string;
   work: WorkItem[];
@@ -99,6 +113,7 @@ export function AgentMenu({
   power: 'on' | 'off' | null;
   onPower: (on: boolean) => void;
   onPick: (say: string) => void;
+  onClose: () => void;
 }) {
   const [jobs, setJobs] = useState<Job[] | null>(null);
   useEffect(() => {
@@ -115,7 +130,8 @@ export function AgentMenu({
   };
   const upcoming = (jobs ?? []).filter((j) => j.state?.nextRunAtMs).sort((a, b) => (a.state!.nextRunAtMs ?? 0) - (b.state!.nextRunAtMs ?? 0)).slice(0, 3);
   return (
-    <div className="companion-sheet comp-menu comp-hub" role="menu" aria-label={agent}>
+    <div className="companion-sheet comp-menu comp-hub" role="menu" aria-label={agent} {...slideDownToClose(onClose)}>
+      <span className="comp-grabber" aria-hidden="true" />
       <div className="comp-hub-head">
         <p className="comp-menu-title">{agent}</p>
         {power && (
@@ -131,6 +147,7 @@ export function AgentMenu({
             {fill(power === 'off' ? t.powerTurnOn : t.powerTurnOff, { agent })}
           </button>
         )}
+        <CloseButton onClose={onClose} />
       </div>
       <section className="comp-hub-now">
         <h3>
@@ -171,4 +188,47 @@ export function AgentMenu({
       </div>
     </div>
   );
+}
+
+/** Each way of talking as a soft icon and a colour (the modes' own emoji stay for the written chat). */
+export const MODE_LOOKS: Record<string, { icon: string; color: string }> = {
+  assistant: { icon: 'robot', color: '#7fd3ff' },
+  serious: { icon: 'briefcase', color: '#9fb4ff' },
+  spicy: { icon: 'flame', color: '#ff7b5c' },
+  unhinged: { icon: 'smile', color: '#ffd36e' },
+  therapist: { icon: 'heart', color: '#ff8fc8' },
+  conspiracy: { icon: 'ufo', color: '#7fe0a8' },
+  motivation: { icon: 'rocket', color: '#ffb347' },
+  storyteller: { icon: 'book', color: '#ffb86b' },
+  tutor: { icon: 'globe', color: '#6fd6ff' },
+  debate: { icon: 'scale', color: '#c99bff' },
+  meditation: { icon: 'lotus', color: '#8fe3d0' },
+  'kids-story': { icon: 'teddy', color: '#ffc68a' },
+  'kids-trivia': { icon: 'trophy', color: '#ffe066' },
+};
+
+/**
+ * Closing a sheet by sliding it down (as well as its ✕): touch handlers for the sheet. A slide of a
+ * little more than a finger's width downwards, starting while the sheet is scrolled to its top.
+ */
+export function slideDownToClose(onClose: () => void) {
+  let from: number | null = null;
+  return {
+    onTouchStart: (e: React.TouchEvent<HTMLElement>) => {
+      from = e.currentTarget.scrollTop <= 0 ? (e.touches[0]?.clientY ?? null) : null;
+    },
+    onTouchMove: (e: React.TouchEvent<HTMLElement>) => {
+      if (from === null) return;
+      const dy = (e.touches[0]?.clientY ?? from) - from;
+      e.currentTarget.style.transform = dy > 0 ? `translateY(${dy * 0.6}px)` : '';
+      e.currentTarget.style.opacity = dy > 0 ? String(Math.max(0.4, 1 - dy / 400)) : '';
+    },
+    onTouchEnd: (e: React.TouchEvent<HTMLElement>) => {
+      const dy = from === null ? 0 : (e.changedTouches[0]?.clientY ?? from) - from;
+      from = null;
+      e.currentTarget.style.transform = '';
+      e.currentTarget.style.opacity = '';
+      if (dy > 70) onClose();
+    },
+  };
 }

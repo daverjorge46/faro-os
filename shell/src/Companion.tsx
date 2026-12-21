@@ -11,7 +11,7 @@ import { Icon } from './Icons.tsx';
 import { MusicLayer, WeatherScene, parseWeather, weatherFromSky } from './companion-scenes.tsx';
 import { LiveFace } from './companion-face.tsx';
 import { direct } from './companion-director.ts';
-import { AgentMenu, PlayMenu } from './companion-menus.tsx';
+import { AgentMenu, MODE_LOOKS, PlayMenu } from './companion-menus.tsx';
 import { usePower } from './Power.tsx';
 import { fingerprint, firstTime } from './companion-once.ts';
 import { FACES, type Look as Face } from './companion-poses.ts';
@@ -477,6 +477,20 @@ export function Companion({
 
   // The games, music and the rest: only from the options button (no swipes, so nothing opens by accident).
   const [more, setMore] = useState(false);
+  // The way of talking in use, as its soft icon (the modes' menu draws them the same).
+  const modeLook = modeIcon && modeKey ? MODE_LOOKS[modeKey.replace(/^.*faro-mode-/, '')] : undefined;
+  // The row (or rows) of buttons: the menus open just above it, never over it.
+  const rail = useRef<HTMLElement>(null);
+  const [railH, setRailH] = useState(68);
+  useLayoutEffect(() => {
+    const el = rail.current;
+    if (!el) return;
+    const measure = () => setRailH(el.offsetHeight);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   // The agent's menu: its work, automations, shortcuts and its on/off switch.
   const [hub, setHub] = useState(false);
   const [power, setPower] = usePower();
@@ -766,7 +780,7 @@ export function Companion({
     document.documentElement.style.setProperty('--comp-glow', glow);
   }, [glow]);
   return (
-    <div className={`companion${more || hub ? ' more' : ''}${staged ? ' staged' : ''}${chatting ? ' chatting' : ''}${player ? ' with-player' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
+    <div className={`companion${more || hub ? ' more' : ''}${staged ? ' staged' : ''}${chatting ? ' chatting' : ''}${player ? ' with-player' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB, '--rail-h': `${railH}px` } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
       {backdrop && (backdrop.scene || backdrop.glyphs?.length) && <BackdropScene backdrop={backdrop} light={drawLight} />}
       {dancing && <MusicLayer />}
       {staged && (
@@ -833,7 +847,7 @@ export function Companion({
           </div>
         </div>
       )}
-      <nav className="companion-rail" aria-label={t.compTitle}>
+      <nav className="companion-rail" ref={rail} aria-label={t.compTitle}>
         <span className="companion-rail-item">
           {leaving && <span className="companion-rail-hint">{t.simpleExitSure}</span>}
           <button type="button" className={`companion-round${leaving ? ' sure' : ''}`} onClick={() => { touch(); if (leaving) onExit(); else setLeaving(true); }} aria-label={leaving ? t.simpleExitSure : t.compExit} title={t.compExit}>
@@ -850,7 +864,7 @@ export function Companion({
         )}
         {onModes && (
           <button type="button" className={`companion-round${modeIcon ? ' on' : ''}`} onClick={() => { touch(); setMore(false); onModes(); }} aria-label={t.modesTitle} title={t.modesTitle}>
-            {modeIcon ? <span className="companion-mode-icon" aria-hidden="true">{modeIcon}</span> : <Icon name="sparkles" size={24} soft />}
+            {modeLook ? <span style={{ color: modeLook.color, display: 'grid' }}><Icon name={modeLook.icon} size={24} soft /></span> : modeIcon ? <span className="companion-mode-icon" aria-hidden="true">{modeIcon}</span> : <Icon name="sparkles" size={24} soft />}
           </button>
         )}
         {/* Something on the screen (a card, a video, a story's pictures): one tap takes it all away. */}
@@ -919,6 +933,7 @@ export function Companion({
       )}
       {more && !incoming && (
         <PlayMenu
+          onClose={() => setMore(false)}
           onPick={(say) => {
             touch();
             setMore(false);
@@ -933,6 +948,7 @@ export function Companion({
           request={request}
           power={power}
           onPower={setPower}
+          onClose={() => setHub(false)}
           onPick={(say) => {
             touch();
             setHub(false);

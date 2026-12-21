@@ -12,6 +12,7 @@ import { LiveFace } from '../src/companion-face.tsx';
 import { FACES } from '../src/companion-poses.ts';
 import { CardView, ShowStage, type Card } from '../src/companion-stage.tsx';
 import { Companion } from '../src/Companion.tsx';
+import { ModePicker } from '../src/ModePicker.tsx';
 
 const STATES = ['rest', 'sleeping', 'working', 'dance', 'muted', 'talking', 'listening', 'thinking'];
 const faces = [...STATES, ...ASKABLE_FACES.filter((f) => !STATES.includes(f))];
@@ -78,6 +79,7 @@ function Phone() {
   (window as unknown as { FaroPhone?: unknown }).FaroPhone ??= { powerState: () => 'on', setPower: () => undefined };
   const jobs = { jobs: [{ id: 'a', name: 'Resumen de correo', state: { nextRunAtMs: Date.now() + 3_600_000 } }, { id: 'b', name: 'Informe de YouTube', state: { nextRunAtMs: Date.now() + 86_400_000 } }] };
   return (
+    <>
     <Companion
       agent="Norton"
       call="off"
@@ -91,6 +93,8 @@ function Phone() {
       onModes={() => undefined}
       request={(<T,>() => Promise.resolve(jobs as T)) as never}
     />
+    {location.search.includes('modes') && <ModePicker current="therapist" onPick={() => undefined} onClose={() => undefined} glass />}
+    </>
   );
 }
 

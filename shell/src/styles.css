@@ -8336,8 +8336,9 @@ a.companion-button {
     margin: 0 auto;
     row-gap: 10px;
   }
-  .companion:has(.companion-rail > :nth-child(8)) .companion-sheet {
-    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 150px);
+  /* Just above the buttons, however many rows they take. */
+  .companion-sheet {
+    bottom: calc(max(16px, calc(env(safe-area-inset-bottom) + 10px)) + var(--rail-h, 68px) + 12px);
   }
 }
 .comp-menu {
@@ -8466,3 +8467,47 @@ a.companion-button {
   50% { opacity: 0.35; }
 }
 @media (orientation: landscape) { .comp-menu { width: 440px; } }
+
+.comp-grabber {
+  display: block;
+  width: 44px;
+  height: 5px;
+  margin: -2px auto 8px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.25);
+}
+.comp-menu { transition: transform 0.18s ease, opacity 0.18s ease; touch-action: pan-y; }
+.comp-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e8ecf5;
+}
+.comp-hub-head .comp-power { margin-left: auto; }
+/* The ways of talking, on the animated screen: icons and a name, nothing more. */
+.mode-sheet.glass .mode-panel { padding-bottom: 14px; }
+.mode-sheet.glass .mode-intro { display: none; }
+.mode-grid.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.mode-grid.tiles .comp-tile { min-height: 82px; }
+.mode-grid.tiles .comp-tile.on {
+  border-color: color-mix(in srgb, var(--tile) 80%, transparent);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--tile) 40%, transparent);
+}
+.mode-grid.tiles .comp-tile-label { font-size: 12px; }
+.comp-tile-kids {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-size: 10px;
+  opacity: 0.8;
+}
+.comp-tile { position: relative; }
