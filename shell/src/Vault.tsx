@@ -323,8 +323,8 @@ export function VaultSection({ hub, agentName, onChange, onError }: { hub: HubSt
           {custom.map((entry) => (
             <li key={entry.name} className="vault-card vault-row">
               <div>
-                <strong>{entry.name}</strong>
-                <p className="muted small">{fill(v().stored, { hint: entry.hint })}</p>
+                <strong>{entry.name === 'google-connect' ? t.vaultGoogleConnect : entry.name}</strong>
+                <p className="muted small">{entry.name === 'google-connect' ? `${t.vaultGoogleConnectHint} · ` : ''}{fill(v().stored, { hint: entry.hint })}</p>
               </div>
               <button className="link danger" onClick={() => confirm(fill(t.vaultRemoveConfirm, { name: entry.name })) && void remove(entry.name)()}>
                 {t.remove}

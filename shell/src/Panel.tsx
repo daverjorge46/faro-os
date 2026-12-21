@@ -104,7 +104,7 @@ function RootSection({ root, agentName, onChange, onError }: { root: RootState; 
                 <p className="muted small">
                   {formatDate(entry.createdAt)} · <span className={`decision decision-${entry.decision}`}>{t.decisions[entry.decision]}</span>
                   {entry.decidedBy ? ` (${entry.decidedBy})` : ''}
-                  {entry.exitCode !== null ? ` · ${fill(t.exit, { code: entry.exitCode })}` : ''}
+                  {entry.exitCode !== null ? ` · ${entry.exitCode === 0 ? fill(t.exit, { code: entry.exitCode }) : fill(t.exitFailed, { code: entry.exitCode })}` : ''}
                 </p>
               </div>
             </li>
