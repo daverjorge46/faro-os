@@ -6930,7 +6930,8 @@ button.companion-sky {
 .companion-media {
   position: absolute;
   left: 50%;
-  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 84px);
+  /* Just above the buttons, however many rows they take (they wrap on a narrow phone). */
+  bottom: calc(max(16px, calc(env(safe-area-inset-bottom) + 10px)) + var(--rail-h, 68px) + 14px);
   transform: translateX(-50%);
   z-index: 2;
   display: flex;
@@ -6974,7 +6975,7 @@ button.companion-sky {
 /* The player under a video: room is kept for it, so the picture never goes under its buttons. */
 .companion.with-player { --tv-reserve: 260px; }
 .companion.with-player.staged .companion-stage {
-  padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 92px + 150px);
+  padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--rail-h, 68px) + 24px + 150px);
 }
 @media (orientation: landscape) {
   .companion-media { bottom: max(14px, env(safe-area-inset-bottom)); }

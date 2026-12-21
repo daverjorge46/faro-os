@@ -330,6 +330,12 @@ export function Companion({
   const [musicAt, setMusicAt] = useState(() => (app?.musicPlaying?.() ? Date.now() : 0));
   // When the music was paused from Faro's own player (it stays a minute after that).
   const [pausedHereAt, setPausedHereAt] = useState(0);
+  // That minute over, the player goes (nothing else would redraw the screen to take it away).
+  useEffect(() => {
+    if (!pausedHereAt) return;
+    const timer = window.setTimeout(() => setPausedHereAt(0), Math.max(0, 60_000 - (Date.now() - pausedHereAt)));
+    return () => window.clearTimeout(timer);
+  }, [pausedHereAt]);
   const readMusic = () => {
     const on = !!app?.musicPlaying?.();
     setMusic(on);
