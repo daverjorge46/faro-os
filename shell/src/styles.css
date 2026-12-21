@@ -8578,3 +8578,17 @@ a.companion-button {
   opacity: 0.8;
 }
 .comp-tile { position: relative; }
+
+/* Swiping across the animated screen clears it: what is shown slides out the way the finger went. */
+.companion.sweep-left .companion-stage {
+  animation: sweep-left 0.26s ease-in forwards;
+}
+.companion.sweep-right .companion-stage {
+  animation: sweep-right 0.26s ease-in forwards;
+}
+@keyframes sweep-left {
+  to { transform: translateX(-110vw) rotate(-4deg); opacity: 0; }
+}
+@keyframes sweep-right {
+  to { transform: translateX(110vw) rotate(4deg); opacity: 0; }
+}

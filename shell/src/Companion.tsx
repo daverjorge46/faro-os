@@ -751,6 +751,38 @@ export function Companion({
       touchState.current.at = 0;
     },
   };
+  // Swiping across the screen (right to left or left to right) clears what is on it: a card, a
+  // video, a story's pictures. It slides out the way the finger went.
+  const [sweep, setSweep] = useState<'' | 'left' | 'right'>('');
+  const swipe = useRef({ x: 0, y: 0, at: 0, swallow: 0 });
+  const sweepTouch = {
+    onPointerDownCapture: (e: React.PointerEvent) => {
+      swipe.current = { ...swipe.current, x: e.clientX, y: e.clientY, at: Date.now() };
+    },
+    onPointerUpCapture: (e: React.PointerEvent) => {
+      const st = swipe.current;
+      const dx = e.clientX - st.x;
+      const dy = e.clientY - st.y;
+      const quick = Date.now() - st.at < 700;
+      st.at = 0;
+      if (!staged || sweep || more || hub || chatting || !quick || Math.abs(dx) < 80 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+      st.swallow = Date.now();
+      touch();
+      navigator.vibrate?.(18);
+      setSweep(dx < 0 ? 'left' : 'right');
+      window.setTimeout(() => {
+        screenDo('clear');
+        setSweep('');
+      }, 260);
+    },
+    // The finger lifted on a card or a picture after a swipe: that is not a tap on it.
+    onClickCapture: (e: React.MouseEvent) => {
+      if (Date.now() - swipe.current.swallow < 400) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    },
+  };
   // A stroke or a hold is not a tap.
   const tapIfTap = () => {
     if (touchState.current.held) {
@@ -801,7 +833,7 @@ export function Companion({
     document.documentElement.style.setProperty('--comp-glow', glow);
   }, [glow]);
   return (
-    <div className={`companion${more || hub ? ' more' : ''}${staged ? ' staged' : ''}${chatting ? ' chatting' : ''}${player ? ' with-player' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB, '--rail-h': `${railH}px` } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
+    <div {...sweepTouch} className={`companion${sweep ? ` sweep-${sweep}` : ''}${more || hub ? ' more' : ''}${staged ? ' staged' : ''}${chatting ? ' chatting' : ''}${player ? ' with-player' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB, '--rail-h': `${railH}px` } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
       {backdrop && (backdrop.scene || backdrop.glyphs?.length) && <BackdropScene backdrop={backdrop} light={drawLight} />}
       {dancing && <MusicLayer />}
       {staged && (
@@ -891,12 +923,6 @@ export function Companion({
         {onModes && (
           <button type="button" className={`companion-round${modeIcon ? ' on' : ''}`} onClick={() => { touch(); setMore(false); onModes(); }} aria-label={t.modesTitle} title={t.modesTitle}>
             {modeLook ? <span style={{ color: modeLook.color, display: 'grid' }}><Icon name={modeLook.icon} size={24} soft /></span> : modeIcon ? <span className="companion-mode-icon" aria-hidden="true">{modeIcon}</span> : <Icon name="sparkles" size={24} soft />}
-          </button>
-        )}
-        {/* Something on the screen (a card, a video, a story's pictures): one tap takes it all away. */}
-        {staged && (
-          <button type="button" className="companion-round" onClick={() => { touch(); setMore(false); screenDo('clear'); }} aria-label={t.compClear} title={t.compClear}>
-            <Icon name="sweep" size={24} soft />
           </button>
         )}
         {/* The agent's own things (its work, automations, shortcuts, its switch): not with a child in front. */}
