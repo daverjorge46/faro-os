@@ -30,7 +30,8 @@ export function ShowStage({ spec: asked }: { spec: ShowSpec }) {
     );
   }
   const shape = SHAPES[spec.thing];
-  const thing = THINGS[spec.thing];
+  // Any emoji of the phone (a comb, another dog): drawn the same size and with the same life.
+  const thing = spec.thing === 'emoji' && spec.text ? { e: spec.text, move: 'float' as const, glow: '#9fd8ff' } : THINGS[spec.thing];
   if (!shape && !thing) return null;
   const glow = color ?? thing?.glow ?? shape ?? '#7fd3ff';
   const big = count === 1 ? 'one' : count <= 3 ? 'few' : 'many';
@@ -227,17 +228,19 @@ function VideoCard({ card, onClose, closeLabel, hold }: { card: Card; onClose: (
 
 /** One card of a game, drawn as what it names: an animal, a coloured shape, a letter or a word. */
 function GameTile({ option }: { option: string }) {
-  // The whole option first ("el león", "oso polar"), then its first word with a colour or a number.
-  const whole = resolveThing(option);
-  const spec = whole ? { thing: whole } : (parseShow(option) ?? { thing: option });
-  const thing = THINGS[spec.thing];
-  const color = spec.color && COLORS[spec.color] ? COLORS[spec.color]!.hex : undefined;
+  const named = option.trim().toLowerCase();
   // A picture, with its name small under it (it helps to learn to read the word too).
   const label = option.trim().length <= 14 ? <span className="game-label">{option.trim()}</span> : null;
   // A colour alone ("rojo", "blue"): a ball of that colour.
-  const named = option.trim().toLowerCase();
   const colour = Object.values(COLORS).find((c) => c.es.includes(named) || c.en.includes(named));
-  if (colour && !whole) return <><span className="game-pic"><Shape kind="circle" color={colour.hex} /></span>{label}</>;
+  if (colour) return <><span className="game-pic"><Shape kind="circle" color={colour.hex} /></span>{label}</>;
+  // The whole option first ("el león", "oso polar"), then its first word with a colour or a number;
+  // anything else the phone has an emoji for ("peine", "castillo").
+  const whole = resolveThing(option);
+  const spec = whole ? { thing: whole } : (parseShow(option) ?? { thing: option });
+  const color = spec.color && COLORS[spec.color] ? COLORS[spec.color]!.hex : undefined;
+  if (spec.thing === 'emoji' && spec.text && option.trim().length > 2) return <><span className="game-pic">{spec.text}</span>{label}</>;
+  const thing = THINGS[spec.thing];
   if (thing) return <><span className="game-pic">{thing.e}</span>{label}</>;
   if (SHAPES[spec.thing]) return <><span className="game-pic"><Shape kind={spec.thing} color={color ?? SHAPES[spec.thing]!} /></span>{label}</>;
   return <span className={`game-text${option.trim().length <= 2 ? ' big' : ''}`} style={color ? { color } : undefined}>{option.trim()}</span>;

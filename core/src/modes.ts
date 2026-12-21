@@ -1,3 +1,4 @@
+import { storyEmoji } from './emoji.ts';
 /**
  * Ways the agent can talk, for fun: each one is a conversation of its own, opened with the mode's
  * instructions (hidden from view) and started fresh each time. Each mode has a memory of its own
@@ -375,9 +376,18 @@ const NUMBER_WORDS: Record<string, number> = {
  * es este círculo?") draws nothing: the screen must not show something other than what the voice
  * means. Faces are left to faceSaid.
  */
-export function specSaid(sentence: string, firstOfMany = false): { thing: string; color: string; count: number } | null {
+export function specSaid(sentence: string, firstOfMany = false): { thing: string; color: string; count: number; text?: string } | null {
   if (/[?¿]/.test(sentence)) return null;
   const things = thingsSaid(sentence);
+  if (!things.length && firstOfMany) {
+    // In a story, anything else it names that the phone has an emoji for (a castle, a crown…).
+    for (const word of sentence.toLowerCase().match(/[a-záéíóúñü]{4,}/g) ?? []) {
+      if (NOT_DRAWN_FROM_WORDS.has(word)) continue;
+      const emoji = storyEmoji(word);
+      if (emoji) return { thing: 'emoji', color: '', count: 1, text: emoji };
+    }
+    return null;
+  }
   if (!things.length || (things.length > 1 && !firstOfMany)) return null;
   const thing = things[0]!;
   const words = sentence.toLowerCase().match(/[a-záéíóúñü0-9]+/g) ?? [];

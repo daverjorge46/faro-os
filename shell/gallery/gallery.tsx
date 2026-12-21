@@ -11,14 +11,15 @@ import { FACES as ASKABLE_FACES } from '../../core/src/modes.ts';
 import { LiveFace } from '../src/companion-face.tsx';
 import { FACES } from '../src/companion-poses.ts';
 import { CardView, ShowStage, type Card } from '../src/companion-stage.tsx';
+import { parseShow } from '../src/companion-shows.ts';
 import { Companion } from '../src/Companion.tsx';
 import { ModePicker } from '../src/ModePicker.tsx';
 
 const STATES = ['rest', 'sleeping', 'working', 'dance', 'muted', 'talking', 'listening', 'thinking'];
 const faces = [...STATES, ...ASKABLE_FACES.filter((f) => !STATES.includes(f))];
-const shows = ['león', 'jirafa 3', 'estrella roja 5', 'círculo azul', 'letter A', 'number 7', 'word Hola'];
+const shows = ['peine', 'tijeras 2', 'castillo', 'dragón', 'león', 'jirafa 3', 'estrella roja 5', 'círculo azul', 'letter A', 'number 7', 'word Hola'];
 const cards: Card[] = [
-  { kind: 'game', title: '¿Dónde está el león?', options: ['león', 'tigre', 'jirafa', 'cebra'], answer: 'león' } as Card,
+  { kind: 'game', title: '¿Dónde está el león?', options: ['león', 'peine', 'castillo', 'cebra'], answer: 'león' } as Card,
   { kind: 'game', title: '¿Qué color es?', options: ['rojo', 'azul', 'verde'] } as Card,
   { kind: 'game', title: 'Elige una letra', options: ['A', 'B', 'C', 'D'] } as Card,
   { kind: 'weather', title: 'Miami', sky: 'rain', temp: 24, text: 'Lluvia por la tarde' } as Card,
@@ -52,7 +53,7 @@ function Gallery() {
       {shows.map((s) => {
         const [thing = '', ...rest] = s.split(' ');
         const n = Number(rest.find((r) => /^\d+$/.test(r)));
-        const spec = /^(letter|number|word)$/.test(thing) ? { thing, text: rest.join(' ') } : { thing, color: rest.find((r) => !/^\d+$/.test(r)), count: n || 1 };
+        const spec = /^(letter|number|word)$/.test(thing) ? { thing, text: rest.join(' ') } : (parseShow(s) ?? { thing, color: rest.find((r) => !/^\d+$/.test(r)), count: n || 1 });
         return (
           <Tile key={s} label={s}>
             <div className="companion" style={{ position: 'relative', width: '100%', height: '100%' }}>

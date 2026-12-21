@@ -56,3 +56,15 @@ void test('every kind of card the server makes is drawn by the stage', () => {
   const icons = stage.match(/const CARD_ICON[^;]*;/s)?.[0] ?? '';
   for (const kind of kinds) assert.ok(stage.includes(`card.kind === '${kind}'`) || icons.includes(`${kind}:`), `the card kind "${kind}" has no drawing or icon (companion-stage.tsx)`);
 });
+
+void test('anything the phone has an emoji for can be shown, big, and "another" is a different one', async () => {
+  const { pickEmoji } = await import('../src/emoji.ts');
+  assert.equal(parseShow('peine')?.thing, 'emoji');
+  assert.equal(parseShow('peine')?.text, '🪮');
+  assert.equal(parseShow('cepillo de dientes')?.text, '🪥');
+  const first = pickEmoji('perro');
+  assert.ok(first);
+  assert.notEqual(pickEmoji('otro perro', [first!]), first);
+  const { specSaid } = await import('../../core/src/modes.ts');
+  assert.equal(specSaid('Vivía en un castillo muy alto.', true)?.thing, 'emoji');
+});

@@ -4,6 +4,7 @@
  * letter, number or word written large. Faces (happy, sad…) are the Companion's own living face.
  */
 
+import { pickEmoji } from './emoji.ts';
 import { SHOW_COLOR_WORDS, showThingFor } from './modes.ts';
 
 export type Move = 'float' | 'bob' | 'sway' | 'bounce' | 'beat' | 'still' | 'lean' | 'fly' | 'swim' | 'spin' | 'hop';
@@ -86,6 +87,7 @@ export const SHOW_THINGS = [...Object.keys(THINGS), ...Object.keys(SHAPES)];
 /** Whether the screen can show this (faces are the caller's: `faces` lists them). */
 export function canShow(spec: ShowSpec, faces: Record<string, unknown>): boolean {
   if (spec.thing === 'weather' || faces[spec.thing]) return true;
+  if (spec.thing === 'emoji') return !!(spec.text ?? '').trim();
   if (spec.thing === 'letter' || spec.thing === 'number' || spec.thing === 'word') return !!(spec.text ?? '').trim();
   return !!THINGS[spec.thing] || !!SHAPES[spec.thing];
 }
@@ -107,7 +109,13 @@ export function resolveThing(name: string): string | null {
 export function parseShow(inside: string): ShowSpec | null {
   const words = inside.trim().split(/\s+/);
   const first = (words.shift() ?? '').toLowerCase();
-  const thing = resolveThing(first) ?? first;
+  const known = resolveThing(first);
+  // Not one of its own pictures: any emoji of the phone with that name ("peine").
+  if (!known && !/^(letter|number|word|weather)$/.test(first)) {
+    const emoji = pickEmoji(inside.replace(/\d+/g, ''));
+    if (emoji) return { thing: 'emoji', text: emoji, count: Number(words.find((w) => /^\d{1,2}$/.test(w))) || 1 };
+  }
+  const thing = known ?? first;
   if (!thing) return null;
   const spec: ShowSpec = { thing };
   const rest: string[] = [];

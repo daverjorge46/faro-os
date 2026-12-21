@@ -879,7 +879,7 @@ class FaroWebActivity : Activity() {
             val clean = org.json.JSONObject()
                 .put("thing", msg.optString("thing").take(20))
                 .put("color", msg.optString("color").take(12))
-                .put("text", msg.optString("text").take(12))
+                .put("text", msg.optString("text").take(24))
                 .put("count", msg.optInt("count", 1))
             val activity = shown ?: return
             activity.runOnUiThread {

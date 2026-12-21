@@ -1,3 +1,4 @@
+import { emojiLabel, pickEmoji } from './emoji.ts';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1287,11 +1288,13 @@ export class PhoneVoice {
       if (now < (rt.gameUntil ?? 0) || now - (rt.screenAt ?? 0) < 6000 || now - (rt.drawnAt ?? 0) < 2500) continue;
       // In a story, a sentence that names several things draws the first one.
       const spec = specSaid(sentence, true);
-      if (!spec || (spec.thing === rt.drawnThing && now - (rt.drawnAt ?? 0) < 20_000)) continue;
+      if (!spec) continue;
+      const key = spec.thing === 'emoji' ? (spec.text ?? '') : spec.thing;
+      if ( (key === rt.drawnThing && now - (rt.drawnAt ?? 0) < 20_000)) continue;
       rt.drawnAt = now;
-      rt.drawnThing = spec.thing;
-      this.logCall(`show (from its words): ${spec.thing}${spec.color ? ` ${spec.color}` : ''}${spec.count > 1 ? ` ×${spec.count}` : ''}`);
-      this.phones.toPhone(rt.phoneId, { type: 'show', thing: spec.thing, color: spec.color, text: '', count: spec.count });
+      rt.drawnThing = key;
+      this.logCall(`show (from its words): ${key}${spec.color ? ` ${spec.color}` : ''}${spec.count > 1 ? ` ×${spec.count}` : ''}`);
+      this.phones.toPhone(rt.phoneId, { type: 'show', thing: spec.thing, color: spec.color, text: spec.text ?? '', count: spec.count });
     }
   }
 
@@ -1639,10 +1642,23 @@ export class PhoneVoice {
     if (name === 'show') {
       const rt = this.rt;
       if (!rt) return 'no call';
-      const thing = showThingFor(text('thing'));
-      if (!thing) return `unknown thing; use one of: ${SHOW_THINGS.join(', ')}`;
+      const asked = text('thing');
       const color = text('color').toLowerCase();
       const count = Math.max(1, Math.min(10, Number.parseInt(text('count'), 10) || 1));
+      // "Otro perro", "un peine": beyond the screen's own pictures, any emoji of the phone, a
+      // different one each time something is asked for again.
+      const another = /(otr[oa]s?|another|different|diferente|distint[oa])/i.test(asked);
+      const own = showThingFor(asked.replace(/(otr[oa]s?|another|different|diferente|distint[oa])\s*/gi, '').trim());
+      if (!own || another) {
+        const emoji = pickEmoji(asked, rt.shownEmoji ?? []);
+        if (!emoji) return own ? 'shown' : 'nothing to draw for that: say so in a few words and offer something close';
+        rt.shownEmoji = [emoji, ...(rt.shownEmoji ?? [])].slice(0, 12);
+        this.logCall(`show: ${asked} (${emoji})`);
+        rt.screenAt = Date.now();
+        this.phones.toPhone(rt.phoneId, { type: 'show', thing: 'emoji', color: (SHOW_COLORS as readonly string[]).includes(color) ? color : '', text: emoji, count });
+        return `shown: ${emojiLabel(emoji) || asked}`;
+      }
+      const thing = own;
       // A feeling asked for stays: the faces that follow the voice's words wait until it has been seen.
       if ((FACES as readonly string[]).includes(thing)) rt.faceAt = Date.now() + 8_000;
       this.logCall(`show: ${thing}${color ? ` ${color}` : ''}`);
@@ -2228,6 +2244,8 @@ interface Realtime {
   drawnThing?: string;
   /** A game is on until then: things are drawn only by the voice's own show tool. */
   gameUntil?: number;
+  /** The emoji shown lately (so "another one" is a different one). */
+  shownEmoji?: string[];
   /** When it last called a tool. */
   toolAt?: number;
   /** Turn-taking for this voice session (core/src/turns.ts). */
@@ -2294,7 +2312,7 @@ const LIVE_TOOLS: LiveTool[] = [
     description:
       'Shows something on the Companion screen, in its glowing style, for about ten seconds: a face (happy, sad, angry, scared, shy, silly, calm, crying, love, surprised…), an animal, a thing, a shape, a colour, a letter, number or short word, or the weather (thing weather). Call it at once when they ask to see something, and say what it is; in a story, the animals and things you name are drawn by themselves (no need to call it for them).',
     parameters: {
-      thing: `One of: ${SHOW_THINGS.join(', ')}. For a colour alone use color; for text use letter, number or word with text.`,
+      thing: 'What to show, named in Spanish or English: a face (happy, sad, angry…), any animal, object, food, vehicle, plant… (the phone has an emoji for almost everything: "peine", "tijeras", "dragón", "castillo"); "otro perro" shows a different one. Also: letter, number or word (with text), weather (with text), or a shape (circle, square, triangle, star, heart, diamond) with a color.',
       color: `Optional: ${SHOW_COLORS.join(', ')}.`,
       count: 'Optional: how many (1 to 10), e.g. 3 for "three stars".',
       text: 'For letter, number or word: what to show (up to 12 characters). For weather: the sky and the temperature, e.g. "rain 18", "sun 25", "snow -2" (sky: sun, partly, cloudy, rain, storm, snow, fog, wind, night).',
