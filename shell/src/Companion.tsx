@@ -914,7 +914,7 @@ export function Companion({
       <nav className="companion-rail" ref={rail} aria-label={t.compTitle}>
         <span className="companion-rail-item">
           {leaving && <span className="companion-rail-hint">{t.simpleExitSure}</span>}
-          <button type="button" className={`companion-round${leaving ? ' sure' : ''}`} onClick={() => { touch(); if (leaving) onExit(); else setLeaving(true); }} aria-label={leaving ? t.simpleExitSure : t.compExit} title={t.compExit}>
+          <button type="button" className={`companion-round${leaving ? ' sure' : ''}`} onClick={() => { touch(); setMore(false); setHub(false); if (leaving) onExit(); else setLeaving(true); }} aria-label={leaving ? t.simpleExitSure : t.compExit} title={t.compExit}>
             <Icon name="home" size={24} soft />
           </button>
         </span>

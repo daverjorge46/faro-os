@@ -85,6 +85,8 @@ interface Job {
   id: string;
   name?: string;
   enabled?: boolean;
+  description?: string;
+  declarationKey?: string;
   state?: { nextRunAtMs?: number };
 }
 
@@ -119,7 +121,8 @@ export function AgentMenu({
   useEffect(() => {
     if (!request) return;
     request<{ jobs?: Job[] }>('cron.list', {}, 8000)
-      .then((r) => setJobs((r.jobs ?? []).filter((j) => j.enabled !== false)))
+      // The owner's own automations: the engine's housekeeping (memory, dreams…) is not news to them.
+      .then((r) => setJobs((r.jobs ?? []).filter((j) => j.enabled !== false && !/^\[managed-by=/.test(j.description ?? '') && !/^[a-z0-9-]+:/.test(j.declarationKey ?? ''))))
       .catch(() => setJobs([]));
   }, [request]);
   const when = (ms?: number) => {

@@ -38,26 +38,46 @@ export function CareSection({ agent }: { agent: string }) {
   const [log, setLog] = useState<LogEntry[]>([]);
   const [note, setNote] = useState('');
   const [tested, setTested] = useState('');
+  // A failure is said, never hidden: a change that did not save must not look saved.
+  const [failed, setFailed] = useState('');
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     void fetch('/faro/api/care')
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((body: { config: CareConfig; log: LogEntry[] }) => {
         setCfg(body.config);
         setLog(body.log ?? []);
+        setFailed('');
       })
-      .catch(() => undefined);
-  }, []);
+      .catch(() => setFailed(t.errFailed));
+  }, [tries]);
   const save = (change: Partial<CareConfig>) => {
     if (!cfg) return;
     // The phone's own time zone and language go with every change.
     const next = { ...cfg, ...change, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || cfg.tz, lang: lang === 'en' ? 'en' : 'es' } as CareConfig;
+    const before = cfg;
     setCfg(next);
+    setFailed('');
     void fetch('/faro/api/care', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(next) })
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((body: { config?: CareConfig }) => body.config && setCfg(body.config))
-      .catch(() => undefined);
+      .catch(() => {
+        // Not saved: back to what is really set, and said.
+        setCfg(before);
+        setFailed(t.errFailed);
+      });
   };
-  if (!cfg) return <p className="muted">{t.loading}</p>;
+  if (!cfg)
+    return failed ? (
+      <p className="conv-error">
+        {failed}{' '}
+        <button type="button" className="link" onClick={() => setTries((n) => n + 1)}>
+          {t.retry}
+        </button>
+      </p>
+    ) : (
+      <p className="muted">{t.loading}</p>
+    );
   const paused = cfg.pausedUntil > Date.now();
   const slot = (part: Part) => cfg.slots.find((s) => s.part === part)!;
   const setSlot = (part: Part, change: Partial<{ on: boolean; time: string }>) => save({ slots: cfg.slots.map((s) => (s.part === part ? { ...s, ...change } : s)) });
@@ -69,6 +89,7 @@ export function CareSection({ agent }: { agent: string }) {
   return (
     <div className="care">
       <p className="muted">{fill(t.careIntro, { agent })}</p>
+      {failed && <p className="conv-error">{failed}</p>}
       <label className="care-switch">
         <input type="checkbox" checked={cfg.on} onChange={(e) => save({ on: e.target.checked, pausedUntil: 0 })} />
         <span>{fill(t.careOn, { agent })}</span>

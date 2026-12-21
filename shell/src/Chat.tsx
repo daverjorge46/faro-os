@@ -2057,7 +2057,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             : voice === 'off' ? 'off' : voice === 'waiting' ? 'thinking' : voice) as CarCall}
           muted={nativeCall ? appMuted : muted}
           working={!!chat.run}
-          answer={withoutVoiceTags(chat.run?.text || [...chat.messages].reverse().find((m) => m.role === 'assistant')?.text || '')}
+          answer={withoutVoiceTags(chat.run?.text || lastSpokenAnswer(chat.messages))}
           onCall={() => (nativeCall ? toggleAppCall() : voice === 'off' ? startCall() : endVoice())}
           onMute={() => (nativeCall ? toggleAppMute() : toggleMute())}
           onSay={(text) => send(text)}
@@ -2120,4 +2120,18 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     </OpenBrowserContext.Provider>
     </FileSourceContext.Provider>
   );
+}
+/**
+ * The agent's last answer for the animated screen to show: not the reply to a command typed in the
+ * chat (/model, /new…), which is a technical listing, not something it said.
+ */
+function lastSpokenAnswer(messages: ReadonlyArray<{ role: string; text?: string }>): string {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role !== 'assistant') continue;
+    const asked = messages.slice(0, i).reverse().find((x) => x.role === 'user');
+    if (asked && /^\s*\//.test(asked.text ?? '')) return '';
+    return m.text ?? '';
+  }
+  return '';
 }

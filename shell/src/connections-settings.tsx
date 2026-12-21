@@ -29,6 +29,8 @@ export function ConnectionsSection({ agent, onTry }: { agent: string; onTry: (te
   const [busy, setBusy] = useState(false);
   const [google, setGoogle] = useState<{ ready: boolean; connected: boolean; email: string; services: string[]; error: string } | null>(null);
   const [going, setGoing] = useState(false);
+  // A failure is said, never hidden (it showed "Loading…" for ever, or a button did nothing).
+  const [failed, setFailed] = useState('');
   const loadGoogle = () =>
     void fetch('/faro/api/connect/google')
       .then((r) => r.json())
@@ -38,21 +40,23 @@ export function ConnectionsSection({ agent, onTry }: { agent: string; onTry: (te
     setGoing(true);
     void fetch('/faro/api/connect/google/start', { method: 'POST' })
       .then((r) => r.json())
-      .then((body: { url?: string }) => {
+      .then((body: { url?: string; error?: string }) => {
         // On the phone this opens in the phone's browser (Google signs in only there).
         if (body.url) window.location.href = body.url;
+        else setFailed(body.error || t.googleFailed);
       })
-      .catch(() => undefined)
+      .catch(() => setFailed(t.googleFailed))
       .finally(() => window.setTimeout(() => setGoing(false), 4000));
   };
   const disconnectGoogle = () => {
     if (!confirm(fill(t.connGoogleOffSure, { agent }))) return;
     void fetch('/faro/api/connect/google/disconnect', { method: 'POST' })
-      .then(() => {
+      .then((r) => {
+        if (!r.ok) setFailed(t.errFailed);
         loadGoogle();
         load(true);
       })
-      .catch(() => undefined);
+      .catch(() => setFailed(t.errFailed));
   };
   // Back from Google (the phone's browser, or this tab): look again.
   useEffect(() => {
@@ -69,22 +73,34 @@ export function ConnectionsSection({ agent, onTry }: { agent: string; onTry: (te
   const load = (fresh = false) => {
     setBusy(true);
     void fetch(`/faro/api/connections?lang=${lang === 'en' ? 'en' : 'es'}${fresh ? '&fresh=1' : ''}`)
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((body: { services: Connection[]; phone: boolean }) => {
         setList(body.services);
         setPhone(body.phone);
+        setFailed('');
       })
-      .catch(() => undefined)
+      .catch(() => setFailed(t.errFailed))
       .finally(() => setBusy(false));
   };
   useEffect(() => load(), []);
-  if (!list) return <p className="muted">{t.loading}</p>;
+  if (!list)
+    return failed ? (
+      <p className="conv-error">
+        {failed}{' '}
+        <button type="button" className="link" onClick={() => load(true)}>
+          {t.retry}
+        </button>
+      </p>
+    ) : (
+      <p className="muted">{t.loading}</p>
+    );
   const status = (c: Connection) =>
     c.way === 'direct' ? { cls: 'direct', text: t.connDirect } : c.way === 'phone' ? { cls: 'phone', text: t.connPhone } : c.onPhone === null ? { cls: 'unknown', text: t.connUnknown } : { cls: 'none', text: t.connNotInstalled };
   const ready = list.filter((c) => c.way !== 'none').length;
   return (
     <div className="conn">
       <p className="muted">{fill(t.connIntro, { agent })}</p>
+      {failed && <p className="conv-error">{failed}</p>}
       <div className="conn-summary">
         <span>{fill(t.connCount, { n: String(ready), total: String(list.length) })}</span>
         <button type="button" className="link" disabled={busy} onClick={() => load(true)}>
