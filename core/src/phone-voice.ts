@@ -1285,7 +1285,8 @@ export class PhoneVoice {
       // In a game the voice shows things itself (with the show tool): drawing what it names there
       // showed other things than the ones it asked about. Nor right after it drew something itself.
       if (now < (rt.gameUntil ?? 0) || now - (rt.screenAt ?? 0) < 6000 || now - (rt.drawnAt ?? 0) < 2500) continue;
-      const spec = specSaid(sentence);
+      // In a story, a sentence that names several things draws the first one.
+      const spec = specSaid(sentence, true);
       if (!spec || (spec.thing === rt.drawnThing && now - (rt.drawnAt ?? 0) < 20_000)) continue;
       rt.drawnAt = now;
       rt.drawnThing = spec.thing;
@@ -1294,9 +1295,15 @@ export class PhoneVoice {
     }
   }
 
-  /** A game is on (asked from a button or in words, or the voice made one): for ten minutes. */
+  /**
+   * What is being done on the screen, from the last request (a button, the owner's words, or the
+   * voice making a game): a game (things drawn only by its show tool) or a story (things drawn as it
+   * names them). The latest wins: a story after a game is a story.
+   */
   private gameOn(rt: Realtime | null, text: string): void {
-    if (rt && /(jug|juego|game|play|adivin|guess|quiz|acertij|riddle)/i.test(text)) rt.gameUntil = Date.now() + 600_000;
+    if (!rt) return;
+    if (/(cuento|cuéntame|cuentame|historia|story|érase|erase una vez|once upon)/i.test(text)) rt.gameUntil = 0;
+    else if (/(jug|juego|game|play|adivin|guess|quiz|acertij|riddle)/i.test(text)) rt.gameUntil = Date.now() + 600_000;
   }
 
   /** The model's instructions: who it is, who the owner is (their memory files), how to talk, its tools. */

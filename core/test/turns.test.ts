@@ -116,3 +116,9 @@ void test('it notices when the voice promises to check something', async () => {
   for (const s of ['Dame un momento, lo reviso.', 'Vale, voy a revisar tus pendientes.', 'Let me check that for you.', 'Un momento.']) assert.equal(promisedToCheck(s), true, s);
   for (const s of ['Hoy tienes dos reuniones.', 'Claro, aquí tienes un gato.']) assert.equal(promisedToCheck(s), false, s);
 });
+
+void test('in a story a sentence naming several things draws the first', async () => {
+  const { specSaid } = await import('../src/modes.ts');
+  assert.deepEqual(specSaid('Un perro y un gato jugaban en el jardín.', true), { thing: 'dog', color: '', count: 1 });
+  assert.equal(specSaid('¿Es un gato o un perro?', true), null);
+});

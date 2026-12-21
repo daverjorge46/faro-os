@@ -375,10 +375,10 @@ const NUMBER_WORDS: Record<string, number> = {
  * es este círculo?") draws nothing: the screen must not show something other than what the voice
  * means. Faces are left to faceSaid.
  */
-export function specSaid(sentence: string): { thing: string; color: string; count: number } | null {
+export function specSaid(sentence: string, firstOfMany = false): { thing: string; color: string; count: number } | null {
   if (/[?¿]/.test(sentence)) return null;
   const things = thingsSaid(sentence);
-  if (things.length !== 1) return null;
+  if (!things.length || (things.length > 1 && !firstOfMany)) return null;
   const thing = things[0]!;
   const words = sentence.toLowerCase().match(/[a-záéíóúñü0-9]+/g) ?? [];
   const color = Object.entries(SHOW_COLOR_WORDS).find(([id, c]) => words.some((w) => w === id || c.es.includes(w) || c.en.includes(w)))?.[0] ?? '';
