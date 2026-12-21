@@ -12,7 +12,7 @@ interface Choice {
 
 interface Roles {
   companion: string;
-  voice: { model: string; voice: string; hasKey: boolean };
+  voice: { model: string; chosen?: string; models?: string[]; voice: string; hasKey: boolean };
   hands: { provider: 'agent' | 'gemini' | 'anthropic'; model: string };
   media: { image: string[]; video: string[] };
 }
@@ -193,6 +193,33 @@ export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string
         <p className="mind-now">{roles ? (roles.voice.hasKey ? `${roles.voice.model || 'Gemini Live'} · ${account('google')}` : t.aiVoiceNoKey) : t.loading}</p>
         <p className="muted">{fill(t.mindVoiceHint, { agent })}</p>
         {roles?.voice.voice && <p className="muted small">{fill(t.aiVoiceName, { voice: roles.voice.voice })}</p>}
+        {/* Which Google realtime model answers calls: automatic (the newest native-audio one) or one chosen
+            here, to try a newer, faster one. From the next call. */}
+        {roles?.voice.hasKey && (roles.voice.models?.length ?? 0) > 0 && (
+          <label className="mind-pick">
+            <span>{t.mindVoiceModel}</span>
+            <select
+              value={roles.voice.chosen ?? ''}
+              disabled={busy}
+              onChange={(e) => {
+                const voiceModel = e.target.value;
+                setBusy(true);
+                void fetch('/faro/api/ai-roles', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ voiceModel }) })
+                  .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+                  .then(() => setRoles({ ...roles, voice: { ...roles.voice, chosen: voiceModel, model: voiceModel || roles.voice.model } }))
+                  .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              <option value="">{t.mindVoiceAuto}</option>
+              {roles.voice.models!.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {onVoice && (
           <button type="button" className="link" onClick={onVoice}>
             {t.mindVoiceChange}

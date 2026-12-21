@@ -2053,6 +2053,8 @@ export class PhoneVoice {
     if (!last) return false;
     // The agent answering a call's transcript or a call's own request is not news for the call.
     if (textOf(last.content).trimStart().startsWith(CALL_MARK)) return false;
+    // A command typed in the chat (/model, /new…): its reply is a technical listing, not news to say.
+    if (/^\s*\//.test(textOf(last.content))) return false;
     return ((last.__openclaw ?? {}) as Raw).senderIsOwner !== false;
   }
 

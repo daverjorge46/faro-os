@@ -21,7 +21,7 @@ import { RateLimiter } from './ratelimit.ts';
 import { attachEngineBridge, clientIpFor } from './bridge.ts';
 import { attachBrowserBridge, browsableUrl, BrowserUnavailable, SharedBrowser } from './browser.ts';
 import { PhoneChannel, PhoneError, isPhoneCommand } from './phone.ts';
-import { DEFAULT_LIVE_VOICE, LIVE_VOICES, liveSample, pickLiveModel } from './gemini-live.ts';
+import { DEFAULT_LIVE_VOICE, LIVE_VOICES, liveSample, listLiveModels, pickLiveModel } from './gemini-live.ts';
 import { ANTHROPIC_MODELS, chooseHandsModels, PhoneHands, type HandsChoice, type HandsModel } from './phone-hands.ts';
 import { PhoneVoice } from './phone-voice.ts';
 import { proxyToEngine } from './proxy.ts';
@@ -1213,22 +1213,32 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     // the phone's hands, images and videos (Menu → AI models).
     if (route === 'GET /api/ai-roles') {
       const geminiKey = vault.reveal('gemini');
-      const voiceModel = geminiKey ? await pickLiveModel(geminiKey).catch(() => '') : '';
+      const chosen = store.getMeta('voice_model') || '';
+      const voiceModel = chosen || (geminiKey ? await pickLiveModel(geminiKey).catch(() => '') : '');
+      const voiceModels = geminiKey ? await listLiveModels(geminiKey).catch(() => [] as string[]) : [];
       const config = (await phoneVoice.engine('config.get', {}, 15_000).catch(() => ({}))) as { config?: { agents?: { defaults?: { mediaModels?: Record<string, { primary?: string; fallbacks?: string[] }> } } } };
       const media = config.config?.agents?.defaults?.mediaModels ?? {};
       const order = (m?: { primary?: string; fallbacks?: string[] }) => (m?.primary ? [m.primary, ...(m.fallbacks ?? [])] : []);
       return sendJson(res, 200, {
         companion: store.getMeta('companion_model') || 'same',
-        voice: { model: voiceModel.replace(/^models\//, ''), voice: phoneVoice.liveVoice(), hasKey: Boolean(geminiKey) },
+        voice: { model: voiceModel.replace(/^models\//, ''), chosen, models: voiceModels, voice: phoneVoice.liveVoice(), hasKey: Boolean(geminiKey) },
         hands: handsChoice(),
         media: { image: order(media.image), video: order(media.video) },
       });
     }
     if (route === 'PUT /api/ai-roles') {
-      const body = (await readJson(req).catch(() => ({}))) as { companion?: unknown };
-      const companion = typeof body.companion === 'string' && /^(same|[a-z0-9-]+\/[\w.:-]+)$/i.test(body.companion) ? body.companion : 'same';
-      store.setMeta('companion_model', companion);
-      return sendJson(res, 200, { companion });
+      const body = (await readJson(req).catch(() => ({}))) as { companion?: unknown; voiceModel?: unknown };
+      // Each role changes only when it is sent (sending one no longer resets the other).
+      if (body.companion !== undefined) {
+        const companion = typeof body.companion === 'string' && /^(same|[a-z0-9-]+\/[\w.:-]+)$/i.test(body.companion) ? body.companion : 'same';
+        store.setMeta('companion_model', companion);
+      }
+      if (body.voiceModel !== undefined) {
+        // '' = automatic (Google's newest native-audio model); otherwise a model name. From the next call.
+        const model = typeof body.voiceModel === 'string' && /^[\w.:-]{0,80}$/.test(body.voiceModel) ? body.voiceModel : '';
+        store.setMeta('voice_model', model);
+      }
+      return sendJson(res, 200, { companion: store.getMeta('companion_model') || 'same', voiceModel: store.getMeta('voice_model') || '' });
     }
     // ---- Care calls: the agent calls the owner by itself, at the times they chose ----------
     if (route === 'GET /api/care') {
@@ -1937,6 +1947,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     setTimeout(attempt, 20_000).unref();
   }
   phoneVoice.liveVoice = () => store.getMeta('live_voice') ?? DEFAULT_LIVE_VOICE;
+  // The call's model: the one the owner chose in Menu → AI models, or Google's newest native-audio one.
+  phoneVoice.liveModel = async (key: string) => store.getMeta('voice_model') || pickLiveModel(key);
   phoneVoice.liveTone = () => toneInstruction(readLiveTone(store.getMeta('live_tone')));
   // The phone's hands: a fast model that does a whole task on the phone (chosen in Settings → Voice).
   const usage = new Usage(store);

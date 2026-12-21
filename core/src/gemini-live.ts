@@ -74,6 +74,17 @@ export async function pickLiveModel(key: string, fetcher: typeof fetch = fetch):
   return model;
 }
 
+/** Every realtime voice model this key may use (for the owner to choose one in Menu → AI models). */
+export async function listLiveModels(key: string, fetcher: typeof fetch = fetch): Promise<string[]> {
+  const response = await fetcher(MODELS, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error(`Gemini models: HTTP ${response.status}`);
+  const body = (await response.json()) as { models?: Array<{ name?: string; supportedGenerationMethods?: string[] }> };
+  return (body.models ?? [])
+    .filter((m) => typeof m.name === 'string' && (m.supportedGenerationMethods ?? []).includes('bidiGenerateContent'))
+    .map((m) => (m.name as string).replace(/^models\//, ''))
+    .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
+}
+
 /** Native audio first, then stable before preview or experimental, then the newest name. */
 export function chooseLiveModel(models: Array<{ name?: string; supportedGenerationMethods?: string[] }>): string | null {
   const live = models
@@ -138,7 +149,7 @@ export class GeminiLive {
   }
 
   answerTools(responses: Array<{ id: string; name: string; result: string }>): void {
-    const silent = new Set(this.options.tools.filter((t) => t.silent).map((t) => t.name));
+    const silent = new Set(/2\.5|native-audio/.test(this.options.model) ? this.options.tools.filter((t) => t.silent).map((t) => t.name) : []);
     this.send({
       toolResponse: {
         functionResponses: responses.map((r) => ({ id: r.id, name: r.name, response: { result: r.result }, ...(silent.has(r.name) ? { scheduling: 'SILENT' } : {}) })),
@@ -212,7 +223,8 @@ export function setupMessage(options: LiveOptions): Record<string, unknown> {
         functionDeclarations: options.tools.map((tool) => ({
           name: tool.name,
           description: tool.description,
-          ...(tool.silent ? { behavior: 'NON_BLOCKING' } : {}),
+          // Asynchronous tools are a 2.5 (native audio) feature; newer live models refuse them.
+          ...(tool.silent && /2\.5|native-audio/.test(options.model) ? { behavior: 'NON_BLOCKING' } : {}),
           // A tool without parameters declares none (an empty object is refused).
           ...(Object.keys(tool.parameters).length
             ? {
