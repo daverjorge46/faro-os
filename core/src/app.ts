@@ -1495,22 +1495,30 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       if (!auth.admin) throw new HttpError(403, 'Only the owner deletes the agent\'s files');
       const requests = config.agentInboxDir ? path.join(config.agentInboxDir, 'trash-requests') : '';
       if (!requests || !fs.existsSync(requests)) throw new HttpError(409, 'This installation cannot delete files yet. Update it from the menu.');
-      const file = String((await readJson(req)).path ?? '').replace(/^\/+/, '');
-      if (!file || file.length > 1024 || /[\u0000-\u001f]/.test(file) || file.split('/').some((part) => part === '..' || part.startsWith('.'))) {
-        throw new HttpError(400, 'That is not a file in the agent\'s workspace');
+      // One file, or many at once (the Library's "delete chosen"): one request, one answer line each.
+      const body = await readJson(req);
+      const many = Array.isArray(body.paths);
+      const files = (many ? (body.paths as unknown[]) : [body.path]).map((p) => String(p ?? '').replace(/^\/+/, ''));
+      if (!files.length || files.length > 500) throw new HttpError(400, 'Choose between 1 and 500 files');
+      for (const file of files) {
+        if (!file || file.length > 1024 || /[\u0000-\u001f]/.test(file) || file.split('/').some((part) => part === '..' || part.startsWith('.'))) {
+          throw new HttpError(400, 'That is not a file in the agent\'s workspace');
+        }
+        // The agent's core files (who it is, what it remembers, its skills) are edited, never deleted.
+        if (CORE_AGENT_FILES.has(file)) throw new HttpError(403, 'This is one of the agent\'s core files: it can be edited, not deleted');
       }
-      // The agent's core files (who it is, what it remembers, its skills) are edited, never deleted.
-      if (CORE_AGENT_FILES.has(file)) throw new HttpError(403, 'This is one of the agent\'s core files: it can be edited, not deleted');
       const id = randomBytes(12).toString('hex');
-      fs.writeFileSync(path.join(requests, `${id}.req`), `${file}\n`, { mode: 0o640 });
+      fs.writeFileSync(path.join(requests, `${id}.req`), `${files.join('\n')}\n`, { mode: 0o640 });
       const done = path.join(requests, `${id}.done`);
-      for (let waited = 0; waited < 10_000; waited += 250) {
+      for (let waited = 0; waited < 10_000 + files.length * 200; waited += 250) {
         await new Promise((resolve) => setTimeout(resolve, 250));
         if (!fs.existsSync(done)) continue;
-        const answer = fs.readFileSync(done, 'utf8').trim();
+        const answers = fs.readFileSync(done, 'utf8').trim().split('\n');
         fs.rmSync(done, { force: true });
-        if (answer === 'ok') return sendJson(res, 200, { ok: true });
-        throw new HttpError(422, answer.replace(/^error:\s*/, '') || 'not deleted');
+        const failed = files.flatMap((file, i) => ((answers[i] ?? '').trim() === 'ok' ? [] : [{ path: file, error: (answers[i] ?? '').replace(/^error:\s*/, '') || 'not deleted' }]));
+        if (many) return sendJson(res, 200, { ok: files.length - failed.length, failed });
+        if (!failed.length) return sendJson(res, 200, { ok: true });
+        throw new HttpError(422, failed[0]!.error);
       }
       fs.rmSync(path.join(requests, `${id}.req`), { force: true });
       throw new HttpError(504, 'The server did not answer in time; try again');

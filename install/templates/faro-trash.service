@@ -1,5 +1,7 @@
 [Unit]
 Description=Faro OS Library deletions: move files to the workspace trash
+# Never stopped for starting often: deleting many files in a row must not leave deletions off.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot

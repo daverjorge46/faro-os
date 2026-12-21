@@ -11,20 +11,30 @@ ws_real="$(realpath -e -- "$WS")" || exit 0
 answer() { printf '%s\n' "$2" > "$REQUESTS/$1.tmp" && mv -f "$REQUESTS/$1.tmp" "$REQUESTS/$1.done"; }
 
 shopt -s nullglob
+# One path per line (the Library sends all those chosen at once); one answer line for each.
+trash_one() {
+  local rel="$1" target parent name day
+  target="$WS/$rel"
+  parent="$(realpath -e -- "$(dirname -- "$target")" 2>/dev/null)" || { echo "error: not found"; return; }
+  name="$(basename -- "$target")"
+  case "$parent/" in "$ws_real"/*) ;; *) echo "error: outside the workspace"; return ;; esac
+  case "$parent/" in "$ws_real/.trash/"*|"$ws_real/skills/"*|"$ws_real/.git/"*|"$ws_real/faro/") echo "error: protected"; return ;; esac
+  if [[ "$parent" == "$ws_real" ]] && [[ "$name" =~ ^(AGENTS|SOUL|IDENTITY|USER|TOOLS|MEMORY|HEARTBEAT|BOOTSTRAP)\.md$ ]]; then echo "error: protected"; return; fi
+  [[ "$name" != .* && -f "$parent/$name" && ! -L "$parent/$name" ]] || { echo "error: not a file"; return; }
+  day="$TRASH/$(date +%F)"
+  mkdir -p -- "$day" && mv -- "$parent/$name" "$day/$(date +%H%M%S)-$RANDOM-$name" && echo "ok" || echo "error: could not move it"
+}
+
 for request in "$REQUESTS"/*.req; do
   id="$(basename "$request" .req)"
   [[ "$id" =~ ^[a-f0-9]{16,64}$ ]] || { rm -f -- "$request"; continue; }
-  rel="$(head -c 4096 -- "$request" | head -n 1)"
+  mapfile -t paths < <(head -c 262144 -- "$request" | head -n 500)
   rm -f -- "$request"
-  target="$WS/$rel"
-  parent="$(realpath -e -- "$(dirname -- "$target")" 2>/dev/null)" || { answer "$id" "error: not found"; continue; }
-  name="$(basename -- "$target")"
-  case "$parent/" in "$ws_real"/*) ;; *) answer "$id" "error: outside the workspace"; continue ;; esac
-  case "$parent/" in "$ws_real/.trash/"*|"$ws_real/skills/"*|"$ws_real/.git/"*|"$ws_real/faro/") answer "$id" "error: protected"; continue ;; esac
-  if [[ "$parent" == "$ws_real" ]] && [[ "$name" =~ ^(AGENTS|SOUL|IDENTITY|USER|TOOLS|MEMORY|HEARTBEAT|BOOTSTRAP)\.md$ ]]; then answer "$id" "error: protected"; continue; fi
-  [[ "$name" != .* && -f "$parent/$name" && ! -L "$parent/$name" ]] || { answer "$id" "error: not a file"; continue; }
-  day="$TRASH/$(date +%F)"
-  mkdir -p -- "$day" && mv -- "$parent/$name" "$day/$(date +%H%M%S)-$name" && answer "$id" "ok" || answer "$id" "error: could not move it"
+  out=""
+  for rel in "${paths[@]}"; do
+    [[ -n "$rel" ]] && out+="$(trash_one "$rel")"$'\n'
+  done
+  answer "$id" "${out%$'\n'}"
 done
 # Emptied after 30 days.
 [[ -d "$TRASH" ]] && find "$TRASH" -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf -- {} + 2>/dev/null

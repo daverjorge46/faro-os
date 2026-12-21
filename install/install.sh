@@ -526,6 +526,7 @@ systemctl enable faro-engine faro-core faro-root faro-browser caddy >/dev/null
 systemctl enable faro-engine-guard >/dev/null && systemctl restart faro-engine-guard \
   || echo "WARNING: the engine's port is not limited to Faro (nftables); see: systemctl status faro-engine-guard"
 systemctl enable --now faro-engine-restart.path >/dev/null || echo "WARNING: the engine cannot be restarted from Settings; see: systemctl status faro-engine-restart.path"
+systemctl reset-failed faro-trash.service faro-trash.path 2>/dev/null || true
 systemctl enable --now faro-trash.path >/dev/null || echo "WARNING: Library deletions will not work; see: systemctl status faro-trash.path"
 systemctl enable --now faro-phone-build.path >/dev/null || echo "WARNING: Faro Phone cannot be built; see: systemctl status faro-phone-build.path"
 if [[ -x /opt/faro/stt-venv/bin/python3 ]]; then

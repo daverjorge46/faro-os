@@ -216,8 +216,19 @@ export function Library({ agent }: { agent: string }) {
     if (!chosen.length || !confirm(fill(t.libDeleteMany, { count: String(chosen.length) }))) return;
     setDeleting(true);
     setError('');
-    let failed = 0;
-    for (const entry of chosen) await remove(entry).catch(() => (failed += 1));
+    // All at once: one request to the server, which moves them all to the trash in one go.
+    let failed = chosen.length;
+    try {
+      const response = await fetch('/faro/api/files/trash', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ paths: chosen.map((e) => e.path) }) });
+      const body = (await response.json().catch(() => ({}))) as { failed?: Array<{ path: string }>; error?: string };
+      if (!response.ok) throw new Error(body.error ?? String(response.status));
+      const left = new Set((body.failed ?? []).map((f) => f.path));
+      failed = left.size;
+      setEntries((list) => list?.filter((e) => !selected.has(e.path) || left.has(e.path)) ?? null);
+      setMedia((list) => list?.filter((e) => !selected.has(e.path) || left.has(e.path)) ?? null);
+    } catch (e: unknown) {
+      setError(errorText(e));
+    }
     setDeleting(false);
     if (failed) setError(fill(t.libDeleteFailed, { count: String(failed) }));
     stopSelecting();

@@ -1843,6 +1843,8 @@ audio.chat-media {
   z-index: 66;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  /* Never wider than the screen: a long file name must not push ✕ and Delete out of sight. */
+  grid-template-columns: minmax(0, 1fr);
   background: color-mix(in srgb, var(--bg-sunken) 96%, transparent);
 }
 
@@ -1861,6 +1863,17 @@ audio.chat-media {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* On a phone held upright: the name on its own line, the buttons (✕ always) below it. */
+@media (max-width: 600px) {
+  .viewer-head {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .viewer-head strong {
+    flex-basis: 100%;
+  }
 }
 
 .viewer-action {
