@@ -734,6 +734,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // The key vault's "AI accounts" button lands here with ?ai=1: the agent's profile opens on connecting.
   const [askedAi] = useState(() => new URLSearchParams(location.search).has('ai'));
   const [profile, setProfile] = useState(askedAi);
+  // The agent's sheet (identity, dreams) opened from its profile on the animated screen: over it.
+  const [sheetOver, setSheetOver] = useState(false);
   useEffect(() => {
     if (askedAi) history.replaceState(null, '', location.pathname);
   }, [askedAi]);
@@ -1640,7 +1642,9 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           onOpenSheet={(sheet) => {
             setProfile(false);
             setSheetStart(sheet);
-            setTab('agent');
+            // On the animated screen it opens over it (switching the normal view's tab hid it behind).
+            if (companion) setSheetOver(true);
+            else setTab('agent');
           }}
         />
       )}
@@ -2080,6 +2084,29 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           onIncomingDone={() => setCareCall(null)}
           live={withoutVoiceTags(chat.run?.text ?? '')}
         />
+      )}
+      {/* The agent's identity and the rest of its sheet, over the animated screen. */}
+      {sheetOver && companion && (
+        <div className="companion-over" role="dialog" aria-modal="true" aria-label={agent}>
+          <button type="button" className="icon-button companion-over-close" onClick={() => setSheetOver(false)} aria-label={t.close} title={t.close}>
+            ✕
+          </button>
+          <AgentSheet
+            key={`over-${sheetStart}`}
+            start={sheetStart}
+            agent={agent}
+            avatar={avatar}
+            online={status === 'online'}
+            onAsk={(prompt) => {
+              setSheetOver(false);
+              send(prompt);
+            }}
+            onProfile={() => {
+              setSheetOver(false);
+              setProfile(true);
+            }}
+          />
+        </div>
       )}
       {resultMessage && companion && <ModeResult message={resultMessage} agent={agent} onClose={() => setResultId(null)} />}
       {(car || companion) && (asks.length > 0 || approvals.length > 0) && (
