@@ -370,3 +370,10 @@ void test('a turn that only says again what it just said is caught; a new one is
   assert.equal(repeatOf('Vale', before, true), 'new');
   assert.equal(repeatOf('', before), 'unsure');
 });
+
+void test('a promise to do something is caught, so it is never left undone', async () => {
+  const { promisedToDo } = await import('../src/phone-voice.ts');
+  assert.ok(promisedToDo('Entendido, George. Comenzaré ahora mismo con Dharma número uno.'));
+  assert.ok(promisedToDo("Sure, I'll schedule it for 4:30."));
+  assert.ok(!promisedToDo('Hoy es lunes y hace sol.'));
+});

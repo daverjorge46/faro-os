@@ -888,7 +888,7 @@ export class PhoneVoice {
             if (said) rt.replayed = undefined;
             // It said it would look into something ("dame un momento", "let me check") but called no
             // tool: nothing would happen and the owner would wait for nothing. It is reminded at once.
-            if (said && promisedToCheck(said) && (rt.toolAt ?? 0) < (rt.turn?.at ?? Date.now() - 30_000)) {
+            if (said && (promisedToCheck(said) || promisedToDo(said)) && (rt.toolAt ?? 0) < (rt.turn?.at ?? Date.now() - 30_000)) {
               const turnAt = Date.now();
               setTimeout(() => {
                 if (this.rt !== rt || (rt.toolAt ?? 0) >= turnAt) return;
@@ -916,7 +916,9 @@ export class PhoneVoice {
             const heardLang = heard.split(/\s+/).length >= 5 ? languageOf(heard) : '';
             const callLang = rt.lang?.startsWith('en') ? 'en-US' : 'es-ES';
             rt.foreign = heardLang && heardLang !== callLang ? (rt.foreign ?? 0) + 1 : 0;
-            if (rt.foreign >= 2 && !rt.endAfterTurn && this.tasks.length === 0) this.standbyNow(rt, 'noise');
+            // (It used to step aside here, taking it for a TV or people nearby: it cut bilingual owners
+            // in the middle of a conversation. A call now lasts until they hang up, or a long silence.)
+            if (rt.foreign >= 2) this.logCall('two turns in the other language: the call goes on');
             // "Modo picante", "sal del modo": the call moves to that conversation.
             const asked = heard ? modeAskedFor(heard) : undefined;
             if (asked !== undefined) {
@@ -957,7 +959,11 @@ export class PhoneVoice {
               // asked it again; if that one breaks on it too, it goes straight to the agent.
               const heard = rt.heard.trim();
               // (Not if it had already begun answering: asked again, it would say its answer twice.)
-              const unanswered = heard && (rt.toolsAt ?? 0) < (rt.turn?.at ?? 0) && (rt.lastSaidAt ?? 0) < (rt.turn?.at ?? 0) && !rt.said.trim() ? heard : '';
+              const answeredOnlyInWords = (rt.lastSaidAt ?? 0) >= (rt.turn?.at ?? 0) || !!rt.said.trim();
+              // Or it had only said it would do it ("comenzaré ahora mismo") and broke before calling
+              // anything: then it is asked again too, or nothing would ever be done.
+              const promised = promisedToCheck(rt.said) || promisedToDo(rt.said) || promisedToDo(rt.prevSaid ?? '');
+              const unanswered = heard && (rt.toolsAt ?? 0) < (rt.turn?.at ?? 0) && (!answeredOnlyInWords || promised) ? heard : '';
               const again = !unanswered && rt.replayed ? rt.replayed : '';
               this.logCall(`voice session renewed (${reason.slice(0, 160)})${resume ? ', resumed' : ''}, the call goes on${unanswered ? '; what they said is asked again' : again ? '; what they said goes to the agent' : ''}`);
               void this.closeRealtime(true).then(async (carry) => {
@@ -2337,9 +2343,9 @@ const PHONE_RATE = 24_000;
 
 /** The voice model's tools: the agent for anything to do, and the quick ones it starts itself. */
 /** No voice in the call for this long, and nothing under way: it says it waits, and waits for the wake phrase. */
-const QUIET_STANDBY_MS = 45_000;
+const QUIET_STANDBY_MS = 5 * 60_000;
 /** The same while the owner has the chat open (reading, typing). */
-const CHAT_QUIET_MS = 3 * 60_000;
+const CHAT_QUIET_MS = 5 * 60_000;
 /** After the last thing is done: how long the call keeps listening for more before it steps aside. */
 const LINGER_MS = 40_000;
 /** The owner spoke and the voice says nothing for this long: it is told they finished. */
@@ -2354,7 +2360,7 @@ const TASK_LIMIT_MS = 4 * 60_000;
 const LIVE_TOOLS: LiveTool[] = [
   {
     name: 'do_task',
-    description: 'Your own way to do or look up anything beyond talking: email, calendar, reminders, WhatsApp and messages, notes, the web, files, the server, the owner\'s accounts, or facts about their life that you do not know. It takes from seconds to minutes; the answer comes later as a [result] message.',
+    description: 'Your own way to do or look up anything beyond talking: email, calendar, reminders, WhatsApp and messages, notes, the web, files, the server, the owner\'s accounts, or facts about their life that you do not know. Also anything for LATER ("at 4:30 do…", "tomorrow remind me…", "every Monday…"): pass it with the time in their words; the agent schedules it as an automation that runs at that time. Never just say you will do it later: without this call nothing happens. It takes from seconds to minutes; the answer comes later as a [result] message.',
     parameters: { request: 'What the owner wants, in their words, with every detail they gave.' },
     required: ['request'],
   },
@@ -2643,12 +2649,17 @@ function cleanWhat(what: string): string {
 }
 
 /** "Dame un momento", "voy a revisarlo", "let me check": it says it will look into something. */
+/** It said it would do something ("lo hago", "comenzaré ahora mismo", "I'll do it at 4:30"). */
+export function promisedToDo(said: string): boolean {
+  return /(comenzar[ée]|empezar[ée]|lo hago|lo har[ée]|me pongo|voy a (hacer|preparar|programar|empezar|crear|buscar)|ahora mismo|lo programo|lo dejo programado|i'?ll (do|start|get|schedule|set)|i will (do|start|schedule)|right away|on it)/i.test(said);
+}
+
 export function promisedToCheck(said: string): boolean {
   return /(dame un (momento|segundo)|un momento|un segundito|d[ée]jame (ver|revisar|mirar|comprobar|buscar|consultar)|voy a (revisar|mirar|comprobar|ver|buscar|consultar)|ahora (lo )?(reviso|miro|compruebo|busco)|lo (reviso|miro|compruebo|busco)|let me (check|look|see|find)|one (moment|sec)|give me a (sec|second|moment)|i'?ll (check|look))/i.test(said);
 }
 
 const PROMISE_NUDGE =
-  '(You said you would check or look into something, but you called no tool, so nothing is happening and they are waiting. Call do_task now with exactly what they asked (or the right tool), then tell them you are on it. If you already know the answer, just give it.)';
+  '(You said you would check, do or schedule something, but you called no tool, so nothing is happening. Call do_task now with exactly what they asked, with any time they gave (the agent schedules it), then tell them in a few words. Do not repeat what you already said. If nothing was asked of you, say nothing.)';
 
 /** How long the start of a possible repeat is held before it is played anyway (its words are late). */
 const REPEAT_HOLD_MS = 1400;
