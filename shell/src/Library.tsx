@@ -43,17 +43,35 @@ const hidden = (entry: Entry) => entry.name.startsWith('.');
 function Thumb({ entry, onOpen, selecting, selected, onHold }: { entry: Entry; onOpen: () => void; selecting: boolean; selected: boolean; onHold: () => void }) {
   const source = useContext(FileSourceContext);
   const [url, setUrl] = useState('');
+  const [tries, setTries] = useState(0);
+  const [seen, setSeen] = useState(false);
+  const tile = useRef<HTMLButtonElement | null>(null);
   const kind = mediaKind(entry.path);
+  // Only the tiles on screen ask for their file (a link lasts a few minutes: one asked too early
+  // would have expired by the time the tile is scrolled to).
   useEffect(() => {
-    if (kind !== 'image' || !source) return;
+    const node = tile.current;
+    if (!node || seen) return;
+    if (typeof IntersectionObserver === 'undefined') return setSeen(true);
+    const watch = new IntersectionObserver((seenNow) => seenNow.some((e) => e.isIntersecting) && setSeen(true), { rootMargin: '300px' });
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, [seen]);
+  useEffect(() => {
+    if ((kind !== 'image' && kind !== 'video') || !source || !seen || tries > 2) return;
     let live = true;
     fileLink(source, entry.path)
       .then((link) => live && setUrl(link))
-      .catch(() => undefined);
+      .catch(() => live && window.setTimeout(() => live && setTries((n) => n + 1), 1500));
     return () => {
       live = false;
     };
-  }, [source, entry.path, kind]);
+  }, [source, entry.path, kind, seen, tries]);
+  // A picture that did not load (an expired link, a dropped connection): asked again, twice at most.
+  const retry = () => {
+    setUrl('');
+    setTries((n) => n + 1);
+  };
   // Holding a tile starts choosing several, as in a phone's gallery.
   const hold = useRef<number | undefined>(undefined);
   const held = useRef(false);
@@ -68,6 +86,7 @@ function Thumb({ entry, onOpen, selecting, selected, onHold }: { entry: Entry; o
   const release = () => window.clearTimeout(hold.current);
   return (
     <button
+      ref={tile}
       type="button"
       className={`lib-tile ${kind ?? ''}${selecting ? ' choosing' : ''}${selected ? ' chosen' : ''}`}
       onClick={() => (held.current ? (held.current = false) : onOpen())}
@@ -81,10 +100,12 @@ function Thumb({ entry, onOpen, selecting, selected, onHold }: { entry: Entry; o
       title={entry.name}
     >
       {selecting && <span className="lib-check" aria-hidden="true">{selected ? '✓' : ''}</span>}
-      {kind === 'image' && url && <img src={url} alt="" loading="lazy" />}
+      {kind === 'image' && url && <img src={url} alt="" decoding="async" onError={retry} />}
+      {/* A film shows its first moment, as in a phone's gallery. */}
+      {kind === 'video' && url && <video src={`${url}#t=0.5`} muted playsInline preload="metadata" onError={retry} />}
       {kind === 'video' && <span className="lib-play" aria-hidden="true" />}
       {kind === 'audio' && <span className="lib-note" aria-hidden="true">♪</span>}
-      {kind !== 'image' && <span className="lib-tile-name">{entry.name}</span>}
+      {kind === 'audio' && <span className="lib-tile-name">{entry.name}</span>}
     </button>
   );
 }

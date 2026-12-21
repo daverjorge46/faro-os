@@ -86,7 +86,23 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
   const isPdf = file.mime === 'application/pdf' || /\.pdf$/i.test(file.name);
   const kind = file.mime.startsWith('image/') ? 'image' : file.mime.startsWith('audio/') ? 'audio' : file.mime.startsWith('video/') ? 'video' : kindOf(file.name);
 
+  // Sound and film play while they arrive (a long film is not downloaded first).
+  const streamed = !isPdf && !readable && (kind === 'audio' || kind === 'video');
+  const [replays, setReplays] = useState(0);
   useEffect(() => {
+    if (!streamed) return;
+    let live = true;
+    file
+      .url()
+      .then((url) => live && setLink(url))
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [file, streamed, replays]);
+
+  useEffect(() => {
+    if (streamed) return;
     let live = true;
     let made = '';
     file
@@ -109,7 +125,7 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
       live = false;
       if (made) URL.revokeObjectURL(made);
     };
-  }, [file, isPdf, readable]);
+  }, [file, isPdf, readable, streamed]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
@@ -183,8 +199,8 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
         {!failed && !link && <p className="muted">{t.loading}</p>}
         {link && isPdf && data && <PdfPages data={data} />}
         {link && !isPdf && kind === 'image' && <img src={link} alt={file.name} />}
-        {link && kind === 'audio' && <audio controls autoPlay src={link} />}
-        {link && kind === 'video' && <video controls autoPlay playsInline src={link} />}
+        {link && kind === 'audio' && <audio controls autoPlay src={link} onError={() => (replays < 1 ? setReplays(1) : setFailed(true))} />}
+        {link && kind === 'video' && <video controls autoPlay playsInline src={link} onError={() => (replays < 1 ? setReplays(1) : setFailed(true))} />}
         {draft !== null && <textarea className="agent-editor viewer-editor" value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} />}
         {link && text !== null && draft === null && <div className="viewer-text">{/\.md$/i.test(file.name) ? <Markdown text={text} /> : <pre>{text}</pre>}</div>}
         {link && isModel(file.name) && <ModelView src={link} name={file.name} />}
