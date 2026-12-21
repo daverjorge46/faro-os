@@ -82,6 +82,8 @@ export async function listLiveModels(key: string, fetcher: typeof fetch = fetch)
   return (body.models ?? [])
     .filter((m) => typeof m.name === 'string' && (m.supportedGenerationMethods ?? []).includes('bidiGenerateContent'))
     .map((m) => (m.name as string).replace(/^models\//, ''))
+    // Only models that hold a conversation (not transcription, translation or robotics).
+    .filter((name) => !/(transcribe|translate|robotics)/.test(name))
     .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
 }
 
