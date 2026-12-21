@@ -115,7 +115,9 @@ export function saveBackdrop(b: Backdrop | null): void {
 /** The centre and the edge of the screen's glow for these colours: dark enough to read on. */
 export function backdropSky(b: Backdrop): [string, string] {
   const [a, c = a] = b.colors;
-  return [`color-mix(in srgb, ${a} 62%, #000)`, `color-mix(in srgb, ${b.colors[2] ?? c} 22%, #000)`];
+  // Its own colours, bright in the middle and only a little deeper at the edges (they were mostly
+  // black: the scenes looked like night at any hour).
+  return [`color-mix(in srgb, ${a} 92%, #000)`, `color-mix(in srgb, ${b.colors[2] ?? c} 55%, #000)`];
 }
 
 /** A [[screen clear]] or [[screen background …]] mark in a written answer. */
@@ -149,15 +151,15 @@ export function hourTone(date: Date): { tint: string; amount: number; light: num
   const h = date.getHours() + date.getMinutes() / 60;
   // Key moments of the day, blended smoothly between them.
   const keys: Array<[number, [number, number, number], number, number]> = [
-    [0, [20, 30, 90], 0.34, 0.78],
-    [5, [30, 36, 96], 0.32, 0.8],
-    [6.5, [255, 140, 90], 0.3, 0.9],
-    [9, [120, 190, 255], 0.16, 1],
-    [15, [110, 180, 255], 0.14, 1],
-    [18, [255, 120, 110], 0.3, 0.92],
-    [19.5, [150, 70, 160], 0.3, 0.85],
-    [21, [24, 32, 92], 0.34, 0.8],
-    [24, [20, 30, 90], 0.34, 0.78],
+    [0, [40, 56, 130], 0.26, 0.9],
+    [5, [50, 60, 130], 0.24, 0.92],
+    [6.5, [255, 150, 100], 0.24, 0.98],
+    [9, [140, 200, 255], 0.12, 1.06],
+    [15, [130, 195, 255], 0.1, 1.06],
+    [18, [255, 130, 110], 0.24, 1],
+    [19.5, [170, 90, 180], 0.24, 0.95],
+    [21, [44, 56, 130], 0.26, 0.92],
+    [24, [40, 56, 130], 0.26, 0.9],
   ];
   let i = 0;
   while (i < keys.length - 2 && h >= keys[i + 1]![0]) i++;

@@ -8593,3 +8593,11 @@ a.companion-button {
 @keyframes sweep-right {
   to { transform: translateX(110vw) rotate(4deg); opacity: 0; }
 }
+
+/* The skies are brighter now: the clock, the words and the hints keep a soft shadow so they stay easy to read. */
+.companion-clock,
+.companion-line,
+.companion-media-what,
+.companion-eye-state {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 0 16px rgba(0, 0, 0, 0.35);
+}

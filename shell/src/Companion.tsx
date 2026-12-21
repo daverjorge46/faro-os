@@ -44,12 +44,12 @@ interface PhoneApp {
 /** The part of the day, for the background's colours (the phone also gives the weather). */
 type Part = 'dawn' | 'day' | 'dusk' | 'night';
 const partNow = (hour = new Date().getHours()): Part => (hour >= 5 && hour < 8 ? 'dawn' : hour >= 8 && hour < 17 ? 'day' : hour >= 17 && hour < 21 ? 'dusk' : 'night');
-/** Dark enough that the face and its words stay easy to read: the centre and the edge of the glow. */
+/** The sky of the hour: light enough to feel like day (or a clear night), with the face still easy to read. */
 const SKY: Record<Part, [string, string]> = {
-  dawn: ['#6a3326', '#140a0e'],
-  day: ['#14527e', '#061322'],
-  dusk: ['#5e1f52', '#120716'],
-  night: ['#18245c', '#03050b'],
+  dawn: ['#b8653f', '#3e1c24'],
+  day: ['#2b84c4', '#123b60'],
+  dusk: ['#90408a', '#2c1236'],
+  night: ['#2d3f8e', '#0b1230'],
 };
 const WEATHER_TINT: Record<string, string> = { rain: '#3a4656', storm: '#2a2f3c', cloudy: '#3a4250', fog: '#3e444d', snow: '#5a6f8c' };
 

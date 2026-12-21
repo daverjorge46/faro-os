@@ -50,7 +50,9 @@ test('the tone of the hour: darker at night, clearer by day, changing smoothly',
   const at = (h: number, m = 0) => hourTone(new Date(2026, 11, 18, h, m));
   assert.ok(at(2).light < at(12).light);
   assert.ok(at(23).light < at(10).light);
-  assert.equal(at(12).light, 1);
+  assert.ok(at(12).light >= 1);
+  // Never dark: even at night the scene keeps most of its light.
+  assert.ok(at(2).light >= 0.88);
   // A minute later it has hardly moved: no jumps.
   assert.ok(Math.abs(at(18, 30).amount - at(18, 31).amount) < 0.01);
 });
