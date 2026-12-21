@@ -54,6 +54,9 @@ export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string
   const [roles, setRoles] = useState<Roles | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // What the main conversation (the chat, the calls) really thinks with: it can differ from the
+  // agent's model when a change did not reach it, and then this says so instead of hiding it.
+  const [mainModel, setMainModel] = useState('');
 
   const load = (gw: Gateway) => {
     void gw
@@ -85,6 +88,13 @@ export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string
     void fetch('/faro/api/ai-roles')
       .then((r) => r.json())
       .then((r: Roles) => setRoles(r))
+      .catch(() => undefined);
+    void gw
+      .request<{ sessions?: Array<{ key?: string; model?: string; modelProvider?: string }> }>('sessions.list', { limit: 200 })
+      .then((list) => {
+        const main = list.sessions?.find((x) => /^agent:[^:]+:main$/.test(String(x.key ?? '')));
+        setMainModel(main?.modelProvider && main.model ? `${main.modelProvider}/${main.model}` : '');
+      })
       .catch(() => undefined);
   };
 
@@ -145,6 +155,14 @@ export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string
           <span aria-hidden="true">🧠</span> {fill(t.aiAgentTitle, { agent })}
         </h3>
         <p className="mind-now">{model ? full(model) : t.loading}</p>
+        {model && mainModel && mainModel !== model && (
+          <p className="conv-error">
+            {fill(t.mindMainDiffers, { model: full(mainModel) })}{' '}
+            <button type="button" className="link" disabled={busy} onClick={() => void run((gw) => setAgentModel(request(gw), agentId, model, choices.map((c) => c.value)))}>
+              {t.mindApplyAgain}
+            </button>
+          </p>
+        )}
         <p className="muted">{fill(t.aiAgentHint, { agent })}</p>
         {choices.length > 0 && (
           <label className="mind-pick">

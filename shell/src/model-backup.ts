@@ -1,3 +1,4 @@
+import { fill, t } from './i18n.ts';
 /**
  * A second model from the same account, used by the engine when the chosen one is busy or out
  * of quota for a moment (Gemini says "overloaded" or rate-limits often, more on free keys).
@@ -33,8 +34,10 @@ export async function setAgentModel(request: Request, agentId: string, model: st
   try {
     const { hash } = await request<{ hash?: string }>('config.get', {});
     await request('config.patch', {
-      raw: JSON.stringify({ agents: { entries: { [agentId]: { model: { primary: model, fallbacks } } } } }),
-      replacePaths: [`agents.entries.${agentId}.model.fallbacks`],
+      // Its helpers (the tasks it hands out) think with the same model: they followed a default of
+      // their own before, so a change of model or provider never reached them.
+      raw: JSON.stringify({ agents: { entries: { [agentId]: { model: { primary: model, fallbacks }, subagents: { model: { primary: model, fallbacks } } } } } }),
+      replacePaths: [`agents.entries.${agentId}.model.fallbacks`, `agents.entries.${agentId}.subagents.model.fallbacks`],
       ...(hash ? { baseHash: hash } : {}),
     });
   } catch {
@@ -48,13 +51,36 @@ export async function setAgentModel(request: Request, agentId: string, model: st
   // Every conversation of the agent follows it (a conversation kept its own model before, and
   // the animated screen then thought with another one than the chat).
   const list = await request<{ sessions?: Array<{ key?: string; model?: string; modelProvider?: string }> }>('sessions.list', { limit: 500 }).catch(() => ({ sessions: [] }));
+  const failed: string[] = [];
   for (const s of list.sessions ?? []) {
     const key = String(s.key ?? '');
     if (!key.startsWith(`agent:${agentId}:`) || /:subagent:/.test(key)) continue;
     const want = companionOwn && /:faro-mode-companion$/.test(key) ? companionOwn : model;
     if (s.modelProvider && s.model && `${s.modelProvider}/${s.model}` === want) continue;
-    await request('sessions.patch', { key, model: want }).catch(() => undefined);
+    const error = await moveSession(request, key, want);
+    if (error && /:main$/.test(key)) failed.push(error);
   }
+  // The main conversation (the chat, the calls) is the one that matters: never a silent failure.
+  if (failed.length) throw new Error(fill(t.mindMainNotMoved, { reason: failed[0]! }));
+}
+
+/**
+ * Moves one conversation to a model. A conversation keeps the way it runs (a Claude subscription
+ * runs through Claude's own program): another provider needs that cleared too. A conversation busy
+ * answering refuses for a moment: tried again. The reason, if it still refuses.
+ */
+async function moveSession(request: Request, key: string, model: string): Promise<string> {
+  let reason = '';
+  for (const patch of [{ model }, { model, agentRuntime: null }, { model, agentRuntime: null }]) {
+    try {
+      await request('sessions.patch', { key, ...patch });
+      return '';
+    } catch (e) {
+      reason = e instanceof Error ? e.message : String(e);
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+  }
+  return reason;
 }
 
 /** Sets the animated screen's own model ('same' follows the agent's). */
