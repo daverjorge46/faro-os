@@ -736,6 +736,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const [profile, setProfile] = useState(askedAi);
   // The agent's sheet (identity, dreams) opened from its profile on the animated screen: over it.
   const [sheetOver, setSheetOver] = useState(false);
+  // Tasks or the Library opened from the animated screen's buttons: over it as well.
+  const [paneOver, setPaneOver] = useState<'' | 'tasks' | 'library'>('');
   useEffect(() => {
     if (askedAi) history.replaceState(null, '', location.pathname);
   }, [askedAi]);
@@ -2079,6 +2081,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           modeKey={mode ? modeSession(mode.id) : undefined}
           avatar={avatar}
           onProfile={() => setProfile(true)}
+          onTasks={() => setPaneOver('tasks')}
+          onLibrary={() => setPaneOver('library')}
           lines={chat.messages.slice(-40).map((m) => ({ id: m.id, role: m.role, text: withoutVoiceTags(m.text) }))}
           incoming={careCall}
           onIncomingDone={() => setCareCall(null)}
@@ -2106,6 +2110,25 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
               setProfile(true);
             }}
           />
+        </div>
+      )}
+      {paneOver && companion && (
+        <div className="companion-over" role="dialog" aria-modal="true" aria-label={paneOver === 'tasks' ? t.navPlans : t.navLibrary}>
+          <button type="button" className="icon-button companion-over-close" onClick={() => setPaneOver('')} aria-label={t.close} title={t.close}>
+            ✕
+          </button>
+          {paneOver === 'tasks' ? (
+            <Plans
+              agent={agent}
+              initialTab="tasks"
+              onAsk={(prompt) => {
+                setPaneOver('');
+                send(prompt);
+              }}
+            />
+          ) : (
+            <Library agent={agent} />
+          )}
         </div>
       )}
       {resultMessage && companion && <ModeResult message={resultMessage} agent={agent} onClose={() => setResultId(null)} />}

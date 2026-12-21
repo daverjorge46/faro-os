@@ -78,6 +78,8 @@ export function Companion({
   modeKey,
   avatar,
   onProfile,
+  onTasks,
+  onLibrary,
   request,
   lines = [],
   live = '',
@@ -114,6 +116,9 @@ export function Companion({
   /** The agent's picture, and opening its profile (name, picture, model), as in the normal view. */
   avatar?: string;
   onProfile?: () => void;
+  /** Tasks and the Library, opened over the animated screen (small buttons beside the call). */
+  onTasks?: () => void;
+  onLibrary?: () => void;
 }) {
   const app = (window as unknown as { FaroPhone?: PhoneApp }).FaroPhone;
   // The chat's own conversation (main, or the mode chosen): what is said and done here shows in its chat.
@@ -957,6 +962,13 @@ export function Companion({
             <Icon name={muted ? 'micOff' : 'mic'} size={24} />
           </button>
         )}
+        {/* The call in the middle, with Tasks and the Library small on each side. */}
+        <span className="companion-callrow">
+        {onTasks && !childHere && (
+          <button type="button" className="companion-round small" onClick={() => { touch(); setMore(false); setHub(false); onTasks(); }} aria-label={t.navPlans} title={t.navPlans}>
+            <Icon name="plans" size={20} soft />
+          </button>
+        )}
         <button
           type="button"
           className={`companion-round ${call === 'off' ? 'talk' : 'hangup'}`}
@@ -970,6 +982,12 @@ export function Companion({
         >
           <Icon name={call === 'off' ? 'phone' : 'hangup'} size={26} />
         </button>
+        {onLibrary && !childHere && (
+          <button type="button" className="companion-round small" onClick={() => { touch(); setMore(false); setHub(false); onLibrary(); }} aria-label={t.navLibrary} title={t.navLibrary}>
+            <Icon name="library" size={20} soft />
+          </button>
+        )}
+        </span>
       </nav>
       {chatting && !childHere && (
         <CompanionChat

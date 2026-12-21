@@ -8606,7 +8606,7 @@ a.companion-button {
 .companion-avatar {
   position: absolute;
   top: max(12px, env(safe-area-inset-top));
-  left: 14px;
+  right: 14px;
   z-index: 3;
   width: 46px;
   height: 46px;
@@ -8643,4 +8643,28 @@ a.companion-button {
   top: calc(env(safe-area-inset-top) + 10px);
   right: 12px;
   z-index: 3;
+}
+
+/* The call button with Tasks and the Library beside it, smaller, one on each side. */
+.companion-callrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.companion-round.small {
+  width: 40px !important;
+  height: 40px !important;
+}
+@media (orientation: portrait) {
+  /* Its own row, centred under the other buttons. */
+  .companion-callrow {
+    flex-basis: 100%;
+  }
+}
+@media (orientation: landscape) {
+  .companion-callrow {
+    flex-direction: column;
+    gap: 8px;
+  }
 }

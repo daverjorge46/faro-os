@@ -93,6 +93,9 @@ function Phone() {
       onChat={() => undefined}
       onModes={() => undefined}
       request={(<T,>() => Promise.resolve(jobs as T)) as never}
+      onProfile={() => undefined}
+      onTasks={() => undefined}
+      onLibrary={() => undefined}
     />
     {location.search.includes('modes') && <ModePicker current="therapist" onPick={() => undefined} onClose={() => undefined} glass />}
     </>
