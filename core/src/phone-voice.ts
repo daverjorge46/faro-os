@@ -5,7 +5,7 @@ import { isSilentReply, withoutVoiceTags } from './voice-tags.ts';
 import { DEFAULT_LIVE_VOICE, GeminiLive, pickLiveModel, type LiveTool } from './gemini-live.ts';
 import { CallTurns, TurnService } from './turns.ts';
 import { cardMarkIn, cleanCard, guessCard, screenMarksIn, withoutScreenMarks } from './cards.ts';
-import { FACES, MODES, SHOW_COLORS, SHOW_THINGS, faceFor, faceSaid, thingsSaid, showMarkIn, showThingFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession, modeById } from './modes.ts';
+import { FACES, MODES, SHOW_COLORS, SHOW_THINGS, faceFor, faceSaid, specSaid, showMarkIn, showThingFor, modeAskedFor, modeMemoryPath, modeOpening, modeSession, modeOfSession, modeById } from './modes.ts';
 import type { Mode } from './modes.ts';
 import { WebSocket } from 'ws';
 import type { Config } from './config.ts';
@@ -755,6 +755,7 @@ export class PhoneVoice {
               }
               if (rt.ask) opening.push(rt.ask);
             } else if (rt.ask) {
+              this.gameOn(rt, rt.ask);
               opening.push(this.followsLastCall(rt) ? `${SO_FAR_MARK}\n${this.lastCall!.transcript.join('\n').slice(-2500)}\n\n${rt.ask}` : rt.ask);
             } else {
               const child = this.childInFront();
@@ -797,6 +798,7 @@ export class PhoneVoice {
             }
             rt.heard += text;
             rt.lastHeardAt = Date.now();
+            this.gameOn(rt, rt.heard.slice(-60));
             // They added something after it was done: the call goes on.
             if (rt.lingerAfterTurn && text.trim()) {
               rt.lingerAfterTurn = false;
@@ -1253,30 +1255,37 @@ export class PhoneVoice {
   private drawWhatIsSaid(rt: Realtime): void {
     const said = rt.said;
     const from = Math.min(rt.drawnUpTo ?? 0, said.length);
-    // Only words already finished (a word can arrive in two pieces): up to the last space or sign.
-    const done = said.match(/^[\s\S]*[^a-zA-Záéíóúñü]/)?.[0].length ?? 0;
+    // Whole sentences only (up to the last . ! ? or line end): a sentence is judged as a whole.
+    const done = said.match(/^[\s\S]*[.!?…\n]/)?.[0].length ?? 0;
     if (done <= from) return;
     rt.drawnUpTo = done;
     const now = Date.now();
-    if (now - (rt.screenAt ?? 0) < 6000) return;
-    if (now - (rt.drawnAt ?? 0) < 3000 && !faceSaid(said.slice(from, done))) return;
-    const words = said.slice(from, done);
-    // A face it names as a face ("pongo cara triste") is drawn even right after another drawing.
-    const face = faceSaid(words);
-    if (face && face !== rt.drawnThing) {
+    for (const sentence of said.slice(from, done).split(/(?<=[.!?…\n])/)) {
+      // A face it names as a face ("pongo cara triste") is drawn at once.
+      const face = faceSaid(sentence);
+      if (face && face !== rt.drawnThing) {
+        rt.drawnAt = now;
+        rt.drawnThing = face;
+        rt.faceAt = now + 8_000;
+        this.logCall(`show (from its words): ${face}`);
+        this.phones.toPhone(rt.phoneId, { type: 'show', thing: face, color: '', text: '', count: 1 });
+        continue;
+      }
+      // In a game the voice shows things itself (with the show tool): drawing what it names there
+      // showed other things than the ones it asked about. Nor right after it drew something itself.
+      if (now < (rt.gameUntil ?? 0) || now - (rt.screenAt ?? 0) < 6000 || now - (rt.drawnAt ?? 0) < 2500) continue;
+      const spec = specSaid(sentence);
+      if (!spec || (spec.thing === rt.drawnThing && now - (rt.drawnAt ?? 0) < 20_000)) continue;
       rt.drawnAt = now;
-      rt.drawnThing = face;
-      rt.faceAt = now + 8_000;
-      this.logCall(`show (from its words): ${face}`);
-      this.phones.toPhone(rt.phoneId, { type: 'show', thing: face, color: '', text: '', count: 1 });
-      return;
+      rt.drawnThing = spec.thing;
+      this.logCall(`show (from its words): ${spec.thing}${spec.color ? ` ${spec.color}` : ''}${spec.count > 1 ? ` ×${spec.count}` : ''}`);
+      this.phones.toPhone(rt.phoneId, { type: 'show', thing: spec.thing, color: spec.color, text: '', count: spec.count });
     }
-    const thing = thingsSaid(words).find((t) => t !== rt.drawnThing || now - (rt.drawnAt ?? 0) > 20_000);
-    if (!thing) return;
-    rt.drawnAt = now;
-    rt.drawnThing = thing;
-    this.logCall(`show (from its words): ${thing}`);
-    this.phones.toPhone(rt.phoneId, { type: 'show', thing, color: '', text: '', count: 1 });
+  }
+
+  /** A game is on (asked from a button or in words, or the voice made one): for ten minutes. */
+  private gameOn(rt: Realtime | null, text: string): void {
+    if (rt && /(jug|juego|game|play|adivin|guess|quiz|acertij|riddle)/i.test(text)) rt.gameUntil = Date.now() + 600_000;
   }
 
   /** The model's instructions: who it is, who the owner is (their memory files), how to talk, its tools. */
@@ -1348,7 +1357,7 @@ export class PhoneVoice {
       // The warm companion's way of talking, on the animated screen too when no other mode is on.
       voicePrompt(mode?.companion ? mode.prompt : !mode && this.view === 'companion' ? (modeById('companion')?.prompt ?? '') : ''),
       this.view === 'companion' || mode?.companion
-        ? '\nThe owner has the animated screen open (your face, full screen). Use it: while you tell a story the screen draws by itself the animals and things you name (say their names clearly; do not call show for them); in a game with animals, shapes, colours, letters or numbers use the game tool (cards to tap) or show, one round at a time. The big buttons on that screen send their request to you as if the owner said it: do it yourself in this call (never do_task for a story, a song, a game or something to show).'
+        ? '\nThe owner has the animated screen open (your face, full screen). Use it: while you tell a story the screen draws by itself the animals and things you name (say their names clearly; do not call show for them); in a game with animals, shapes, colours, letters or numbers use the game tool (cards to tap) or show, one round at a time: in a game nothing is drawn by itself, so call show for each thing BEFORE asking about it, and ask only about what you showed (its colour, its name, how many). Never say that something is on the screen unless you called show or game and it answered; if it failed, say so and try again. The big buttons on that screen send their request to you as if the owner said it: do it yourself in this call (never do_task for a story, a song, a game or something to show).'
         : '',
       soul ? `\n# Your character\n${soul.slice(0, 2500)}` : '',
       user ? `\n# The owner\n${user.slice(0, 6000)}` : '',
@@ -1596,6 +1605,7 @@ export class PhoneVoice {
         : 'The camera of the animated screen is off.';
     }
     if (name === 'game') {
+      this.gameOn(this.rt, 'game');
       const rt = this.rt;
       if (!rt) return 'no call';
       rt.screenAt = Date.now();
@@ -2032,6 +2042,7 @@ export class PhoneVoice {
     rt.screenAt = Date.now();
     rt.lastHeardAt = Date.now();
     this.logCall(`screen button: ${text.slice(0, 60)}`);
+    this.gameOn(rt, text);
     rt.live.sendText(text.slice(0, 400));
     return true;
   }
@@ -2196,6 +2207,8 @@ interface Realtime {
   drawnUpTo?: number;
   drawnAt?: number;
   drawnThing?: string;
+  /** A game is on until then: things are drawn only by the voice's own show tool. */
+  gameUntil?: number;
   /** Turn-taking for this voice session (core/src/turns.ts). */
   turns?: CallTurns;
 }

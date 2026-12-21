@@ -4,7 +4,7 @@
  * letter, number or word written large. Faces (happy, sad…) are the Companion's own living face.
  */
 
-import { showThingFor } from './modes.ts';
+import { SHOW_COLOR_WORDS, showThingFor } from './modes.ts';
 
 export type Move = 'float' | 'bob' | 'sway' | 'bounce' | 'beat' | 'still' | 'lean' | 'fly' | 'swim' | 'spin' | 'hop';
 
@@ -22,19 +22,8 @@ export interface ShowSpec {
   count?: number;
 }
 
-export const COLORS: Record<string, { hex: string; es: string[]; en: string[] }> = {
-  red: { hex: '#ff5c5c', es: ['rojo', 'roja', 'rojos', 'rojas'], en: ['red'] },
-  orange: { hex: '#ff9f43', es: ['naranja', 'naranjas', 'anaranjado'], en: ['orange'] },
-  yellow: { hex: '#ffe066', es: ['amarillo', 'amarilla', 'amarillos', 'amarillas'], en: ['yellow'] },
-  green: { hex: '#5fe08a', es: ['verde', 'verdes'], en: ['green'] },
-  blue: { hex: '#5aa9ff', es: ['azul', 'azules'], en: ['blue'] },
-  purple: { hex: '#b48cff', es: ['morado', 'morada', 'violeta', 'lila'], en: ['purple', 'violet'] },
-  pink: { hex: '#ff8fc8', es: ['rosa', 'rosado', 'rosada', 'rosas'], en: ['pink'] },
-  white: { hex: '#f4f7ff', es: ['blanco', 'blanca', 'blancos', 'blancas'], en: ['white'] },
-  brown: { hex: '#c98b5a', es: ['marrón', 'marron', 'café'], en: ['brown'] },
-  black: { hex: '#2b2f3a', es: ['negro', 'negra', 'negros', 'negras'], en: ['black'] },
-  gray: { hex: '#a7b0c0', es: ['gris', 'grises'], en: ['gray', 'grey'] },
-};
+/** The colours it draws, with their names in Spanish and English (shared with the server). */
+export const COLORS = SHOW_COLOR_WORDS;
 
 const T = (e: string, move: Move, glow: string): Thing => ({ e, move, glow });
 

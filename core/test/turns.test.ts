@@ -99,3 +99,14 @@ void test('the animated screen draws the things a story names, not loose words',
   assert.deepEqual(thingsSaid('Había una vez un gato y un perrito, y todo el mundo llegó a tiempo.'), ['cat', 'dog']);
   assert.deepEqual(thingsSaid('Two dolphins met a fox. I am happy!'), ['dolphin', 'fox']);
 });
+
+void test('the screen draws a sentence only when it names one thing, and with its colour and number', async () => {
+  const { specSaid } = await import('../src/modes.ts');
+  assert.deepEqual(specSaid('¡Mira, tres estrellas rojas!'), { thing: 'star', color: 'red', count: 3 });
+  assert.deepEqual(specSaid('Look, two blue fish!'), { thing: 'fish', color: 'blue', count: 2 });
+  assert.deepEqual(specSaid('Había una vez un gato.'), { thing: 'cat', color: '', count: 1 });
+  assert.equal(specSaid('¿Es un gato o un perro?'), null, 'a question draws nothing');
+  assert.equal(specSaid('Un perro y un gato jugaban.'), null, 'two things: nothing (a list of options)');
+  assert.equal(specSaid('Aquí tienes un círculo.'), null, 'a shape without its colour: nothing (it could be quizzing the colour)');
+  assert.equal(specSaid('Vamos a jugar con colores y formas.'), null);
+});

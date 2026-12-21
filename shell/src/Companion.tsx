@@ -11,6 +11,7 @@ import { Icon } from './Icons.tsx';
 import { MusicLayer, WeatherScene, parseWeather, weatherFromSky } from './companion-scenes.tsx';
 import { LiveFace } from './companion-face.tsx';
 import { direct } from './companion-director.ts';
+import { fingerprint, firstTime } from './companion-once.ts';
 import { FACES, type Look as Face } from './companion-poses.ts';
 import { CompanionChat, type CompanionLine } from './companion-chat.tsx';
 import { type Backdrop, backdropSkyAt, hourTone, parseBackdrop, saveBackdrop, savedBackdrop, screenMarksIn } from './companion-backdrop.ts';
@@ -216,15 +217,18 @@ export function Companion({
   }, []);
   const written = showsIn(cardsIn(answer ?? '').text);
   const writtenCard = cardsIn(answer ?? '').card;
-  const writtenKey = written.spec ? JSON.stringify(written.spec) : '';
   // What the last answer showed before this screen opened (an elephant from an earlier game) is
   // not drawn again: only a new answer's [[show …]] is.
-  const openedWith = useRef(writtenKey);
+  // Each answer's marks act once on this device: what was seen is not shown again when the screen
+  // reopens or the conversation loads again (companion-once.ts).
+  const answerPrint = fingerprint(answer ?? '');
+  const openedWith = useRef(answerPrint);
   useEffect(() => {
-    if (written.spec && writtenKey !== openedWith.current) showNow(written.spec);
+    if (openedWith.current === answerPrint) firstTime(`show:${answerPrint}`);
+    if (written.spec && firstTime(`show:${answerPrint}`)) showNow(written.spec);
     openedWith.current = '';
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [writtenKey]);
+  }, [answerPrint]);
 
   // A card from the agent's work (the weather, the mail, a list…): on the stage until closed, or a
   // while after the voice stopped talking about it.
@@ -274,20 +278,21 @@ export function Companion({
   const writtenScreen = screenMarksIn(answer ?? '').join('|');
   // Only a new answer's marks: an old answer's "[[screen background …]]" applied again each time the
   // screen opened, undoing the background just chosen in Settings.
-  const openedWithScreen = useRef(writtenScreen);
+  const openedWithScreen = useRef(answerPrint);
   useEffect(() => {
-    if (writtenScreen && writtenScreen !== openedWithScreen.current) for (const what of writtenScreen.split('|')) screenDo(what);
+    if (openedWithScreen.current === answerPrint) firstTime(`screen:${answerPrint}`);
+    if (writtenScreen && firstTime(`screen:${answerPrint}`)) for (const what of writtenScreen.split('|')) screenDo(what);
     openedWithScreen.current = '';
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [writtenScreen]);
-  const writtenCardKey = writtenCard ? JSON.stringify(writtenCard) : '';
+  }, [answerPrint]);
   // The same for a card: an old answer's card does not come back each time the screen opens.
-  const openedWithCard = useRef(writtenCardKey);
+  const openedWithCard = useRef(answerPrint);
   useEffect(() => {
-    if (writtenCard && writtenCardKey !== openedWithCard.current) showCard(writtenCard);
+    if (openedWithCard.current === answerPrint) firstTime(`card:${answerPrint}`);
+    if (writtenCard && firstTime(`card:${answerPrint}`)) showCard(writtenCard);
     openedWithCard.current = '';
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [writtenCardKey]);
+  }, [answerPrint]);
   useEffect(() => {
     window.clearTimeout(cardTimer.current);
     // A video stays until it is closed; the rest goes a while after the voice stopped telling it.

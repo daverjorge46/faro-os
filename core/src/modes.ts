@@ -245,7 +245,7 @@ export function showMarkIn(text: string): { thing: string; color: string; text: 
 
 /** The thing the voice asked for, as the screen names it (Spanish and plurals too), or null. */
 /** Words that name a thing too loosely to draw it every time it is said ("todo el mundo", "a tiempo"). */
-const NOT_DRAWN_FROM_WORDS = new Set(['tiempo', 'clima', 'letra', 'numero', 'número', 'palabra', 'mundo', 'tierra', 'amor', 'auto', 'hoja', 'ola', 'pan', 'tele', 'policia', 'policía', 'fiesta', 'musica', 'música', 'music', 'smile', 'sonrisa', 'key', 'llave', 'phone', 'telefono', 'teléfono', 'clock', 'reloj', 'book', 'libro', 'fire', 'wave', 'star']);
+const NOT_DRAWN_FROM_WORDS = new Set(['color', 'colour', 'colores', 'colors', 'forma', 'formas', 'shape', 'shapes', 'animal', 'animales', 'animals', 'juego', 'game', 'tiempo', 'clima', 'letra', 'numero', 'número', 'palabra', 'mundo', 'tierra', 'amor', 'auto', 'hoja', 'ola', 'pan', 'tele', 'policia', 'policía', 'fiesta', 'musica', 'música', 'music', 'smile', 'sonrisa', 'key', 'llave', 'phone', 'telefono', 'teléfono', 'clock', 'reloj', 'book', 'libro', 'fire', 'wave']);
 
 /**
  * The things a sentence names (in Spanish or English) that the animated screen can draw: a story's
@@ -346,4 +346,51 @@ export function modeAskedFor(text: string): Mode | null | undefined {
   if (!/\bmodo?\b|\bmode\b/.test(said)) return undefined;
   const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
   return MODES.find((m) => [m.name.en, m.name.es, m.id.replace('-', ' ')].some((n) => said.includes(plain(n)))) ?? undefined;
+}
+
+/** The colours the screen draws, with their names (the screen and the server read them the same way). */
+export const SHOW_COLOR_WORDS: Record<string, { hex: string; es: string[]; en: string[] }> = {
+  red: { hex: '#ff5c5c', es: ['rojo', 'roja', 'rojos', 'rojas'], en: ['red'] },
+  orange: { hex: '#ff9f43', es: ['naranja', 'naranjas', 'anaranjado'], en: ['orange'] },
+  yellow: { hex: '#ffe066', es: ['amarillo', 'amarilla', 'amarillos', 'amarillas'], en: ['yellow'] },
+  green: { hex: '#5fe08a', es: ['verde', 'verdes'], en: ['green'] },
+  blue: { hex: '#5aa9ff', es: ['azul', 'azules'], en: ['blue'] },
+  purple: { hex: '#b48cff', es: ['morado', 'morada', 'violeta', 'lila'], en: ['purple', 'violet'] },
+  pink: { hex: '#ff8fc8', es: ['rosa', 'rosado', 'rosada', 'rosas'], en: ['pink'] },
+  white: { hex: '#f4f7ff', es: ['blanco', 'blanca', 'blancos', 'blancas'], en: ['white'] },
+  brown: { hex: '#c98b5a', es: ['marrón', 'marron', 'café'], en: ['brown'] },
+  black: { hex: '#2b2f3a', es: ['negro', 'negra', 'negros', 'negras'], en: ['black'] },
+  gray: { hex: '#a7b0c0', es: ['gris', 'grises'], en: ['gray', 'grey'] },
+};
+
+const NUMBER_WORDS: Record<string, number> = {
+  un: 1, una: 1, uno: 1, one: 1, a: 1, an: 1, dos: 2, two: 2, tres: 3, three: 3, cuatro: 4, four: 4, cinco: 5, five: 5,
+  seis: 6, six: 6, siete: 7, seven: 7, ocho: 8, eight: 8, nueve: 9, nine: 9, diez: 10, ten: 10,
+};
+
+/**
+ * What one sentence of the voice shows, when it names exactly one thing and is not a question
+ * ("¡Mira, tres estrellas rojas!" → star, red, 3). A sentence that names several things (a list
+ * of options), asks something ("¿es un gato?") or names a shape without its colour ("¿de qué color
+ * es este círculo?") draws nothing: the screen must not show something other than what the voice
+ * means. Faces are left to faceSaid.
+ */
+export function specSaid(sentence: string): { thing: string; color: string; count: number } | null {
+  if (/[?¿]/.test(sentence)) return null;
+  const things = thingsSaid(sentence);
+  if (things.length !== 1) return null;
+  const thing = things[0]!;
+  const words = sentence.toLowerCase().match(/[a-záéíóúñü0-9]+/g) ?? [];
+  const color = Object.entries(SHOW_COLOR_WORDS).find(([id, c]) => words.some((w) => w === id || c.es.includes(w) || c.en.includes(w)))?.[0] ?? '';
+  const SHAPES = ['circle', 'square', 'triangle', 'star', 'heart', 'diamond'];
+  if (SHAPES.includes(thing) && !color) return null;
+  // The number right before the thing's word ("tres estrellas", "2 cats").
+  let count = 1;
+  for (let i = 0; i < words.length; i++) {
+    const n = /^\d{1,2}$/.test(words[i]!) ? Number(words[i]) : NUMBER_WORDS[words[i]!];
+    if (!n) continue;
+    const next = words.slice(i + 1, i + 4).join(' ');
+    if (thingsSaid(next).includes(thing)) count = Math.max(1, Math.min(10, n));
+  }
+  return { thing, color, count };
 }
