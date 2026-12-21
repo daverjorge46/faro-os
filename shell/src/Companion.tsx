@@ -13,6 +13,7 @@ import { LiveFace } from './companion-face.tsx';
 import { direct } from './companion-director.ts';
 import { AgentMenu, MODE_LOOKS, PlayMenu } from './companion-menus.tsx';
 import { usePower } from './Power.tsx';
+import { Orb } from './Orb.tsx';
 import { pickKaomoji } from './kaomoji.ts';
 
 /** The feelings that may bring a kaomoji beside the face, and which one. */
@@ -75,6 +76,8 @@ export function Companion({
   onModes,
   modeIcon,
   modeKey,
+  avatar,
+  onProfile,
   request,
   lines = [],
   live = '',
@@ -108,6 +111,9 @@ export function Companion({
   modeKey?: string;
   /** Asks the engine (the agent's automations, in its menu). */
   request?: <T>(method: string, params?: unknown, timeoutMs?: number) => Promise<T>;
+  /** The agent's picture, and opening its profile (name, picture, model), as in the normal view. */
+  avatar?: string;
+  onProfile?: () => void;
 }) {
   const app = (window as unknown as { FaroPhone?: PhoneApp }).FaroPhone;
   // The chat's own conversation (main, or the mode chosen): what is said and done here shows in its chat.
@@ -845,6 +851,12 @@ export function Companion({
       {staged && (
         <button type="button" className="companion-mini" onClick={tapFace} aria-label={agent}>
           <LiveFace face={face === 'rest' ? 'happy' : face} move={look.move} color={glow} talking={call === 'speaking' && !muted} task={working || call === 'thinking' ? task || 'work' : ''} width={132} height={96} listening={call === 'listening' && !muted} follow={lookAtMe || recognising} gaze={recognising ? () => gazeNow.current : undefined} />
+        </button>
+      )}
+      {/* The agent's picture, top left: a touch opens its profile, as in the normal view. */}
+      {onProfile && !childHere && (
+        <button type="button" className="companion-avatar" onClick={() => { touch(); setMore(false); setHub(false); onProfile(); }} aria-label={fill(t.profileTitle, { agent })} title={fill(t.profileTitle, { agent })}>
+          <Orb avatar={avatar ?? ''} className="online" />
         </button>
       )}
       <div className="companion-clock" aria-hidden="true">

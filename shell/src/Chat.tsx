@@ -2073,6 +2073,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           request={engineRequest}
           modeIcon={mode?.icon}
           modeKey={mode ? modeSession(mode.id) : undefined}
+          avatar={avatar}
+          onProfile={() => setProfile(true)}
           lines={chat.messages.slice(-40).map((m) => ({ id: m.id, role: m.role, text: withoutVoiceTags(m.text) }))}
           incoming={careCall}
           onIncomingDone={() => setCareCall(null)}

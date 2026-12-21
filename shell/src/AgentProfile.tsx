@@ -1,3 +1,4 @@
+import { setAgentModel } from './model-backup.ts';
 import { EmojiPicker } from './EmojiPicker.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { makeAvatar, saveNames } from './api.ts';
@@ -229,7 +230,13 @@ export function AgentProfile({
                   onChange={(event) => {
                     const model = event.target.value;
                     setIdentity({ ...identity, model });
-                    void update('model', { model });
+                    // The one way to change the model: every conversation, the helpers and the backups
+                    // follow (agents.update alone left the chat and calls on the old one).
+                    setBusy('model');
+                    setError('');
+                    void setAgentModel(request as never, agentId, model, models.map((m) => m.value))
+                      .catch((e: unknown) => setError(errorText(e)))
+                      .finally(() => setBusy(''));
                   }}
                 >
                   {identity.model && !models.some((m) => m.value === identity.model) && <option value={identity.model}>{identity.model}</option>}

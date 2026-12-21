@@ -8601,3 +8601,28 @@ a.companion-button {
 .companion-eye-state {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 0 16px rgba(0, 0, 0, 0.35);
 }
+
+/* The agent's picture on the animated screen (top left): opens its profile. */
+.companion-avatar {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: 14px;
+  z-index: 3;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 1.5px solid color-mix(in srgb, var(--glow) 55%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--glow) 35%, transparent);
+  overflow: hidden;
+  cursor: pointer;
+}
+.companion-avatar > * {
+  width: 100%;
+  height: 100%;
+}
+/* The profile opens over the animated screen too. */
+.profile-backdrop {
+  z-index: 70;
+}

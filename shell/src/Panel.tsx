@@ -420,7 +420,7 @@ export function Panel({
     brain: t.brain,
     vault: t.vault,
     people: t.people,
-    family: t.family,
+    family: t.familyAll,
     usage: t.usage,
     devices: t.devices,
     phones: t.phones,
@@ -458,8 +458,8 @@ export function Panel({
                   <NavItem icon="mind" title={t.mindTitle} hint={fill(t.mindHint, { agent: state.agentName })} onClick={() => open('mind')} />
                   <NavItem icon="voice" title={t.voiceSettings} hint={fill(t.voiceSettingsHint, { agent: state.agentName })} onClick={() => open('voice')} />
                   <NavItem icon="brain" title={t.brain} hint={brain ? (brain.ready ? fill(t.brainHint, { count: brain.files.length }) : t.brainOff) : undefined} badge={brain?.error ? '!' : undefined} onClick={() => open('brain')} />
-                  <NavItem icon="family" title={t.family} hint={fill(t.familyHint, { agent: state.agentName })} onClick={() => open('family')} />
-                  <NavItem icon="faces" title={t.famTitle} hint={fill(t.famHint, { agent: state.agentName })} onClick={() => open('faces')} />
+                  {/* One place for the family: who may write to the agent on WhatsApp, and whose faces it knows. */}
+                  <NavItem icon="family" title={t.familyAll} hint={fill(t.familyAllHint, { agent: state.agentName })} onClick={() => open('family')} />
                   <NavItem icon="care" title={t.careTitle} hint={fill(t.careHint, { agent: state.agentName })} onClick={() => open('care')} />
                   <NavItem icon="usage" title={t.usage} hint={t.usageHint} onClick={() => open('usage')} />
 
@@ -516,7 +516,14 @@ export function Panel({
         )}
         {section === 'mind' && <MindSection agent={state.agentName} onVoice={admin ? () => open('voice') : undefined} onKeys={admin ? () => open('vault') : undefined} onError={report} />}
         {section === 'usage' && admin && <UsageSection onError={report} />}
-        {section === 'family' && admin && <FamilySection agentName={state.agentName} onError={report} />}
+        {section === 'family' && admin && (
+          <>
+            <h3 className="nav-group">{t.family}</h3>
+            <FamilySection agentName={state.agentName} onError={report} />
+            <h3 className="nav-group">{t.famTitle}</h3>
+            <FamilyPanel agent={state.agentName} embedded />
+          </>
+        )}
         {section === 'vault' && hub && <VaultSection hub={hub} agentName={state.agentName} onChange={setHub} onError={report} />}
 
         {section === 'devices' && (
