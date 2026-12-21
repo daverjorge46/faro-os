@@ -4,6 +4,8 @@
  * letter, number or word written large. Faces (happy, sad…) are the Companion's own living face.
  */
 
+import { showThingFor } from './modes.ts';
+
 export type Move = 'float' | 'bob' | 'sway' | 'bounce' | 'beat' | 'still' | 'lean' | 'fly' | 'swim' | 'spin' | 'hop';
 
 /** An animal or thing: its picture, how it moves, the glow around it. */
@@ -102,9 +104,21 @@ export function canShow(spec: ShowSpec, faces: Record<string, unknown>): boolean
 /** A [[show …]] mark written in an answer: "[[show star yellow 3]]", "[[show letter A]]". */
 export const SHOW_MARK = /\[\[\s*show\s+([^\]]{1,60})\]\]/giu;
 
+/**
+ * The thing a name means, in Spanish or English, singular or plural, with or without an article
+ * ("el león", "lions", "jirafa"): the same words the server knows (core/src/modes.ts), so a game's
+ * options, a [[show …]] and the voice's show tool all draw the same picture.
+ */
+export function resolveThing(name: string): string | null {
+  const plain = name.toLowerCase().trim().replace(/^(el|la|los|las|un|una|unos|unas|the|a|an)\s+/u, '');
+  if (THINGS[plain] || SHAPES[plain]) return plain;
+  return showThingFor(plain);
+}
+
 export function parseShow(inside: string): ShowSpec | null {
   const words = inside.trim().split(/\s+/);
-  const thing = (words.shift() ?? '').toLowerCase();
+  const first = (words.shift() ?? '').toLowerCase();
+  const thing = resolveThing(first) ?? first;
   if (!thing) return null;
   const spec: ShowSpec = { thing };
   const rest: string[] = [];

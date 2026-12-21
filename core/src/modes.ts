@@ -178,7 +178,7 @@ export const SHOW_THINGS = [
   'color', 'letter', 'number', 'word', 'weather',
 ] as const;
 /** Names the voice may use in Spanish (or loosely in English) for what the screen draws. */
-const SHOW_ALIASES: Record<string, string> = {
+export const SHOW_ALIASES: Record<string, string> = {
   gato: 'cat', perro: 'dog', perrito: 'dog', oso: 'bear', conejo: 'rabbit', raton: 'mouse', ratón: 'mouse', cerdo: 'pig', cerdito: 'pig', vaca: 'cow',
   pez: 'fish', pescado: 'fish', pajaro: 'bird', pájaro: 'bird', buho: 'owl', búho: 'owl', rana: 'frog', mono: 'monkey', mariposa: 'butterfly',
   pato: 'duck', pollito: 'chick', gallina: 'chicken', pollo: 'chicken', pinguino: 'penguin', pingüino: 'penguin', tortuga: 'turtle', caracol: 'snail',

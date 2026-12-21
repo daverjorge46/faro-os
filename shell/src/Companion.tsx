@@ -9,7 +9,9 @@ import { fill, lang, t } from './i18n.ts';
 import { readable } from './care.ts';
 import { Icon } from './Icons.tsx';
 import { MusicLayer, WeatherScene, parseWeather, weatherFromSky } from './companion-scenes.tsx';
-import { LiveFace, type Move } from './companion-face.tsx';
+import { LiveFace } from './companion-face.tsx';
+import { direct } from './companion-director.ts';
+import { FACES, type Look as Face } from './companion-poses.ts';
 import { CompanionChat, type CompanionLine } from './companion-chat.tsx';
 import { type Backdrop, backdropSkyAt, hourTone, parseBackdrop, saveBackdrop, savedBackdrop, screenMarksIn } from './companion-backdrop.ts';
 import { BackdropScene } from './companion-background.tsx';
@@ -31,49 +33,6 @@ interface PhoneApp {
 }
 
 /** The faces the Companion makes: how the whole face moves, and its glow. The face itself is drawn live (companion-face.tsx). */
-interface Face {
-  move: Move;
-  glow: string;
-}
-const FACES: Record<string, Face> = {
-  rest: { move: 'float', glow: '#7fd3ff' },
-  listening: { move: 'lean', glow: '#6fe3c4' },
-  thinking: { move: 'still', glow: '#b9a6ff' },
-  working: { move: 'bounce', glow: '#7fe0a8' },
-  talking: { move: 'bob', glow: '#7fd3ff' },
-  muted: { move: 'still', glow: '#9aa4b8' },
-  sleeping: { move: 'float', glow: '#6c7894' },
-  happy: { move: 'float', glow: '#ffd36e' },
-  love: { move: 'float', glow: '#ffb38a' },
-  inlove: { move: 'beat', glow: '#ff8a8a' },
-  laugh: { move: 'still', glow: '#ffd36e' },
-  celebrate: { move: 'still', glow: '#ffd36e' },
-  oops: { move: 'still', glow: '#ffc48a' },
-  amazed: { move: 'beat', glow: '#ffd36e' },
-  surprised: { move: 'still', glow: '#8fd8ff' },
-  wink: { move: 'float', glow: '#ffd36e' },
-  excited: { move: 'bounce', glow: '#ffb347' },
-  dance: { move: 'still', glow: '#c99bff' },
-  proud: { move: 'bounce', glow: '#7fe0a8' },
-  hug: { move: 'float', glow: '#ffb38a' },
-  shrug: { move: 'still', glow: '#c9d3e6' },
-  confused: { move: 'still', glow: '#b9a6ff' },
-  cheer: { move: 'bounce', glow: '#ffd36e' },
-  unimpressed: { move: 'still', glow: '#ff9d7a' },
-  sleepy: { move: 'float', glow: '#6c7894' },
-  tickle: { move: 'bounce', glow: '#ffd36e' },
-  sad: { move: 'still', glow: '#6f9cff' },
-  crying: { move: 'still', glow: '#6fb8ff' },
-  angry: { move: 'bob', glow: '#ff5c5c' },
-  scared: { move: 'bob', glow: '#b9a6ff' },
-  shy: { move: 'lean', glow: '#ff9ec7' },
-  silly: { move: 'sway', glow: '#ffd36e' },
-  calm: { move: 'float', glow: '#8fe3d0' },
-  purr: { move: 'sway', glow: '#ffc48a' },
-  yawn: { move: 'still', glow: '#8fa6d9' },
-  stretch: { move: 'still', glow: '#7fd3ff' },
-  sneeze: { move: 'still', glow: '#b9e3ff' },
-};
 
 interface Button {
   icon: string;
@@ -403,7 +362,6 @@ export function Companion({
   const drawLight = backdrop ? hourTone(now).light : 1;
   // The player shows only while something plays (music, or a video on the screen). Paused from its
   // own button it stays a minute, so play is one touch away; otherwise it goes when the sound stops.
-  const player = call === 'off' && (music || card?.kind === 'video' || (pausedHereAt > 0 && Date.now() - pausedHereAt < 60_000));
   useEffect(() => {
     const tick = window.setInterval(() => setNow(new Date()), 20_000);
     return () => window.clearInterval(tick);
@@ -443,14 +401,26 @@ export function Companion({
   useEffect(() => {
     if (!working && call === 'off') setTask('');
   }, [working, call]);
-  const resting = call === 'off' ? (working ? 'working' : asleep ? 'sleeping' : 'rest') : muted ? 'muted' : call === 'speaking' ? 'talking' : working && call !== 'listening' ? 'working' : call;
-  const face = feeling || (dancing && resting === 'rest' ? 'dance' : resting);
+  // What the screen shows, decided in one place (companion-director.ts, with its tests).
+  const view = direct({
+    call,
+    muted,
+    working,
+    asleep,
+    music,
+    feeling,
+    shown: !!shownSpec,
+    card: card?.kind ?? null,
+    pausedHere: pausedHereAt > 0 && Date.now() - pausedHereAt < 60_000,
+  });
+  const face = view.face;
+  const player = view.player;
   // Something asked for is on the screen right now (the camera rests meanwhile).
   const onScreen = useRef(false);
   onScreen.current = !!feeling || !!shownSpec || !!card;
   const look: Face = FACES[face] ?? FACES.rest!;
   // Something on the stage (a thing shown, the weather, a card): the face steps into a corner.
-  const staged = !!card || !!shownSpec;
+  const staged = view.staged;
 
   // The room the face has (it changes when the buttons open or the phone turns).
   const stage = useRef<HTMLDivElement>(null);
@@ -775,20 +745,15 @@ export function Companion({
     : working
       ? fill(t.compWorking, { agent })
       : '';
-  const line =
-    call === 'off'
-      ? workLine
-        ? workLine
-        : asleep
-        ? t.compAsleep
-        : fill(t.compTap, { agent })
-      : muted
-        ? fill(t.appCallMuted, { agent })
-        : call === 'listening'
-          ? t.carListening
-          : call === 'thinking'
-            ? fill(t.carThinking, { agent })
-            : '';
+  const line = {
+    work: workLine,
+    asleep: t.compAsleep,
+    tap: fill(t.compTap, { agent }),
+    muted: fill(t.appCallMuted, { agent }),
+    listening: t.carListening,
+    thinking: fill(t.carThinking, { agent }),
+    none: '',
+  }[view.caption];
 
   // The agent is calling: it wakes up, glad, and the options make way.
   useEffect(() => {

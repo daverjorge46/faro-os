@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useEffect, useRef } from 'react';
-import { COLORS, SHAPES, THINGS, parseShow, type ShowSpec } from './companion-shows.ts';
+import { COLORS, SHAPES, THINGS, parseShow, resolveThing, type ShowSpec } from './companion-shows.ts';
 import { useState } from 'react';
 import { WeatherScene, parseWeather, type WeatherKind } from './companion-scenes.tsx';
 
@@ -11,7 +11,9 @@ import { WeatherScene, parseWeather, type WeatherKind } from './companion-scenes
  */
 
 /** Something the agent shows, drawn big in the middle. */
-export function ShowStage({ spec }: { spec: ShowSpec }) {
+export function ShowStage({ spec: asked }: { spec: ShowSpec }) {
+  // Whatever name it came with (Spanish, plural, with an article), the same picture.
+  const spec = { ...asked, thing: resolveThing(asked.thing) ?? asked.thing };
   const color = spec.color && COLORS[spec.color] ? COLORS[spec.color]!.hex : undefined;
   const count = Math.max(1, Math.min(10, Math.round(spec.count ?? 1)));
   if (spec.thing === 'letter' || spec.thing === 'number' || spec.thing === 'word') {
@@ -225,11 +227,19 @@ function VideoCard({ card, onClose, closeLabel, hold }: { card: Card; onClose: (
 
 /** One card of a game, drawn as what it names: an animal, a coloured shape, a letter or a word. */
 function GameTile({ option }: { option: string }) {
-  const spec = parseShow(option) ?? { thing: option };
+  // The whole option first ("el león", "oso polar"), then its first word with a colour or a number.
+  const whole = resolveThing(option);
+  const spec = whole ? { thing: whole } : (parseShow(option) ?? { thing: option });
   const thing = THINGS[spec.thing];
   const color = spec.color && COLORS[spec.color] ? COLORS[spec.color]!.hex : undefined;
-  if (thing) return <span className="game-pic">{thing.e}</span>;
-  if (SHAPES[spec.thing]) return <span className="game-pic"><Shape kind={spec.thing} color={color ?? SHAPES[spec.thing]!} /></span>;
+  // A picture, with its name small under it (it helps to learn to read the word too).
+  const label = option.trim().length <= 14 ? <span className="game-label">{option.trim()}</span> : null;
+  // A colour alone ("rojo", "blue"): a ball of that colour.
+  const named = option.trim().toLowerCase();
+  const colour = Object.values(COLORS).find((c) => c.es.includes(named) || c.en.includes(named));
+  if (colour && !whole) return <><span className="game-pic"><Shape kind="circle" color={colour.hex} /></span>{label}</>;
+  if (thing) return <><span className="game-pic">{thing.e}</span>{label}</>;
+  if (SHAPES[spec.thing]) return <><span className="game-pic"><Shape kind={spec.thing} color={color ?? SHAPES[spec.thing]!} /></span>{label}</>;
   return <span className={`game-text${option.trim().length <= 2 ? ' big' : ''}`} style={color ? { color } : undefined}>{option.trim()}</span>;
 }
 
