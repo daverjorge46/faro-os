@@ -84,7 +84,7 @@ function Control({ state, onStateChange, onSignedOut }: { state: SystemState; on
         onRootChange={setRoot}
         onUpdateChange={setUpdate}
         onStateChange={onStateChange}
-        onClose={() => location.assign(AGENT_HOME)}
+        onClose={() => location.assign(`${AGENT_HOME}?companion=1`)}
         onSignOut={() => void logout().finally(onSignedOut)}
       />
       <RootApproval requests={root?.pending ?? []} agentName={state.agentName} onAnswered={refreshRoot} />

@@ -1,3 +1,4 @@
+import { useBack, useBackHome } from './back.ts';
 import { Companion } from './Companion.tsx';
 import { backdropAskedIn, saveBackdrop } from './companion-backdrop.ts';
 import { aiLimit, providerOf } from './ai-limit.ts';
@@ -738,6 +739,19 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const [sheetOver, setSheetOver] = useState(false);
   // Tasks or the Library opened from the animated screen's buttons: over it as well.
   const [paneOver, setPaneOver] = useState<'' | 'tasks' | 'library'>('');
+  // The back gesture closes what is open on top, newest first; with nothing open it goes to the
+  // animated screen (the main one). It never closes the app.
+  useBack(!!paneOver, () => setPaneOver(''));
+  useBack(sheetOver, () => setSheetOver(false));
+  useBack(profile, () => setProfile(false));
+  useBack(!!viewing, () => setViewing(null));
+  useBack(docsOpen, () => setDocsOpen(false));
+  useBack(drawer, () => setDrawer(false));
+  useBack(modesOpen, () => setModesOpen(false));
+  useBackHome(() => {
+    setTab('chat');
+    setCompanion(true);
+  });
   useEffect(() => {
     if (askedAi) history.replaceState(null, '', location.pathname);
   }, [askedAi]);

@@ -1,3 +1,4 @@
+import { useBackHome } from './back.ts';
 import { CareSection } from './care-settings.tsx';
 import { MindSection } from './mind-settings.tsx';
 import { ConnectionsSection } from './connections-settings.tsx';
@@ -389,6 +390,8 @@ export function Panel({
     setError('');
     setSection(next);
   };
+  // The back gesture: a section goes back to the menu; the menu goes to the animated screen.
+  useBackHome(() => (section !== 'menu' ? open('menu') : onClose()));
 
   const remove = (device: Device) => {
     if (!confirm(fill(t.confirmRemove, { name: device.name }))) return;

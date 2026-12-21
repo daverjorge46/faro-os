@@ -14,6 +14,7 @@ import { direct } from './companion-director.ts';
 import { AgentMenu, MODE_LOOKS, PlayMenu } from './companion-menus.tsx';
 import { usePower } from './Power.tsx';
 import { Orb } from './Orb.tsx';
+import { useBack } from './back.ts';
 import { pickKaomoji } from './kaomoji.ts';
 
 /** The feelings that may bring a kaomoji beside the face, and which one. */
@@ -534,6 +535,12 @@ export function Companion({
   const [power, setPower] = usePower();
   // The chat inside the animated screen: the face moves up, the conversation slides in below.
   const [chatting, setChatting] = useState(false);
+  // The back gesture closes its menus and the written chat first.
+  useBack(more || hub, () => {
+    setMore(false);
+    setHub(false);
+  });
+  useBack(chatting, () => setChatting(false));
 
   // The eyes follow the person in front (the front camera, only on the phone, only when chosen).
   const [lookAtMe, setLookAtMe] = useState(() => {
