@@ -842,6 +842,16 @@ export class PhoneVoice {
             rt.drawnUpTo = 0;
             if (heard) rt.lastHeardAt = Date.now();
             if (said) rt.replayed = undefined;
+            // It said it would look into something ("dame un momento", "let me check") but called no
+            // tool: nothing would happen and the owner would wait for nothing. It is reminded at once.
+            if (said && promisedToCheck(said) && (rt.toolAt ?? 0) < (rt.turn?.at ?? Date.now() - 30_000)) {
+              const turnAt = Date.now();
+              setTimeout(() => {
+                if (this.rt !== rt || (rt.toolAt ?? 0) >= turnAt) return;
+                this.logCall('it said it would check but called no tool: reminded');
+                this.tell(rt, PROMISE_NUDGE);
+              }, 1500).unref();
+            }
             if (rt.endAfterTurn && said) this.hangUp(rt);
             else if (rt.lingerAfterTurn && said) {
               // The last line is said: a few seconds to add something, then the call steps aside.
@@ -873,6 +883,7 @@ export class PhoneVoice {
           tools: (calls) => {
             if (this.rt !== rt) return;
             this.logCall(`tool asked: ${calls.map((c) => c.name).join(', ')}`);
+            rt.toolAt = Date.now();
             rt.modelAt = Date.now();
             rt.toolsOut = (rt.toolsOut ?? 0) + 1;
             rt.toolsAt = Date.now();
@@ -1353,6 +1364,7 @@ export class PhoneVoice {
       '- game: a touch game on the screen (cards to tap: animals, letters, numbers, coloured shapes). Use it when they ask to play or practise ("juguemos", "un juego de animales", "practicar letras"): one question per round, then wait for what is touched.',
       '- read_chat: the latest messages of your chat with the owner, where you also answer (news, lists, results, things you showed). The start of it is below; when they ask about something you wrote or showed in the chat ("léeme las noticias del chat", "lo que me pusiste"), call read_chat and read it to them. Never say the chat has nothing without calling it. You and the chat are the same agent: what is there, you said.',
       'Never say something is done, or that it failed, unless a tool\'s answer or a [result] message says so: while work is under way you only know that it is under way. Never say passwords, keys or codes.',
+      'Never say you will check, look or do something ("dame un momento", "voy a revisarlo") without calling the tool for it in the same turn: saying it does nothing.',
       'Your tools are actions, never words: never say aloud a tool\'s name ("show", "game"…), brackets or what you pass to it. To draw something, call the tool and say only what it is ("¡Mira, un gato!").',
       // The warm companion's way of talking, on the animated screen too when no other mode is on.
       voicePrompt(mode?.companion ? mode.prompt : !mode && this.view === 'companion' ? (modeById('companion')?.prompt ?? '') : ''),
@@ -2209,6 +2221,8 @@ interface Realtime {
   drawnThing?: string;
   /** A game is on until then: things are drawn only by the voice's own show tool. */
   gameUntil?: number;
+  /** When it last called a tool. */
+  toolAt?: number;
   /** Turn-taking for this voice session (core/src/turns.ts). */
   turns?: CallTurns;
 }
@@ -2521,3 +2535,11 @@ function cleanWhat(what: string): string {
   const line = what.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
   return line.length > 90 ? `${line.slice(0, 88).trimEnd()}…` : line;
 }
+
+/** "Dame un momento", "voy a revisarlo", "let me check": it says it will look into something. */
+export function promisedToCheck(said: string): boolean {
+  return /(dame un (momento|segundo)|un momento|un segundito|d[ée]jame (ver|revisar|mirar|comprobar|buscar|consultar)|voy a (revisar|mirar|comprobar|ver|buscar|consultar)|ahora (lo )?(reviso|miro|compruebo|busco)|lo (reviso|miro|compruebo|busco)|let me (check|look|see|find)|one (moment|sec)|give me a (sec|second|moment)|i'?ll (check|look))/i.test(said);
+}
+
+const PROMISE_NUDGE =
+  '(You said you would check or look into something, but you called no tool, so nothing is happening and they are waiting. Call do_task now with exactly what they asked (or the right tool), then tell them you are on it. If you already know the answer, just give it.)';

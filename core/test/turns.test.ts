@@ -110,3 +110,9 @@ void test('the screen draws a sentence only when it names one thing, and with it
   assert.equal(specSaid('Aquí tienes un círculo.'), null, 'a shape without its colour: nothing (it could be quizzing the colour)');
   assert.equal(specSaid('Vamos a jugar con colores y formas.'), null);
 });
+
+void test('it notices when the voice promises to check something', async () => {
+  const { promisedToCheck } = await import('../src/phone-voice.ts');
+  for (const s of ['Dame un momento, lo reviso.', 'Vale, voy a revisar tus pendientes.', 'Let me check that for you.', 'Un momento.']) assert.equal(promisedToCheck(s), true, s);
+  for (const s of ['Hoy tienes dos reuniones.', 'Claro, aquí tienes un gato.']) assert.equal(promisedToCheck(s), false, s);
+});
