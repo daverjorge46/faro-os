@@ -68,3 +68,19 @@ void test('anything the phone has an emoji for can be shown, big, and "another" 
   const { specSaid } = await import('../../core/src/modes.ts');
   assert.equal(specSaid('Vivía en un castillo muy alto.', true)?.thing, 'emoji');
 });
+
+void test('kaomoji are one more thing to show, by name, and never replace a face or a picture', async () => {
+  const { kaomojiFor, KAOMOJI } = await import('../src/kaomoji.ts');
+  assert.equal(kaomojiFor('kaomoji gato'), 'cat');
+  assert.equal(kaomojiFor('kaomoji de risa'), 'laugh');
+  assert.equal(kaomojiFor('kaomoji party'), 'party');
+  assert.equal(parseShow('kaomoji oso')?.thing, 'kaomoji');
+  assert.equal(parseShow('kaomoji oso')?.text, 'bear');
+  // Without the word "kaomoji", the same names keep their own pictures and faces.
+  assert.notEqual(parseShow('gato')?.thing, 'kaomoji');
+  assert.notEqual(parseShow('oso')?.thing, 'kaomoji');
+  for (const [id, set] of Object.entries(KAOMOJI)) {
+    assert.ok(id.length <= 12, `${id}: Faro Phone passes at most 12 characters`);
+    assert.ok(set.k.length >= 3, `${id}: at least three ways to draw it`);
+  }
+});

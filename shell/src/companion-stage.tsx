@@ -1,7 +1,7 @@
+import { KAOMOJI, pickKaomoji } from './kaomoji.ts';
 import type React from 'react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { COLORS, SHAPES, THINGS, parseShow, resolveThing, type ShowSpec } from './companion-shows.ts';
-import { useState } from 'react';
 import { WeatherScene, parseWeather, type WeatherKind } from './companion-scenes.tsx';
 
 /**
@@ -29,6 +29,10 @@ export function ShowStage({ spec: asked }: { spec: ShowSpec }) {
       </div>
     );
   }
+  // A kaomoji: a face or little animal drawn with letters, big, glowing and alive.
+  if (spec.thing === 'kaomoji' && spec.text) {
+    return <KaomojiStage id={spec.text} color={color} />;
+  }
   const shape = SHAPES[spec.thing];
   // Any emoji of the phone (a comb, another dog): drawn the same size and with the same life.
   const thing = spec.thing === 'emoji' && spec.text ? { e: spec.text, move: 'float' as const, glow: '#9fd8ff' } : THINGS[spec.thing];
@@ -44,6 +48,32 @@ export function ShowStage({ spec: asked }: { spec: ShowSpec }) {
           </span>
         </span>
       ))}
+    </div>
+  );
+}
+
+function KaomojiStage({ id, color }: { id: string; color?: string }) {
+  // Drawn once per showing (not on every render), the owner's favourites first.
+  const [drawn] = useState(() => (KAOMOJI[id] ? pickKaomoji(id) : id));
+  // As big as fits: measured once drawn (the letters of kaomoji differ much in width).
+  const box = useRef<HTMLDivElement | null>(null);
+  const ink = useRef<HTMLSpanElement | null>(null);
+  const [size, setSize] = useState(0);
+  useLayoutEffect(() => {
+    const frame = box.current?.parentElement ?? box.current;
+    if (!frame || !ink.current) return;
+    const room = { w: Math.min(frame.clientWidth || window.innerWidth, window.innerWidth) * 0.9, h: window.innerHeight * 0.34 };
+    const at = 100;
+    // Layout size, not the drawn one (the pop-in animation scales it).
+    const width = ink.current.offsetWidth;
+    const height = ink.current.offsetHeight;
+    if (width > 0 && height > 0) setSize(Math.max(24, Math.floor(at * Math.min(room.w / width, room.h / height))));
+  }, [drawn]);
+  return (
+    <div ref={box} className="stage-kaomoji" style={{ '--ink': color ?? '#ffd27f', fontSize: `${size || 100}px`, visibility: size ? 'visible' : 'hidden' } as React.CSSProperties}>
+      <span className="stage-pop">
+        <span ref={ink} className="stage-thing move-float">{drawn}</span>
+      </span>
     </div>
   );
 }

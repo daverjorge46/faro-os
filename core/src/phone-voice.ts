@@ -1,3 +1,4 @@
+import { KAOMOJI_IDS, kaomojiFor } from './kaomoji.ts';
 import { emojiLabel, pickEmoji } from './emoji.ts';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -1644,6 +1645,15 @@ export class PhoneVoice {
       if (!rt) return 'no call';
       const asked = text('thing');
       const color = text('color').toLowerCase();
+      // "kaomoji gato": a face or little animal drawn with letters (the phone draws it big).
+      if (/kaomoji/i.test(asked)) {
+        const id = kaomojiFor(asked);
+        if (!id) return `no kaomoji for that; there are: ${KAOMOJI_IDS.join(', ')}`;
+        this.logCall(`show: kaomoji ${id}`);
+        rt.screenAt = Date.now();
+        this.phones.toPhone(rt.phoneId, { type: 'show', thing: 'kaomoji', color: (SHOW_COLORS as readonly string[]).includes(color) ? color : '', text: id, count: 1 });
+        return `shown: kaomoji ${id}`;
+      }
       const count = Math.max(1, Math.min(10, Number.parseInt(text('count'), 10) || 1));
       // "Otro perro", "un peine": beyond the screen's own pictures, any emoji of the phone, a
       // different one each time something is asked for again.
@@ -2312,7 +2322,7 @@ const LIVE_TOOLS: LiveTool[] = [
     description:
       'Shows something on the Companion screen, in its glowing style, for about ten seconds: a face (happy, sad, angry, scared, shy, silly, calm, crying, love, surprised…), an animal, a thing, a shape, a colour, a letter, number or short word, or the weather (thing weather). Call it at once when they ask to see something, and say what it is; in a story, the animals and things you name are drawn by themselves (no need to call it for them).',
     parameters: {
-      thing: 'What to show, named in Spanish or English: a face (happy, sad, angry…), any animal, object, food, vehicle, plant… (the phone has an emoji for almost everything: "peine", "tijeras", "dragón", "castillo"); "otro perro" shows a different one. Also: letter, number or word (with text), weather (with text), or a shape (circle, square, triangle, star, heart, diamond) with a color.',
+      thing: 'What to show, named in Spanish or English: a face (happy, sad, angry…), any animal, object, food, vehicle, plant… (the phone has an emoji for almost everything: "peine", "tijeras", "dragón", "castillo"); "otro perro" shows a different one. Also "kaomoji <feeling or animal>" (a face drawn with letters: kaomoji gato, kaomoji risa, kaomoji fiesta), a playful touch now and then, never instead of the face or the pictures. Also: letter, number or word (with text), weather (with text), or a shape (circle, square, triangle, star, heart, diamond) with a color.',
       color: `Optional: ${SHOW_COLORS.join(', ')}.`,
       count: 'Optional: how many (1 to 10), e.g. 3 for "three stars".',
       text: 'For letter, number or word: what to show (up to 12 characters). For weather: the sky and the temperature, e.g. "rain 18", "sun 25", "snow -2" (sky: sun, partly, cloudy, rain, storm, snow, fog, wind, night).',

@@ -13,6 +13,10 @@ import { LiveFace } from './companion-face.tsx';
 import { direct } from './companion-director.ts';
 import { AgentMenu, MODE_LOOKS, PlayMenu } from './companion-menus.tsx';
 import { usePower } from './Power.tsx';
+import { kaomojiPrefs, pickKaomoji } from './kaomoji.ts';
+
+/** The feelings that may bring a kaomoji beside the face, and which one. */
+const KAOMOJI_FOR_FACE: Record<string, string> = { laugh: 'laugh', celebrate: 'party', inlove: 'love', love: 'love', happy: 'happy', excited: 'party', dance: 'dance', surprised: 'surprised', amazed: 'star', wink: 'wink', proud: 'proud', sad: 'sad', oops: 'shy', sleeping: 'sleepy' };
 import { fingerprint, firstTime } from './companion-once.ts';
 import { FACES, type Look as Face } from './companion-poses.ts';
 import { CompanionChat, type CompanionLine } from './companion-chat.tsx';
@@ -154,6 +158,20 @@ export function Companion({
     window.clearTimeout(feelTimer.current);
     setFeeling(face);
     feelTimer.current = window.setTimeout(() => setFeeling(''), ms);
+    popKaomoji(face);
+  };
+  // Now and then (not every time, and not often), a kaomoji pops up beside the face for a feeling:
+  // an extra touch over the live face, never instead of it.
+  const [pop, setPop] = useState<{ k: string; at: number } | null>(null);
+  const popAt = useRef(0);
+  const popKaomoji = (face: string) => {
+    const id = KAOMOJI_FOR_FACE[face];
+    if (!id || !kaomojiPrefs().pop || Date.now() - popAt.current < 45_000 || Math.random() > 0.4) return;
+    popAt.current = Date.now();
+    const k = pickKaomoji(id);
+    if (!k) return;
+    setPop({ k, at: popAt.current });
+    window.setTimeout(() => setPop((now) => (now?.at === popAt.current ? null : now)), 2900);
   };
   // What the agent works on (mail, weather…): a small sign circles the face until it is done.
   const [task, setTask] = useState('');
@@ -182,6 +200,7 @@ export function Companion({
   // from the call's voice (faro:show) or from a [[show …]] mark in a written answer.
   const [shownSpec, setShownSpec] = useState<ShowSpec | null>(null);
   const showTimer = useRef(0);
+  const shownAt = useRef(0);
   const showNow = (spec: ShowSpec | null) => {
     if (!spec || !canShow(spec, FACES)) return;
     // A feeling is the living face itself making it, big.
@@ -189,6 +208,8 @@ export function Companion({
     window.clearTimeout(showTimer.current);
     // Something new to see replaces a card that was there.
     setCard(null);
+    // Each showing starts fresh (another kaomoji, the pop-in again), even of the same thing.
+    shownAt.current = Date.now();
     setShownSpec(spec);
     showTimer.current = window.setTimeout(() => setShownSpec(null), spec.thing === 'weather' ? 16_000 : (spec.count ?? 1) > 1 || spec.text ? 14_000 : 11_000);
   };
@@ -819,12 +840,17 @@ export function Companion({
         </button>
       ) : shownSpec ? (
         <button type="button" className="companion-scene-button" onClick={() => { touch(); setShownSpec(null); }} aria-label={t.close}>
-          <ShowStage spec={shownSpec} />
+          <ShowStage key={shownAt.current} spec={shownSpec} />
         </button>
       ) : (
         <button type="button" className="companion-face live" onClick={tapIfTap} {...faceTouch} onPointerCancel={faceTouch.onPointerUp} aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent}>
           <LiveFace face={face} move={look.move} color={glow} talking={call === 'speaking' && !muted} task={working || call === 'thinking' ? task || 'work' : ''} width={Math.round(room.w)} height={Math.round(Math.min(room.h * 0.62, room.w / 1.25))} listening={call === 'listening' && !muted} follow={lookAtMe || recognising} gaze={recognising ? () => gazeNow.current : undefined} />
         </button>
+      )}
+      {pop && !staged && (
+        <span key={pop.at} className="companion-kaomoji-pop" aria-hidden="true">
+          {pop.k}
+        </span>
       )}
       <p className="companion-line" aria-live="polite">{staged ? '' : hello || line}</p>
       {lookAtMe && app?.watchFaces && (

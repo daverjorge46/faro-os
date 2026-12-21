@@ -17,7 +17,7 @@ import { ModePicker } from '../src/ModePicker.tsx';
 
 const STATES = ['rest', 'sleeping', 'working', 'dance', 'muted', 'talking', 'listening', 'thinking'];
 const faces = [...STATES, ...ASKABLE_FACES.filter((f) => !STATES.includes(f))];
-const shows = ['peine', 'tijeras 2', 'castillo', 'dragón', 'león', 'jirafa 3', 'estrella roja 5', 'círculo azul', 'letter A', 'number 7', 'word Hola'];
+const shows = ['kaomoji gato', 'kaomoji fiesta', 'kaomoji oso', 'peine', 'tijeras 2', 'castillo', 'dragón', 'león', 'jirafa 3', 'estrella roja 5', 'círculo azul', 'letter A', 'number 7', 'word Hola'];
 const cards: Card[] = [
   { kind: 'game', title: '¿Dónde está el león?', options: ['león', 'peine', 'castillo', 'cebra'], answer: 'león' } as Card,
   { kind: 'game', title: '¿Qué color es?', options: ['rojo', 'azul', 'verde'] } as Card,

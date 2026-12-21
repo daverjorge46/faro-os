@@ -5,6 +5,7 @@
  */
 
 import { pickEmoji } from './emoji.ts';
+import { KAOMOJI, kaomojiFor } from './kaomoji.ts';
 import { SHOW_COLOR_WORDS, showThingFor } from './modes.ts';
 
 export type Move = 'float' | 'bob' | 'sway' | 'bounce' | 'beat' | 'still' | 'lean' | 'fly' | 'swim' | 'spin' | 'hop';
@@ -88,6 +89,7 @@ export const SHOW_THINGS = [...Object.keys(THINGS), ...Object.keys(SHAPES)];
 export function canShow(spec: ShowSpec, faces: Record<string, unknown>): boolean {
   if (spec.thing === 'weather' || faces[spec.thing]) return true;
   if (spec.thing === 'emoji') return !!(spec.text ?? '').trim();
+  if (spec.thing === 'kaomoji') return !!KAOMOJI[spec.text ?? ''];
   if (spec.thing === 'letter' || spec.thing === 'number' || spec.thing === 'word') return !!(spec.text ?? '').trim();
   return !!THINGS[spec.thing] || !!SHAPES[spec.thing];
 }
@@ -109,6 +111,11 @@ export function resolveThing(name: string): string | null {
 export function parseShow(inside: string): ShowSpec | null {
   const words = inside.trim().split(/\s+/);
   const first = (words.shift() ?? '').toLowerCase();
+  // "[[show kaomoji gato]]": a face or little animal drawn with letters.
+  if (first === 'kaomoji') {
+    const id = kaomojiFor(words.join(' '));
+    return id ? { thing: 'kaomoji', text: id } : null;
+  }
   const known = resolveThing(first);
   // Not one of its own pictures: any emoji of the phone with that name ("peine").
   if (!known && !/^(letter|number|word|weather)$/.test(first)) {
