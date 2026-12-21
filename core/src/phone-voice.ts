@@ -779,6 +779,15 @@ export class PhoneVoice {
           audio: (pcm) => {
             if (this.rt !== rt) return;
             rt.modelAt = Date.now();
+            if (rt.dropping) return;
+            // A new turn right after its last one with nothing said to it in between (after a tool's
+            // answer, a renewed session): held a moment until its words show whether it is a repeat.
+            if (!rt.holding && !rt.said && mayRepeat(rt)) rt.holding = { pcm: [], at: Date.now() };
+            if (rt.holding) {
+              rt.holding.pcm.push(pcm);
+              if (Date.now() - rt.holding.at > REPEAT_HOLD_MS) this.release(rt);
+              return;
+            }
             if (rt.turn && !rt.turn.firstVoice) rt.turn.firstVoice = Date.now() - rt.turn.at;
             rt.talkingAt = Date.now();
             rt.turns ? rt.turns.fromVoice(pcm) : this.phones.toPhone(phoneId, { type: 'pcm', data: pcm });
@@ -787,6 +796,10 @@ export class PhoneVoice {
             if (this.rt === rt) rt.resume = handle;
           },
           interrupted: () => {
+            if (this.rt === rt) {
+              rt.holding = undefined;
+              rt.dropping = false;
+            }
             if (this.rt === rt) rt.turns?.voiceInterrupted();
             this.phones.toPhone(phoneId, { type: 'pcm-clear' });
             if (this.rt === rt) this.flushTold(rt);
@@ -811,6 +824,17 @@ export class PhoneVoice {
             if (this.rt !== rt) return;
             rt.modelAt = Date.now();
             rt.said += text;
+            if (rt.dropping) return;
+            if (rt.holding) {
+              const verdict = repeatOf(rt.said, rt.prevSaid ?? '');
+              if (verdict === 'repeat') {
+                rt.holding = undefined;
+                rt.dropping = true;
+                this.logCall(`it began saying again what it had just said: not played ("${rt.said.trim().slice(0, 40)}")`);
+                return;
+              }
+              if (verdict === 'new') this.release(rt);
+            }
             rt.lastSaidAt = Date.now();
             // The Companion's face follows what the voice says (no tool call, so no delay).
             if (this.view === 'companion' || modeOfSession(rt.sessionKey)?.companion || modeOfSession(this.sessionKey)?.companion) {
@@ -824,6 +848,24 @@ export class PhoneVoice {
           },
           turnDone: () => {
             if (this.rt !== rt) return;
+            // A repeat (or a turn that turns out to be one now that it is whole) leaves no trace.
+            if (rt.holding && repeatOf(rt.said, rt.prevSaid ?? '', true) === 'repeat') {
+              rt.holding = undefined;
+              rt.dropping = true;
+              this.logCall(`it said again what it had just said: not played ("${rt.said.trim().slice(0, 40)}")`);
+            }
+            if (rt.holding) this.release(rt);
+            if (rt.dropping) {
+              rt.dropping = false;
+              rt.said = '';
+              rt.drawnUpTo = 0;
+              rt.turns?.voiceTurnDone();
+              return;
+            }
+            if (rt.said.trim()) {
+              rt.prevSaid = rt.said.trim();
+              rt.prevDoneAt = Date.now();
+            }
             rt.turns?.voiceTurnDone();
             rt.modelAt = Date.now();
             rt.nudgedAt = 0;
@@ -914,7 +956,8 @@ export class PhoneVoice {
               // was thinking, often while asking for a tool): it is not lost. The new session is
               // asked it again; if that one breaks on it too, it goes straight to the agent.
               const heard = rt.heard.trim();
-              const unanswered = heard && (rt.toolsAt ?? 0) < (rt.turn?.at ?? 0) ? heard : '';
+              // (Not if it had already begun answering: asked again, it would say its answer twice.)
+              const unanswered = heard && (rt.toolsAt ?? 0) < (rt.turn?.at ?? 0) && (rt.lastSaidAt ?? 0) < (rt.turn?.at ?? 0) && !rt.said.trim() ? heard : '';
               const again = !unanswered && rt.replayed ? rt.replayed : '';
               this.logCall(`voice session renewed (${reason.slice(0, 160)})${resume ? ', resumed' : ''}, the call goes on${unanswered ? '; what they said is asked again' : again ? '; what they said goes to the agent' : ''}`);
               void this.closeRealtime(true).then(async (carry) => {
@@ -990,6 +1033,16 @@ export class PhoneVoice {
       this.logCall(`realtime voice not available, the server's own voice: ${this.seen.realtime}`.slice(0, 200));
       if (ask) await this.ask(ask).catch(() => undefined);
     }
+  }
+
+  /** A held start of a turn is not a repeat: it is played now, as it came. */
+  private release(rt: Realtime): void {
+    const held = rt.holding;
+    rt.holding = undefined;
+    if (!held) return;
+    if (rt.turn && !rt.turn.firstVoice) rt.turn.firstVoice = Date.now() - rt.turn.at;
+    rt.talkingAt = Date.now();
+    for (const pcm of held.pcm) rt.turns ? rt.turns.fromVoice(pcm) : this.phones.toPhone(rt.phoneId, { type: 'pcm', data: pcm });
   }
 
   /** A new call in the same conversation as one that ended a few minutes ago: it goes on from there. */
@@ -1287,11 +1340,12 @@ export class PhoneVoice {
       // In a game the voice shows things itself (with the show tool): drawing what it names there
       // showed other things than the ones it asked about. Nor right after it drew something itself.
       if (now < (rt.gameUntil ?? 0) || now - (rt.screenAt ?? 0) < 6000 || now - (rt.drawnAt ?? 0) < 2500) continue;
-      // In a story, a sentence that names several things draws the first one.
-      const spec = specSaid(sentence, true);
+      // In a story, a sentence that names several things draws the first one, and anything it names
+      // that the phone has an emoji for; outside a story, only a single thing of its own pictures.
+      const spec = specSaid(sentence, now < (rt.storyUntil ?? 0));
       if (!spec) continue;
       const key = spec.thing === 'emoji' ? (spec.text ?? '') : spec.thing;
-      if ( (key === rt.drawnThing && now - (rt.drawnAt ?? 0) < 20_000)) continue;
+      if ((key === rt.drawnThing && now - (rt.drawnAt ?? 0) < 20_000)) continue;
       rt.drawnAt = now;
       rt.drawnThing = key;
       this.logCall(`show (from its words): ${key}${spec.color ? ` ${spec.color}` : ''}${spec.count > 1 ? ` ×${spec.count}` : ''}`);
@@ -1306,8 +1360,13 @@ export class PhoneVoice {
    */
   private gameOn(rt: Realtime | null, text: string): void {
     if (!rt) return;
-    if (/(cuento|cuéntame|cuentame|historia|story|érase|erase una vez|once upon)/i.test(text)) rt.gameUntil = 0;
-    else if (/(jug|juego|game|play|adivin|guess|quiz|acertij|riddle)/i.test(text)) rt.gameUntil = Date.now() + 600_000;
+    if (/(cuento|cuéntame|cuentame|historia|story|érase|erase una vez|once upon)/i.test(text)) {
+      rt.gameUntil = 0;
+      rt.storyUntil = Date.now() + 600_000;
+    } else if (/(jug|juego|game|play|adivin|guess|quiz|acertij|riddle)/i.test(text)) {
+      rt.gameUntil = Date.now() + 600_000;
+      rt.storyUntil = 0;
+    }
   }
 
   /** The model's instructions: who it is, who the owner is (their memory files), how to talk, its tools. */
@@ -2194,6 +2253,13 @@ interface Realtime {
   /** What the owner and the model are saying in this turn (pieces of the transcripts). */
   heard: string;
   said: string;
+  /** Its last sentence and when it ended: a next turn that only says it again is not played. */
+  prevSaid?: string;
+  prevDoneAt?: number;
+  /** The start of a turn held back a moment (nothing was said to it since its last one): it may be a repeat. */
+  holding?: { pcm: string[]; at: number };
+  /** This turn says again what it just said: not played, not written down. */
+  dropping?: boolean;
   /** The call so far, line by line, for the conversation afterwards. */
   transcript: string[];
   /** A quick action's question, asked as the call opens. */
@@ -2256,6 +2322,8 @@ interface Realtime {
   gameUntil?: number;
   /** The emoji shown lately (so "another one" is a different one). */
   shownEmoji?: string[];
+  /** Until when a story is being told (its things are drawn as it names them). */
+  storyUntil?: number;
   /** When it last called a tool. */
   toolAt?: number;
   /** Turn-taking for this voice session (core/src/turns.ts). */
@@ -2319,6 +2387,7 @@ const LIVE_TOOLS: LiveTool[] = [
   },
   {
     name: 'show',
+    silent: true,
     description:
       'Shows something on the Companion screen, in its glowing style, for about ten seconds: a face (happy, sad, angry, scared, shy, silly, calm, crying, love, surprised…), an animal, a thing, a shape, a colour, a letter, number or short word, or the weather (thing weather). Call it at once when they ask to see something, and say what it is; in a story, the animals and things you name are drawn by themselves (no need to call it for them).',
     parameters: {
@@ -2578,3 +2647,36 @@ export function promisedToCheck(said: string): boolean {
 
 const PROMISE_NUDGE =
   '(You said you would check or look into something, but you called no tool, so nothing is happening and they are waiting. Call do_task now with exactly what they asked (or the right tool), then tell them you are on it. If you already know the answer, just give it.)';
+
+/** How long the start of a possible repeat is held before it is played anyway (its words are late). */
+const REPEAT_HOLD_MS = 1400;
+
+/** A turn that may repeat the last one: it comes soon after it, and nobody has spoken since. */
+function mayRepeat(rt: Realtime): boolean {
+  if (!rt.prevSaid || !rt.prevDoneAt || Date.now() - rt.prevDoneAt > 15_000) return false;
+  return !rt.heard.trim() && (rt.lastHeardAt ?? 0) <= rt.prevDoneAt;
+}
+
+const plain = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9ñ ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/**
+ * Whether what it is saying now only repeats what it just said: 'repeat', 'new', or 'unsure' while
+ * there are too few words to tell (`whole`: the turn is over, so what there is decides).
+ */
+export function repeatOf(now: string, before: string, whole = false): 'repeat' | 'new' | 'unsure' {
+  const a = plain(now);
+  const b = plain(before);
+  if (!a) return whole ? 'new' : 'unsure';
+  if (!b) return 'new';
+  const words = a.split(' ');
+  if (b.includes(a)) return words.length >= 4 || whole ? 'repeat' : 'unsure';
+  // Its first words are not in the last sentence: something new.
+  return 'new';
+}

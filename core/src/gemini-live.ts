@@ -18,6 +18,11 @@ export interface LiveTool {
   /** Each parameter: its description (all are strings); the ones in `required` must be given. */
   parameters: Record<string, string>;
   required?: string[];
+  /**
+   * Only shows something (a picture on the screen): the voice goes on talking while it runs, and its
+   * answer is added quietly. Without this, the voice often said its sentence again after the answer.
+   */
+  silent?: boolean;
 }
 
 export interface LiveOptions {
@@ -133,7 +138,12 @@ export class GeminiLive {
   }
 
   answerTools(responses: Array<{ id: string; name: string; result: string }>): void {
-    this.send({ toolResponse: { functionResponses: responses.map((r) => ({ id: r.id, name: r.name, response: { result: r.result } })) } });
+    const silent = new Set(this.options.tools.filter((t) => t.silent).map((t) => t.name));
+    this.send({
+      toolResponse: {
+        functionResponses: responses.map((r) => ({ id: r.id, name: r.name, response: { result: r.result }, ...(silent.has(r.name) ? { scheduling: 'SILENT' } : {}) })),
+      },
+    });
   }
 
   close(): void {
@@ -202,6 +212,7 @@ export function setupMessage(options: LiveOptions): Record<string, unknown> {
         functionDeclarations: options.tools.map((tool) => ({
           name: tool.name,
           description: tool.description,
+          ...(tool.silent ? { behavior: 'NON_BLOCKING' } : {}),
           // A tool without parameters declares none (an empty object is refused).
           ...(Object.keys(tool.parameters).length
             ? {

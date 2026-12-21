@@ -359,3 +359,14 @@ test('"press play" with nothing named is the phone\'s own play, never a task for
   for (const said of ['reproduce lo que está', 'Reproduce lo que está.', 'dale play', 'press play', 'play what is there', 'reproduce la música', 'reproduce lo que está en YouTube Music', 'reproduce el vídeo']) assert.ok(JUST_PLAY.test(said), said);
   for (const said of ['reproduce a Juan Luis Guerra', 'play salsa', 'busca un vídeo de gatos', 'sigue buscando el correo', 'sigue']) assert.ok(!JUST_PLAY.test(said), said);
 });
+
+void test('a turn that only says again what it just said is caught; a new one is not', async () => {
+  const { repeatOf } = await import('../src/phone-voice.ts');
+  const before = '¡Mira, aquí tienes un perro muy simpático! ¿Quieres ver otro animal?';
+  assert.equal(repeatOf('¡Mira, aquí tienes', before), 'unsure');
+  assert.equal(repeatOf('Mira, aquí tienes un perro', before), 'repeat');
+  assert.equal(repeatOf('Ahora te enseño un gato', before), 'new');
+  assert.equal(repeatOf('Mira', before, true), 'repeat');
+  assert.equal(repeatOf('Vale', before, true), 'new');
+  assert.equal(repeatOf('', before), 'unsure');
+});

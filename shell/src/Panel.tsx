@@ -17,7 +17,6 @@ import { CallVoiceSection, HandsSection, VoiceSection } from './VoiceSettings.ts
 import { FamilySection } from './FamilySettings.tsx';
 import { UsageSection } from './UsageSettings.tsx';
 import { BackdropSettings } from './backdrop-settings.tsx';
-import { KaomojiSettings } from './kaomoji-settings.tsx';
 import { prefs as currentPrefs, setPrefs } from './prefs.ts';
 import type { EnterSends, StartView, TextSize, Theme } from './prefs.ts';
 import { fill, formatDate, languageChoice, setLanguageChoice, t } from './i18n.ts';
@@ -597,7 +596,6 @@ export function Panel({
             </label>
             <Appearance />
             <BackdropSettings />
-            <KaomojiSettings />
             <div className="setup-again">
               <div>
                 <strong>{t.setupAgain}</strong>

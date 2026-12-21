@@ -13,7 +13,7 @@ import { LiveFace } from './companion-face.tsx';
 import { direct } from './companion-director.ts';
 import { AgentMenu, MODE_LOOKS, PlayMenu } from './companion-menus.tsx';
 import { usePower } from './Power.tsx';
-import { kaomojiPrefs, pickKaomoji } from './kaomoji.ts';
+import { pickKaomoji } from './kaomoji.ts';
 
 /** The feelings that may bring a kaomoji beside the face, and which one. */
 const KAOMOJI_FOR_FACE: Record<string, string> = { laugh: 'laugh', celebrate: 'party', inlove: 'love', love: 'love', happy: 'happy', excited: 'party', dance: 'dance', surprised: 'surprised', amazed: 'star', wink: 'wink', proud: 'proud', sad: 'sad', oops: 'shy', sleeping: 'sleepy' };
@@ -166,7 +166,7 @@ export function Companion({
   const popAt = useRef(0);
   const popKaomoji = (face: string) => {
     const id = KAOMOJI_FOR_FACE[face];
-    if (!id || !kaomojiPrefs().pop || Date.now() - popAt.current < 45_000 || Math.random() > 0.4) return;
+    if (!id || Date.now() - popAt.current < 45_000 || Math.random() > 0.4) return;
     popAt.current = Date.now();
     const k = pickKaomoji(id);
     if (!k) return;
