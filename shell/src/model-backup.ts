@@ -60,8 +60,41 @@ export async function setAgentModel(request: Request, agentId: string, model: st
     const error = await moveSession(request, key, want);
     if (error && /:main$/.test(key)) failed.push(error);
   }
+  // The automations think with it too (the morning summary failed: it had no account recorded for
+  // the new provider, and the engine refuses to guess one).
+  const notMoved = await moveAutomations(request, agentId, model);
   // The main conversation (the chat, the calls) is the one that matters: never a silent failure.
   if (failed.length) throw new Error(fill(t.mindMainNotMoved, { reason: failed[0]! }));
+  if (notMoved.length) throw new Error(fill(t.mindAutomationsNotMoved, { names: notMoved.join(', ') }));
+}
+
+/**
+ * Every automation of the agent that thinks (not the engine's own housekeeping) is set to the model,
+ * with the account it signs in with when that provider has one stored (an automation runs unattended,
+ * so the engine wants it recorded). Run again on every change of model, so they always follow the
+ * settings. The names that could not be moved.
+ */
+export async function moveAutomations(request: Request, agentId: string, model: string): Promise<string[]> {
+  const provider = model.split('/')[0] ?? '';
+  const cfg = await request<{ config?: { auth?: { profiles?: Record<string, unknown> } } }>('config.get', {}).catch(() => ({}) as { config?: { auth?: { profiles?: Record<string, unknown> } } });
+  const profiles = Object.keys(cfg.config?.auth?.profiles ?? {}).filter((id) => id.startsWith(`${provider}:`));
+  // A signed-in account (an email) before a set-up or manual one.
+  const account = profiles.find((id) => id.includes('@')) ?? profiles.find((id) => !/:(setup-|manual$)/.test(id)) ?? profiles[0] ?? '';
+  const ref = account ? `${model}@${account}` : model;
+  const list = await request<{ jobs?: Array<{ id: string; name?: string; agentId?: string; enabled?: boolean; description?: string; declarationKey?: string; payload?: { kind?: string; model?: string } }> }>('cron.list', { includeDisabled: true }).catch(() => ({ jobs: [] }));
+  const notMoved: string[] = [];
+  for (const job of list.jobs ?? []) {
+    if (job.payload?.kind !== 'agentTurn') continue;
+    if (job.agentId && job.agentId !== agentId) continue;
+    if (/^\[managed-by=/.test(job.description ?? '') || /^[a-z0-9-]+:/.test(job.declarationKey ?? '')) continue;
+    if (job.payload.model === ref) continue;
+    try {
+      await request('cron.update', { id: job.id, patch: { payload: { kind: 'agentTurn', model: ref } } });
+    } catch {
+      notMoved.push(job.name ?? job.id);
+    }
+  }
+  return notMoved;
 }
 
 /**

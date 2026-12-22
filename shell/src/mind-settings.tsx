@@ -57,6 +57,9 @@ export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string
   // What the main conversation (the chat, the calls) really thinks with: it can differ from the
   // agent's model when a change did not reach it, and then this says so instead of hiding it.
   const [mainModel, setMainModel] = useState('');
+  // The owner's automations that think with another model than the agent's (they follow it on every
+  // change; one left behind is said).
+  const [autoJobs, setAutoJobs] = useState<Array<{ name: string; model: string }>>([]);
 
   const load = (gw: Gateway) => {
     void gw
@@ -95,6 +98,16 @@ export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string
         const main = list.sessions?.find((x) => /^agent:[^:]+:main$/.test(String(x.key ?? '')));
         setMainModel(main?.modelProvider && main.model ? `${main.modelProvider}/${main.model}` : '');
       })
+      .catch(() => undefined);
+    void gw
+      .request<{ jobs?: Array<{ name?: string; description?: string; declarationKey?: string; payload?: { kind?: string; model?: string } }> }>('cron.list', {})
+      .then((r) =>
+        setAutoJobs(
+          (r.jobs ?? [])
+            .filter((j) => j.payload?.kind === 'agentTurn' && !/^\[managed-by=/.test(j.description ?? '') && !/^[a-z0-9-]+:/.test(j.declarationKey ?? ''))
+            .map((j) => ({ name: j.name ?? '', model: (j.payload?.model ?? '').split('@')[0] ?? '' })),
+        ),
+      )
       .catch(() => undefined);
   };
 
@@ -155,6 +168,14 @@ export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string
           <span aria-hidden="true">🧠</span> {fill(t.aiAgentTitle, { agent })}
         </h3>
         <p className="mind-now">{model ? full(model) : t.loading}</p>
+        {model && autoJobs.some((j) => j.model !== model) && (
+          <p className="conv-error">
+            {fill(t.mindAutomationsBehind, { names: autoJobs.filter((j) => j.model !== model).map((j) => j.name).join(', ') })}{' '}
+            <button type="button" className="link" disabled={busy} onClick={() => void run((gw) => setAgentModel(request(gw), agentId, model, choices.map((c) => c.value)))}>
+              {t.mindApplyAgain}
+            </button>
+          </p>
+        )}
         {model && mainModel && mainModel !== model && (
           <p className="conv-error">
             {fill(t.mindMainDiffers, { model: full(mainModel) })}{' '}
