@@ -74,6 +74,16 @@ test('Gemini Live: the newest native-audio model, and the session settings', asy
     'models/gemini-2.5-flash-native-audio-preview-12-2025',
   );
   assert.equal(chooseLiveModel([{ name: 'models/x', supportedGenerationMethods: ['generateContent'] }]), null);
+  assert.equal(
+    chooseLiveModel([
+      { name: 'models/gemini-2.5-flash-native-audio-latest', supportedGenerationMethods: live },
+      { name: 'models/gemini-3.8-live', supportedGenerationMethods: live },
+      { name: 'models/gemini-4-live', supportedGenerationMethods: live },
+      { name: 'models/gemini-4-live-translate', supportedGenerationMethods: live },
+      { name: 'models/gemini-3.8-live-extended-thinking', supportedGenerationMethods: live },
+    ]),
+    'models/gemini-4-live',
+  );
   const setup = setupMessage({ key: 'k', model: 'gemini-x', voice: 'Charon', instructions: 'Eres Norton.', inputRate: 24000, tools: [{ name: 'play_music', description: 'Plays music', parameters: { query: 'What' }, required: ['query'] }] }) as Record<string, any>;
   assert.equal(setup.model, 'models/gemini-x');
   assert.deepEqual(setup.generationConfig.responseModalities, ['AUDIO']);

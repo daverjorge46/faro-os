@@ -87,11 +87,20 @@ export async function listLiveModels(key: string, fetcher: typeof fetch = fetch)
     .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
 }
 
-/** Native audio first, then stable before preview or experimental, then the newest name. */
+/**
+ * A stable conversational live model of Gemini 4 or newer first (faster to answer: tried on the
+ * owner's own calls), then native audio, then stable before preview or experimental, then the newest.
+ * Never transcription, translation, robotics or extended thinking (slow).
+ */
 export function chooseLiveModel(models: Array<{ name?: string; supportedGenerationMethods?: string[] }>): string | null {
   const live = models
     .filter((m) => typeof m.name === 'string' && (m.supportedGenerationMethods ?? []).includes('bidiGenerateContent'))
-    .map((m) => m.name as string);
+    .map((m) => m.name as string)
+    .filter((name) => !/(transcribe|translate|robotics|thinking)/.test(name));
+  const modern = live
+    .filter((name) => /^(models\/)?gemini-(\d+)(\.\d+)?-live$/.test(name) && Number(/gemini-(\d+)/.exec(name)![1]) >= 4)
+    .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
+  if (modern.length) return modern[0]!;
   if (!live.length) return null;
   const score = (name: string) => (name.includes('native-audio') ? 4 : 0) + (/(preview|exp)/.test(name) ? 0 : 2) + (/flash/.test(name) ? 1 : 0);
   live.sort((a, b) => score(b) - score(a) || b.localeCompare(a, 'en', { numeric: true }));
