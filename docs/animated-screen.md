@@ -12,7 +12,10 @@ fixing one thing does not quietly break another.
 | Things | `shell/src/companion-shows.ts` | The pictures it can show (animals, objects, shapes, colours) and `resolveThing`, which reads a name in Spanish or English, singular or plural, with an article. |
 | Stage | `shell/src/companion-stage.tsx` | Draws what is shown, games (each option as a picture with its name) and cards (weather, mail, lists, videos). |
 | Screen | `shell/src/Companion.tsx` | Wires it together: events from the voice and the chat, timers, buttons. It asks the director what to show; it does not decide priorities itself. |
-| Words | `core/src/modes.ts` | The names the agent may use (faces, things, Spanish aliases), shared by the server and the screen. |
+| Words | `core/src/modes.ts` | The names the agent may use (faces, things, Spanish aliases), shared by the server and the screen. Drawing from its words (`specSaid`): only its own pictures outside a story; in a story also any emoji it names. |
+| Emoji | `core/src/emoji.ts` + `emoji-words.json` | 11,000 Spanish and English words → 1,900 emoji (built from emojibase-data, MIT, by `core/scripts/build-emoji-words.mjs`); `pickEmoji` gives a different one for "otro". |
+| Kaomoji | `core/src/kaomoji.ts` | 40 sets (feelings, greetings, animals); shown big when asked ("kaomoji gato") and now and then beside the face for a feeling. |
+| Back | `shell/src/back.ts` | The back gesture: closes the newest thing open, else goes to the animated screen; never leaves the app. |
 
 ## Tests
 
