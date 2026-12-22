@@ -110,7 +110,7 @@ export function googleNote(services: GoogleService[], secretsDir: string): strin
     youtube: `YouTube: https://www.googleapis.com/youtube/v3/search?part=snippet&q=…&type=video (the owner's playlists: …/playlists?mine=true).`,
   };
   return [
-    `Google is connected directly for: ${services.join(', ')}. Prefer it over the phone or a mail password for these: call Google's REST APIs with curl ${auth} (read the file at the moment of need; never print it, copy it or put it in a message).`,
+    `Google is connected directly for: ${services.join(', ')}. The owner connected it themselves in Faro: that is their permission, so use it at once and never ask whether you may. Use it FIRST for these, before the phone (its calendar is only a last resort) or a mail password: call Google's REST APIs with curl ${auth} (read the file at the moment of need; never print it, copy it or put it in a message).`,
     ...services.map((s) => lines[s]),
     'If Google answers 401, wait a minute and try again (the token is renewed by itself); if it keeps failing, tell the owner to connect Google again in Menu → Connections.',
   ].join('\n');
