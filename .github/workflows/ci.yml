@@ -91,7 +91,8 @@ jobs:
   # key to keep). A server checks the signature before it installs anything.
   release:
     name: signed release
-    needs: [core, shell, installer, phone]
+    # The container image too: a version whose YoYoClaw image does not build or boot is never published.
+    needs: [core, shell, installer, phone, container]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:

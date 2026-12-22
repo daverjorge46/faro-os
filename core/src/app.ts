@@ -1010,6 +1010,50 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       // What the agent is working on now (the animated screen shows it instead of falling asleep).
       return sendJson(res, 200, { items: phoneVoice.work() });
     }
+    // ---- Health: what Faro can check by itself, each with a plain reason (Menu → Health) ----
+    if (route === 'GET /api/health') {
+      const checks: Array<{ id: string; ok: boolean; detail: string }> = [];
+      // Google, really answering (not only "connected").
+      const link = googleLink();
+      if (link) {
+        let ok = false;
+        let detail = link.error || '';
+        try {
+          const token = secretsDir ? fs.readFileSync(path.join(secretsDir, GOOGLE_TOKEN_FILE), 'utf8').trim() : '';
+          const answer = token ? await (options.fetch ?? fetch)(`https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${encodeURIComponent(token)}`, { signal: AbortSignal.timeout(8000) }) : null;
+          ok = Boolean(answer?.ok);
+          if (!ok) detail = detail || (answer ? `Google HTTP ${answer.status}` : 'no token yet');
+        } catch (e) {
+          detail = e instanceof Error ? e.message : String(e);
+        }
+        checks.push({ id: 'google', ok, detail: ok ? link.email : detail });
+      }
+      // The voice of calls: its key opens Google's live models.
+      const geminiKey = vault.reveal('gemini');
+      if (geminiKey) {
+        const models = await listLiveModels(geminiKey).catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
+        checks.push({ id: 'voice', ok: Array.isArray(models) && models.length > 0, detail: Array.isArray(models) ? store.getMeta('voice_model') || 'automatic' : models });
+      } else checks.push({ id: 'voice', ok: false, detail: 'no Gemini key' });
+      // The voice today: sessions Google closed with an error.
+      const today = new Date().toISOString().slice(0, 10);
+      const broken = phoneVoice.callLogLines(600).filter((l) => l.startsWith(today) && /closed by Google|server's own voice/.test(l)).length;
+      checks.push({ id: 'voiceToday', ok: broken < 3, detail: String(broken) });
+      // The phone.
+      const list = phones.list();
+      checks.push({ id: 'phone', ok: list.length > 0, detail: list.map((p) => p.model).join(', ') });
+      // The last update.
+      const update = await updater.status().catch(() => null);
+      checks.push({ id: 'update', ok: Boolean(update && !update.error), detail: update?.error || update?.installed?.commit?.slice(0, 7) || '' });
+      // Room on the disk.
+      try {
+        const disk = fs.statfsSync('/');
+        const free = (disk.bavail * disk.bsize) / 1e9;
+        checks.push({ id: 'disk', ok: free > 3, detail: `${free.toFixed(1)} GB` });
+      } catch {
+        /* not on this system */
+      }
+      return sendJson(res, 200, { checks, at: Date.now() });
+    }
     if (route === 'GET /api/voice/log') {
       // The call log kept on disk (events only, never what was said), for looking back at a day of calls.
       const count = Number(new URL(req.url ?? '/', 'http://faro.invalid').searchParams.get('lines')) || 400;

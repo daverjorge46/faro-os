@@ -1,3 +1,4 @@
+import { HealthSection } from './health-settings.tsx';
 import { useBackHome } from './back.ts';
 import { CareSection } from './care-settings.tsx';
 import { MindSection } from './mind-settings.tsx';
@@ -116,7 +117,7 @@ function RootSection({ root, agentName, onChange, onError }: { root: RootState; 
   );
 }
 
-export type PanelSection = 'menu' | 'manual' | 'faces' | 'care' | 'mind' | 'connections' | 'ask' | 'brain' | 'vault' | 'people' | 'family' | 'usage' | 'devices' | 'phones' | 'root' | 'voice' | 'settings' | 'update';
+export type PanelSection = 'menu' | 'manual' | 'faces' | 'care' | 'mind' | 'connections' | 'ask' | 'brain' | 'vault' | 'people' | 'family' | 'usage' | 'devices' | 'phones' | 'root' | 'voice' | 'settings' | 'update' | 'health';
 
 function UpdateSection({ update, onChange, onError }: { update: UpdateStatus | null; onChange: (next: UpdateStatus) => void; onError: (cause: unknown) => void }) {
   const [busy, setBusy] = useState(false);
@@ -430,6 +431,7 @@ export function Panel({
     root: t.rootSection,
     settings: t.settings,
     update: t.updates,
+    health: t.hlTitle,
   };
   const pending = root?.pending.length ?? 0;
   const trusted = !!root && root.trustUntil !== 0;
@@ -483,6 +485,7 @@ export function Panel({
                   {people && people.users.some((u) => u.role !== 'admin') && <NavItem icon="people" title={t.people} hint={people ? (people.google ? fill(t.peopleHint, { count: people.users.length }) : t.peopleOff) : undefined} onClick={() => open('people')} />}
 
                   <h3 className="nav-group">{t.navGroupSystem}</h3>
+                  {admin && <NavItem icon="checklist" title={t.hlTitle} hint={t.hlHint} onClick={() => open('health')} />}
                   <NavItem icon="settings" title={t.settings} hint={t.menuSettingsHint} onClick={() => open('settings')} />
                   <NavItem
                     icon="update"
@@ -625,6 +628,7 @@ export function Panel({
           </section>
         )}
 
+        {section === 'health' && admin && <HealthSection onGo={(next) => open(next as PanelSection)} />}
         {section === 'update' && <UpdateSection update={update} onChange={onUpdateChange} onError={report} />}
 
         <p className="form-error" role="alert">

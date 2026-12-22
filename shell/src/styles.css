@@ -8684,3 +8684,39 @@ a.companion-button {
     gap: 8px;
   }
 }
+
+/* Menu → Health: one line per check, ✓ or ✕, what it found and what fixes it. */
+.health-list {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.health-list li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.health-list li > span:nth-child(2) {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.health-mark {
+  font-weight: 700;
+  text-align: center;
+}
+.health-list li.ok .health-mark {
+  color: var(--ok, var(--lamp));
+}
+.health-list li.bad {
+  border-color: var(--danger, var(--line));
+}
+.health-list li.bad .health-mark {
+  color: var(--danger, var(--text));
+}
