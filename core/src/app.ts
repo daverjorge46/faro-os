@@ -41,6 +41,7 @@ import { Documents, MAX_DOCUMENT_BYTES, cleanCategory, cleanExpires, cleanTitle,
 import { phoneLinkLanguage, renderPhoneLinkPage } from './phone-link-page.ts';
 import { CARE_STYLES, Care } from './care.ts';
 import { connectionsView } from './connections.ts';
+import { brokerFetch, brokerRedirect, brokerValues, brokerState, flowIdOf, googleBrokerFrom } from './google-broker.ts';
 import { GOOGLE_REFRESH_NAME, GOOGLE_TOKEN_FILE, type GoogleAccess, type GoogleService, googleConnectUrl, isGoogleAccess, googleGrant, googleNote, googleRefresh, googleRevoke } from './google-connect.ts';
 import type { CareAnswer } from './care.ts';
 import type { BrainOptions } from './brain.ts';
@@ -153,7 +154,16 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   const users = new Users(store, vault);
   const googleRedirect = `${config.origin}/faro/api/google/callback`;
   const googleCookie = config.dev ? 'faro_dev_google' : '__Host-faro_google';
-  const connectRedirect = `${config.origin}/faro/api/connect/google/callback`;
+  // Connect with Google uses the owner's own Google project when one is set on this server, else
+  // the Google project of the service running this Faro (whose secret stays at the service).
+  const broker = googleBrokerFrom(brokerValues(process.env), config.origin);
+  const ownGoogle = () => Boolean(users.clientId() && users.clientSecret());
+  const googleClient = (): { clientId: string; clientSecret: string; redirectUri: string; fetch: typeof fetch } | null => {
+    const base = options.fetch ?? fetch;
+    if (ownGoogle()) return { clientId: users.clientId()!, clientSecret: users.clientSecret()!, redirectUri: `${config.origin}/faro/api/connect/google/callback`, fetch: base };
+    if (broker) return { clientId: broker.clientId, clientSecret: '', redirectUri: brokerRedirect(broker), fetch: brokerFetch(broker, base) };
+    return null;
+  };
   // Connect with Google: what is connected (no secret here; the lasting permission is in the vault).
   interface GoogleLink {
     email: string;
@@ -194,10 +204,11 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   const renewGoogle = async (force = false): Promise<void> => {
     const link = googleLink();
     const refreshToken = vault.reveal(GOOGLE_REFRESH_NAME);
-    if (!link || !refreshToken || !users.clientId() || !users.clientSecret()) return;
+    const client = googleClient();
+    if (!link || !refreshToken || !client) return;
     if (!force && link.expiresAt - Date.now() > 12 * 60_000) return;
     try {
-      const fresh = await googleRefresh({ refreshToken, clientId: users.clientId()!, clientSecret: users.clientSecret()!, fetch: options.fetch ?? fetch });
+      const fresh = await googleRefresh({ refreshToken, clientId: client.clientId, clientSecret: client.clientSecret, fetch: client.fetch });
       const services = fresh.services.length ? fresh.services : link.services;
       store.setMeta('google_connect', JSON.stringify({ email: link.email, services, expiresAt: fresh.expiresAt }));
       googleForAgent(fresh.accessToken, services);
@@ -763,15 +774,16 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       };
       let flow: Flow;
       try {
-        flow = takeFlow(query.get('state') ?? '', 'gconnect');
+        flow = takeFlow(flowIdOf(query.get('state') ?? ''), 'gconnect');
       } catch {
         return finish('failed', 'the attempt expired');
       }
       if (query.get('error')) return finish('denied', String(query.get('error')).slice(0, 60));
       const code = query.get('code');
-      if (!code || !flow.google || query.get('state') !== flow.google.state || !users.clientId() || !users.clientSecret()) return finish('failed', 'bad answer');
+      const client = googleClient();
+      if (!code || !flow.google || query.get('state') !== flow.google.state || !client) return finish('failed', 'bad answer');
       try {
-        const grant = await googleGrant({ code, clientId: users.clientId()!, clientSecret: users.clientSecret()!, redirectUri: connectRedirect, verifier: flow.google.verifier, fetch: options.fetch ?? fetch });
+        const grant = await googleGrant({ code, clientId: client.clientId, clientSecret: client.clientSecret, redirectUri: client.redirectUri, verifier: flow.google.verifier, fetch: client.fetch });
         vault.set(GOOGLE_REFRESH_NAME, grant.refreshToken);
         store.setMeta('google_connect', JSON.stringify({ email: grant.email, services: grant.services, expiresAt: grant.expiresAt }));
         googleForAgent(grant.accessToken, grant.services);
@@ -1233,17 +1245,18 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return sendJson(res, 200, { access: body.access });
     }
     if (route === 'POST /api/connect/google/start') {
-      if (!users.clientId() || !users.clientSecret()) throw new HttpError(409, 'Google is not set up on this server');
+      const client = googleClient();
+      if (!client) throw new HttpError(409, 'Google is not set up on this server');
       // The attempt is known by its state alone (only the signed-in owner can start one): Google
       // asks for it in a real browser, which on the phone is not the one Faro is signed in to.
       const google = newGoogleFlow();
       const flowId = newFlow({ kind: 'gconnect', challenge: '', google });
-      google.state = flowId;
-      return sendJson(res, 200, { url: googleConnectUrl({ clientId: users.clientId()!, redirectUri: connectRedirect, flow: google, loginHint: googleLink()?.email || users.adminEmail() || undefined, access: googleAccess() }) });
+      google.state = !ownGoogle() && broker ? brokerState(broker, flowId) : flowId;
+      return sendJson(res, 200, { url: googleConnectUrl({ clientId: client.clientId, redirectUri: client.redirectUri, flow: google, loginHint: googleLink()?.email || users.adminEmail() || undefined, access: googleAccess() }) });
     }
     if (route === 'GET /api/connect/google') {
       const link = googleLink();
-      return sendJson(res, 200, { ready: Boolean(users.clientId() && users.clientSecret()), connected: Boolean(link), email: link?.email ?? '', services: link?.services ?? [], error: link?.error ?? '', access: googleAccess() });
+      return sendJson(res, 200, { ready: Boolean(googleClient()), connected: Boolean(link), email: link?.email ?? '', services: link?.services ?? [], error: link?.error ?? '', access: googleAccess() });
     }
     if (route === 'POST /api/connect/google/disconnect') {
       const refreshToken = vault.reveal(GOOGLE_REFRESH_NAME);

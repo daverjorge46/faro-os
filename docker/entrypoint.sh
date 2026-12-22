@@ -9,6 +9,10 @@
 #   FARO_MANAGED_BY    default "YoYoClaw"      (who installs updates and issues sign-in links)
 #   FARO_MANAGED_URL   optional https address where the person gets a sign-in link (shown on sign-in)
 #   FARO_STT_MODEL     optional, faster-whisper model name (default "small")
+#   FARO_GOOGLE_CLIENT_ID, FARO_GOOGLE_BROKER, FARO_GOOGLE_BROKER_TOKEN
+#                      optional: Connect with Google through the host's Google project (its secret
+#                      stays at the host). Kept in a file only Faro's core reads, then taken out
+#                      of the environment so no other service (or the agent) sees the key.
 set -euo pipefail
 
 log() { printf '[faro-entrypoint] %s\n' "$*"; }
@@ -84,6 +88,20 @@ FARO_PHONE_APP_URL=$PHONE_APP_URL
 FARO_PHONE_APP_FINGERPRINT=$PHONE_APP_FINGERPRINT
 ENV
 chmod 0644 /etc/faro/faro.env
+
+# --- Connect with Google through the host (optional) -----------------------------------------
+BROKER_FILE=/etc/faro/google-broker.env
+if [[ -n "${FARO_GOOGLE_BROKER:-}" && -n "${FARO_GOOGLE_BROKER_TOKEN:-}" && -n "${FARO_GOOGLE_CLIENT_ID:-}" ]]; then
+  [[ "$FARO_GOOGLE_BROKER" =~ ^https://[A-Za-z0-9.:/_-]+$ && "$FARO_GOOGLE_BROKER_TOKEN" =~ ^[A-Za-z0-9_-]{20,200}$ && "$FARO_GOOGLE_CLIENT_ID" =~ ^[A-Za-z0-9._-]{10,200}$ ]] \
+    || die "FARO_GOOGLE_* values are not valid"
+  umask 077
+  printf 'FARO_GOOGLE_CLIENT_ID=%s\nFARO_GOOGLE_BROKER=%s\nFARO_GOOGLE_BROKER_TOKEN=%s\n' "$FARO_GOOGLE_CLIENT_ID" "$FARO_GOOGLE_BROKER" "$FARO_GOOGLE_BROKER_TOKEN" > "$BROKER_FILE"
+  umask 022
+  chown faro:faro "$BROKER_FILE" && chmod 0600 "$BROKER_FILE"
+else
+  rm -f "$BROKER_FILE"
+fi
+unset FARO_GOOGLE_CLIENT_ID FARO_GOOGLE_BROKER FARO_GOOGLE_BROKER_TOKEN
 
 # --- The engine's configuration ---------------------------------------------------------------
 ENGINE_CONFIG=/data/faro-agent/state/openclaw.json

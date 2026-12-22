@@ -29,6 +29,7 @@ docker exec -it faro-<person> faro enroll   # first device (or recovery)
 | `FARO_AGENT_NAME` | Default `Lumen`. Used only when the volume is new. |
 | `FARO_MANAGED_BY` | Default `YoYoClaw`. Settings shows "YoYoClaw installs updates for you" instead of an update button. |
 | `FARO_MANAGED_URL` | Optional https address where the person gets a sign-in link (YoYoClaw: its /login). Shown on the sign-in page. |
+| `FARO_GOOGLE_CLIENT_ID`, `FARO_GOOGLE_BROKER`, `FARO_GOOGLE_BROKER_TOKEN` | Optional: Connect with Google (Menu → Connections) through the host's Google project. Google answers at the host's one address (`<broker>/callback`), which sends the answer on to this Faro (the state starts with its name); the host adds its Google secret when the Faro trades for a token (`<broker>/token`), so the secret never enters the container. The start writes these to a file only the core reads and takes them out of the environment. An owner's own Google project, set on the server, comes first. |
 | `FARO_STT_MODEL` | Optional faster-whisper model (default `small`). |
 | TLS | The host's proxy (nginx) terminates HTTPS and forwards to the container's port 8080, setting `X-Forwarded-For`. Publish 8080 on the host's loopback only. |
 | `NET_ADMIN` | Lets the container guard the engine's port inside its own network (see below). Without it the container still runs, but speech to text stays off. |
