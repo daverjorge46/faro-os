@@ -27,7 +27,7 @@ export function ConnectionsSection({ agent, onTry }: { agent: string; onTry: (te
   const [phone, setPhone] = useState(true);
   const [open, setOpen] = useState('');
   const [busy, setBusy] = useState(false);
-  const [google, setGoogle] = useState<{ ready: boolean; connected: boolean; email: string; services: string[]; error: string } | null>(null);
+  const [google, setGoogle] = useState<{ ready: boolean; connected: boolean; email: string; services: string[]; error: string; access?: 'basic' | 'full' } | null>(null);
   const [going, setGoing] = useState(false);
   // A failure is said, never hidden (it showed "Loading…" for ever, or a button did nothing).
   const [failed, setFailed] = useState('');
@@ -48,6 +48,18 @@ export function ConnectionsSection({ agent, onTry }: { agent: string; onTry: (te
       .catch(() => setFailed(t.googleFailed))
       .finally(() => window.setTimeout(() => setGoing(false), 4000));
   };
+  const chooseAccess = (access: 'basic' | 'full') => {
+    if (!google || google.access === access) return;
+    setGoogle({ ...google, access });
+    void fetch('/faro/api/connect/google/access', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ access }) })
+      .then((r) => {
+        if (!r.ok) setFailed(t.errFailed);
+        loadGoogle();
+      })
+      .catch(() => setFailed(t.errFailed));
+  };
+  // What the current permission holds against what is chosen: different means connect again.
+  const held: 'basic' | 'full' | null = google?.connected ? (google.services.includes('gmail') || google.services.includes('drive') ? 'full' : 'basic') : null;
   const disconnectGoogle = () => {
     if (!confirm(fill(t.connGoogleOffSure, { agent }))) return;
     void fetch('/faro/api/connect/google/disconnect', { method: 'POST' })
@@ -119,6 +131,18 @@ export function ConnectionsSection({ agent, onTry }: { agent: string; onTry: (te
             <p className="muted small">{fill(t.connGoogleHint, { agent })}</p>
           </div>
         </div>
+        {google?.ready !== false && google?.access && (
+          <fieldset className="conn-google-access">
+            <legend className="small">{t.connGoogleAccess}</legend>
+            {(['basic', 'full'] as const).map((a) => (
+              <label key={a}>
+                <input type="radio" name="google-access" checked={google.access === a} onChange={() => chooseAccess(a)} /> {a === 'basic' ? t.connGoogleBasic : t.connGoogleFull}
+              </label>
+            ))}
+            {google.access === 'full' && <p className="muted small">{t.connGoogleFullNote}</p>}
+            {held && held !== google.access && <p className="conn-warn">{t.connGoogleApply}</p>}
+          </fieldset>
+        )}
         {google?.connected ? (
           <>
             <p className="conn-google-on">
@@ -128,7 +152,7 @@ export function ConnectionsSection({ agent, onTry }: { agent: string; onTry: (te
             </p>
             {google.error && <p className="conn-warn">{t.connGoogleBroken}</p>}
             <div className="conn-actions">
-              {google.error && (
+              {(google.error || (held && held !== google.access)) && (
                 <button type="button" onClick={connectGoogle} disabled={going}>
                   {t.connGoogleAgain}
                 </button>

@@ -41,7 +41,7 @@ import { Documents, MAX_DOCUMENT_BYTES, cleanCategory, cleanExpires, cleanTitle,
 import { phoneLinkLanguage, renderPhoneLinkPage } from './phone-link-page.ts';
 import { CARE_STYLES, Care } from './care.ts';
 import { connectionsView } from './connections.ts';
-import { GOOGLE_REFRESH_NAME, GOOGLE_TOKEN_FILE, type GoogleService, googleConnectUrl, googleGrant, googleNote, googleRefresh, googleRevoke } from './google-connect.ts';
+import { GOOGLE_REFRESH_NAME, GOOGLE_TOKEN_FILE, type GoogleAccess, type GoogleService, googleConnectUrl, isGoogleAccess, googleGrant, googleNote, googleRefresh, googleRevoke } from './google-connect.ts';
 import type { CareAnswer } from './care.ts';
 import type { BrainOptions } from './brain.ts';
 
@@ -1218,6 +1218,20 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     }
     // The conversation the phone's calls talk to: the main one, or a fun mode opened in Faro.
     // ---- Connect with Google: start, state, disconnect ---------------------------------
+    // What Faro asks Google for (Menu → Connections). Unchosen: what the current permission
+    // already holds, else basic (the one any Google app may offer without an assessment).
+    const googleAccess = (): GoogleAccess => {
+      const chosen = store.getMeta('google_access');
+      if (isGoogleAccess(chosen)) return chosen;
+      const held = googleLink()?.services ?? [];
+      return held.includes('gmail') || held.includes('drive') ? 'full' : 'basic';
+    };
+    if (route === 'PUT /api/connect/google/access') {
+      const body = (await readJson(req)) as { access?: unknown };
+      if (!isGoogleAccess(body.access)) throw new HttpError(400, 'access must be basic or full');
+      store.setMeta('google_access', body.access);
+      return sendJson(res, 200, { access: body.access });
+    }
     if (route === 'POST /api/connect/google/start') {
       if (!users.clientId() || !users.clientSecret()) throw new HttpError(409, 'Google is not set up on this server');
       // The attempt is known by its state alone (only the signed-in owner can start one): Google
@@ -1225,11 +1239,11 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       const google = newGoogleFlow();
       const flowId = newFlow({ kind: 'gconnect', challenge: '', google });
       google.state = flowId;
-      return sendJson(res, 200, { url: googleConnectUrl({ clientId: users.clientId()!, redirectUri: connectRedirect, flow: google, loginHint: googleLink()?.email || users.adminEmail() || undefined }) });
+      return sendJson(res, 200, { url: googleConnectUrl({ clientId: users.clientId()!, redirectUri: connectRedirect, flow: google, loginHint: googleLink()?.email || users.adminEmail() || undefined, access: googleAccess() }) });
     }
     if (route === 'GET /api/connect/google') {
       const link = googleLink();
-      return sendJson(res, 200, { ready: Boolean(users.clientId() && users.clientSecret()), connected: Boolean(link), email: link?.email ?? '', services: link?.services ?? [], error: link?.error ?? '' });
+      return sendJson(res, 200, { ready: Boolean(users.clientId() && users.clientSecret()), connected: Boolean(link), email: link?.email ?? '', services: link?.services ?? [], error: link?.error ?? '', access: googleAccess() });
     }
     if (route === 'POST /api/connect/google/disconnect') {
       const refreshToken = vault.reveal(GOOGLE_REFRESH_NAME);

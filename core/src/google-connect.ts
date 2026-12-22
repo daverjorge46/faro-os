@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { GoogleFlow } from './google.ts';
 
 /**
- * Connect with Google: one sign-in gives the agent Gmail, Calendar, Drive and YouTube directly
+ * Connect with Google: one sign-in gives the agent Gmail, Calendar, YouTube (and, with full access, Drive) directly
  * (no phone, no app password). Google gives Faro a permission it can renew (a refresh token, kept
  * in the vault) and that the owner can take back at any time; never their password. The agent's
  * tools read a short-lived access token from its secrets folder, renewed before it expires.
@@ -14,23 +14,39 @@ const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 
 export const GOOGLE_SERVICES = {
   gmail: 'https://www.googleapis.com/auth/gmail.modify',
+  gmailSend: 'https://www.googleapis.com/auth/gmail.send',
   calendar: 'https://www.googleapis.com/auth/calendar',
   drive: 'https://www.googleapis.com/auth/drive',
   youtube: 'https://www.googleapis.com/auth/youtube',
 } as const;
 export type GoogleService = keyof typeof GOOGLE_SERVICES;
 
+/**
+ * How much Faro asks Google for, chosen in Menu → Connections. Basic (sending mail, Calendar,
+ * YouTube) needs no yearly security assessment, so any Google app can offer it at once. Full also
+ * reads the mail and Drive: Google calls those restricted, so the app must have passed Google's
+ * assessment, or be the owner's own Google project.
+ */
+export type GoogleAccess = 'basic' | 'full';
+export const GOOGLE_ACCESS: Record<GoogleAccess, GoogleService[]> = {
+  basic: ['gmailSend', 'calendar', 'youtube'],
+  full: ['gmail', 'calendar', 'drive', 'youtube'],
+};
+export function isGoogleAccess(value: unknown): value is GoogleAccess {
+  return value === 'basic' || value === 'full';
+}
+
 /** The vault entry with the refresh token, and the agent's file with the access token. */
 export const GOOGLE_REFRESH_NAME = 'google-connect';
 export const GOOGLE_TOKEN_FILE = 'GOOGLE_ACCESS_TOKEN';
 
-export function googleConnectUrl(input: { clientId: string; redirectUri: string; flow: GoogleFlow; loginHint?: string }): string {
+export function googleConnectUrl(input: { clientId: string; redirectUri: string; flow: GoogleFlow; loginHint?: string; access?: GoogleAccess }): string {
   const url = new URL(AUTH_URL);
   url.search = new URLSearchParams({
     client_id: input.clientId,
     redirect_uri: input.redirectUri,
     response_type: 'code',
-    scope: ['openid', 'email', ...Object.values(GOOGLE_SERVICES)].join(' '),
+    scope: ['openid', 'email', ...GOOGLE_ACCESS[input.access ?? 'basic'].map((s) => GOOGLE_SERVICES[s])].join(' '),
     state: input.flow.state,
     nonce: input.flow.nonce,
     code_challenge: createHash('sha256').update(input.flow.verifier).digest('base64url'),
@@ -55,7 +71,9 @@ export interface GoogleGrant {
 
 export function servicesIn(scope: string): GoogleService[] {
   const granted = new Set(scope.split(/\s+/));
-  return (Object.keys(GOOGLE_SERVICES) as GoogleService[]).filter((s) => granted.has(GOOGLE_SERVICES[s]));
+  const services = (Object.keys(GOOGLE_SERVICES) as GoogleService[]).filter((s) => granted.has(GOOGLE_SERVICES[s]));
+  // Full Gmail already sends: only one of the two is listed.
+  return services.includes('gmail') ? services.filter((s) => s !== 'gmailSend') : services;
 }
 
 type Fetch = typeof fetch;
@@ -105,6 +123,7 @@ export function googleNote(services: GoogleService[], secretsDir: string): strin
   const auth = `-H "Authorization: Bearer $(cat ${secretsDir}/${GOOGLE_TOKEN_FILE})"`;
   const lines: Record<GoogleService, string> = {
     gmail: `Gmail: https://gmail.googleapis.com/gmail/v1/users/me/messages?q=is:unread (then …/messages/ID?format=full; send with …/messages/send and a base64url raw message).`,
+    gmailSend: `Gmail (send only): POST https://gmail.googleapis.com/gmail/v1/users/me/messages/send with a base64url raw message. Faro may not read the mail through Google: to read it, use the phone's Gmail app.`,
     calendar: `Calendar: https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=…&singleEvents=true&orderBy=startTime (POST the same address to add an event).`,
     drive: `Drive: https://www.googleapis.com/drive/v3/files?q=name contains '…' (download with …/files/ID?alt=media).`,
     youtube: `YouTube: https://www.googleapis.com/youtube/v3/search?part=snippet&q=…&type=video (the owner's playlists: …/playlists?mine=true).`,

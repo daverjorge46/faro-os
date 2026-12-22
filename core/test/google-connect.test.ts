@@ -2,10 +2,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { googleConnectUrl, googleGrant, googleNote, servicesIn } from '../src/google-connect.ts';
 
-test('the Google connection asks for Gmail, Calendar, Drive and YouTube, offline, with PKCE', () => {
+test('basic access asks only for sending mail, Calendar and YouTube; full also reads mail and Drive', () => {
+  const flow = { state: 's', nonce: 'n', verifier: 'v' };
+  const basic = new URL(googleConnectUrl({ clientId: 'cid', redirectUri: 'https://x/cb', flow })).searchParams.get('scope') ?? '';
+  for (const s of ['gmail.send', 'auth/calendar', 'auth/youtube']) assert.ok(basic.includes(s), s);
+  for (const s of ['gmail.modify', 'auth/drive']) assert.ok(!basic.includes(s), s);
+  const full = new URL(googleConnectUrl({ clientId: 'cid', redirectUri: 'https://x/cb', flow, access: 'full' })).searchParams.get('scope') ?? '';
+  for (const s of ['gmail.modify', 'auth/calendar', 'auth/drive', 'auth/youtube']) assert.ok(full.includes(s), s);
+  assert.ok(!full.includes('gmail.send'));
+});
+
+test('the Google connection is offline, with PKCE', () => {
   const url = new URL(googleConnectUrl({ clientId: 'cid', redirectUri: 'https://x/faro/api/connect/google/callback', flow: { state: 's', nonce: 'n', verifier: 'v' } }));
-  const scope = url.searchParams.get('scope') ?? '';
-  for (const s of ['gmail.modify', 'auth/calendar', 'auth/drive', 'auth/youtube']) assert.ok(scope.includes(s), s);
   assert.equal(url.searchParams.get('access_type'), 'offline');
   assert.equal(url.searchParams.get('prompt'), 'consent');
   assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
@@ -13,6 +21,8 @@ test('the Google connection asks for Gmail, Calendar, Drive and YouTube, offline
 
 test('only what Google allowed counts, and no lasting permission is refused clearly', async () => {
   assert.deepEqual(servicesIn('openid https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/youtube'), ['gmail', 'youtube']);
+  assert.deepEqual(servicesIn('https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/calendar'), ['gmailSend', 'calendar']);
+  assert.deepEqual(servicesIn('https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.send'), ['gmail']);
   const idToken = `x.${Buffer.from(JSON.stringify({ email: 'G@x.com' })).toString('base64url')}.y`;
   const ok = (body: object) => (async () => new Response(JSON.stringify(body), { status: 200 })) as unknown as typeof fetch;
   const grant = await googleGrant({ code: 'c', clientId: 'a', clientSecret: 'b', redirectUri: 'r', verifier: 'v', fetch: ok({ access_token: 'at', refresh_token: 'rt', expires_in: 3600, scope: 'https://www.googleapis.com/auth/calendar', id_token: idToken }) });
@@ -27,4 +37,5 @@ test('the agent is told how to use what is connected, never the token itself', (
   assert.match(note, /gmail\.googleapis\.com/);
   assert.doesNotMatch(note, /youtube\/v3/);
   assert.equal(googleNote([], '/x'), '');
+  assert.match(googleNote(['gmailSend'], '/x'), /send only/);
 });
