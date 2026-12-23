@@ -1607,10 +1607,11 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     }
     if (chat.run || !lastAnswerId || lastAnswerId === resultSeen.current) return;
     resultSeen.current = lastAnswerId;
-    // Only an answer to something asked a moment ago comes over the animated screen: a late one
-    // (a task that finished long after, after it was cancelled or forgotten) waits in the chat.
+    // An answer to something asked in the last half hour comes over the animated screen (a picture
+    // or a document can take minutes to make); one much later (a task forgotten or cancelled long
+    // ago) waits in the chat.
     const asked = [...chat.messages].reverse().find((m) => m.role === 'user');
-    const fresh = !!asked && Date.now() - asked.at < 3 * 60_000;
+    const fresh = !!asked && Date.now() - asked.at < 30 * 60_000;
     if (companion && fresh && hasSomethingToSee(chat.messages.find((m) => m.id === lastAnswerId))) setResultId(lastAnswerId);
   }, [loaded, lastAnswerId, chat.run, companion, chat.messages]);
   const resultMessage = resultId ? chat.messages.find((m) => m.id === resultId) : undefined;
@@ -2097,7 +2098,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           onProfile={() => setProfile(true)}
           onTasks={() => setPaneOver('tasks')}
           onLibrary={() => setPaneOver('library')}
-          lines={chat.messages.slice(-40).map((m) => ({ id: m.id, role: m.role, text: withoutVoiceTags(m.text) }))}
+          lines={chat.messages.slice(-40).map((m) => ({ id: m.id, role: m.role, text: withoutVoiceTags(m.text), media: m.media }))}
           incoming={careCall}
           onIncomingDone={() => setCareCall(null)}
           live={withoutVoiceTags(chat.run?.text ?? '')}

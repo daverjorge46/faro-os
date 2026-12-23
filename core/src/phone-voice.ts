@@ -2618,7 +2618,7 @@ const STOP_WORDS = /\b(para|parar|detente|det[eé]n|cancela|cancelar|d[eé]jalo|
 /** A request from the voice call to the agent. */
 export const CALL_ASK_MARK = '📞';
 const CALL_ASK_NOTE =
-  `(Request from the owner in a live voice call. Do it fully now, then answer with the result in one to three short spoken sentences, first person, no lists, links or markdown: your answer is read aloud in the call. Do not use the phone's say command for it. If you need something from them, ask one short question. Web things go to your own browser on the server first; when the task needs what only the phone has (its photos or files, an app signed in there), use the phone: that is fine during the call. When there is something to read on the screen, end with a card mark as your notes explain.)`;
+  `(Request from the owner in a live voice call. Do it fully now, then answer with the result in one to three short spoken sentences, first person, no lists, links or markdown: your answer is read aloud in the call. Do not use the phone's say command for it. If you need something from them, ask one short question. Web things go to your own browser on the server first; when the task needs what only the phone has (its photos or files, an app signed in there), use the phone: that is fine during the call. When there is something to read on the screen, end with a card mark as your notes explain. A file you made (a picture, a document, a video) goes on its own line as MEDIA: <path>: it opens on the owner's screen by itself, so never tell them to look for it in the chat.)`;
 
 export interface Turn {
   at: number;

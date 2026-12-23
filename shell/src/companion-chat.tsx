@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { splitMedia } from './chat-files.ts';
+import { FileCards } from './ChatFiles.tsx';
+import type { Media } from './chat-state.ts';
 import { fill, t } from './i18n.ts';
 import { Icon } from './Icons.tsx';
 import { Markdown } from './markdown.tsx';
@@ -13,14 +15,20 @@ export interface CompanionLine {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  /** What the engine delivered with the answer (a picture, a document). */
+  media?: Media[];
 }
 
 export function CompanionChat({ agent, lines, working, live, onSend, onClose, onFull }: { agent: string; lines: CompanionLine[]; working: boolean; live: string; onSend: (text: string) => void; onClose: () => void; onFull: () => void }) {
   const [draft, setDraft] = useState('');
   const list = useRef<HTMLDivElement>(null);
+  // The pictures and documents an answer brought are shown here too (not only in the normal view).
   const shown = lines
-    .map((l) => ({ ...l, text: splitMedia(l.text).text.trim() }))
-    .filter((l) => l.text)
+    .map((l) => {
+      const split = splitMedia(l.text);
+      return { ...l, text: split.text.trim(), files: l.role === 'assistant' ? split.files : [] };
+    })
+    .filter((l) => l.text || l.files.length || l.media?.length)
     .slice(-30);
   // Always the newest at the bottom, in view.
   useEffect(() => {
@@ -47,7 +55,14 @@ export function CompanionChat({ agent, lines, working, live, onSend, onClose, on
         {shown.length === 0 && !live && <p className="companion-chat-empty">{fill(t.compChatEmpty, { agent })}</p>}
         {shown.map((l) => (
           <div key={l.id} className={`companion-chat-line ${l.role}`}>
-            {l.role === 'assistant' ? <Markdown text={l.text} /> : l.text}
+            {l.role === 'assistant' ? (
+              <>
+                {l.text && <Markdown text={l.text} />}
+                <FileCards paths={l.files} media={l.role === 'assistant' ? l.media : []} />
+              </>
+            ) : (
+              l.text
+            )}
           </div>
         ))}
         {live && (

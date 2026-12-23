@@ -163,7 +163,7 @@ Faro OS gives an AI agent a path to root on a machine that is on the internet. R
 
 ## Acknowledgements
 
-Faro OS stands on [OpenClaw](https://github.com/openclaw/openclaw) (the agent engine, MIT), [emojibase](https://emojibase.dev) (emoji names, MIT), [Caddy](https://caddyserver.com) (HTTPS), [SimpleWebAuthn](https://simplewebauthn.dev) (passkeys), [ws](https://github.com/websockets/ws), [noVNC](https://novnc.com) (the desktop view), [PDF.js](https://mozilla.github.io/pdf.js/), [model-viewer](https://modelviewer.dev) (3D models) and [rclone](https://rclone.org) (cloud storage).
+Faro OS stands on [OpenClaw](https://github.com/openclaw/openclaw) (the agent engine, MIT), [emojibase](https://emojibase.dev) (emoji names, MIT), [Noto Animated Emoji](https://googlefonts.github.io/noto-emoji-animation/) (the moving animals and things, CC BY 4.0, by Google), [Caddy](https://caddyserver.com) (HTTPS), [SimpleWebAuthn](https://simplewebauthn.dev) (passkeys), [ws](https://github.com/websockets/ws), [noVNC](https://novnc.com) (the desktop view), [PDF.js](https://mozilla.github.io/pdf.js/), [model-viewer](https://modelviewer.dev) (3D models) and [rclone](https://rclone.org) (cloud storage).
 
 ## License
 

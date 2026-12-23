@@ -41,6 +41,7 @@ import { Documents, MAX_DOCUMENT_BYTES, cleanCategory, cleanExpires, cleanTitle,
 import { phoneLinkLanguage, renderPhoneLinkPage } from './phone-link-page.ts';
 import { CARE_STYLES, Care } from './care.ts';
 import { connectionsView } from './connections.ts';
+import { animatedEmoji, cleanCode } from './animated-emoji.ts';
 import { brokerFetch, brokerRedirect, brokerValues, brokerState, flowIdOf, googleBrokerFrom } from './google-broker.ts';
 import { GOOGLE_REFRESH_NAME, GOOGLE_TOKEN_FILE, type GoogleAccess, type GoogleService, googleConnectUrl, isGoogleAccess, googleGrant, googleNote, googleRefresh, googleRevoke } from './google-connect.ts';
 import type { CareAnswer } from './care.ts';
@@ -797,6 +798,20 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     // ---- everything below requires a signed-in device or person -----------
     const auth = authenticate(req);
     if (!auth) throw new HttpError(401, 'Sign in first');
+    // An animated picture for the animated screen (members see that screen too).
+    if (method === 'GET' && pathname.startsWith('/api/emoji/anim/')) {
+      const code = cleanCode(pathname.slice('/api/emoji/anim/'.length));
+      if (!code) throw new HttpError(400, 'Not an emoji');
+      const body = await animatedEmoji(code, path.join(config.dataDir, 'emoji-anim'), options.fetch ?? fetch);
+      if (!body) {
+        res.writeHead(404, { 'Cache-Control': 'private, max-age=86400' });
+        res.end();
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'image/webp', 'Content-Length': body.length, 'Cache-Control': 'private, max-age=2592000, immutable' });
+      res.end(body);
+      return;
+    }
     // Members talk to the agent and use the single box. The machine is the administrator's.
     const MEMBER_ROUTES = ['GET /api/hub', 'POST /api/ask', 'DELETE /api/ask/history', 'GET /api/voice/stt', 'POST /api/voice/transcribe', 'POST /api/voice/trace'];
     if (!auth.admin && !MEMBER_ROUTES.includes(route)) throw new HttpError(403, 'Only the administrator can do that');

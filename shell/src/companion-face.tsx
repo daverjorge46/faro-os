@@ -59,7 +59,7 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
     const act = { face: live.current.face, at: performance.now() - 5000 };
     // It opens already showing its face (no morphing in from another one).
     const first = POSES[live.current.face] ?? REST;
-    const now = { pose: { ...first.pose }, extras: new Map<Extra, number>(first.extras.map((x) => [x, 1])), mouth: 0, blinkAt: performance.now() + 1800 + Math.random() * 3000, blink: 0, glance: { x: 0, y: 0, at: 0 }, task: '', taskA: 0 };
+    const now = { pose: { ...first.pose }, extras: new Map<Extra, number>(first.extras.map((x) => [x, 1])), mouth: 0, blinkAt: performance.now() + 1800 + Math.random() * 3000, blink: 0, glance: { x: 0, y: 0, at: 0 }, task: '', taskA: 0, sleep: first === POSES.sleeping ? 1 : 0 };
     let last = performance.now();
     let frame = 0;
 
@@ -123,6 +123,8 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
         now.blinkAt = t + 2200 + Math.random() * 4200;
       }
       now.blink = Math.max(0, now.blink - dt * 7);
+      // Asleep: the eyes close into soft curves, slowly (not a sudden switch).
+      now.sleep += ((f === 'sleeping' ? 1 : 0) - now.sleep) * (1 - Math.exp(-dt * 2.5));
       const blink = f === 'sleeping' ? 0 : Math.sin(now.blink * Math.PI);
       // Glancing around now and then while at ease.
       const easy = f === 'rest' || f === 'listening' || f === 'talking' || f === 'calm';
@@ -150,7 +152,8 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
       const u = Math.min(H, W / 1.5); // one unit: the face's box
       // The whole face moves as the expression asks: floating, bouncing, swaying…
       const s = t / 1000;
-      const breathe = Math.sin(s * 1.7);
+      // Asleep it breathes slowly and deeply, the head resting a little to one side.
+      const breathe = Math.sin(s * (1.7 - now.sleep * 0.9)) * (1 + now.sleep * 2.5);
       const moves: Record<Move, [number, number, number, number]> = {
         float: [0, Math.sin(s * 1.1) * 0.012, 0, 1],
         lean: [0, 0.01, 0.04, 1.03],
@@ -161,6 +164,7 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
         sway: [Math.sin(s * 3) * 0.05, -Math.abs(Math.cos(s * 3)) * 0.02, Math.sin(s * 3) * 0.12, 1],
       };
       let [mx, my, rot, scale] = moves[m] ?? moves.float;
+      rot += now.sleep * 0.07;
       let squash = 1;
       // Each feeling with its gesture (the way cartoons do it): it plays as the face arrives.
       const fade = (d: number) => Math.max(0, 1 - since / d);
@@ -260,7 +264,7 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
         lctx.rotate(side * -p.tilt);
         lctx.globalAlpha = 1 - hearts;
         // The square eye gives way quickly to the arch (no ghost of both).
-        const solid = Math.max(0, 1 - Math.max(0, p.arc) * 1.8);
+        const solid = Math.max(0, 1 - Math.max(0, p.arc) * 1.8) * (1 - now.sleep);
         lctx.globalAlpha = (1 - hearts) * solid;
         rounded(lctx, -w / 2, -h / 2, w, h, (Math.min(w, h) / 2) * p.round);
         lctx.fill();
@@ -293,7 +297,7 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
         lctx.globalCompositeOperation = 'destination-out';
         lctx.globalAlpha = 1;
         // Never quite shut: a closed eye stays a thin glowing line.
-        const top = Math.min(0.93, Math.max(p.lidTop, blink, side === 1 ? p.wink : 0));
+        const top = Math.min(now.sleep > 0.5 ? 1 : 0.93, Math.max(p.lidTop, blink, side === 1 ? p.wink : 0));
         if (top > 0.01) {
           lctx.save();
           lctx.translate(0, -h / 2 + top * h);
@@ -317,6 +321,17 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
           lctx.beginPath();
           lctx.moveTo(-w * 0.46, h * 0.12 + lift);
           lctx.quadraticCurveTo(0, -h * 0.42 + lift * 2, w * 0.46, h * 0.12 + lift);
+          lctx.stroke();
+        }
+        // Asleep: each eye a soft, downturned curve, clearly closed and peaceful (not a dim slit).
+        if (now.sleep > 0.02) {
+          lctx.globalCompositeOperation = 'source-over';
+          lctx.globalAlpha = now.sleep * (1 - hearts);
+          lctx.lineCap = 'round';
+          lctx.lineWidth = Math.max(0.03, Math.min(w, h) * 0.3);
+          lctx.beginPath();
+          lctx.moveTo(-w * 0.48, -h * 0.02);
+          lctx.quadraticCurveTo(0, h * 0.42, w * 0.48, -h * 0.02);
           lctx.stroke();
         }
         lctx.restore();
@@ -407,7 +422,7 @@ export function LiveFace({ face, move, color, talking, task, width, height, list
       ctx.clearRect(0, 0, W, H);
       // At night the face glows softly (it is a light in a dark room).
       const hour = new Date().getHours();
-      ctx.globalAlpha = hour >= 22 || hour < 7 ? 0.62 : 1;
+      ctx.globalAlpha = hour >= 22 || hour < 7 ? 0.82 : 1;
       ctx.shadowColor = c;
       ctx.shadowBlur = u * 0.09;
       ctx.drawImage(layer, 0, 0);
@@ -482,7 +497,7 @@ function extrasOn(c: CanvasRenderingContext2D, extras: Map<Extra, number>, s: nu
       for (let i = 0; i < 3; i++) {
         const up = (s * 0.3 + i / 3) % 1;
         c.globalAlpha = a * Math.sin(up * Math.PI);
-        say(c, 'z', 0.45 + up * 0.18, -0.25 - up * 0.3, 0.08 + up * 0.08);
+        say(c, i % 2 ? 'Z' : 'z', 0.42 + up * 0.22 + Math.sin(up * Math.PI * 2) * 0.03, -0.22 - up * 0.36, 0.1 + up * 0.1);
       }
     } else if (x === 'sweat') {
       c.fillStyle = '#7cc4ff';

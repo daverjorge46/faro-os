@@ -10,6 +10,32 @@ import { WeatherScene, parseWeather, type WeatherKind } from './companion-scenes
  * into a corner meanwhile and keeps reacting. Everything moves with CSS only (light on the phone).
  */
 
+/**
+ * An emoji that moves by itself when Google's animated version exists (blinks, flaps, wags):
+ * fetched by Faro's server once and kept there. The still emoji shows at once and gives way to
+ * the animated one as soon as it has loaded, so nothing jumps or flashes.
+ */
+const animatedSeen = new Map<string, string | null>();
+function animatedCode(e: string): string {
+  return [...e].map((c) => c.codePointAt(0)!.toString(16)).join('_');
+}
+export function LiveEmoji({ e }: { e: string }) {
+  const code = animatedCode(e);
+  const [src, setSrc] = useState<string | null>(() => animatedSeen.get(code) ?? null);
+  useEffect(() => {
+    if (animatedSeen.has(code)) return;
+    const url = `/faro/api/emoji/anim/${code}`;
+    const img = new Image();
+    img.onload = () => {
+      animatedSeen.set(code, url);
+      setSrc(url);
+    };
+    img.onerror = () => animatedSeen.set(code, null);
+    img.src = url;
+  }, [code]);
+  return src ? <img className="stage-anim" src={src} alt={e} draggable={false} /> : <>{e}</>;
+}
+
 /** Something the agent shows, drawn big in the middle. */
 export function ShowStage({ spec: asked }: { spec: ShowSpec }) {
   // Whatever name it came with (Spanish, plural, with an article), the same picture.
@@ -44,7 +70,7 @@ export function ShowStage({ spec: asked }: { spec: ShowSpec }) {
       {Array.from({ length: count }, (_, i) => (
         <span key={i} className="stage-pop" style={{ animationDelay: `${i * 0.15}s` }}>
           <span className={`stage-thing move-${thing?.move ?? 'beat'}`} style={{ animationDelay: `${-i * 0.37}s` }}>
-            {thing ? thing.e : <Shape kind={spec.thing} color={color ?? shape!} />}
+            {thing ? <LiveEmoji e={thing.e} /> : <Shape kind={spec.thing} color={color ?? shape!} />}
           </span>
         </span>
       ))}
