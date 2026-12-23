@@ -111,6 +111,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Two pushes close together: the older one's checks can finish last. Only the commit that is
+          # still the tip of main publishes, so an older version never replaces a newer one.
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" -q .sha)
+          if [ "$tip" != "$GITHUB_SHA" ]; then echo "main moved on to $tip: that run publishes"; exit 0; fi
           gh release delete latest-release --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
           gh release create latest-release release.json release.json.bundle --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "Faro OS ${GITHUB_SHA::7}" --notes "Signed by CI after every check passed." --latest
