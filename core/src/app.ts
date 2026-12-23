@@ -42,6 +42,7 @@ import { phoneLinkLanguage, renderPhoneLinkPage } from './phone-link-page.ts';
 import { CARE_STYLES, Care } from './care.ts';
 import { connectionsView } from './connections.ts';
 import { animatedEmoji, cleanCode } from './animated-emoji.ts';
+import { listAgentSkills, readAgentSkill } from './agent-skills.ts';
 import { brokerFetch, brokerRedirect, brokerValues, brokerState, flowIdOf, googleBrokerFrom } from './google-broker.ts';
 import { GOOGLE_REFRESH_NAME, GOOGLE_TOKEN_FILE, type GoogleAccess, type GoogleService, googleConnectUrl, isGoogleAccess, googleGrant, googleNote, googleRefresh, googleRevoke } from './google-connect.ts';
 import type { CareAnswer } from './care.ts';
@@ -1032,6 +1033,17 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     // ---- Faro Phone: the app this server builds, and the phones running it --------------
     if (route === 'GET /api/phones/app') {
       return sendJson(res, 200, { build: await phoneBuild(), phones: phones.list(), attempts: phones.connectionLog(), voice: phoneVoice.seen, on: phonesOn() });
+    }
+    // ---- The skills Faro gives the agent, to read in the Library (read-only: Faro writes them) ----
+    if (route === 'GET /api/agent-skills') {
+      return sendJson(res, 200, { skills: listAgentSkills(config.agentSkillsDir) });
+    }
+    if (method === 'GET' && pathname.startsWith('/api/agent-skills/')) {
+      const text = readAgentSkill(config.agentSkillsDir, decodeURIComponent(pathname.slice('/api/agent-skills/'.length)));
+      if (text === null) throw new HttpError(404, 'No such skill');
+      res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(text);
+      return;
     }
     if (route === 'GET /api/voice/work') {
       // What the agent is working on now (the animated screen shows it instead of falling asleep).

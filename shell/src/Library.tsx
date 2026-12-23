@@ -117,7 +117,16 @@ function Thumb({ entry, onOpen, selecting, selected, onHold }: { entry: Entry; o
 export function Library({ agent }: { agent: string }) {
   const source = useContext(FileSourceContext);
   const view = useContext(ViewerContext);
-  const [tab, setTab] = useState<'files' | 'media'>('files');
+  const [tab, setTab] = useState<'files' | 'media' | 'skills'>('files');
+  // The skills Faro gives the agent (read here; the owner's own are in Files → skills).
+  const [skills, setSkills] = useState<Array<{ name: string; description: string }> | null>(null);
+  useEffect(() => {
+    if (tab !== 'skills' || skills) return;
+    fetch('/faro/api/agent-skills')
+      .then((r) => (r.ok ? (r.json() as Promise<{ skills?: Array<{ name: string; description: string }> }>) : Promise.reject(new Error(String(r.status)))))
+      .then((r) => setSkills(r.skills ?? []))
+      .catch((e: unknown) => setError(errorText(e)));
+  }, [tab, skills]);
   const [path, setPath] = useState('');
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [media, setMedia] = useState<Entry[] | null>(null);
@@ -267,6 +276,9 @@ export function Library({ agent }: { agent: string }) {
           <button type="button" role="tab" aria-selected={tab === 'media'} className={tab === 'media' ? 'on' : ''} onClick={() => setTab('media')}>
             {t.libMedia}
           </button>
+          <button type="button" role="tab" aria-selected={tab === 'skills'} className={tab === 'skills' ? 'on' : ''} onClick={() => setTab('skills')}>
+            {t.libSkills}
+          </button>
           {/* The owner's sealed documents open over everything, after the fingerprint. */}
           <button type="button" role="tab" aria-selected={false} onClick={() => (location.hash = '#documents')}>
             🔒 {t.docsTitle}
@@ -309,6 +321,26 @@ export function Library({ agent }: { agent: string }) {
                       🗑
                     </button>
                   )}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {tab === 'skills' && (
+          <>
+            <p className="muted small">{fill(t.libSkillsIntro, { agent })}</p>
+            {skills === null && !error && <p className="muted">{t.loading}</p>}
+            {skills?.length === 0 && <p className="muted">{t.libEmpty}</p>}
+            <ul className="lib-list">
+              {skills?.map((skill) => (
+                <li key={skill.name}>
+                  <button type="button" onClick={() => view({ name: `${skill.name}.md`, mime: 'text/markdown', url: () => Promise.resolve(`/faro/api/agent-skills/${encodeURIComponent(skill.name)}`) })}>
+                    <span className="lib-kind doc">SKILL</span>
+                    <span className="lib-name">
+                      <strong>{skill.name}</strong>
+                      <span className="muted small">{skill.description}</span>
+                    </span>
+                  </button>
                 </li>
               ))}
             </ul>

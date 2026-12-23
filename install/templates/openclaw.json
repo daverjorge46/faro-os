@@ -69,6 +69,7 @@
   },
   "agents": {
     "defaults": {
+      "thinkingDefault": "medium",
       "contextPruning": {
         "mode": "cache-ttl",
         "ttl": "5m"

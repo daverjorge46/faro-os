@@ -1156,7 +1156,10 @@ export class PhoneVoice {
     this.tasks = [];
     // What was said in the call goes into the conversation, so the agent knows it afterwards.
     if (rt.transcript.length) {
-      const message = `${CALL_MARK} ${CALL_NOTE}\n\n${rt.transcript.join('\n')}`.slice(0, 12_000);
+      // The latest part only: a long transcript in every call filled the conversation the agent works
+      // in and drowned what matters (the whole call is kept in the call log).
+      const said = rt.transcript.join('\n');
+      const message = `${CALL_MARK} ${CALL_NOTE}\n\n${said.length > 6000 ? `…${said.slice(-6000)}` : said}`;
       await this.request('chat.send', { sessionKey: rt.sessionKey, message, deliver: false, thinking: 'low', idempotencyKey: randomBytes(12).toString('hex') }).catch(() => undefined);
     }
     return [];
@@ -2618,7 +2621,7 @@ const STOP_WORDS = /\b(para|parar|detente|det[eé]n|cancela|cancelar|d[eé]jalo|
 /** A request from the voice call to the agent. */
 export const CALL_ASK_MARK = '📞';
 const CALL_ASK_NOTE =
-  `(Request from the owner in a live voice call. Do it fully now, then answer with the result in one to three short spoken sentences, first person, no lists, links or markdown: your answer is read aloud in the call. Do not use the phone's say command for it. If you need something from them, ask one short question. Web things go to your own browser on the server first; when the task needs what only the phone has (its photos or files, an app signed in there), use the phone: that is fine during the call. When there is something to read on the screen, end with a card mark as your notes explain. A file you made (a picture, a document, a video) goes on its own line as MEDIA: <path>: it opens on the owner's screen by itself, so never tell them to look for it in the chat.)`;
+  `(Request from the owner in a live voice call. Do it fully and well now, taking the time it needs (for anything to look up, follow your web-research skill: several searches, read the pages, check they are current; for videos or music, youtube-search): quality matters more than speed. Then answer with the result in one to three short spoken sentences, first person, no lists, links or markdown: your answer is read aloud in the call. Do not use the phone's say command for it. If you need something from them, ask one short question. Web things go to your own browser on the server first; when the task needs what only the phone has (its photos or files, an app signed in there), use the phone: that is fine during the call. When there is something to read on the screen, end with a card mark as your notes explain. A file you made (a picture, a document, a video) goes on its own line as MEDIA: <path>: it opens on the owner's screen by itself, so never tell them to look for it in the chat.)`;
 
 export interface Turn {
   at: number;

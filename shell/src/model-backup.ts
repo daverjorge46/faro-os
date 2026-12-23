@@ -68,6 +68,29 @@ export async function setAgentModel(request: Request, agentId: string, model: st
   if (notMoved.length) throw new Error(fill(t.mindAutomationsNotMoved, { names: notMoved.join(', ') }));
 }
 
+/** How much the agent thinks before it answers (Menu → AI models). */
+export type Quality = 'low' | 'medium' | 'high';
+export const QUALITIES: Quality[] = ['low', 'medium', 'high'];
+
+/**
+ * How much the agent thinks, everywhere: the engine's default for this agent and for any other
+ * (the helpers it hands tasks to, the automations, the voice's tasks), and every conversation of
+ * the agent (a conversation keeps its own level once set, so each one is set too).
+ */
+export async function setAgentQuality(request: Request, agentId: string, level: Quality): Promise<void> {
+  const { hash } = await request<{ hash?: string }>('config.get', {});
+  await request('config.patch', {
+    raw: JSON.stringify({ agents: { defaults: { thinkingDefault: level }, entries: { [agentId]: { thinkingDefault: level } } } }),
+    ...(hash ? { baseHash: hash } : {}),
+  });
+  const list = await request<{ sessions?: Array<{ key?: string }> }>('sessions.list', { limit: 500 }).catch(() => ({ sessions: [] }));
+  for (const s of list.sessions ?? []) {
+    const key = String(s.key ?? '');
+    if (!key.startsWith(`agent:${agentId}:`) || /:subagent:/.test(key)) continue;
+    await request('sessions.patch', { key, thinkingLevel: level }).catch(() => undefined);
+  }
+}
+
 /**
  * Every automation of the agent that thinks (not the engine's own housekeeping) is set to the model,
  * with the account it signs in with when that provider has one stored (an automation runs unattended,

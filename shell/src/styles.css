@@ -8811,3 +8811,24 @@ a.companion-button {
   align-items: center;
   gap: 0.4rem;
 }
+
+/* How much the agent thinks (Menu → AI models). */
+.mind-quality {
+  border: 0;
+  margin: 0.75rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+.mind-quality legend {
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+.mind-quality label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.mind-quality input {
+  margin-top: 0.25rem;
+}

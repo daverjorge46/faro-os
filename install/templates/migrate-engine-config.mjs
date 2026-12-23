@@ -91,8 +91,18 @@ const agentDefaults = ensure(agentsConfig, 'defaults', {}, 'agents.defaults');
 ensure(agentDefaults, 'contextPruning', { mode: 'cache-ttl', ttl: '5m' }, 'agents.defaults.contextPruning');
 // When the conversation is summarised, the last six exchanges stay word for word (the engine
 // keeps three): the agent still has what was just said, and the rest stays searchable.
+// The agent thinks before it answers: a powerful model answering without reasoning gives poor work.
+// The owner changes it in Faro (Menu → AI models: Quick, Balanced, Thorough); this is only the start.
+ensure(agentDefaults, 'thinkingDefault', 'medium', 'agents.defaults.thinkingDefault');
 const compaction = ensure(agentDefaults, 'compaction', {}, 'agents.defaults.compaction');
 ensure(compaction, 'recentTurnsPreserve', 6, 'agents.defaults.compaction.recentTurnsPreserve');
+
+// The engine's tools for programmers (debuggers, terminal multiplexers, test spikes) only distract an
+// assistant for people at home: off unless the owner (or the agent) has turned one on.
+const skillEntries = ensure(config.skills, 'entries', {}, 'skills.entries');
+for (const name of ['node-inspect-debugger', 'python-debugpy', 'tmux', 'spike', 'create-blobster', 'cloud-image-bake']) {
+  ensure(skillEntries, name, { enabled: false }, `skills.entries.${name}`);
+}
 
 if (changes.length) {
   const temp = `${file}.faro-migrate`;

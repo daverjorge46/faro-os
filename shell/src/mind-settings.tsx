@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Gateway } from './gateway.ts';
 import { fill, t } from './i18n.ts';
-import { setAgentModel } from './model-backup.ts';
+import { QUALITIES, type Quality, setAgentQuality, setAgentModel } from './model-backup.ts';
 import { HandsSection } from './VoiceSettings.tsx';
 
 interface Choice {
@@ -60,6 +60,8 @@ export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string
   // The owner's automations that think with another model than the agent's (they follow it on every
   // change; one left behind is said).
   const [autoJobs, setAutoJobs] = useState<Array<{ name: string; model: string }>>([]);
+  // How much the agent thinks before it answers (the engine's default for it).
+  const [quality, setQuality] = useState<Quality | ''>('');
 
   const load = (gw: Gateway) => {
     void gw
@@ -67,6 +69,13 @@ export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string
       .then((list) => {
         const mine = list.agents?.find((a) => a.id === list.defaultId) ?? list.agents?.[0];
         setAgentId(mine?.id ?? '');
+        void gw
+          .request<{ config?: { agents?: { defaults?: { thinkingDefault?: string }; entries?: Record<string, { thinkingDefault?: string }> } } }>('config.get', {})
+          .then((r) => {
+            const level = r.config?.agents?.entries?.[mine?.id ?? '']?.thinkingDefault ?? r.config?.agents?.defaults?.thinkingDefault ?? '';
+            setQuality(QUALITIES.includes(level as Quality) ? (level as Quality) : level === 'xhigh' || level === 'ultra' ? 'high' : level ? 'low' : 'medium');
+          })
+          .catch(() => undefined);
         setModel(mine?.model?.primary ?? '');
         setFallbacks(mine?.model?.fallbacks ?? []);
       })
@@ -190,6 +199,19 @@ export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string
             <span>{t.mindChange}</span>
             {picker(model, changeAgent)}
           </label>
+        )}
+        {quality && (
+          <fieldset className="mind-quality" disabled={busy}>
+            <legend>{t.mindQuality}</legend>
+            {QUALITIES.map((q) => (
+              <label key={q}>
+                <input type="radio" name="mind-quality" checked={quality === q} onChange={() => void run((gw) => setAgentQuality(request(gw), agentId, q))} />
+                <span>
+                  <strong>{t.mindQualities[q].label}</strong> <span className="muted small">{t.mindQualities[q].hint}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
         )}
         {fallbacks.length > 0 && <p className="muted small">{fill(t.mindBackups, { list: fallbacks.map(full).join(' → ') })}</p>}
         {onKeys && (
