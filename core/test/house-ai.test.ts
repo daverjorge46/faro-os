@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyHouseAi, houseAiFrom } from '../src/house-ai.ts';
+import { applyHouseAi, applyHouseGemini, houseAiFrom, houseGeminiFrom } from '../src/house-ai.ts';
 
 const file = 'FARO_HOUSE_AI_PROVIDER=deepseek\nFARO_HOUSE_AI_MODEL=deepseek/deepseek-v4-flash\nFARO_HOUSE_AI_KEY=sk-test-123456\n';
 
@@ -35,4 +35,21 @@ test('the key goes to the engine every start, the model only the first time, and
   assert.match(await applyHouseAi(request, null, meta), /removed/);
   assert.deepEqual(calls, ['models.authLogout']);
   assert.equal(await applyHouseAi(request, null, meta), 'none');
+});
+
+test('the host Gemini key fills the vault only where the owner has none, and leaves with the host', () => {
+  assert.equal(houseGeminiFrom('/x', () => 'FARO_HOUSE_GEMINI_KEY=AIzaSyTEST1234567890abcdef\n'), 'AIzaSyTEST1234567890abcdef');
+  assert.equal(houseGeminiFrom('/x', () => 'nothing'), null);
+  const keys = new Map<string, string>();
+  const vault = { has: (n: string) => keys.has(n), set: (n: string, v: string) => keys.set(n, v), delete: (n: string) => keys.delete(n) };
+  const meta = fakeMeta();
+  assert.match(applyHouseGemini('AIzaHOST', vault, meta), /in the vault/);
+  assert.equal(keys.get('gemini'), 'AIzaHOST');
+  assert.match(applyHouseGemini(null, vault, meta), /removed/);
+  assert.equal(keys.has('gemini'), false);
+  keys.set('gemini', 'OWNER');
+  const meta2 = fakeMeta();
+  assert.match(applyHouseGemini('AIzaHOST', vault, meta2), /kept/);
+  assert.equal(keys.get('gemini'), 'OWNER');
+  assert.equal(applyHouseGemini(null, vault, meta2), 'none');
 });

@@ -43,6 +43,41 @@ export function houseAiFrom(file = '/etc/faro/house-ai.env', read: (f: string) =
   return { provider, model, key };
 }
 
+/** The host's Gemini key, for the realtime voice of calls (and pictures), from the same file. */
+export function houseGeminiFrom(file = '/etc/faro/house-ai.env', read: (f: string) => string = (f) => fs.readFileSync(f, 'utf8')): string | null {
+  try {
+    const line = read(file).split('\n').find((l) => l.startsWith('FARO_HOUSE_GEMINI_KEY='));
+    const key = line?.slice('FARO_HOUSE_GEMINI_KEY='.length).trim() ?? '';
+    return /^[A-Za-z0-9._-]{20,200}$/.test(key) ? key : null;
+  } catch {
+    return null;
+  }
+}
+
+interface Keys {
+  has(name: string): boolean;
+  set(name: string, secret: string): unknown;
+  delete(name: string): unknown;
+}
+
+/**
+ * The host's Gemini key goes into the vault as the owner's 'gemini' key, unless the owner put
+ * their own there first (theirs is never replaced); it leaves when the host stops giving it.
+ */
+export function applyHouseGemini(key: string | null, vault: Keys, meta: Meta): string {
+  const ours = meta.get('house_gemini') === '1';
+  if (!key) {
+    if (!ours) return 'none';
+    vault.delete('gemini');
+    meta.delete('house_gemini');
+    return "removed the host's Gemini key";
+  }
+  if (vault.has('gemini') && !ours) return "the owner's own Gemini key is kept";
+  vault.set('gemini', key);
+  meta.set('house_gemini', '1');
+  return "the host's Gemini key is in the vault (voice of calls)";
+}
+
 /** What it did, for the log. */
 export async function applyHouseAi(request: Request, house: HouseAi | null, meta: Meta): Promise<string> {
   const added = meta.get('house_ai');

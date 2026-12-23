@@ -16,7 +16,8 @@
 #   FARO_HOUSE_AI_PROVIDER, FARO_HOUSE_AI_MODEL, FARO_HOUSE_AI_KEY
 #                      optional: the host's own AI for an owner with no account of their own (a
 #                      provider such as deepseek, a model such as deepseek/deepseek-v4-flash, its
-#                      key). Kept the same way, for the core alone, which hands it to the engine.
+#                      key), and FARO_HOUSE_GEMINI_KEY for the realtime voice of calls. Kept the
+#                      same way, for the core alone.
 set -euo pipefail
 
 log() { printf '[faro-entrypoint] %s\n' "$*"; }
@@ -109,17 +110,21 @@ unset FARO_GOOGLE_CLIENT_ID FARO_GOOGLE_BROKER FARO_GOOGLE_BROKER_TOKEN
 
 # --- The host's own AI (optional) ---------------------------------------------------------------
 HOUSE_FILE=/etc/faro/house-ai.env
+rm -f "$HOUSE_FILE"
+umask 077
 if [[ -n "${FARO_HOUSE_AI_PROVIDER:-}" && -n "${FARO_HOUSE_AI_MODEL:-}" && -n "${FARO_HOUSE_AI_KEY:-}" ]]; then
   [[ "$FARO_HOUSE_AI_PROVIDER" =~ ^[a-z0-9-]{2,31}$ && "$FARO_HOUSE_AI_MODEL" =~ ^[a-z0-9-]{2,31}/[A-Za-z0-9._:-]{2,80}$ && "$FARO_HOUSE_AI_KEY" =~ ^[A-Za-z0-9._-]{8,300}$ ]] \
     || die "FARO_HOUSE_AI_* values are not valid"
-  umask 077
-  printf 'FARO_HOUSE_AI_PROVIDER=%s\nFARO_HOUSE_AI_MODEL=%s\nFARO_HOUSE_AI_KEY=%s\n' "$FARO_HOUSE_AI_PROVIDER" "$FARO_HOUSE_AI_MODEL" "$FARO_HOUSE_AI_KEY" > "$HOUSE_FILE"
-  umask 022
-  chown faro:faro "$HOUSE_FILE" && chmod 0600 "$HOUSE_FILE"
-else
-  rm -f "$HOUSE_FILE"
+  printf 'FARO_HOUSE_AI_PROVIDER=%s\nFARO_HOUSE_AI_MODEL=%s\nFARO_HOUSE_AI_KEY=%s\n' "$FARO_HOUSE_AI_PROVIDER" "$FARO_HOUSE_AI_MODEL" "$FARO_HOUSE_AI_KEY" >> "$HOUSE_FILE"
 fi
-unset FARO_HOUSE_AI_PROVIDER FARO_HOUSE_AI_MODEL FARO_HOUSE_AI_KEY
+# Its Gemini key: the realtime voice of calls (and pictures).
+if [[ -n "${FARO_HOUSE_GEMINI_KEY:-}" ]]; then
+  [[ "$FARO_HOUSE_GEMINI_KEY" =~ ^[A-Za-z0-9._-]{20,200}$ ]] || die "FARO_HOUSE_GEMINI_KEY is not valid"
+  printf 'FARO_HOUSE_GEMINI_KEY=%s\n' "$FARO_HOUSE_GEMINI_KEY" >> "$HOUSE_FILE"
+fi
+umask 022
+if [[ -f "$HOUSE_FILE" ]]; then chown faro:faro "$HOUSE_FILE" && chmod 0600 "$HOUSE_FILE"; fi
+unset FARO_HOUSE_AI_PROVIDER FARO_HOUSE_AI_MODEL FARO_HOUSE_AI_KEY FARO_HOUSE_GEMINI_KEY
 
 # --- The engine's configuration ---------------------------------------------------------------
 ENGINE_CONFIG=/data/faro-agent/state/openclaw.json

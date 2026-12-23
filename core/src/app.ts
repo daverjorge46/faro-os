@@ -43,7 +43,7 @@ import { CARE_STYLES, Care } from './care.ts';
 import { connectionsView } from './connections.ts';
 import { animatedEmoji, cleanCode } from './animated-emoji.ts';
 import { listAgentSkills, readAgentSkill } from './agent-skills.ts';
-import { applyHouseAi, houseAiFrom } from './house-ai.ts';
+import { applyHouseAi, applyHouseGemini, houseAiFrom, houseGeminiFrom } from './house-ai.ts';
 import { brokerFetch, brokerRedirect, brokerValues, brokerState, flowIdOf, googleBrokerFrom } from './google-broker.ts';
 import { GOOGLE_REFRESH_NAME, GOOGLE_TOKEN_FILE, type GoogleAccess, type GoogleService, googleConnectUrl, isGoogleAccess, googleGrant, googleNote, googleRefresh, googleRevoke } from './google-connect.ts';
 import type { CareAnswer } from './care.ts';
@@ -2034,6 +2034,8 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   {
     const house = houseAiFrom();
     const meta = { get: (k: string) => store.getMeta(k), set: (k: string, v: string) => store.setMeta(k, v), delete: (k: string) => store.deleteMeta(k) };
+    // Its Gemini key too, for the realtime voice of calls: at once, it needs no engine.
+    console.log(`host Gemini: ${applyHouseGemini(houseGeminiFrom(), vault, meta)}`);
     if (house || store.getMeta('house_ai')) {
       let tries = 0;
       const attempt = () =>
