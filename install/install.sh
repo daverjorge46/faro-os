@@ -389,7 +389,7 @@ plugin_present() {
   "$NODE_DIR/bin/node" -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.exit(c.plugins?.entries?.[process.argv[2]]?0:1)' \
     "$ENGINE_CONFIG" "$1" 2>/dev/null
 }
-for entry in groq:@openclaw/groq-provider meta:@openclaw/meta-provider; do
+for entry in groq:@openclaw/groq-provider meta:@openclaw/meta-provider deepseek:@openclaw/deepseek-provider; do
   plugin_id="${entry%%:*}" plugin_pkg="${entry#*:}"
   if plugin_present "$plugin_id"; then
     echo "$plugin_pkg is already installed"

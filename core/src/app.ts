@@ -43,6 +43,7 @@ import { CARE_STYLES, Care } from './care.ts';
 import { connectionsView } from './connections.ts';
 import { animatedEmoji, cleanCode } from './animated-emoji.ts';
 import { listAgentSkills, readAgentSkill } from './agent-skills.ts';
+import { applyHouseAi, houseAiFrom } from './house-ai.ts';
 import { brokerFetch, brokerRedirect, brokerValues, brokerState, flowIdOf, googleBrokerFrom } from './google-broker.ts';
 import { GOOGLE_REFRESH_NAME, GOOGLE_TOKEN_FILE, type GoogleAccess, type GoogleService, googleConnectUrl, isGoogleAccess, googleGrant, googleNote, googleRefresh, googleRevoke } from './google-connect.ts';
 import type { CareAnswer } from './care.ts';
@@ -2029,6 +2030,22 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   });
   phoneVoice.onCare = (action, args) => care.change(action, args);
   setInterval(() => care.tick(), 30_000).unref();
+  // The host's own AI for an owner with none (YoYoClaw: family it lets use Faro for free).
+  {
+    const house = houseAiFrom();
+    const meta = { get: (k: string) => store.getMeta(k), set: (k: string, v: string) => store.setMeta(k, v), delete: (k: string) => store.deleteMeta(k) };
+    if (house || store.getMeta('house_ai')) {
+      let tries = 0;
+      const attempt = () =>
+        void applyHouseAi((m, p, t) => phoneVoice.engine(m, p, t), house, meta)
+          .then((note) => console.log(`host AI: ${note}`))
+          .catch((e: unknown) => {
+            if (++tries < 10) setTimeout(attempt, 60_000).unref();
+            else console.warn(`host AI: ${e instanceof Error ? e.message : 'failed'}`);
+          });
+      setTimeout(attempt, 20_000).unref();
+    }
+  }
   // Images and short videos: the engine gets the vault's image keys and an order, cheapest first.
   const syncMedia = async (): Promise<void> => {
     const result = await syncMediaModels((m, p, t) => phoneVoice.engine(m, p, t), { gemini: vault.reveal('gemini'), xai: vault.reveal('xai') }, store.getMeta('media_models_auto'));

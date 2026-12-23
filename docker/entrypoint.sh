@@ -13,6 +13,10 @@
 #                      optional: Connect with Google through the host's Google project (its secret
 #                      stays at the host). Kept in a file only Faro's core reads, then taken out
 #                      of the environment so no other service (or the agent) sees the key.
+#   FARO_HOUSE_AI_PROVIDER, FARO_HOUSE_AI_MODEL, FARO_HOUSE_AI_KEY
+#                      optional: the host's own AI for an owner with no account of their own (a
+#                      provider such as deepseek, a model such as deepseek/deepseek-v4-flash, its
+#                      key). Kept the same way, for the core alone, which hands it to the engine.
 set -euo pipefail
 
 log() { printf '[faro-entrypoint] %s\n' "$*"; }
@@ -103,6 +107,20 @@ else
 fi
 unset FARO_GOOGLE_CLIENT_ID FARO_GOOGLE_BROKER FARO_GOOGLE_BROKER_TOKEN
 
+# --- The host's own AI (optional) ---------------------------------------------------------------
+HOUSE_FILE=/etc/faro/house-ai.env
+if [[ -n "${FARO_HOUSE_AI_PROVIDER:-}" && -n "${FARO_HOUSE_AI_MODEL:-}" && -n "${FARO_HOUSE_AI_KEY:-}" ]]; then
+  [[ "$FARO_HOUSE_AI_PROVIDER" =~ ^[a-z0-9-]{2,31}$ && "$FARO_HOUSE_AI_MODEL" =~ ^[a-z0-9-]{2,31}/[A-Za-z0-9._:-]{2,80}$ && "$FARO_HOUSE_AI_KEY" =~ ^[A-Za-z0-9._-]{8,300}$ ]] \
+    || die "FARO_HOUSE_AI_* values are not valid"
+  umask 077
+  printf 'FARO_HOUSE_AI_PROVIDER=%s\nFARO_HOUSE_AI_MODEL=%s\nFARO_HOUSE_AI_KEY=%s\n' "$FARO_HOUSE_AI_PROVIDER" "$FARO_HOUSE_AI_MODEL" "$FARO_HOUSE_AI_KEY" > "$HOUSE_FILE"
+  umask 022
+  chown faro:faro "$HOUSE_FILE" && chmod 0600 "$HOUSE_FILE"
+else
+  rm -f "$HOUSE_FILE"
+fi
+unset FARO_HOUSE_AI_PROVIDER FARO_HOUSE_AI_MODEL FARO_HOUSE_AI_KEY
+
 # --- The engine's configuration ---------------------------------------------------------------
 ENGINE_CONFIG=/data/faro-agent/state/openclaw.json
 NODE=/opt/faro/node/bin/node
@@ -126,7 +144,7 @@ chown faro-agent:faro-agent "$ENGINE_CONFIG" && chmod 0600 "$ENGINE_CONFIG"
 plugin_present() {
   "$NODE" -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.exit(c.plugins?.entries?.[process.argv[2]]?0:1)' "$ENGINE_CONFIG" "$1" 2>/dev/null
 }
-for entry in groq:@openclaw/groq-provider meta:@openclaw/meta-provider; do
+for entry in groq:@openclaw/groq-provider meta:@openclaw/meta-provider deepseek:@openclaw/deepseek-provider; do
   plugin_present "${entry%%:*}" && continue
   if out="$(cd /var/lib/faro-agent && as_agent timeout 300 /opt/faro/engine/node_modules/.bin/openclaw plugins install "${entry#*:}" 2>&1)"; then
     log "installed ${entry#*:}"
