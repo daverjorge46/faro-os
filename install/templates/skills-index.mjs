@@ -45,7 +45,14 @@ function list(dir, shown) {
 }
 
 const own = list(path.join(workspace, 'skills'), 'skills');
-const builtIn = extra.flatMap((dir) => list(dir));
+// The same skill in two folders (Faro's handed-over copy and the defaults it comes from): listed once.
+const seen = new Set();
+const builtIn = extra.flatMap((dir) => list(dir)).filter((line) => {
+  const name = /^- \*\*(.+?)\*\*/.exec(line)?.[1] ?? line;
+  if (seen.has(name)) return false;
+  seen.add(name);
+  return true;
+});
 const block = [
   START,
   '## My skills',

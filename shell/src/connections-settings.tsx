@@ -136,7 +136,8 @@ export function ConnectionsSection({ agent, onTry }: { agent: string; onTry: (te
             <legend className="small">{t.connGoogleAccess}</legend>
             {(['basic', 'full'] as const).map((a) => (
               <label key={a}>
-                <input type="radio" name="google-access" checked={google.access === a} onChange={() => chooseAccess(a)} /> {a === 'basic' ? t.connGoogleBasic : t.connGoogleFull}
+                <input type="radio" name="google-access" checked={google.access === a} onChange={() => chooseAccess(a)} />
+                <span>{a === 'basic' ? t.connGoogleBasic : t.connGoogleFull}</span>
               </label>
             ))}
             {google.access === 'full' && <p className="muted small">{t.connGoogleFullNote}</p>}

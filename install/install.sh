@@ -552,7 +552,7 @@ else
   "$NODE_DIR/bin/node" "$TEMPLATES/notes.mjs" "$AGENT_NOTES" "$TEMPLATES/agent-notes.md"
   chown faro-agent:faro-agent "$AGENT_NOTES"
   # The list of skills the owner sees in the Library (SKILLS.md).
-  "$NODE_DIR/bin/node" "$TEMPLATES/skills-index.mjs" "$(dirname "$AGENT_NOTES")" /var/lib/faro-skills
+  "$NODE_DIR/bin/node" "$TEMPLATES/skills-index.mjs" "$(dirname "$AGENT_NOTES")" /var/lib/faro-skills "$PREFIX/skills"
   chown faro-agent:faro-agent "$(dirname "$AGENT_NOTES")/SKILLS.md"
 fi
 

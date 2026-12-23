@@ -207,7 +207,8 @@ export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string
               <label key={q}>
                 <input type="radio" name="mind-quality" checked={quality === q} onChange={() => void run((gw) => setAgentQuality(request(gw), agentId, q))} />
                 <span>
-                  <strong>{t.mindQualities[q].label}</strong> <span className="muted small">{t.mindQualities[q].hint}</span>
+                  <strong>{t.mindQualities[q].label}</strong>
+                  <span className="muted small">{t.mindQualities[q].hint}</span>
                 </span>
               </label>
             ))}

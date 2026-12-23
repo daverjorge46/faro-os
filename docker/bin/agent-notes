@@ -5,4 +5,4 @@ notes=/var/lib/faro-agent/state/workspace/AGENTS.md
 until [[ -f "$notes" ]]; do sleep 10; done
 /opt/faro/node/bin/node /opt/faro/templates/notes.mjs "$notes" /opt/faro/templates/agent-notes.md
 # The list of skills the owner sees in the Library (SKILLS.md).
-exec /opt/faro/node/bin/node /opt/faro/templates/skills-index.mjs "$(dirname "$notes")" /var/lib/faro-skills
+exec /opt/faro/node/bin/node /opt/faro/templates/skills-index.mjs "$(dirname "$notes")" /var/lib/faro-skills /opt/faro/skills

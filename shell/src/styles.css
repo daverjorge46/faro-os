@@ -8829,6 +8829,38 @@ a.companion-button {
   align-items: flex-start;
   gap: 0.5rem;
 }
-.mind-quality input {
-  margin-top: 0.25rem;
+.mind-quality input,
+.conn-google-access input {
+  /* Radios: not the full-width boxes of text fields. */
+  flex: 0 0 auto;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0.2rem 0 0;
+  padding: 0;
+  border: 0;
+  accent-color: var(--lamp);
+}
+.mind-quality label,
+.conn-google-access label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  text-align: left;
+  cursor: pointer;
+}
+.mind-quality label > span,
+.conn-google-access label > span {
+  flex: 1;
+  font-size: 0.95rem;
+  font-weight: 400;
+  color: inherit;
+  line-height: 1.35;
+}
+.mind-quality label > span strong {
+  display: block;
+  font-weight: 600;
+}
+.mind-quality legend {
+  font-size: 0.95rem;
+  padding: 0;
 }
