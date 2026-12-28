@@ -88,7 +88,10 @@ export function PhonesSection({ state, onState, onError }: { state: SystemState;
       load();
       return true;
     } catch (cause) {
-      onError(cause);
+      // The phone refused to show a notification: its notifications for the app are off.
+      const text = cause instanceof Error ? cause.message : String(cause);
+      if (/NOT_AUTHORIZED/.test(text) && /notification/i.test(text)) onError(new Error(t.phonesNotifyOff));
+      else onError(cause);
       return false;
     } finally {
       setBusy('');

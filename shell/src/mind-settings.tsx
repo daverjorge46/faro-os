@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Gateway } from './gateway.ts';
 import { fill, t } from './i18n.ts';
+import { FamilyAiCard } from './family-ai.tsx';
 import { QUALITIES, type Quality, setAgentQuality, setAgentModel } from './model-backup.ts';
 import { HandsSection } from './VoiceSettings.tsx';
 
@@ -200,6 +201,7 @@ export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string
             {picker(model, changeAgent)}
           </label>
         )}
+        <FamilyAiCard agent={agent} currentModel={model} onUsed={() => gateway.current && load(gateway.current)} />
         {quality && (
           <fieldset className="mind-quality" disabled={busy}>
             <legend>{t.mindQuality}</legend>

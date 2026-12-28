@@ -8864,3 +8864,24 @@ a.companion-button {
   font-size: 0.95rem;
   padding: 0;
 }
+
+/* The family AI (YoYoClaw's own, for people it lets use Faro free). */
+.family-ai {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--lamp);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--lamp) 8%, transparent);
+}
+.family-ai p {
+  margin: 0;
+}
+.family-ai-on {
+  color: var(--ok);
+  font-weight: 600;
+}
+.family-ai button {
+  justify-self: start;
+}

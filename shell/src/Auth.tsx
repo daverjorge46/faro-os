@@ -16,6 +16,12 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** The browser's answer when this device already has a key for this Faro. */
+function alreadyRegistered(cause: unknown): boolean {
+  const e = cause as { name?: string; code?: string; message?: string } | null;
+  return e?.name === 'InvalidStateError' || e?.code === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED' || /previously registered/i.test(e?.message ?? '');
+}
+
 export function AuthScreen({ state, onDone }: { state: SystemState; onDone: () => void }) {
   const linkCode = codeFromLocation();
   const [mode, setMode] = useState<'signin' | 'enroll'>(!state.claimed || linkCode ? 'enroll' : 'signin');
@@ -44,7 +50,17 @@ export function AuthScreen({ state, onDone }: { state: SystemState; onDone: () =
 
   const submitEnroll = (event: FormEvent) => {
     event.preventDefault();
-    void run(() => enroll({ code, deviceName, ...(state.claimed ? {} : { systemName, agentName }) }));
+    void run(async () => {
+      try {
+        await enroll({ code, deviceName, ...(state.claimed ? {} : { systemName, agentName }) });
+      } catch (cause) {
+        // This device already has its key for this Faro (it was added before, or the Faro was
+        // recreated with the same data): no new key is needed, it signs in with the one it has.
+        if (!alreadyRegistered(cause)) throw cause;
+        setMode('signin');
+        await signIn();
+      }
+    });
   };
 
   return (

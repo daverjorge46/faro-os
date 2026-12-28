@@ -79,7 +79,7 @@ export function applyHouseGemini(key: string | null, vault: Keys, meta: Meta): s
 }
 
 /** What it did, for the log. */
-export async function applyHouseAi(request: Request, house: HouseAi | null, meta: Meta): Promise<string> {
+export async function applyHouseAi(request: Request, house: HouseAi | null, meta: Meta, force = false): Promise<string> {
   const added = meta.get('house_ai');
   if (!house) {
     if (!added) return 'none';
@@ -90,7 +90,7 @@ export async function applyHouseAi(request: Request, house: HouseAi | null, meta
   await request('models.authSetApiKey', { provider: house.provider, apiKey: house.key }, 20_000);
   meta.set('house_ai', house.provider);
   // The model only once: afterwards it is the owner's choice (they may connect their own account).
-  if (meta.get('house_ai_model') === house.model) return `key for ${house.provider} up to date`;
+  if (!force && meta.get('house_ai_model') === house.model) return `key for ${house.provider} up to date`;
   const list = (await request('agents.list', {}, 20_000)) as { defaultId?: string; agents?: Array<{ id: string }> };
   const agentId = list.defaultId ?? list.agents?.[0]?.id;
   if (!agentId) throw new Error('no agent yet');

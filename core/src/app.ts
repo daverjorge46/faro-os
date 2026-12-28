@@ -1035,6 +1035,15 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     if (route === 'GET /api/phones/app') {
       return sendJson(res, 200, { build: await phoneBuild(), phones: phones.list(), attempts: phones.connectionLog(), voice: phoneVoice.seen, on: phonesOn() });
     }
+    // ---- The host's own AI (YoYoClaw's family AI): its state, and going back to it ----
+    if (route === 'GET /api/house-ai') return sendJson(res, 200, houseState);
+    if (route === 'POST /api/house-ai/use') {
+      if (!houseState.provider) throw new HttpError(409, 'There is no family AI on this Faro');
+      await applyHouse(true).catch((e: unknown) => {
+        throw new HttpError(502, e instanceof Error ? e.message : 'The engine did not accept it');
+      });
+      return sendJson(res, 200, houseState);
+    }
     // ---- The skills Faro gives the agent, to read in the Library (read-only: Faro writes them) ----
     if (route === 'GET /api/agent-skills') {
       return sendJson(res, 200, { skills: listAgentSkills(config.agentSkillsDir) });
@@ -1078,6 +1087,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       const today = new Date().toISOString().slice(0, 10);
       const broken = phoneVoice.callLogLines(600).filter((l) => l.startsWith(today) && /closed by Google|server's own voice/.test(l)).length;
       checks.push({ id: 'voiceToday', ok: broken < 3, detail: String(broken) });
+      if (houseState.provider) checks.push({ id: 'familyAi', ok: houseState.status !== 'error', detail: houseState.status === 'error' ? houseState.error.slice(0, 160) : houseState.model });
       // The phone.
       const list = phones.list();
       checks.push({ id: 'phone', ok: list.length > 0, detail: list.map((p) => p.model).join(', ') });
@@ -2031,20 +2041,35 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   phoneVoice.onCare = (action, args) => care.change(action, args);
   setInterval(() => care.tick(), 30_000).unref();
   // The host's own AI for an owner with none (YoYoClaw: family it lets use Faro for free).
+  const houseState: { provider: string; model: string; voice: boolean; status: 'none' | 'pending' | 'ready' | 'error'; error: string } = { provider: '', model: '', voice: false, status: 'none', error: '' };
+  let applyHouse: (force: boolean) => Promise<void> = async () => undefined;
   {
     const house = houseAiFrom();
     const meta = { get: (k: string) => store.getMeta(k), set: (k: string, v: string) => store.setMeta(k, v), delete: (k: string) => store.deleteMeta(k) };
     // Its Gemini key too, for the realtime voice of calls: at once, it needs no engine.
-    console.log(`host Gemini: ${applyHouseGemini(houseGeminiFrom(), vault, meta)}`);
+    const voiceNote = applyHouseGemini(houseGeminiFrom(), vault, meta);
+    console.log(`host Gemini: ${voiceNote}`);
+    houseState.voice = store.getMeta('house_gemini') === '1';
+    if (house) Object.assign(houseState, { provider: house.provider, model: house.model, status: 'pending' as const });
+    applyHouse = (force: boolean) =>
+      applyHouseAi((m, p, t) => phoneVoice.engine(m, p, t), house, meta, force).then(
+        (note) => {
+          console.log(`host AI: ${note}`);
+          Object.assign(houseState, { status: house ? 'ready' : 'none', error: '' });
+        },
+        (e: unknown) => {
+          const error = e instanceof Error ? e.message : String(e);
+          console.warn(`host AI: ${error}`);
+          Object.assign(houseState, { status: 'error', error });
+          throw e;
+        },
+      );
     if (house || store.getMeta('house_ai')) {
       let tries = 0;
       const attempt = () =>
-        void applyHouseAi((m, p, t) => phoneVoice.engine(m, p, t), house, meta)
-          .then((note) => console.log(`host AI: ${note}`))
-          .catch((e: unknown) => {
-            if (++tries < 10) setTimeout(attempt, 60_000).unref();
-            else console.warn(`host AI: ${e instanceof Error ? e.message : 'failed'}`);
-          });
+        void applyHouse(false).catch(() => {
+          if (++tries < 10) setTimeout(attempt, 60_000).unref();
+        });
       setTimeout(attempt, 20_000).unref();
     }
   }

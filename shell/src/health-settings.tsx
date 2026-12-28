@@ -62,7 +62,7 @@ export function HealthSection({ onGo }: { onGo: (section: string) => void }) {
         return [] as Check[];
       });
     const engine = gw ? await engineChecks(gw).catch((e: unknown) => [{ id: 'engine', ok: false, detail: e instanceof Error ? e.message : String(e) }] as Check[]) : [];
-    const go: Record<string, string> = { google: 'connections', voice: 'mind', voiceToday: 'mind', phone: 'phones', update: 'update' };
+    const go: Record<string, string> = { google: 'connections', voice: 'mind', voiceToday: 'mind', familyAi: 'mind', phone: 'phones', update: 'update' };
     setChecks([...engine, ...server.map((c) => (c.ok || !go[c.id] ? c : { ...c, fix: { label: t.hlOpen, go: go[c.id] } }))]);
   };
 
@@ -85,6 +85,7 @@ export function HealthSection({ onGo }: { onGo: (section: string) => void }) {
     google: t.hlGoogle,
     voice: t.hlVoice,
     voiceToday: t.hlVoiceToday,
+    familyAi: t.hlFamilyAi,
     phone: t.hlPhone,
     update: t.hlUpdate,
     disk: t.hlDisk,

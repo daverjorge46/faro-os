@@ -2,6 +2,7 @@ import { EmojiPicker } from './EmojiPicker.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { saveNames } from './api.ts';
 import { ConnectAI } from './ConnectAI.tsx';
+import { FamilyAiCard } from './family-ai.tsx';
 import type { SystemState } from './api.ts';
 import { fill, lang, languageChoice, setLanguageChoice, t, errorText, toneTextsAll } from './i18n.ts';
 import type { LanguageChoice } from './i18n.ts';
@@ -111,6 +112,7 @@ export function Setup({
       window.removeEventListener('appinstalled', done);
     };
   }, []);
+  const [modelsTick, setModelsTick] = useState(0);
   useEffect(() => {
     if (step !== 'models') return;
     request<{ models?: Array<Record<string, unknown>> }>('models.list', {})
@@ -122,7 +124,7 @@ export function Setup({
         ),
       )
       .catch(() => setModelsReady([]));
-  }, [step, request]);
+  }, [step, request, modelsTick]);
 
   const go = (next: Step) => {
     setError('');
@@ -309,6 +311,7 @@ export function Setup({
           <>
             <h1>{fill(t.setupModelsTitle, { agent })}</h1>
             <p className="setup-lead">{fill(t.setupModelsLead, { agent })}</p>
+            <FamilyAiCard agent={agent} onUsed={() => setModelsTick((n) => n + 1)} />
             {modelsReady === null && <p className="muted">{t.loading}</p>}
             {modelsReady && modelsReady.length > 0 && (
               <div className="setup-ok">
