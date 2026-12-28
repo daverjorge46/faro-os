@@ -9,7 +9,8 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "os.faro.phone"
+        // The published app (YoYoClaw) has its own id, so it can sit beside an owner's own Faro Phone.
+        applicationId = System.getenv("FARO_PHONE_APP_ID")?.takeIf { Regex("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$").matches(it) } ?: "os.faro.phone"
         minSdk = 29 // Android 10: car tablets (screenshots need 11; everything else works)
         targetSdk = 35
         versionCode = (System.getenv("FARO_PHONE_VERSION_CODE") ?: "1").toInt()

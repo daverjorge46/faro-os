@@ -147,6 +147,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       agent: store.getMeta('agent_name') ?? config.defaultAgentName,
       system: store.getMeta('system_name') ?? config.defaultSystemName,
       phoneApp: config.phoneApp && config.managedBy ? 'YoYoClaw' : (store.getMeta('agent_name') ?? config.defaultAgentName),
+      phonePackage: config.phoneApp && config.managedBy ? config.phoneApp.packageName : 'os.faro.phone',
       address: `${config.origin}/faro/`,
     }),
     ...options.brain,
@@ -373,6 +374,17 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     // The one published app (a hosted Faro builds none of its own).
     return config.phoneApp?.fingerprint;
   };
+  /** The app's package: this server's own build is os.faro.phone; the published one has its own. */
+  const phoneAppPackage = (): string => {
+    try {
+      const status = JSON.parse(fs.readFileSync(path.join(config.phoneBuildDir, 'status.json'), 'utf8')) as { fingerprint?: unknown };
+      if (typeof status.fingerprint === 'string') return 'os.faro.phone';
+    } catch {
+      /* not built here */
+    }
+    return config.phoneApp?.packageName ?? 'os.faro.phone';
+  };
+  const phonePackage = phoneAppPackage;
   /**
    * Passkeys used inside Faro Phone come from the app, not from a web page: their origin is the
    * app's signing key. Only this server's own app, so only its own key, is accepted.
@@ -729,7 +741,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         // Faro Phone can receive (the link names its package).
         const code = randomBytes(32).toString('base64url');
         appSignIns.set(code, { token: session.token, expiresAt: session.expiresAt, challenge: flow.app, until: Date.now() + 120_000 });
-        const intent = `intent://signin?code=${code}#Intent;scheme=farophone;package=os.faro.phone;end`;
+        const intent = `intent://signin?code=${code}#Intent;scheme=farophone;package=${phonePackage()};end`;
         const clear = [`${googleCookie}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
         if (!config.dev) clear.push('Secure');
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Set-Cookie': clear.join('; ') });
@@ -1900,7 +1912,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
         ? [
             {
               relation: ['delegate_permission/common.handle_all_urls', 'delegate_permission/common.get_login_creds'],
-              target: { namespace: 'android_app', package_name: 'os.faro.phone', sha256_cert_fingerprints: [fingerprint] },
+              target: { namespace: 'android_app', package_name: phonePackage(), sha256_cert_fingerprints: [fingerprint] },
             },
           ]
         : [];
@@ -2001,6 +2013,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       appLink: `farophone://pair?url=${encodeURIComponent(socket)}`,
       selfUrl: `${config.origin}/faro/link/${key}`,
       android: /Android/i.test(req.headers['user-agent'] ?? ''),
+      packageName: phonePackage(),
     });
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' });
     res.end(req.method === 'HEAD' ? undefined : html);

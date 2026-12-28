@@ -1,5 +1,6 @@
 {
-  "comment": "The one Faro Phone for hosted Faros (YoYoClaw), built and signed by CI (job phone-release). Public: where to download it and the SHA-256 of its signing certificate. The fingerprint is filled in once, when the release key is created; it never changes after that.",
+  "comment": "The one Faro Phone for hosted Faros (YoYoClaw), built and signed by CI (job phone-release). Public: where to download it and the SHA-256 of its signing certificate. The fingerprint is filled in once, when the release key is created; it never changes after that. Its package is its own (com.yoyoclaw.phone), so it can be installed beside a server's own Faro Phone.",
   "url": "https://github.com/daverjorge46/faro-os/releases/download/faro-phone/faro-phone.apk",
-  "fingerprint": "65:2F:97:4C:29:BF:77:32:3B:9C:36:80:BB:98:78:B9:65:BB:5C:6C:04:A4:49:C9:F6:A4:E8:8E:1A:36:CA:CA"
+  "fingerprint": "65:2F:97:4C:29:BF:77:32:3B:9C:36:80:BB:98:78:B9:65:BB:5C:6C:04:A4:49:C9:F6:A4:E8:8E:1A:36:CA:CA",
+  "package": "com.yoyoclaw.phone"
 }

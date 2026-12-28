@@ -55,12 +55,14 @@ export function renderPhoneLinkPage(options: {
   selfUrl: string;
   /** Opened on something other than an Android phone (a computer). */
   android: boolean;
+  /** The app's package (this server's own build, or the published app's own). */
+  packageName?: string;
 }): string {
   const t = TEXT[options.lang];
   const fill = (s: string) => s.replace('{agent}', esc(options.agent)).replace('{host}', esc(options.host));
   // Chrome on Android opens the app through an intent link; without the app it comes back here.
   const query = options.appLink.replace(/^farophone:\/\/pair/, '');
-  const intent = `intent://pair${query}#Intent;scheme=farophone;package=os.faro.phone;S.browser_fallback_url=${encodeURIComponent(options.selfUrl + '#install')};end`;
+  const intent = `intent://pair${query}#Intent;scheme=farophone;package=${options.packageName ?? 'os.faro.phone'};S.browser_fallback_url=${encodeURIComponent(options.selfUrl + '#install')};end`;
   const body =
     options.state === 'expired'
       ? `<p class="note">${esc(t.expired)}</p>`

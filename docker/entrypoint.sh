@@ -73,6 +73,7 @@ chmod 0600 /data/etc/engine.env
 # Faro checks both values and ignores them unless they are well formed.
 PHONE_APP_URL="${FARO_PHONE_APP_URL:-$(jq -r '.url // ""' /opt/faro/phone-published.json 2>/dev/null)}"
 PHONE_APP_FINGERPRINT="${FARO_PHONE_APP_FINGERPRINT:-$(jq -r '.fingerprint // ""' /opt/faro/phone-published.json 2>/dev/null)}"
+PHONE_APP_PACKAGE="${FARO_PHONE_APP_PACKAGE:-$(jq -r '.package // ""' /opt/faro/phone-published.json 2>/dev/null)}"
 [[ "$PHONE_APP_URL" =~ ^https://[A-Za-z0-9./_-]+$ ]] || PHONE_APP_URL=""
 [[ "$PHONE_APP_FINGERPRINT" =~ ^([0-9A-F]{2}:){31}[0-9A-F]{2}$ ]] || PHONE_APP_FINGERPRINT=""
 
@@ -91,6 +92,7 @@ FARO_MANAGED_BY="$MANAGED_BY"
 FARO_MANAGED_URL=$MANAGED_URL
 FARO_PHONE_APP_URL=$PHONE_APP_URL
 FARO_PHONE_APP_FINGERPRINT=$PHONE_APP_FINGERPRINT
+FARO_PHONE_APP_PACKAGE=$PHONE_APP_PACKAGE
 ENV
 chmod 0644 /etc/faro/faro.env
 

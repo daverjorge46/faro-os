@@ -167,6 +167,7 @@ jobs:
           KEYSTORE_B64: ${{ secrets.FARO_PHONE_RELEASE_KEYSTORE }}
           FARO_PHONE_KEYSTORE_PASSWORD: ${{ secrets.FARO_PHONE_RELEASE_PASSWORD }}
           FARO_PHONE_APP_NAME: YoYoClaw
+          FARO_PHONE_APP_ID: com.yoyoclaw.phone
           FARO_PHONE_VERSION_CODE: ${{ github.run_number }}
         run: |
           umask 077

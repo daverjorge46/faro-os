@@ -48,7 +48,7 @@ export interface Config {
    * The one Faro Phone published for every Faro (signed once in CI), when this Faro does not
    * build its own: where to download it, its signing certificate's SHA-256 and its version.
    */
-  phoneApp: { url: string; fingerprint: string; version: string | null } | null;
+  phoneApp: { url: string; fingerprint: string; version: string | null; packageName: string } | null;
   /** Local development: plain http on localhost, relaxed cookie prefix. */
   dev: boolean;
 }
@@ -102,5 +102,6 @@ function publishedPhoneApp(env: NodeJS.ProcessEnv): Config['phoneApp'] {
   const fingerprint = env.FARO_PHONE_APP_FINGERPRINT?.trim().toUpperCase() ?? '';
   if (!/^https:\/\/[^\s"'<>]+$/.test(url) || !/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(fingerprint)) return null;
   const version = env.FARO_PHONE_APP_VERSION?.trim() ?? '';
-  return { url, fingerprint, version: /^[0-9][0-9A-Za-z.+-]{0,30}$/.test(version) ? version : null };
+  const pkg = env.FARO_PHONE_APP_PACKAGE?.trim() ?? '';
+  return { url, fingerprint, version: /^[0-9][0-9A-Za-z.+-]{0,30}$/.test(version) ? version : null, packageName: /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(pkg) ? pkg : 'os.faro.phone' };
 }

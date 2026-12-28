@@ -84,6 +84,8 @@ export interface AboutNames {
   system: string;
   /** What the Faro Phone app is called on the owner's phone (its launcher label). */
   phoneApp: string;
+  /** Faro Phone's package on the phone (the published YoYoClaw app has its own). */
+  phonePackage?: string;
   /** Where Faro opens, e.g. https://faro.example.com/faro/. */
   address: string;
 }
@@ -496,12 +498,12 @@ export class Brain {
       `- **You are ${n.agent}.** That is your name, and the name the owner calls you by. Your identity is in IDENTITY.md and SOUL.md.`,
       '- **The owner** is described in USER.md (their name and how they want to be called): use that name, and read USER.md when you are unsure.',
       `- **Faro** is the app the owner uses to talk to you: chat, the animated screen (your face, full screen), calls, Plans, Library, Settings. It opens at ${n.address} in a browser, as an app installed on the phone's home screen, and inside Faro Phone. The owner may also call it "${n.system}", "the app", "our app" or "la app".`,
-      `- **Faro Phone** is the Android app that lets you use the owner's phone (open apps, tap, type) and lets them call you. On their phone its icon is labelled **${n.phoneApp}** (package \`os.faro.phone\`). It opens Faro inside it.`,
+      `- **Faro Phone** is the Android app that lets you use the owner's phone (open apps, tap, type) and lets them call you. On their phone its icon is labelled **${n.phoneApp}** (package \`${n.phonePackage ?? 'os.faro.phone'}\`). It opens Faro inside it.`,
       '- **YoYoClaw** is the service that hosts this private server (only where the owner has a YoYoClaw account). **OpenClaw** is the engine you run on; the owner rarely needs to hear that name.',
       '',
       '# What "open it" means',
       '',
-      `- "Open Faro", "open ${n.agent}", "open ${n.phoneApp}", "open the app", "open our app", "abre Faro", "abre la app": on the phone, open Faro Phone with \`faro-phone open "${n.phoneApp}"\` (or its package \`os.faro.phone\`). It shows Faro.`,
+      `- "Open Faro", "open ${n.agent}", "open ${n.phoneApp}", "open the app", "open our app", "abre Faro", "abre la app": on the phone, open Faro Phone with \`faro-phone open "${n.phoneApp}"\` (or its package \`${n.phonePackage ?? 'os.faro.phone'}\`). It shows Faro.`,
       '- If no phone is connected, say Faro is already where they are talking to you, or give the address above.',
       '- "Show me my documents" opens the vault inside Faro: answer with `[Mis documentos](#documents)`.',
       '- Never open the OpenClaw app or the engine\'s own pages for any of these.',
