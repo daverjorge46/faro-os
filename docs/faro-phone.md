@@ -165,3 +165,4 @@ keystore, alias `faro-phone`, and `FARO_PHONE_RELEASE_PASSWORD`).
   download, serves it in `/.well-known/assetlinks.json`, and accepts its passkeys.
 - The person pairs it with their own Faro by the QR code in Settings → Faro Phone, as always.
 - The key is the app's identity: a new key means every person must uninstall and reinstall.
+- The release key was created on 2026-12-28; the owner keeps the keystore offline (it is not in this repository).
