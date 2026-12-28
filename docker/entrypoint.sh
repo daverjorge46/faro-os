@@ -161,16 +161,6 @@ for entry in groq:@openclaw/groq-provider meta:@openclaw/meta-provider deepseek:
   fi
 done
 
-# WhatsApp keeps its link in the person's state, and refuses a path through a link: here
-# /var/lib/faro-agent is a link to the volume, so its folder is given by its real place (only once
-# the WhatsApp plugin is installed: without it the engine refuses a WhatsApp setting).
-if plugin_present whatsapp; then
-"$NODE" -e 'const fs=require("fs");const file=process.argv[1];const c=JSON.parse(fs.readFileSync(file,"utf8"));
-  const wa=((c.channels??={}).whatsapp??={});if(!wa.authDir){wa.authDir="/data/faro-agent/state/credentials/whatsapp/default";fs.writeFileSync(file,JSON.stringify(c,null,2)+"\n");console.log("[faro-entrypoint] WhatsApp link kept in the volume itself")}' \
-  "$ENGINE_CONFIG"
-  chown faro-agent:faro-agent "$ENGINE_CONFIG" && chmod 0600 "$ENGINE_CONFIG"
-fi
-
 # Goals, ideas and notes the owner and the agent keep together. Created once, never overwritten.
 as_agent /bin/sh -c 'd=/var/lib/faro-agent/state/workspace/faro; mkdir -p "$d"; for f in goals ideas notes expenses hundred-days; do [ -s "$d/$f.json" ] || printf "[]\n" > "$d/$f.json"; done' \
   || log "warning: could not prepare the agent's goals, ideas and notes"
