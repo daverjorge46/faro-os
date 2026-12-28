@@ -8885,3 +8885,31 @@ a.companion-button {
 .family-ai button {
   justify-self: start;
 }
+
+/* Linking the owner's WhatsApp (Menu → Family). */
+.wa-link {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  border-radius: 14px;
+}
+.wa-link p {
+  margin: 0;
+}
+.wa-link button {
+  justify-self: start;
+}
+.wa-qr {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: center;
+}
+.wa-qr img {
+  width: min(260px, 70vw);
+  height: auto;
+  background: #fff;
+  padding: 10px;
+  border-radius: 12px;
+}

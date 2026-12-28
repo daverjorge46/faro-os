@@ -151,7 +151,7 @@ chown faro-agent:faro-agent "$ENGINE_CONFIG" && chmod 0600 "$ENGINE_CONFIG"
 plugin_present() {
   "$NODE" -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.exit(c.plugins?.entries?.[process.argv[2]]?0:1)' "$ENGINE_CONFIG" "$1" 2>/dev/null
 }
-for entry in groq:@openclaw/groq-provider meta:@openclaw/meta-provider deepseek:@openclaw/deepseek-provider; do
+for entry in groq:@openclaw/groq-provider meta:@openclaw/meta-provider deepseek:@openclaw/deepseek-provider whatsapp:@openclaw/whatsapp; do
   plugin_present "${entry%%:*}" && continue
   if out="$(cd /var/lib/faro-agent && as_agent timeout 300 /opt/faro/engine/node_modules/.bin/openclaw plugins install "${entry#*:}" 2>&1)"; then
     log "installed ${entry#*:}"

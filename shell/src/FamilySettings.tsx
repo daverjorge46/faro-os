@@ -4,6 +4,7 @@ import { Gateway } from './gateway.ts';
 import { familyNotes, familyPatch, normalNumber, readFamily, type Family, type FamilyMember } from './family.ts';
 import { withBlock } from './setup-block.ts';
 import { fill, t } from './i18n.ts';
+import { WhatsAppLink } from './whatsapp-link.tsx';
 
 type Raw = Record<string, unknown>;
 
@@ -94,6 +95,7 @@ export function FamilySection({ agentName, onError }: { agentName: string; onErr
 
   return (
     <section>
+      <WhatsAppLink gateway={gateway} agent={agentName} onError={onError} />
       <p className="muted small">{fill(t.familyIntro, { agent: agentName })}</p>
       <ul className="family-rules small">
         <li>{fill(t.familyRuleNamed, { agent: agentName })}</li>
