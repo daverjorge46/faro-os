@@ -144,6 +144,11 @@ else
     if((c.gateway??={}).publicOrigin!==origin){c.gateway.publicOrigin=origin;fs.writeFileSync(file,JSON.stringify(c,null,2)+"\n");console.log("[faro-entrypoint] engine address is now "+origin)}' \
     "$ENGINE_CONFIG" "$FARO_ORIGIN"
 fi
+# WhatsApp keeps its link in the person's state, and refuses a path through a link: here
+# /var/lib/faro-agent is a link to the volume, so its folder is given by its real place.
+"$NODE" -e 'const fs=require("fs");const file=process.argv[1];const c=JSON.parse(fs.readFileSync(file,"utf8"));
+  const wa=((c.channels??={}).whatsapp??={});if(!wa.authDir){wa.authDir="/data/faro-agent/state/credentials/whatsapp/default";fs.writeFileSync(file,JSON.stringify(c,null,2)+"\n");console.log("[faro-entrypoint] WhatsApp link kept in the volume itself")}' \
+  "$ENGINE_CONFIG"
 chown faro-agent:faro-agent "$ENGINE_CONFIG" && chmod 0600 "$ENGINE_CONFIG"
 
 # Official provider plugins the engine does not bundle; they live in the person's state. Needs the
