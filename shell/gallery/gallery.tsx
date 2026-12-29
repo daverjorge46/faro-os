@@ -18,6 +18,9 @@ import { ModePicker } from '../src/ModePicker.tsx';
 import { Orb } from '../src/Orb.tsx';
 import { DriveBackupCard } from '../src/drive-backup.tsx';
 import { Icon } from '../src/Icons.tsx';
+import { turnResult } from '../src/companion-result.ts';
+import type { ChatMessage } from '../src/chat-state.ts';
+import { Viewer, ViewerContext, type Viewable } from '../src/Viewer.tsx';
 import { fill, t } from '../src/i18n.ts';
 
 const STATES = ['rest', 'sleeping', 'working', 'dance', 'muted', 'talking', 'listening', 'thinking'];
@@ -89,14 +92,29 @@ function Phone() {
     const said = new URLSearchParams(location.search).get('answer');
     if (said) window.setTimeout(() => setLater(said), 400);
   }, []);
+  // ?result=image|gallery|mix|closed: what the agent made, shown on the screen (pictures served next to this page).
+  const kind = new URLSearchParams(location.search).get('result');
+  const pic = (n: string) => ({ url: `./shot-${n}.png`.replace(/^\./, ''), name: `${n}.png`, mime: 'image/png' });
+  const sample: ChatMessage[] = [
+    { id: 'u', role: 'user', text: 'Hazme otra versión en una pradera', at: 0, tools: [] },
+    { id: 'a1', role: 'assistant', text: '', at: 0, tools: [], media: kind === 'gallery' ? [pic('dogs'), pic('dogs2'), pic('dogs3')] : kind === 'mix' ? [pic('dogs'), { url: '/song.mp3', name: 'cancion-perros.mp3', mime: 'audio/mpeg' }, { url: '/informe.pdf', name: 'informe-perros.pdf', mime: 'application/pdf' }] : [pic('dogs')] },
+    { id: 'a2', role: 'assistant', text: '¡Aquí tienes la segunda versión en plena pradera abierta, George! Quedaron los tres en primer plano: el Dogo Argentino blanco a la izquierda, el Mountain Cur atigrado en el centro y el más pequeño a la derecha, con colinas y flores silvestres al fondo.', at: 0, tools: [] },
+  ];
+  const result = kind ? turnResult(sample) : null;
+  const [closed, setClosed] = useState(kind === 'closed');
+  const [viewing, setViewing] = useState<Viewable | null>(null);
   const jobs = { jobs: [{ id: 'a', name: 'Resumen de correo', state: { nextRunAtMs: Date.now() + 3_600_000 } }, { id: 'b', name: 'Informe de YouTube', state: { nextRunAtMs: Date.now() + 86_400_000 } }] };
   return (
-    <>
+    <ViewerContext.Provider value={setViewing}>
     <Companion
       agent="Norton"
       call={new URLSearchParams(location.search).get('call') === '1' ? 'speaking' : 'off'}
       muted={false}
       answer={later}
+      result={result}
+      resultClosed={closed}
+      onResultClose={() => setClosed(true)}
+      onResultOpen={() => setClosed(false)}
       onCall={() => undefined}
       onMute={() => undefined}
       onSay={() => undefined}
@@ -109,7 +127,8 @@ function Phone() {
       onLibrary={() => undefined}
     />
     {location.search.includes('modes') && <ModePicker current="therapist" onPick={() => undefined} onClose={() => undefined} glass />}
-    </>
+    {viewing && <Viewer file={viewing} onClose={() => setViewing(null)} />}
+    </ViewerContext.Provider>
   );
 }
 

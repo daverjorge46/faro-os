@@ -38,6 +38,7 @@ import type { PlansTab } from './Plans.tsx';
 import { enterSends, prefs as currentPrefs, setPrefs } from './prefs.ts';
 import { FileCards, FileSourceContext } from './ChatFiles.tsx';
 import { ModeResult, hasSomethingToSee } from './ModeResult.tsx';
+import { turnResult } from './companion-result.ts';
 import type { FileSource } from './ChatFiles.tsx';
 import { Gateway } from './gateway.ts';
 import type { GatewayStatus } from './gateway.ts';
@@ -1677,6 +1678,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // What other AIs answered is kept beside the conversation and shown in its place in time.
   const shown = aside.length ? [...chat.messages, ...aside].sort((a, b) => a.at - b.at) : chat.messages;
   const lastAnswerId = [...chat.messages].reverse().find((m) => m.role === 'assistant')?.id;
+  const turn = useMemo(() => turnResult(chat.messages), [chat.messages]);
   // The AI account refused (out of requests, or overloaded): say what is going on and what to do.
   const limited = chat.run ? null : aiLimit(chat.messages.find((m) => m.id === lastAnswerId)?.text);
   const quietRun = chat.run && !chat.run.text && chat.run.tools.length === 0 ? chat.run.runId : '';
@@ -1705,9 +1707,38 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     const asked = [...chat.messages].reverse().find((m) => m.role === 'user');
     const fresh = !!asked && Date.now() - asked.at < 30 * 60_000;
     // Already in the written conversation, it is right there in the thread: nothing comes over it.
-    if (companion && !companionChat && fresh && hasSomethingToSee(chat.messages.find((m) => m.id === lastAnswerId))) setResultId(lastAnswerId);
-  }, [loaded, lastAnswerId, chat.run, companion, companionChat, chat.messages]);
+    // Pictures and files are shown on the Companion itself (below); this is for the rest (links, tables).
+    if (companion && !companionChat && fresh && !turn && hasSomethingToSee(chat.messages.find((m) => m.id === lastAnswerId))) setResultId(lastAnswerId);
+  }, [loaded, lastAnswerId, chat.run, companion, companionChat, chat.messages, turn]);
   const resultMessage = resultId ? chat.messages.find((m) => m.id === resultId) : undefined;
+  // What the last turn made to look at (a picture, a song, a document), on the Companion between its
+  // face and its buttons. It opens once when it arrives (never while the answer is still coming, and
+  // not what was already there when Faro opened); once closed it stays closed until something new
+  // comes, with a small button to see it again.
+  const [shownTurn, setShownTurn] = useState('');
+  const [turnClosed, setTurnClosed] = useState(false);
+  const turnSeen = useRef<string | undefined>(undefined);
+  const turnSession = useRef('');
+  useEffect(() => {
+    if (!loaded) return;
+    const key = turn?.key ?? '';
+    // What was there when Faro opened, or in a conversation just switched to, is not news.
+    if (turnSeen.current === undefined || turnSession.current !== sessionKey.current) {
+      turnSeen.current = key;
+      turnSession.current = sessionKey.current;
+      setShownTurn('');
+      return;
+    }
+    if (chat.run || !key || key === turnSeen.current) return;
+    turnSeen.current = key;
+    const asked = [...chat.messages].reverse().find((m) => m.role === 'user');
+    const fresh = !!asked && Date.now() - asked.at < 30 * 60_000;
+    // In the written conversation it is right there in the thread.
+    if (!companion || companionChat || !fresh) return;
+    setShownTurn(key);
+    setTurnClosed(false);
+  }, [loaded, turn, chat.run, companion, companionChat, chat.messages]);
+  const companionResult = turn && turn.key === shownTurn ? turn : null;
   const slash = /^\/([\w-]*)$/.exec(draft);
   const offered = slash ? skills.filter((skill) => skill.name.includes(slash[1]!.toLowerCase())).slice(0, 30) : [];
   const offeredText = useTranslated(offered.map((skill) => skill.description));
@@ -2202,6 +2233,10 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           muted={nativeCall ? appMuted : muted}
           working={!!chat.run}
           answer={withoutVoiceTags(chat.run?.text || lastSpokenAnswer(chat.messages))}
+          result={companionResult}
+          resultClosed={turnClosed}
+          onResultClose={() => setTurnClosed(true)}
+          onResultOpen={() => setTurnClosed(false)}
           onCall={() => (nativeCall ? toggleAppCall() : voice === 'off' ? startCall() : endVoice())}
           onMute={() => (nativeCall ? toggleAppMute() : toggleMute())}
           onSay={(text) => send(text)}

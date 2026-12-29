@@ -24,6 +24,8 @@ import { fingerprint, firstTime } from './companion-once.ts';
 import { FACES, type Look as Face } from './companion-poses.ts';
 import { type Backdrop, backdropSkyAt, hourTone, parseBackdrop, saveBackdrop, savedBackdrop, screenMarksIn } from './companion-backdrop.ts';
 import { BackdropScene } from './companion-background.tsx';
+import type { TurnResult } from './companion-result.ts';
+import { CompanionResultPanel, CompanionResultReopen } from './companion-result-view.tsx';
 import { type CareCall, CareCallScreen } from './companion-call.tsx';
 import { closest, familyFaces, look as lookOnce, startEye, stopEye, whoIs } from './face-family.ts';
 
@@ -69,6 +71,10 @@ export function Companion({
   muted,
   working: chatWorking = false,
   answer,
+  result = null,
+  resultClosed = false,
+  onResultClose = () => undefined,
+  onResultOpen = () => undefined,
   onCall,
   onMute,
   onSay,
@@ -93,6 +99,12 @@ export function Companion({
   /** The agent is doing a task (its face shows it busy). */
   working?: boolean;
   answer: string;
+  /** What the agent's last turn made to look at (pictures, files), shown between the face and the buttons. */
+  result?: TurnResult | null;
+  /** The owner closed it: only a small button to see it again shows. */
+  resultClosed?: boolean;
+  onResultClose?: () => void;
+  onResultOpen?: () => void;
   onCall: () => void;
   onMute: () => void;
   onSay: (text: string) => void;
@@ -831,6 +843,9 @@ export function Companion({
   }, [leaving]);
 
   const caption = readable(written.text);
+  // A result to look at takes the caption's place (its words come with it) until it is closed;
+  // anything on the stage (a card, the weather, a thing shown) comes first.
+  const showingResult = !!result && !resultClosed && !staged;
   const glow = look.glow;
   const doing = work[0];
   const workLine = doing
@@ -865,7 +880,7 @@ export function Companion({
   // How many buttons sit in the top group (for its columns).
   const topCount = 1 + (app?.watchFaces ? 1 : 0) + (onModes ? 1 : 0) + 1 + (onTasks && !childHere ? 1 : 0) + (onLibrary && !childHere ? 1 : 0);
   return (
-    <div {...sweepTouch} inert={behind} className={`companion${behind ? ' behind' : ''}${sweep ? ` sweep-${sweep}` : ''}${more || hub ? ' more' : ''}${staged ? ' staged' : ''}${player ? ' with-player' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB, '--rail-h': `${railH}px`, '--rail-w': `${railW}px` } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
+    <div {...sweepTouch} inert={behind} className={`companion${behind ? ' behind' : ''}${sweep ? ` sweep-${sweep}` : ''}${more || hub ? ' more' : ''}${staged ? ' staged' : ''}${player ? ' with-player' : ''}${showingResult ? ' with-result' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB, '--rail-h': `${railH}px`, '--rail-w': `${railW}px` } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
       {backdrop && (backdrop.scene || backdrop.glyphs?.length) && <BackdropScene backdrop={backdrop} light={drawLight} />}
       {dancing && <MusicLayer />}
       {staged && (
@@ -913,8 +928,8 @@ export function Companion({
           <ShowStage key={shownAt.current} spec={shownSpec} />
         </button>
       ) : (
-        <button type="button" className="companion-face live" onClick={tapIfTap} {...faceTouch} onPointerCancel={faceTouch.onPointerUp} aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent}>
-          <LiveFace face={face} move={look.move} color={glow} talking={call === 'speaking' && !muted} task={working || call === 'thinking' ? task || 'work' : ''} width={Math.round(room.w)} height={Math.round(Math.min(room.h * 0.62, room.w / 1.25))} listening={call === 'listening' && !muted} follow={lookAtMe || recognising} gaze={recognising ? () => gazeNow.current : undefined} />
+        <button type="button" className={`companion-face live${showingResult ? ' compact' : ''}`} onClick={tapIfTap} {...faceTouch} onPointerCancel={faceTouch.onPointerUp} aria-label={call === 'off' ? fill(t.compTap, { agent }) : agent}>
+          <LiveFace face={face} move={look.move} color={glow} talking={call === 'speaking' && !muted} task={working || call === 'thinking' ? task || 'work' : ''} width={Math.round(room.w)} height={Math.round(showingResult ? Math.min(room.h * 0.16, 110, room.w / 2.6) : Math.min(room.h * 0.62, room.w / 1.25))} listening={call === 'listening' && !muted} follow={lookAtMe || recognising} gaze={recognising ? () => gazeNow.current : undefined} />
         </button>
       )}
       {pop && !staged && (
@@ -922,13 +937,15 @@ export function Companion({
           {pop.k}
         </span>
       )}
-      <p className="companion-line" aria-live="polite">{staged ? '' : hello || line}</p>
+      <p className="companion-line" aria-live="polite">{staged || (showingResult && view.caption === 'tap') ? '' : hello || line}</p>
+      {showingResult && result && !more && !hub && <CompanionResultPanel result={result} agent={agent} onClose={() => { touch(); onResultClose(); }} onChat={() => { touch(); setMore(false); setHub(false); onChat(); }} />}
+      {result && resultClosed && !staged && <CompanionResultReopen result={result} onOpen={() => { touch(); setMore(false); setHub(false); onResultOpen(); }} />}
       {lookAtMe && app?.watchFaces && (
         <p className="companion-eye-state">
           📷 {family.length === 0 ? t.eyeNoFamily : eyeState || t.eyeFollow}
         </p>
       )}
-      {caption && call === 'off' && !asleep && !staged && <p className="companion-caption" tabIndex={0} inert={more || hub}>{caption}</p>}
+      {caption && call === 'off' && !asleep && !staged && !showingResult && <p className="companion-caption" tabIndex={0} inert={more || hub}>{caption}</p>}
       </div>
 
       {/* The controls: one column of round buttons on the right, where the thumb is (lower right
