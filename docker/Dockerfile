@@ -101,6 +101,8 @@ COPY docker/faro /usr/local/bin/faro
 COPY phone/published.json /opt/faro/phone-published.json
 COPY docker/bin/ /opt/faro/bin/
 COPY docker/browser-gate.mjs /opt/faro/bin/browser-gate.mjs
+# The Google Drive copy's tools (faro-backup-pack runs them from beside itself).
+COPY docker/backup/faro-seal.mjs docker/backup/faro-readable.mjs /opt/faro/bin/
 COPY docker/supervisord.conf /etc/supervisor/faro.conf
 COPY docker/Caddyfile /etc/caddy/Caddyfile
 COPY docker/entrypoint.sh /usr/local/sbin/faro-entrypoint

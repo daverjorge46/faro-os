@@ -14,7 +14,7 @@ whenever the owner taps *Copy now*) Faro keeps a folder in the owner's Drive:
 - A root unit packs everything, because the agent's files belong to the agent:
   - in the container, the `faro-backup` program;
   - on a server, `faro-backup.path`.
-- It runs `docker/bin/faro-backup-pack`: tar and gzip, sealed by `faro-seal.mjs` with AES-256-GCM, plus `faro-readable.mjs` for the readable folder.
+- It runs `docker/bin/faro-backup-pack`: tar and gzip, sealed by `docker/backup/faro-seal.mjs` with AES-256-GCM, plus `faro-readable.mjs` for the readable folder.
 - `faro-core` then sends both with Drive's resumable uploads, in 8 MB pieces. It uses only Google's `drive.file` permission: Faro sees the files it made, nothing else in the owner's Drive. Google classes that permission as non-sensitive.
 - The key lives in `/var/lib/faro/drive-backup.key` (0600). The owner sees it **once**, as a recovery code, when the copy is turned on. *New code* makes a new key: copies from then on open with the new code, older ones still need the old code.
 - Caches, dependencies (`node_modules`), the server's own settings (`/etc/faro`, including the service's keys) and the copies themselves are never packed.

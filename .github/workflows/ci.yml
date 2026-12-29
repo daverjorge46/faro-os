@@ -49,7 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: for f in install/install.sh install/update.sh install/templates/faro install/templates/faro-sudo; do bash -n "$f"; done
-      - run: node --check root/faro-root.mjs && node --check root/faro-sudo.mjs && node --check shell/public/overlay.js && node --check install/templates/migrate-engine-config.mjs && node --check install/templates/notes.mjs
+      - run: node --check root/faro-root.mjs && node --check root/faro-sudo.mjs && node --check shell/public/overlay.js && node --check install/templates/migrate-engine-config.mjs && node --check install/templates/notes.mjs && node --check docker/backup/faro-seal.mjs && node --check docker/backup/faro-readable.mjs
 
   container:
     name: container image (YoYoClaw)

@@ -5,8 +5,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { copiesToDelete, DriveBackup, mirrorPlan, recoveryCode } from '../src/drive-backup.ts';
 // The standalone tool that opens a copy with the code: the same encoding on both sides.
-import { codeOf, keyOfCode } from '../../docker/bin/faro-seal.mjs';
-import { conversationMarkdown, listMarkdown, safeName } from '../../docker/bin/faro-readable.mjs';
+import { codeOf, keyOfCode } from '../../docker/backup/faro-seal.mjs';
+import { conversationMarkdown, listMarkdown, safeName } from '../../docker/backup/faro-readable.mjs';
 
 test('the recovery code Settings shows is the one faro-seal opens a copy with', () => {
   const key = Buffer.from('00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff', 'hex');

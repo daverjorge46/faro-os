@@ -471,7 +471,7 @@ install -m 0644 "$TEMPLATES/faro-engine-restart.path" "$TEMPLATES/faro-engine-re
 # The copy in the owner's Google Drive: faro-core leaves a request, a root unit packs and seals it.
 install -d -m 0755 "$PREFIX/backup"
 install -o root -g root -m 0755 "$REPO_DIR/docker/bin/faro-backup-pack" "$PREFIX/backup/"
-install -o root -g root -m 0644 "$REPO_DIR/docker/bin/faro-seal.mjs" "$REPO_DIR/docker/bin/faro-readable.mjs" "$PREFIX/backup/"
+install -o root -g root -m 0644 "$REPO_DIR/docker/backup/faro-seal.mjs" "$REPO_DIR/docker/backup/faro-readable.mjs" "$PREFIX/backup/"
 install -m 0644 "$TEMPLATES/faro-backup.path" "$TEMPLATES/faro-backup.service" /etc/systemd/system/
 # The skills every Faro OS ships with; faro-core hands them to the agent (the brain's own win by name).
 rm -rf "$PREFIX/skills.new"
