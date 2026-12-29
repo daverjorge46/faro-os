@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useFocusTrap, useLayer } from './layers.ts';
 import type React from 'react';
 import { Icon } from './Icons.tsx';
 import { fill, t } from './i18n.ts';
@@ -66,17 +67,37 @@ function Tile({ item, onPick }: { item: MenuItem; onPick: (say: string) => void 
 /** Stories, songs, games and learning. */
 export function PlayMenu({ onPick, onClose }: { onPick: (say: string) => void; onClose: () => void }) {
   return (
-    <div className="companion-sheet comp-menu" role="menu" aria-label={t.compPlayMenu} {...slideDownToClose(onClose)}>
-      <span className="comp-grabber" aria-hidden="true" />
-      <div className="comp-hub-head">
-        <p className="comp-menu-title">{t.compPlayMenu}</p>
-        <CloseButton onClose={onClose} />
-      </div>
+    <Sheet title={t.compPlayMenu} hint={t.compSheetHint} onClose={onClose}>
       <div className="comp-tiles">
         {playItems().map((item) => (
           <Tile key={item.say} item={item} onPick={onPick} />
         ))}
       </div>
+    </Sheet>
+  );
+}
+
+/**
+ * One sheet over the animated screen: a stable head (title, one line of help, one ✕), content that
+ * scrolls, and an optional foot. It is a layer: Escape and Back close it, the keyboard stays inside.
+ */
+function Sheet({ title, hint, onClose, foot, children }: { title: string; hint: string; onClose: () => void; foot?: React.ReactNode; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const id = useId();
+  useLayer(true, onClose);
+  useFocusTrap(box, true);
+  return (
+    <div ref={box} className="companion-sheet comp-menu comp-sheet" role="dialog" aria-labelledby={id} {...slideDownToClose(onClose)}>
+      <span className="comp-grabber" aria-hidden="true" />
+      <header className="comp-sheet-head">
+        <div>
+          <h2 id={id}>{title}</h2>
+          <p>{hint}</p>
+        </div>
+        <CloseButton onClose={onClose} />
+      </header>
+      <div className="comp-sheet-body">{children}</div>
+      {foot && <footer className="comp-sheet-foot">{foot}</footer>}
     </div>
   );
 }
@@ -134,15 +155,18 @@ export function AgentMenu({
     return `${today ? t.hubToday : date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })} ${date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
   };
   const upcoming = (jobs ?? []).filter((j) => j.state?.nextRunAtMs).sort((a, b) => (a.state!.nextRunAtMs ?? 0) - (b.state!.nextRunAtMs ?? 0)).slice(0, 3);
+  // Nothing at all to report (and the automations were really read): one line, not two empty boxes.
+  const quiet = work.length === 0 && (!request || (!jobsFailed && jobs !== null && upcoming.length === 0));
   return (
-    <div className="companion-sheet comp-menu comp-hub" role="menu" aria-label={agent} {...slideDownToClose(onClose)}>
-      <span className="comp-grabber" aria-hidden="true" />
-      <div className="comp-hub-head">
-        <p className="comp-menu-title">{agent}</p>
-        {power && (
+    <Sheet
+      title={t.compLabels.shortcuts}
+      hint={t.compShortcutsHint}
+      onClose={onClose}
+      foot={
+        power && (
           <button
             type="button"
-            className={`comp-power${power === 'off' ? ' off' : ''}`}
+            className={`comp-power-row${power === 'off' ? ' off' : ''}`}
             onClick={() => {
               if (power === 'on' && !confirm(fill(t.powerConfirm, { agent }))) return;
               onPower(power === 'off');
@@ -151,49 +175,47 @@ export function AgentMenu({
             <Icon name="power" size={20} soft />
             {fill(power === 'off' ? t.powerTurnOn : t.powerTurnOff, { agent })}
           </button>
-        )}
-        <CloseButton onClose={onClose} />
+        )
+      }
+    >
+      <div className="comp-list">
+        {agentItems().map((item) => (
+          <button key={item.say} type="button" className="comp-row" style={{ '--tile': item.color } as React.CSSProperties} onClick={() => onPick(item.say)}>
+            <span className="comp-row-icon" aria-hidden="true">
+              <Icon name={item.icon} size={22} soft />
+            </span>
+            <span className="comp-row-label">{item.label}</span>
+          </button>
+        ))}
       </div>
-      <section className="comp-hub-now">
-        <h3>
-          <Icon name="bolt" size={16} soft /> {t.hubNow}
-        </h3>
-        {work.length ? (
-          work.slice(0, 3).map((w, i) => (
-            <p key={i} className="comp-hub-line working">
-              {w.what || fill(t.compWorking, { agent })} <small>{Math.max(1, Math.round((Date.now() - w.since) / 60_000))} min</small>
-            </p>
-          ))
+      <section className="comp-activity" aria-label={t.hubActivity}>
+        {quiet ? (
+          <p className="comp-hub-line quiet">{request ? t.hubAllQuiet : t.hubIdle}</p>
         ) : (
-          <p className="comp-hub-line quiet">{t.hubIdle}</p>
-        )}
-        {request && (
           <>
-            <h3>
-              <Icon name="clock" size={16} soft /> {t.hubAutomations}
-            </h3>
-            {jobsFailed ? (
-              <p className="comp-hub-line quiet">{t.hubJobsFailed}</p>
-            ) : jobs === null ? (
-              <p className="comp-hub-line quiet">…</p>
-            ) : upcoming.length ? (
-              upcoming.map((j) => (
-                <p key={j.id} className="comp-hub-line">
-                  {j.name ?? j.id} <small>{when(j.state?.nextRunAtMs)}</small>
-                </p>
-              ))
-            ) : (
-              <p className="comp-hub-line quiet">{t.hubNoAutomations}</p>
-            )}
+            {work.slice(0, 3).map((w, i) => (
+              <p key={i} className="comp-hub-line working">
+                <span className="comp-hub-tag">{t.hubNowTag}</span> {w.what || fill(t.compWorking, { agent })} <small>{Math.max(1, Math.round((Date.now() - w.since) / 60_000))} min</small>
+              </p>
+            ))}
+            {request &&
+              (jobsFailed ? (
+                <p className="comp-hub-line failed">{t.hubJobsFailed}</p>
+              ) : jobs === null ? (
+                <p className="comp-hub-line quiet">{t.loading}</p>
+              ) : upcoming.length ? (
+                upcoming.map((j) => (
+                  <p key={j.id} className="comp-hub-line">
+                    <span className="comp-hub-tag">{t.hubNextTag}</span> {j.name ?? j.id} <small>{when(j.state?.nextRunAtMs)}</small>
+                  </p>
+                ))
+              ) : (
+                <p className="comp-hub-line quiet">{t.hubNoAutomations}</p>
+              ))}
           </>
         )}
       </section>
-      <div className="comp-tiles">
-        {agentItems().map((item) => (
-          <Tile key={item.say} item={item} onPick={onPick} />
-        ))}
-      </div>
-    </div>
+    </Sheet>
   );
 }
 

@@ -12,3 +12,12 @@ test('every way a shown thing moves has its style', () => {
   moves.add('beat');
   for (const move of moves) assert.match(css, new RegExp(`\\.stage-thing\\.move-${move}\\b`), move);
 });
+
+void test('the top group of the animated screen never leaves one button alone on a row', async () => {
+  const { railColumns } = await import('../src/companion-columns.ts');
+  for (let n = 1; n <= 8; n++) {
+    const cols = railColumns(n);
+    const last = n % cols || cols;
+    assert.ok(n <= cols || last >= 2, `${n} buttons in ${cols} columns leaves ${last} alone`);
+  }
+});
