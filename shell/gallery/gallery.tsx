@@ -14,6 +14,9 @@ import { CardView, ShowStage, type Card } from '../src/companion-stage.tsx';
 import { parseShow } from '../src/companion-shows.ts';
 import { Companion } from '../src/Companion.tsx';
 import { ModePicker } from '../src/ModePicker.tsx';
+import { Orb } from '../src/Orb.tsx';
+import { Icon } from '../src/Icons.tsx';
+import { fill, t } from '../src/i18n.ts';
 
 const STATES = ['rest', 'sleeping', 'working', 'dance', 'muted', 'talking', 'listening', 'thinking'];
 const faces = [...STATES, ...ASKABLE_FACES.filter((f) => !STATES.includes(f))];
@@ -102,4 +105,47 @@ function Phone() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(location.hash === '#phone' ? <Phone /> : <Gallery />);
+/** The empty chat and its composer, with the app's own classes: `#chat`, plus ?theme=light|dark and ?size=larger. */
+function ChatPreview() {
+  const q = new URLSearchParams(location.search);
+  const theme = q.get('theme');
+  if (theme) document.documentElement.setAttribute('data-theme', theme);
+  const size = { small: '15px', normal: '16px', large: '18px', larger: '20px' }[q.get('size') ?? 'normal'] ?? '16px';
+  document.documentElement.style.fontSize = size;
+  const agent = 'Norton';
+  return (
+    <div style={{ display: 'grid', gridTemplateRows: '1fr auto', height: '100vh', background: 'var(--bg)' }}>
+      <div className="chat-thread" style={{ display: 'flex' }}>
+        <div className="chat-column" style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
+          <div className="chat-empty">
+            <Orb avatar="" className="online big" />
+            <h2>{fill(t.chatHello, { agent })}</h2>
+            <p className="muted">{t.chatHelloHint}</p>
+            <div className="chat-starters">
+              {t.setupStarters.map((starter) => (
+                <button key={starter} type="button">
+                  {fill(starter, { agent })}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+      <form className="chat-composer" onSubmit={(e) => e.preventDefault()}>
+        <div className="chat-inputs">
+          <textarea rows={1} placeholder={fill(t.chatPlaceholder ?? '', { agent })} />
+          <div className="chat-actions">
+            <button type="button" className="chat-icon" aria-label="attach"><Icon name="attach" size={20} /></button>
+            <button type="button" className="chat-icon" aria-label="tune"><Icon name="sliders" size={20} /></button>
+            <span className="chat-actions-gap" />
+            <button type="button" className="chat-icon" aria-label="mic"><Icon name="mic" size={20} /></button>
+            <button type="button" className="chat-icon send" aria-label="send"><Icon name="send" size={20} /></button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+const view = location.hash === '#phone' ? <Phone /> : location.hash === '#chat' ? <ChatPreview /> : <Gallery />;
+createRoot(document.getElementById('root')!).render(view);
