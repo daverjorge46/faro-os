@@ -1,4 +1,6 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { Icon } from './Icons.tsx';
+import { PaneTabs } from './PaneTabs.tsx';
+import { useId, useContext, useEffect, useRef, useState } from 'react';
 import { fileLink } from './file-link.ts';
 import { isText, kindOf, mediaKind, nameOf } from './chat-files.ts';
 import { FileSourceContext } from './ChatFiles.tsx';
@@ -114,9 +116,10 @@ function Thumb({ entry, onOpen, selecting, selected, onHold }: { entry: Entry; o
  * What the agent has made and been given: its workspace, as files to walk
  * through and as a wall of pictures, sound and film.
  */
-export function Library({ agent }: { agent: string }) {
+export function Library({ agent, onDocuments }: { agent: string; onDocuments: () => void }) {
   const source = useContext(FileSourceContext);
   const view = useContext(ViewerContext);
+  const panel = useId();
   const [tab, setTab] = useState<'files' | 'media' | 'skills'>('files');
   // The skills Faro gives the agent (read here; the owner's own are in Files → skills).
   const [skills, setSkills] = useState<Array<{ name: string; description: string }> | null>(null);
@@ -269,23 +272,13 @@ export function Library({ agent }: { agent: string }) {
       <header className="pane-head">
         <h2>{t.libTitle}</h2>
         <p className="muted small">{fill(t.libIntro, { agent })}</p>
-        <div className="pane-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={tab === 'files'} className={tab === 'files' ? 'on' : ''} onClick={() => setTab('files')}>
-            {t.libFiles}
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'media'} className={tab === 'media' ? 'on' : ''} onClick={() => setTab('media')}>
-            {t.libMedia}
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'skills'} className={tab === 'skills' ? 'on' : ''} onClick={() => setTab('skills')}>
-            {t.libSkills}
-          </button>
-          {/* The owner's sealed documents open over everything, after the fingerprint. */}
-          <button type="button" role="tab" aria-selected={false} onClick={() => (location.hash = '#documents')}>
-            🔒 {t.docsTitle}
-          </button>
-        </div>
+        <PaneTabs<typeof tab> panel={panel} kind="library" label={t.libTitle} active={tab} onSelect={setTab}
+          tabs={[{ id: 'files', text: t.libFiles }, { id: 'media', text: t.libMedia }, { id: 'skills', text: t.libSkills }]} />
+        <button type="button" className="library-documents" aria-haspopup="dialog" onClick={onDocuments}>
+          <Icon name="lock" size={19} />{t.docsTitle}
+        </button>
       </header>
-      <div className="pane-body">
+      <div className="pane-body" role="tabpanel" id={panel} tabIndex={0} aria-labelledby={`${panel}-${tab}`}>
         {error && <p className="conv-error">{error}</p>}
         {tab === 'files' && (
           <>

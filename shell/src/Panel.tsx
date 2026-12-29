@@ -302,10 +302,11 @@ function Appearance() {
       <label>
         <span>{t.prefEnter}</span>
         <select value={p.enterSends} onChange={(e) => set({ enterSends: e.target.value as EnterSends })}>
-          <option value="auto">{t.prefEnterAuto}</option>
+          <option value="auto">{t.askAuto}</option>
           <option value="always">{t.prefEnterAlways}</option>
           <option value="never">{t.prefEnterNever}</option>
         </select>
+        {p.enterSends === 'auto' && <small className="muted">{t.prefEnterAuto}</small>}
       </label>
       <label>
         <span>{t.prefStartView}</span>
@@ -455,8 +456,8 @@ export function Panel({
             <nav className="nav">
               {/* Each group is one card of rows; Settings sits at the top, where people look for it first. */}
               <div className="nav-card">
-                <NavItem icon="manual" title={t.manual} hint={fill(t.manualHint, { agent: state.agentName })} onClick={() => open('manual')} />
                 {admin && <NavItem icon="settings" title={t.settings} hint={t.menuSettingsHint} onClick={() => open('settings')} />}
+                <NavItem icon="manual" title={t.manual} hint={fill(t.manualHint, { agent: state.agentName })} onClick={() => open('manual')} />
               </div>
               {admin && (
                 <>

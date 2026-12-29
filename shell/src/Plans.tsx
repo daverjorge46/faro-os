@@ -1,6 +1,7 @@
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { PaneTabs } from './PaneTabs.tsx';
+import { useId, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useBack } from './back.ts';
-import { useLayer } from './layers.ts';
+import { useFocusTrap, useLayer } from './layers.ts';
 import { FileSourceContext } from './ChatFiles.tsx';
 import { fill, t, lang, errorText } from './i18n.ts';
 import { Markdown } from './markdown.tsx';
@@ -55,6 +56,7 @@ const day = (at?: number) => (at ? new Date(at).toLocaleDateString(lang, { day: 
 export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (prompt: string) => void; initialTab?: Tab }) {
   const source = useContext(FileSourceContext);
   // Plans opens where it was left, from the bar or the animated screen alike; a link names its own tab.
+  const panel = useId();
   const [tab, setTab] = useState<Tab>(initialTab ?? lastTab);
   useEffect(() => {
     if (initialTab) setTab(initialTab);
@@ -151,6 +153,8 @@ export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (pro
     setEditing(null);
   };
   // Back closes the editor on top first, with the same rule as its X (the goal editor keeps saving itself).
+  const editor = useRef<HTMLDivElement>(null);
+  useFocusTrap(editor, !!editing || !!goal);
   useBack(!!editing, closeNote);
   useBack(!!goal, closeGoal);
   useLayer(!!editing, closeNote);
@@ -176,28 +180,10 @@ export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (pro
       <header className="pane-head">
         <h2>{t.plansTitle}</h2>
         <p className="muted small">{fill(t.plansIntro, { agent })}</p>
-        {/* All six at a glance (three per row on a phone); arrow keys move between them. */}
-        <div
-          className="pane-tabs plans-tabs"
-          role="tablist"
-          onKeyDown={(e) => {
-            const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-            if (!step) return;
-            e.preventDefault();
-            const next = TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length]!;
-            setTab(next);
-            e.currentTarget.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus();
-          }}
-        >
-          {TABS.map((id) => (
-            <button key={id} type="button" role="tab" data-tab={id} tabIndex={tab === id ? 0 : -1} aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
-              {t.plansTabs[id]}
-              {id === 'ideas' && ideas && ideas.length > 0 ? ` · ${ideas.length}` : ''}
-            </button>
-          ))}
-        </div>
+        <PaneTabs panel={panel} kind="plans" label={t.plansTitle} active={tab} onSelect={setTab}
+          tabs={TABS.map((id) => ({ id, text: t.plansTabs[id] + (id === 'ideas' && ideas?.length ? ` · ${ideas.length}` : '') }))} />
       </header>
-      <div className="pane-body">
+      <div className="pane-body" role="tabpanel" id={panel} tabIndex={0} aria-labelledby={`${panel}-${tab}`}>
         {error && <p className="conv-error">{error}</p>}
 
         {tab === 'tasks' && <Tasks agent={agent} onAsk={onAsk} />}
@@ -308,7 +294,7 @@ export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (pro
       </div>
 
       {goal && (
-        <div className="viewer" role="dialog" aria-modal="true" aria-label={goal.title || t.plansCreate}>
+        <div ref={editor} className="viewer" role="dialog" aria-modal="true" aria-label={goal.title || t.plansCreate}>
           <header className="viewer-head">
             <input
               className="plan-note-title"
@@ -374,7 +360,7 @@ export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (pro
       )}
 
       {editing && (
-        <div className="viewer" role="dialog" aria-modal="true" aria-label={editing.title || t.plansNewNote}>
+        <div ref={editor} className="viewer" role="dialog" aria-modal="true" aria-label={editing.title || t.plansNewNote}>
           <header className="viewer-head">
             <input className="plan-note-title" value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} placeholder={t.plansNoteTitle} maxLength={120} />
             {notes?.some((n) => n.id === editing.id) && (

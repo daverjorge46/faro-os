@@ -1402,8 +1402,13 @@ a.button {
   min-width: 0;
 }
 
-.chat-row p.warning {
+.chat-row p.warning,
+.chat-history-error {
   margin: 0;
+  color: color-mix(in srgb, var(--danger) 70%, var(--text));
+}
+.chat-history-error .link {
+  min-height: 44px;
 }
 
 .chat-thinking {
@@ -2052,6 +2057,11 @@ button.chat-title {
   font-size: 1.05rem;
 }
 
+.conv-close {
+  min-width: 44px;
+  min-height: 44px;
+}
+
 .conv-close,
 .conv-more {
   border: 0;
@@ -2406,56 +2416,79 @@ button.chat-title {
   margin: 0;
 }
 
+.pane-head:has(.pane-tabs) { container-type: inline-size; }
 .pane-tabs {
-  display: flex;
-  gap: 4px;
+  display: grid;
   width: 100%;
+  gap: 4px;
   margin-top: 10px;
   padding: 4px;
   border-radius: 16px;
   background: var(--bg-raised);
-  /* More tabs than fit on a phone: they scroll sideways instead of squeezing. */
-  overflow-x: auto;
-  scrollbar-width: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-
 .pane-tabs button {
-  flex: 1 0 auto;
-  padding: 9px 12px;
-  white-space: nowrap;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 4px;
+  overflow-wrap: anywhere;
   border: 0;
   border-radius: 12px;
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 0.92rem;
+  font-size: .9rem;
   cursor: pointer;
 }
-
 .pane-tabs button.on {
   background: var(--bg);
   color: var(--text);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.18);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
 }
-
-/* Plans: its six tabs all visible, no sideways scrolling: three per row on a phone, one row when wide. */
-.pane-tabs.plans-tabs {
+.agent-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.agent-tabs button:last-child { grid-column: 1 / -1; }
+.library-tabs { grid-template-columns: 1fr .94fr 1.3fr; }
+@container (width < 18rem) {
+  .plans-tabs, .library-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .library-tabs button:last-child { grid-column: 1 / -1; }
+}
+@container (min-width: 36rem) {
+  .plans-tabs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .agent-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .agent-tabs button:last-child { grid-column: auto; }
+}
+.library-documents {
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  margin-top: 4px;
+  border-radius: 14px;
+  padding: 8px 14px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+.library-documents svg { color: var(--lamp); }
+.library-documents::after { content: '›'; margin-left: auto; color: var(--muted); }
+.mail-toggle {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  overflow: visible;
-}
-.pane-tabs.plans-tabs button {
+  gap: 4px;
+  width: 100%;
   min-height: 44px;
-  padding: 8px 6px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding: 4px 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  font: inherit;
+  overflow-wrap: anywhere;
 }
-@media (min-width: 640px) {
-  .pane-tabs.plans-tabs {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
+@media (max-height: 620px) {
+  .pane:has(.pane-tabs) { display: block; overflow-y: auto; }
+  .pane:has(.pane-tabs) .pane-body { overflow: visible; }
 }
-
 .pane-body {
   width: min(100%, 780px);
   margin: 0 auto;
@@ -3687,8 +3720,8 @@ button.chat-title {
   position: absolute;
   top: 12px;
   right: 14px;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border: 0;
   border-radius: 50%;
   background: var(--bg-raised);
@@ -3739,9 +3772,15 @@ button.chat-title {
 }
 
 .profile-actions {
-  display: flex;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: 8px;
+}
+
+.profile-actions button {
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .profile-create {
@@ -4320,22 +4359,6 @@ button.chat-title {
   }
 }
 
-/* Five tabs on a narrow phone: they scroll sideways instead of squeezing. */
-.pane-tabs {
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-
-.pane-tabs::-webkit-scrollbar {
-  display: none;
-}
-
-.pane-tabs button {
-  flex: none;
-  white-space: nowrap;
-}
-
 /* ---- phones -------------------------------------------------------------------- */
 
 .phones h3 {
@@ -4901,6 +4924,8 @@ button.chat-title {
 
 .car-top {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
 }
@@ -5017,7 +5042,9 @@ button.chat-title {
   color: #fff;
 }
 
+.car-side, .car-talk, .car-body { min-width: 0; }
 .car-side {
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -5096,7 +5123,7 @@ button.chat-title {
 }
 
 .car-all {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 2;
   display: flex;
@@ -5143,15 +5170,15 @@ button.chat-title {
 }
 
 .car-phrases {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
   gap: 10px;
-  overflow-x: auto;
   padding-bottom: 2px;
-  scrollbar-width: none;
 }
 
 .car-phrases button {
-  flex: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
   min-height: 52px;
   padding: 10px 18px;
   border: 1px solid color-mix(in srgb, var(--car-lamp) 45%, var(--car-line));
@@ -5166,9 +5193,15 @@ button.chat-title {
 /* A phone, or a tablet standing up: one column, the button first. */
 @media (max-aspect-ratio: 1/1) {
   .car-body {
-    grid-template-columns: 1fr;
+    min-height: max-content;
+    grid-template-columns: minmax(0, 1fr);
   }
 
+  .car-top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .car-top .car-exit { margin: 0; padding-inline: 6px; overflow-wrap: anywhere; }
+  .car-apps { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
+  .car-clock { grid-column: 1 / -1; text-align: center; }
+  .car-side { overflow: visible; }
   .car-said {
     min-height: 160px;
   }
@@ -5293,8 +5326,12 @@ button.chat-title {
   color: var(--car-text);
 }
 
-/* The top bar never makes the page wider than the screen: on a phone, with the mode, car, call
-   (and mute) buttons, the buttons get closer and "Advanced" steps aside. */
+/* Keep the conversation name and the call controls reachable, including during a call. */
+.head-tools {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
 .chat-head {
   min-width: 0;
   max-width: 100%;
@@ -5304,6 +5341,14 @@ button.chat-title {
   flex-shrink: 0;
 }
 
+.chat-title strong::after {
+  content: '';
+  display: inline-block;
+  margin-left: .35em;
+  vertical-align: middle;
+  border: .28em solid transparent;
+  border-top-color: currentColor;
+}
 .chat-title strong,
 .chat-title span {
   overflow: hidden;
@@ -5323,7 +5368,24 @@ button.chat-title {
     height: 40px;
   }
 
+  .chat-head:has(.head-power, .head-call) {
+    flex-wrap: wrap;
+    padding-block: calc(6px + env(safe-area-inset-top)) 6px;
   }
+
+  .chat-head:has(.head-power, .head-call) .head-tools {
+    flex-basis: 100%;
+    justify-content: space-evenly;
+  }
+
+  .chat-nav {
+    padding-inline: 2px;
+  }
+
+  .chat-nav button {
+    padding-inline: 1px;
+  }
+}
 
 /* A grid track would otherwise grow to its widest child (a long word, a wide bar). */
 .chat {
@@ -5932,6 +5994,14 @@ button.chat-title {
   font-size: 1.4rem;
   cursor: pointer;
 }
+.docs-actions .docs-add {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  justify-items: start;
+  text-align: start;
+  padding: 12px 18px;
+}
+.docs-actions .docs-add svg { justify-self: center; }
 .docs-actions {
   display: grid;
   gap: 10px;
@@ -6316,7 +6386,7 @@ button.chat-title {
   padding: 2px 8px 2px 4px;
   font-size: clamp(16px, 4vw, 20px);
   line-height: 1.4;
-  color: rgba(244, 247, 255, 0.66);
+  color: #f4f7ff;
   text-align: start;
   /* The edges fade so it reads as a box that scrolls. */
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%);
@@ -8580,11 +8650,11 @@ a.companion-button {
 }
 .comp-tiles {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-@media (max-width: 340px) {
-  .comp-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 460px) and (orientation: portrait) {
+  .comp-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .comp-tile {
   display: flex;
@@ -8718,15 +8788,29 @@ a.companion-button {
 .mode-sheet.glass .mode-intro { display: none; }
 .mode-grid.tiles {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: 8px;
 }
-.mode-grid.tiles .comp-tile { min-height: 82px; }
+.mode-grid.tiles .comp-tile { background: #1b2a42; }
 .mode-grid.tiles .comp-tile.on {
-  border-color: color-mix(in srgb, var(--tile) 80%, transparent);
-  box-shadow: 0 0 20px color-mix(in srgb, var(--tile) 40%, transparent);
+  border-color: #99d9ff;
+  background: #284565;
 }
-.mode-grid.tiles .comp-tile-label { font-size: 12px; }
+.mode-grid.tiles .comp-tile-icon { box-shadow: none; }
+.mode-grid.tiles .comp-tile, .comp-sheet .comp-tile {
+  display: grid;
+  grid-template-rows: 40px auto;
+  align-content: start;
+  justify-items: center;
+  min-width: 0;
+}
+.mode-grid.tiles .comp-tile-label, .comp-sheet .comp-tile-label {
+  min-width: 0;
+  align-self: start;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.mode-grid.tiles .comp-tile:first-child { grid-column: 1 / -1; }
 .comp-tile-kids {
   position: absolute;
   top: 6px;
@@ -8775,6 +8859,7 @@ a.companion-button {
   cursor: pointer;
 }
 .companion-avatar > * {
+  max-width: 100%;
   width: 100%;
   height: 100%;
 }
@@ -8808,9 +8893,9 @@ a.companion-button {
   font-size: 1.1rem;
 }
 /* Room for the ✕ at the top right of what opens over the animated screen. */
-.companion-over .pane-head {
-  padding-right: 64px;
-}
+.companion-over .pane-head h2 { padding-right: 48px; }
+.companion-over .pane-head.agent h2 { padding: 0 36px; }
+.companion-over:has(.viewer) .companion-over-close { visibility: hidden; }
 /* A file, the profile or the documents opened from there show above it. */
 .companion-over ~ .viewer,
 .viewer {
@@ -8901,13 +8986,6 @@ a.companion-button {
     padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--rail-h, 120px) + 18px);
   }
 }
-/* Short sideways screens: no room for words in the column; the buttons keep their names for screen readers. */
-@media (orientation: landscape) and (max-height: 520px) {
-  .companion-label {
-    display: none;
-  }
-}
-
 /* Menu → Health: one line per check, ✓ or ✕, what it found and what fixes it. */
 .health-list {
   list-style: none;
@@ -9059,71 +9137,97 @@ a.companion-button {
   border-radius: 12px;
 }
 
-/* ── The animated screen's buttons, in two groups ──
-   Top: what is used now and then, in as many columns as keep every row full (--top-cols).
-   Below a thin line: Chat, Talk and Shortcuts, always together. One dark panel holds both. */
+/* A rail button includes its caption. A common icon track aligns differently sized circles. */
 .companion-rail.grouped {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-  padding: 10px 10px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  gap: 6px;
+  padding: 10px 8px;
+  border: 1px solid rgb(255 255 255 / 10%);
   border-radius: 26px;
-  background: rgba(6, 10, 22, 0.55);
+  background: rgb(17 30 51 / 92%);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
-.companion-rail-top {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px 0;
+.companion-rail-top, .companion-rail-main {
+  display: grid;
+  grid-template-columns: repeat(var(--top-cols, 3), minmax(0, 1fr));
+  row-gap: 6px;
 }
-/* Each button takes one column's width, so a shorter last row sits centred, never one alone on the side. */
-.companion-rail-top > * {
-  flex: 0 0 calc(100% / var(--top-cols, 3));
-}
+.companion-rail-top.no-camera > :nth-child(2) { grid-column: 3; }
 .companion-rail-main {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 22px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-top: 6px;
+  border-top: 1px solid rgb(255 255 255 / 10%);
 }
-.companion-rail.grouped .companion-labeled {
-  width: auto;
-  min-width: 56px;
+.companion-rail-main:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.companion-rail-main:not(:has(> :nth-child(2))) { grid-template-columns: 1fr; }
+.companion-rail-main:has(> :nth-child(2)):not(:has(> :nth-child(3))),
+.companion-rail.grouped.sheet-open .companion-rail-main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.companion-rail.grouped .companion-labeled { width: auto; min-width: 0; }
+.companion-rail.grouped .companion-round {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  min-height: 48px;
+  height: 100%;
+  padding: 2px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: #99d9ff;
+  grid-template-rows: 28px auto;
+  align-content: start;
+  row-gap: 3px;
 }
 .companion-rail.grouped .companion-label {
-  max-width: 76px;
-  font-size: clamp(11.5px, 0.75rem, 13px);
+  align-self: start;
+  max-width: 100%;
+  color: #c7d8ed;
+  font: 500 clamp(12px, .76rem, 14px)/1.2 'Inter Variable', sans-serif;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
+.companion-rail-top .companion-round:is(.on,.sure) { background: rgb(153 217 255 / 15%); }
+.companion-rail.grouped .companion-rail-main .companion-round {
+  grid-template-rows: 58px auto;
+  color: #fff;
+}
+.companion-rail-main .companion-round::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #263955;
+}
+.companion-rail-main .companion-round:is(.talk,.hangup)::before {
+  top: 2px;
+  width: 58px;
+  height: 58px;
+  background: #99d9ff;
+  box-shadow: 0 0 20px rgb(153 217 255 / 18%);
+}
+.companion-rail-main .companion-round.hangup::before { background: #bd3344; }
+.companion-rail-main .companion-round.muted::before { background: #ffd394; }
+.companion-rail.grouped .companion-round:is(.talk,.muted) { color: #0b1426; }
+.companion-rail.grouped .companion-rail-main .companion-label { color: white; font-weight: 700; }
 @media (orientation: portrait) {
-  .companion-rail.grouped {
-    left: 10px;
-    right: 10px;
-    max-width: 380px;
-    margin: 0 auto;
-    row-gap: 8px;
-  }
+  .companion-rail.grouped { left: 10px; right: 10px; max-width: 380px; margin: 0 auto; }
 }
 @media (orientation: landscape) {
   .companion-rail.grouped {
-    width: 220px;
+    width: min(264px, 43vw);
     max-height: calc(100dvh - 24px);
+    overflow-y: auto;
     align-items: stretch;
-  }
-}
-@media (orientation: landscape) and (max-height: 520px) {
-  .companion-rail.grouped {
-    width: 186px;
-    padding: 8px;
-    gap: 6px;
-  }
-  .companion-rail-main {
-    padding-top: 6px;
-    gap: 12px;
   }
 }
 /* With Play or Shortcuts open, the sheet takes the panel's place: nothing under it to tab to,
@@ -9174,8 +9278,16 @@ a.companion-button {
     max-height: none;
     transform: none;
   }
+  /* Reserve a separate column for mute and hang up beside the open sheet. */
+  .companion-rail.grouped.sheet-open:not(.no-call) {
+    width: 96px;
+  }
+  .companion-rail.grouped.sheet-open:not(.no-call) .companion-rail-main {
+    grid-template-columns: 1fr;
+  }
   .companion-rail.grouped.sheet-open:not(.no-call) ~ .comp-sheet {
-    right: 120px;
+    right: calc(106px + max(14px, env(safe-area-inset-right)));
+    width: min(460px, calc(100vw - 106px - max(14px, env(safe-area-inset-right)) - max(14px, env(safe-area-inset-left))));
   }
 }
 .comp-sheet-head {
@@ -9328,14 +9440,6 @@ a.companion-button {
 .comp-sheet .comp-tile-icon {
   box-shadow: none;
 }
-.comp-sheet .comp-tile-label {
-  display: -webkit-box;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
 /* The written conversation over the animated screen: the screen stays alive behind it (its call,
    who is in front), out of sight and reach; the chat's header carries the face, small. */
 .companion.behind {
@@ -9351,82 +9455,6 @@ a.companion-button {
   overflow: hidden;
   border-radius: 14px;
   background: radial-gradient(circle at 50% 40%, #1d3a66, #0b1426 80%);
-}
-
-/* ── The buttons as designed: one panel, three columns ──
-   Top: flat icon over its name, light blue (what talks to the agent), no circles.
-   Below, on the same three columns: Chat and Atajos in dark circles, Hablar large and light blue. */
-.companion-rail.grouped {
-  gap: 6px;
-  padding: 12px 8px 10px;
-  border-color: rgba(255, 255, 255, 0.1);
-  background: rgba(17, 30, 51, 0.88);
-}
-.companion-rail.grouped .companion-rail-top {
-  gap: 4px 0;
-}
-.companion-rail.grouped .companion-rail-top .companion-round {
-  width: 100%;
-  max-width: 96px;
-  height: 34px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  color: #99d9ff;
-}
-.companion-rail.grouped .companion-rail-top .companion-round.on {
-  background: rgba(153, 217, 255, 0.14);
-}
-.companion-rail.grouped .companion-rail-top .companion-labeled {
-  gap: 2px;
-}
-.companion-rail.grouped .companion-rail-top .companion-label {
-  color: #bdcde3;
-  font-weight: 500;
-}
-.companion-rail.grouped .companion-rail-main {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  justify-items: center;
-  align-items: end;
-  gap: 0;
-  padding-top: 4px;
-  border-top: 0;
-}
-/* In a call, Mute joins the row: four columns. */
-.companion-rail.grouped .companion-rail-main:has(> :nth-child(4)) {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.companion-rail.grouped .companion-rail-main .companion-round {
-  width: 46px;
-  height: 46px;
-  border: 0;
-  background: #1b2a42;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  color: #fff;
-}
-.companion-rail.grouped .companion-rail-main .companion-round.talk {
-  width: 58px;
-  height: 58px;
-  background: #99d9ff;
-  color: #0b1426;
-  box-shadow: 0 0 22px rgba(153, 217, 255, 0.35);
-}
-.companion-rail.grouped .companion-rail-main .companion-round.hangup {
-  width: 58px;
-  height: 58px;
-}
-.companion-rail.grouped .companion-rail-main .companion-label {
-  color: #fff;
-  font-weight: 700;
-}
-.companion-rail.grouped.sheet-open .companion-rail-main {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .chat-nav[hidden] {

@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useBack } from './back.ts';
+import { useFocusTrap, useLayer } from './layers.ts';
+import { useEffect, useRef, useState } from 'react';
 import { fill, lang, t } from './i18n.ts';
 import { Orb } from './Orb.tsx';
 
@@ -96,6 +98,14 @@ export function CarMode({
   const apps = APPS.filter((a) => app?.openApp || a.web);
   // Every app of the tablet, for when Faro is its home screen (there is no other app list then).
   const [all, setAll] = useState<TabletApp[] | null>(null);
+  const screen = useRef<HTMLDivElement>(null);
+  const appsBox = useRef<HTMLDivElement>(null);
+  useFocusTrap(screen, true);
+  useFocusTrap(appsBox, !!all);
+  useLayer(true, onExit);
+  useBack(true, onExit);
+  useLayer(!!all, () => setAll(null));
+  useBack(!!all, () => setAll(null));
   const showAll = () => {
     try {
       setAll(JSON.parse(app?.listApps?.() ?? '[]') as TabletApp[]);
@@ -130,7 +140,7 @@ export function CarMode({
             : fill(t.carSpeaking, { agent });
 
   return (
-    <div className={`car car-${state}`} role="dialog" aria-modal="true" aria-label={t.carTitle}>
+    <div ref={screen} className={`car car-${state}`} role="dialog" aria-modal="true" aria-label={t.carTitle}>
       <header className="car-top">
         <time className="car-clock">{now.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' })}</time>
         <button type="button" className="car-exit car-mode" onClick={onModes}>
@@ -208,7 +218,7 @@ export function CarMode({
       </div>
 
       {all && (
-        <div className="car-all" role="dialog" aria-modal="true" aria-label={t.carAllApps}>
+        <div ref={appsBox} className="car-all" role="dialog" aria-modal="true" aria-label={t.carAllApps}>
           <header className="car-top">
             <strong>{t.carAllApps}</strong>
             <button type="button" className="car-exit" onClick={() => setAll(null)}>

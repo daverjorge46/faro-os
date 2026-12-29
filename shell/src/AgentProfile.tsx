@@ -1,4 +1,4 @@
-import { useLayer } from './layers.ts';
+import { useFocusTrap, useLayer } from './layers.ts';
 import { setAgentModel } from './model-backup.ts';
 import { EmojiPicker } from './EmojiPicker.tsx';
 import { useEffect, useRef, useState } from 'react';
@@ -79,6 +79,8 @@ export function AgentProfile({
   }, [agentId, request]);
 
   // Escape closes this only when it is the layer on top (never the one under an approval).
+  const box = useRef<HTMLElement>(null);
+  useFocusTrap(box, true);
   useLayer(true, onClose);
 
   const update = async (what: string, params: Record<string, unknown>) => {
@@ -153,7 +155,7 @@ export function AgentProfile({
 
   return (
     <div className="profile-backdrop" onClick={onClose} role="presentation">
-      <section className="profile" role="dialog" aria-modal="true" aria-label={fill(t.profileTitle, { agent: state.agentName })} onClick={(event) => event.stopPropagation()}>
+      <section ref={box} className="profile" role="dialog" aria-modal="true" aria-label={fill(t.profileTitle, { agent: state.agentName })} onClick={(event) => event.stopPropagation()}>
         <span className="profile-grip" aria-hidden="true" />
         <button type="button" className="profile-close" onClick={onClose} aria-label={t.viewerClose}>
           ×

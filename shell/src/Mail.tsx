@@ -69,13 +69,15 @@ export function Mail({ agent, onAsk }: { agent: string; onAsk: (prompt: string) 
       <ul className="agent-list">
         {messages.map((m) => (
           <li key={m.id} className={m.unread ? 'mail-unread' : ''}>
-            <div onClick={() => setOpen(open === m.id ? '' : m.id)} role="button" tabIndex={0}>
-              <strong>
-                {m.important ? '★ ' : ''}
-                {m.subject || t.mailNoSubject}
-              </strong>
-              <p className="muted small">{[m.from, m.date ? when(m.date) : '', m.account].filter(Boolean).join(' · ')}</p>
-              {m.summary && <p className="small">{m.summary}</p>}
+            <div>
+              <button type="button" className="mail-toggle" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? '' : m.id)}>
+                <strong>
+                  {m.important ? '★ ' : ''}
+                  {m.subject || t.mailNoSubject}
+                </strong>
+                <span className="muted small">{[m.from, m.date ? when(m.date) : '', m.account].filter(Boolean).join(' · ')}</span>
+                {m.summary && <span className="small">{m.summary}</span>}
+              </button>
               {open === m.id && (
                 <div className="mail-actions">
                   <button type="button" className="agent-run" onClick={() => onAsk(fill(t.mailReplyPrompt, { mail: label(m) }))}>

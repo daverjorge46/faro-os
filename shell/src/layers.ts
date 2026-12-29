@@ -46,7 +46,7 @@ export function useLayer(active: boolean, close: (() => void) | null): void {
   }, [active]);
 }
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href], button:enabled:not([tabindex="-1"]), input:enabled:not([type=hidden]), select:enabled, textarea:enabled, [tabindex]:not([tabindex="-1"])';
 
 /**
  * Keeps the keyboard inside an open layer: focus goes in when it opens, Tab and Shift+Tab wrap
@@ -57,10 +57,13 @@ export function useFocusTrap(box: RefObject<HTMLElement | null>, active: boolean
     const root = box.current;
     if (!active || !root) return;
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (!root.contains(document.activeElement)) (root.querySelector<HTMLElement>(FOCUSABLE) ?? root).focus();
+    const controls = () => [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+      (el) => !el.closest('[inert]') && el.getClientRects().length > 0,
+    );
+    if (!root.contains(document.activeElement)) (controls()[0] ?? root).focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab') return;
-      const items = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (event.key !== 'Tab' || event.defaultPrevented) return;
+      const items = controls();
       const next = trapTab(items.length, items.indexOf(document.activeElement as HTMLElement), event.shiftKey);
       if (next >= 0) {
         event.preventDefault();

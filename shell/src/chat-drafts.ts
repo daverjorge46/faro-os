@@ -27,7 +27,22 @@ export class DraftBook<Q, F> {
     return found ?? { text: '', quote: null, files: [] };
   }
 
+  /** A file picker may return after its conversation has left the screen. */
+  addFiles(sessionKey: string, files: F[]): void {
+    const draft = this.take(sessionKey);
+    this.keep(sessionKey, { ...draft, files: [...draft.files, ...files].slice(0, 10) });
+  }
+
   clear(): void {
     this.drafts.clear();
   }
+}
+
+/** Drop only the part of the draft sent by the completed upload. */
+export function withoutSentFiles<Q, F>(current: Draft<Q, F>, text: string, files: F[], quote: Q | null): Draft<Q, F> {
+  return {
+    text: current.text === text ? '' : current.text,
+    quote: current.quote === quote ? null : current.quote,
+    files: current.files.filter((file) => !files.includes(file)),
+  };
 }

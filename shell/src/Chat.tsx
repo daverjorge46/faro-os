@@ -1,5 +1,5 @@
 import { useBack, useBackHome } from './back.ts';
-import { useLayer } from './layers.ts';
+import { useFocusTrap, useLayer } from './layers.ts';
 import { Companion } from './Companion.tsx';
 import { backdropAskedIn, saveBackdrop } from './companion-backdrop.ts';
 import { aiLimit, providerOf } from './ai-limit.ts';
@@ -13,7 +13,7 @@ import { withoutVoiceTags } from './voice-tags.ts';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react';
 import type { SystemState } from './api.ts';
-import { DraftBook } from './chat-drafts.ts';
+import { DraftBook, draftKey, withoutSentFiles } from './chat-drafts.ts';
 import { LiveFace } from './companion-face.tsx';
 import { emptyChat, fromHistory, reduce, sameSession, withSendFailure, withSent } from './chat-state.ts';
 import type { ChatMessage, ChatState, ToolStep } from './chat-state.ts';
@@ -323,7 +323,7 @@ function Bubble({ message, agent, onReply, actions }: { message: ChatMessage; ag
             )}
           </div>
         )}
-        {message.failed && <p className="warning small">{t.chatSendFailed}</p>}
+        {message.failed && <p className="warning small" role="alert">{t.chatSendFailed}</p>}
       </div>
       </Swipe>
     );
@@ -738,6 +738,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   }, [appCall]);
 
   // ---- the live channel -------------------------------------------------------
+  const [historyFailed, setHistoryFailed] = useState(false);
   const loadHistory = useCallback(() => {
     const gw = gateway.current;
     if (!gw) return;
@@ -747,17 +748,15 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         // Another conversation was opened while this one was on its way. (The same one may have gained its full name meanwhile.)
         if (!sameSession(sessionKey.current || 'main', asked)) return;
         if (sameSession(history.sessionKey, asked) && history.sessionKey.length > asked.length) sessionKey.current = history.sessionKey;
+        setHistoryFailed(false);
         setChat((current) => ({ ...current, messages: fromHistory(history.messages), stale: false }));
         setLoaded(true);
       })
       .catch(() => {
         if (!sameSession(sessionKey.current || 'main', asked)) return;
-        // The conversation remembered from last time is gone: back to the main one.
-        if (asked !== 'main' && !asked.endsWith(':main')) {
-          sessionKey.current = '';
-          store(SESSION_KEY, null);
-          return loadHistory();
-        }
+        // A failed read is not evidence of a missing conversation. Never silently
+        // redirect the current editor to main. Only sessions.list can confirm removal.
+        setHistoryFailed(true);
         setLoaded(true);
       });
   }, []);
@@ -774,14 +773,28 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const [paneOver, setPaneOver] = useState<'' | 'tasks' | 'library'>('');
   // The back gesture closes what is open on top, newest first; with nothing open it goes to the
   // animated screen (the main one). It never closes the app.
+  const chatRoot = useRef<HTMLDivElement>(null);
+  const faceVisible = companion && !companionChat;
+  const previousView = useRef({ companion, companionChat });
+  useEffect(() => {
+    const before = previousView.current;
+    previousView.current = { companion, companionChat };
+    if (profile || modesOpen || paneOver || sheetOver || docsOpen || drawer || car) return;
+    if (before.companion === companion && before.companionChat === companionChat) return;
+    const selector = faceVisible ? '.open-chat' : companionChat ? '.head-back' : '.head-simple';
+    chatRoot.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+  }, [companion, companionChat, faceVisible, profile, modesOpen, paneOver, sheetOver, docsOpen, drawer, car]);
   useBack(!!paneOver, () => setPaneOver(''));
   useBack(companion && companionChat, () => setCompanionChat(false));
+  const paneBox = useRef<HTMLDivElement>(null);
+  const sheetBox = useRef<HTMLDivElement>(null);
+  useFocusTrap(paneBox, !!paneOver && companion);
+  useFocusTrap(sheetBox, sheetOver && companion);
+  useLayer(companion && companionChat, () => setCompanionChat(false));
   useLayer(!!paneOver, () => setPaneOver(''));
   useLayer(sheetOver, () => setSheetOver(false));
   useBack(sheetOver, () => setSheetOver(false));
   useBack(profile, () => setProfile(false));
-  useBack(!!viewing, () => setViewing(null));
-  useBack(docsOpen, () => setDocsOpen(false));
   useBack(drawer, () => setDrawer(false));
   useBack(modesOpen, () => setModesOpen(false));
   useBackHome(() => {
@@ -912,6 +925,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       pinned.current = true;
       setChat(emptyChat);
       setLoaded(false);
+      setHistoryFailed(false);
       setSession(null);
       setAside([]);
       setTitle('');
@@ -1061,7 +1075,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     const gw = gateway.current;
     if (!message || !gw) return;
     // Written in another conversation (an upload that finished after switching): it goes there, not here.
-    if (to !== undefined && !sameSession(sessionKey.current || 'main', to || 'main')) {
+    if (to !== undefined && draftKey(sessionKey.current) !== draftKey(to)) {
       gw.request('chat.send', { sessionKey: to || 'main', message, deliver: false, idempotencyKey: crypto.randomUUID() }).catch((error: unknown) => setNotice(fill(t.chatSendElsewhereFailed, { reason: errorText(error) })));
       return;
     }
@@ -1172,15 +1186,16 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     event?.preventDefault();
     if ((!draft.trim() && files.length === 0) || uploading || asking) return;
     const quote = replying;
-    setReplying(null);
     if (held && !target) return setNotice(t.askFirst);
+    if (target && files.length > 0) return setNotice(fill(t.asideNoFiles, { agent }));
     if (target) {
-      if (files.length > 0) return setNotice(fill(t.asideNoFiles, { agent }));
+      setReplying(null);
       sendAside(withReply(quote, draft), target);
       setDraft('');
       return;
     }
     if (files.length === 0) {
+      setReplying(null);
       send(withReply(quote, draft));
       setDraft('');
       return;
@@ -1200,16 +1215,21 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     )
       .then((lines) => {
         send(withReply(quote, `${wrote.trim() || t.chatSeeAttached}\n\n${ATTACHED_HEADER}\n${lines.join('\n')}`), from);
-        if (sameSession(sessionKey.current || 'main', from)) {
-          setDraft('');
-          setFiles([]);
-        } else drafts.current.take(from);
+        // Keep any edits made while the upload was in flight, even after switching away.
+        if (draftKey(sessionKey.current) === draftKey(from)) {
+          setDraft((current) => (current === wrote ? '' : current));
+          setReplying((current) => (current === quote ? null : current));
+          setFiles((current) => current.filter((file) => !files.includes(file)));
+        } else {
+          drafts.current.keep(from, withoutSentFiles(drafts.current.take(from), wrote, files, quote));
+        }
       })
       .catch((error: unknown) => setNotice(fill(t.chatUploadFailed, { reason: errorText(error) })))
       .finally(() => setUploading(false));
   };
   const addFiles = (list: FileList | null) => {
     if (!list) return;
+    const origin = sessionKey.current;
     const picked = [...list];
     if (picker.current) picker.current.value = '';
     const tooBig = picked.find((file) => file.size > 200 * 1024 * 1024);
@@ -1232,7 +1252,12 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       const usable = checked.filter((file): file is File => file !== null);
       const lost = picked.find((file) => file.size <= 200 * 1024 * 1024 && !usable.includes(file));
       if (lost) setNotice(fill(t.chatFileUnreadable, { name: lost.name || 'audio' }));
-      if (usable.length) setFiles((current) => [...current, ...usable].slice(0, 10));
+      if (!usable.length) return;
+      if (draftKey(origin) === draftKey(sessionKey.current)) {
+        setFiles((current) => [...current, ...usable].slice(0, 10));
+      } else {
+        drafts.current.addFiles(origin, usable);
+      }
     });
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -1599,7 +1624,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // ---- keeping the latest in view, unless the person scrolled up to read ----------
   useLayoutEffect(() => {
     const el = thread.current;
-    if (el && pinned.current) el.scrollTop = el.scrollHeight;
+    if (el && pinned.current) el.scrollTop = chat.messages.length || chat.run ? el.scrollHeight : 0;
   }, [chat.messages.length, chat.run?.text, chat.run?.tools.length, loaded]);
   const onScroll = () => {
     const el = thread.current;
@@ -1617,7 +1642,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     const el = thread.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
-      if (pinned.current) el.scrollTop = el.scrollHeight;
+      if (pinned.current) el.scrollTop = el.querySelector('.chat-empty') ? 0 : el.scrollHeight;
     });
     observer.observe(el);
     // Its contents too: a picture that finishes loading makes the conversation taller.
@@ -1680,7 +1705,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     <FileSourceContext.Provider value={fileSource}>
     <OpenBrowserContext.Provider value={openBrowser}>
     <ViewerContext.Provider value={setViewing}>
-    <div className="chat">
+    <div className="chat" ref={chatRoot}>
       {state.admin && !state.setupDone && (status === 'online' || setupShown.current) && gateway.current && (
         <Setup
           state={state}
@@ -1719,7 +1744,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         />
       )}
       {/* Covered by Plans, the Library or the agent's sheet: out of the keyboard's way too. */}
-      <header className="chat-head" inert={tab !== 'chat'}>
+      <header className="chat-head" inert={tab !== 'chat' || faceVisible || car}>
         {companion && companionChat && (
           <button type="button" className="chat-head-button head-back" onClick={() => setCompanionChat(false)} aria-label={fill(t.compBackToFace, { agent })} title={fill(t.compBackToFace, { agent })}>
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1744,9 +1769,9 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             <Orb avatar={avatar} className={voice === 'speaking' ? 'speaking' : voice === 'listening' ? 'listening' : run ? 'working' : status} />
           )}
         </button>
-        <button type="button" className="chat-title" onClick={() => setDrawer(true)} aria-label={t.convTitle} title={t.convTitle}>
+        <button type="button" className="chat-title" onClick={() => setDrawer(true)} aria-haspopup="dialog" title={t.convTitle}>
           <strong>
-            {agent} <span aria-hidden="true">▾</span>
+            {agent}
           </strong>
           <span className="muted small">{status === 'online' ? (run ? t.chatWorking : title || state.systemName) : status === 'connecting' ? t.chatConnecting : t.chatOffline}</span>
         </button>
@@ -1754,88 +1779,95 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           <Icon name="sparkles" size={21} />
           {mode && <span className="chat-dot mode-on" />}
         </button>
-        <PowerButton agent={agent} />
-        {/* One view button: the animated screen, or the car view when that is the start view (over the animated screen, the arrow does it). */}
-        {!(companion && companionChat) && (() => {
-          const toCar = currentPrefs().startView === 'car';
-          const title = toCar ? t.carTitle : t.compOpen;
-          const go = () => {
-            chosenAt.current = Date.now();
-            if (toCar) setCar(true);
-            else if (companion) setCompanionChat(false);
-            else setCompanion(true);
-          };
-          return (
-            <button type="button" className="chat-head-button head-simple" onClick={go} aria-label={title} title={title}>
-              <Icon name={toCar ? 'car' : 'robot'} size={21} />
-            </button>
-          );
-        })()}
-        {/* Day or night at a touch (the car view opens by itself in Android Auto and on a car tablet). */}
-        <button
-          type="button"
-          className="chat-head-button head-theme"
-          onClick={() => {
-            setPrefs({ theme: darkNow ? 'light' : 'dark' });
-            setDarkNow(!darkNow);
-          }}
-          aria-label={darkNow ? t.themeToDay : t.themeToNight}
-          title={darkNow ? t.themeToDay : t.themeToNight}
-        >
-          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            {darkNow ? (
-              <>
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-              </>
-            ) : (
-              <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-            )}
-          </svg>
-        </button>
-        {canMuteApp && appCall !== 'off' && (
-          // During the call: stop being heard (to talk with someone else) without hanging up.
+        <div className="head-tools">
+          <PowerButton agent={agent} />
+          {/* One view button: the animated screen, or the car view when that is the start view (over the animated screen, the arrow does it). */}
+          {!(companion && companionChat) && (() => {
+            const toCar = currentPrefs().startView === 'car';
+            const title = toCar ? t.carTitle : t.compOpen;
+            const go = () => {
+              chosenAt.current = Date.now();
+              if (toCar) setCar(true);
+              else if (companion) setCompanionChat(false);
+              else setCompanion(true);
+            };
+            return (
+              <button type="button" className="chat-head-button head-simple" onClick={go} aria-label={title} title={title}>
+                <Icon name={toCar ? 'car' : 'robot'} size={21} />
+              </button>
+            );
+          })()}
+          {/* Day or night at a touch (the car view opens by itself in Android Auto and on a car tablet). */}
           <button
             type="button"
-            className={`chat-head-button head-mute${appMuted ? ' active' : ''}`}
-            onClick={toggleAppMute}
-            aria-label={appMuted ? t.unmuteMic : t.muteMic}
-            title={appMuted ? t.unmuteMic : t.muteMic}
-            aria-pressed={appMuted}
-          >
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
-              <path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4" />
-              {appMuted && <path d="M3 3l18 18" />}
-            </svg>
-          </button>
-        )}
-        {nativeCall && (
-          // Inside the app the call is the app's own, and it lives up here, always in reach.
-          <button
-            type="button"
-            className={`chat-head-button head-call${appCall !== 'off' ? ' active' : ''}`}
-            onClick={toggleAppCall}
-            aria-label={appCall === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop}
-            title={appCall === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop}
-            aria-pressed={appCall !== 'off'}
+            className="chat-head-button head-theme"
+            onClick={() => {
+              setPrefs({ theme: darkNow ? 'light' : 'dark' });
+              setDarkNow(!darkNow);
+            }}
+            aria-label={darkNow ? t.themeToDay : t.themeToNight}
+            title={darkNow ? t.themeToDay : t.themeToNight}
           >
             <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" />
+              {darkNow ? (
+                <>
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+                </>
+              ) : (
+                <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+              )}
             </svg>
           </button>
-        )}
-        <a className="chat-head-button" href="/faro/?section=menu" aria-label={t.chatMenu}>
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <path d="M4 7h16M4 12h16M4 17h16" />
-          </svg>
-          {(pendingApprovals > 0 || updates.any) && <span className="chat-dot" />}
-        </a>
+          {canMuteApp && appCall !== 'off' && (
+            // During the call: stop being heard (to talk with someone else) without hanging up.
+            <button
+              type="button"
+              className={`chat-head-button head-mute${appMuted ? ' active' : ''}`}
+              onClick={toggleAppMute}
+              aria-label={appMuted ? t.unmuteMic : t.muteMic}
+              title={appMuted ? t.unmuteMic : t.muteMic}
+              aria-pressed={appMuted}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
+                <path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4" />
+                {appMuted && <path d="M3 3l18 18" />}
+              </svg>
+            </button>
+          )}
+          {nativeCall && (
+            // Inside the app the call is the app's own, and it lives up here, always in reach.
+            <button
+              type="button"
+              className={`chat-head-button head-call${appCall !== 'off' ? ' active' : ''}`}
+              onClick={toggleAppCall}
+              aria-label={appCall === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop}
+              title={appCall === 'off' ? fill(t.voiceStart, { agent }) : t.voiceStop}
+              aria-pressed={appCall !== 'off'}
+            >
+              <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" />
+              </svg>
+            </button>
+          )}
+          <a className="chat-head-button" href="/faro/?section=menu" aria-label={t.chatMenu}>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+            {(pendingApprovals > 0 || updates.any) && <span className="chat-dot" />}
+          </a>
+        </div>
       </header>
 
-      <div className="chat-thread" ref={thread} onScroll={onScroll} inert={tab !== 'chat'}>
+      <div className="chat-thread" ref={thread} onScroll={onScroll} inert={tab !== 'chat' || faceVisible || car}>
         <div className="chat-column">
-          {loaded && shown.length === 0 && !run && (
+          {historyFailed && (
+            <p className="chat-history-error" role="alert">
+              {t.historyFailed} <button type="button" className="link" onClick={loadHistory}>{t.retry}</button>
+            </p>
+          )}
+          {loaded && !historyFailed && shown.length === 0 && !run && (
             <div className="chat-empty">
               <Orb avatar={avatar} className="online big" />
               <h2>{fill(t.chatHello, { agent })}</h2>
@@ -1874,7 +1906,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         </div>
       </div>
 
-      <div className="chat-requests">
+      <div className="chat-requests" inert={faceVisible || car}>
         <Requests asks={asks} approvals={approvals} request={fileSource.request} onDone={loadRequests} />
       </div>
       {limited && !brainless && (
@@ -1900,7 +1932,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           </button>
         </div>
       )}
-      <form className="chat-composer" onSubmit={submit} inert={tab !== 'chat'}>
+      <form className="chat-composer" onSubmit={submit} inert={tab !== 'chat' || faceVisible || car}>
         {(notice || dictating) && (
           <p className={`chat-voice-status${notice ? ' warning' : ''}`} aria-live="polite">
             {notice || t.voiceListening}
@@ -2100,7 +2132,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           </div>
         </div>
       </form>
-      <nav className="chat-nav" aria-label={state.systemName} hidden={companion && companionChat}>
+      <nav className="chat-nav" aria-label={state.systemName} hidden={companion && companionChat} inert={faceVisible || car}>
         <button type="button" className={tab === 'chat' ? 'on' : ''} onClick={() => goTab('chat')} aria-current={tab === 'chat'}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 5h16v11H9l-5 4z" />
@@ -2131,7 +2163,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
             <circle cx="12" cy="12" r="4" />
             <path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" />
           </svg>
-          <span>{fill(t.navAgent, { agent })}</span>
+          <span>{t.navAgent}</span>
         </button>
       </nav>
       {tab === 'desktop' &&
@@ -2142,7 +2174,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         ))}
       {tab === 'plans' && <Plans agent={agent} onAsk={askFromPane} initialTab={plansTab} />}
       {docsOpen && <Documents agent={agent} onClose={() => setDocsOpen(false)} onAsk={(text) => { setDocsOpen(false); askFromPane(text); }} />}
-      {tab === 'library' && <Library agent={agent} />}
+      {tab === 'library' && <Library agent={agent} onDocuments={() => setDocsOpen(true)} />}
       {tab === 'agent' && <AgentSheet key={sheetStart} start={sheetStart} agent={agent} avatar={avatar} online={status === 'online'} onAsk={askFromPane} onProfile={() => setProfile(true)} />}
       {viewing && <Viewer file={viewing} onClose={() => setViewing(null)} />}
       {drawer && <Conversations request={fileSource.request} activeKey={sessionKey.current} onPick={openConversation} onGone={() => openConversation('')} onRenamed={loadSession} onClose={() => setDrawer(false)} />}
@@ -2178,7 +2210,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           modeKey={mode ? modeSession(mode.id) : undefined}
           avatar={avatar}
           onProfile={() => setProfile(true)}
-          onTasks={() => setPaneOver('tasks')}
+          onTasks={() => { setPlansTab(undefined); setPaneOver('tasks'); }}
           onLibrary={() => setPaneOver('library')}
           incoming={careCall}
           onIncomingDone={() => setCareCall(null)}
@@ -2186,7 +2218,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       )}
       {/* The agent's identity and the rest of its sheet, over the animated screen. */}
       {sheetOver && companion && (
-        <div className="companion-over" role="dialog" aria-modal="true" aria-label={agent}>
+        <div ref={sheetBox} className="companion-over" role="dialog" aria-modal="true" aria-label={agent}>
           <button type="button" className="icon-button companion-over-close" onClick={() => setSheetOver(false)} aria-label={t.close} title={t.close}>
             ✕
           </button>
@@ -2208,7 +2240,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         </div>
       )}
       {paneOver && companion && (
-        <div className="companion-over" role="dialog" aria-modal="true" aria-label={paneOver === 'tasks' ? t.navPlans : t.navLibrary}>
+        <div ref={paneBox} className="companion-over" role="dialog" aria-modal="true" aria-label={paneOver === 'tasks' ? t.navPlans : t.navLibrary}>
           <button type="button" className="icon-button companion-over-close" onClick={() => setPaneOver('')} aria-label={t.close} title={t.close}>
             ✕
           </button>
@@ -2222,7 +2254,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
               }}
             />
           ) : (
-            <Library agent={agent} />
+            <Library agent={agent} onDocuments={() => setDocsOpen(true)} />
           )}
         </div>
       )}

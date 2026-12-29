@@ -923,7 +923,7 @@ export function Companion({
           📷 {family.length === 0 ? t.eyeNoFamily : eyeState || t.eyeFollow}
         </p>
       )}
-      {caption && call === 'off' && !asleep && !staged && <p className="companion-caption">{caption}</p>}
+      {caption && call === 'off' && !asleep && !staged && <p className="companion-caption" tabIndex={0} inert={more || hub}>{caption}</p>}
       </div>
 
       {/* The controls: one column of round buttons on the right, where the thumb is (lower right
@@ -942,46 +942,53 @@ export function Companion({
           and Chat, Talk and Shortcuts together underneath. With Play or Shortcuts open, the sheet takes
           their place: only a call's Mute and Hang up stay in reach. */}
       <nav className={`companion-rail grouped${more || hub ? ` sheet-open${call === 'off' ? ' no-call' : ''}` : ''}`} ref={rail} aria-label={t.compTitle} style={{ '--top-cols': railColumns(topCount) } as React.CSSProperties}>
-        <div className="companion-rail-top" inert={more || hub}>
+        <div className={`companion-rail-top${topCount === 5 && !app?.watchFaces ? ' no-camera' : ''}`} inert={more || hub}>
         <span className="companion-rail-item companion-labeled">
           {leaving && <span className="companion-rail-hint">{t.simpleExitSure}</span>}
           <button type="button" className={`companion-round${leaving ? ' sure' : ''}`} onClick={() => { touch(); setMore(false); setHub(false); if (leaving) onExit(); else setLeaving(true); }} aria-label={leaving ? t.simpleExitSure : t.compLabels.home} title={t.compExit}>
             <Icon name="home" size={24} soft />
+            <RailLabel text={leaving ? t.simpleExitSure : t.compLabels.home} />
           </button>
-          <RailLabel text={t.compLabels.home} />
         </span>
         {app?.watchFaces && (
           <span className="companion-labeled"><button type="button" className={`companion-round${lookAtMe ? ' on' : ''}`} onClick={() => { touch(); toggleLook(); }} aria-pressed={lookAtMe} aria-label={t.compLabels.camera} title={lookAtMe ? t.compCamera : t.compCameraOff}>
             <Icon name={lookAtMe ? 'camera' : 'cameraOff'} size={24} />
-          </button><RailLabel text={t.compLabels.camera} /></span>
+            <RailLabel text={t.compLabels.camera} />
+          </button></span>
         )}
         {onModes && (
           <span className="companion-labeled"><button type="button" className={`companion-round${modeIcon ? ' on' : ''}`} onClick={() => { touch(); setMore(false); onModes(); }} aria-label={t.compLabels.modes} title={t.modesTitle}>
             {modeLook ? <span style={{ color: modeLook.color, display: 'grid' }}><Icon name={modeLook.icon} size={24} soft /></span> : modeIcon ? <span className="companion-mode-icon" aria-hidden="true">{modeIcon}</span> : <Icon name="sparkles" size={24} soft />}
-          </button><RailLabel text={t.compLabels.modes} /></span>
+            <RailLabel text={t.compLabels.modes} />
+          </button></span>
         )}
         <span className="companion-labeled"><button type="button" className={`companion-round${more ? ' on' : ''}`} onClick={() => { touch(); setHub(false); setMore(!more); }} aria-expanded={more} aria-label={more ? t.close : t.compPlayButton} title={t.compPlayButton}>
           <Icon name={more ? 'close' : 'playful'} size={24} soft />
-        </button><RailLabel text={more ? t.close : t.compPlayButton} /></span>
+          <RailLabel text={more ? t.close : t.compPlayButton} />
+          </button></span>
         {onTasks && !childHere && (
           <span className="companion-labeled"><button type="button" className="companion-round" onClick={() => { touch(); setMore(false); setHub(false); onTasks(); }} aria-label={t.navPlans} title={t.navPlans}>
             <Icon name="plans" size={24} soft />
-          </button><RailLabel text={t.navPlans} /></span>
+            <RailLabel text={t.navPlans} />
+          </button></span>
         )}
         {onLibrary && !childHere && (
           <span className="companion-labeled"><button type="button" className="companion-round" onClick={() => { touch(); setMore(false); setHub(false); onLibrary(); }} aria-label={t.navLibrary} title={t.navLibrary}>
             <Icon name="library" size={24} soft />
-          </button><RailLabel text={t.navLibrary} /></span>
+            <RailLabel text={t.navLibrary} />
+          </button></span>
         )}
         </div>
         <div className="companion-rail-main">
-        {!childHere && <span className="companion-labeled"><button type="button" className="companion-round" onClick={() => { touch(); setMore(false); setHub(false); onChat(); }} aria-label={t.compLabels.chat} title={t.compChat}>
+        {!childHere && <span className="companion-labeled"><button type="button" className="companion-round open-chat" onClick={() => { touch(); setMore(false); setHub(false); onChat(); }} aria-label={t.compLabels.chat} title={t.compChat}>
           <Icon name="messages" size={24} soft />
-        </button><RailLabel text={t.compLabels.chat} /></span>}
+          <RailLabel text={t.compLabels.chat} />
+          </button></span>}
         {call !== 'off' && (
           <span className="companion-labeled"><button type="button" className={`companion-round call-mic${muted ? ' muted' : ''}`} onClick={() => { touch(); onMute(); }} aria-pressed={muted} aria-label={t.compLabels.mic} title={muted ? t.compUnmute : t.compMute}>
             <Icon name={muted ? 'micOff' : 'mic'} size={24} />
-          </button><RailLabel text={t.compLabels.mic} /></span>
+            <RailLabel text={t.compLabels.mic} />
+          </button></span>
         )}
         <span className="companion-labeled"><button
           type="button"
@@ -995,12 +1002,14 @@ export function Companion({
           title={call === 'off' ? fill(t.compTap, { agent }) : t.compHangUp}
         >
           <Icon name={call === 'off' ? 'phone' : 'hangup'} size={26} />
-        </button><RailLabel text={call === 'off' ? t.compLabels.talk : t.compLabels.hangUp} /></span>
+          <RailLabel text={call === 'off' ? t.compLabels.talk : t.compLabels.hangUp} />
+          </button></span>
         {/* The agent's own things (its work, automations, shortcuts, its switch): not with a child in front. */}
         {!childHere && (
           <span className="companion-labeled"><button type="button" className={`companion-round${hub ? ' on' : ''}`} onClick={() => { touch(); setMore(false); setHub(!hub); }} aria-expanded={hub} aria-label={hub ? t.close : t.compLabels.shortcuts} title={fill(t.compAgentButton, { agent })}>
             <Icon name={hub ? 'close' : 'apps'} size={24} soft />
-          </button><RailLabel text={hub ? t.close : t.compLabels.shortcuts} /></span>
+            <RailLabel text={hub ? t.close : t.compLabels.shortcuts} />
+          </button></span>
         )}
         </div>
       </nav>

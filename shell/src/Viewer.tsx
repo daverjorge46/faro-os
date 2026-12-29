@@ -1,4 +1,5 @@
-import { useLayer } from './layers.ts';
+import { useFocusTrap, useLayer } from './layers.ts';
+import { useBack } from './back.ts';
 import { createContext, useEffect, useRef, useState } from 'react';
 import { isText, kindOf } from './chat-files.ts';
 import { isModel, ModelView } from './ModelView.tsx';
@@ -129,7 +130,13 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
   }, [file, isPdf, readable, streamed]);
 
   // Escape closes this only when it is the layer on top (never the one under an approval).
-  useLayer(true, onClose);
+  const box = useRef<HTMLDivElement>(null);
+  const close = () => {
+    if (!saving && (draft === null || draft === text || confirm(t.viewerDiscard))) onClose();
+  };
+  useFocusTrap(box, true);
+  useLayer(true, close);
+  useBack(true, close);
 
   const shareable = !!blob && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([blob], file.name, { type: blob.type })] });
   const share = () => {
@@ -137,7 +144,7 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
   };
 
   return (
-    <div className="viewer" role="dialog" aria-modal="true" aria-label={file.name}>
+    <div ref={box} className="viewer" role="dialog" aria-modal="true" aria-label={file.name}>
       <header className="viewer-head">
         <strong>{file.name}</strong>
         {shareable && (
@@ -186,13 +193,13 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
         <button
           type="button"
           className="viewer-action close"
-          onClick={() => (draft === null || draft === text || confirm(t.viewerDiscard) ? onClose() : undefined)}
+          onClick={close} disabled={saving}
           aria-label={t.viewerClose}
         >
           ×
         </button>
       </header>
-      <div className="viewer-body" onClick={(event) => event.target === event.currentTarget && onClose()}>
+      <div className="viewer-body" onClick={(event) => event.target === event.currentTarget && close()}>
         {failed && <p className="muted">{t.viewerFailed}</p>}
         {!failed && !link && <p className="muted">{t.loading}</p>}
         {link && isPdf && data && <PdfPages data={data} />}

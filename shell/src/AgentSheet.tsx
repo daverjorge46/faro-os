@@ -1,5 +1,8 @@
+import { PaneTabs } from './PaneTabs.tsx';
 import { useTranslated } from './translate.ts';
-import { useContext, useEffect, useState } from 'react';
+import { useBack } from './back.ts';
+import { useFocusTrap, useLayer } from './layers.ts';
+import { useId, useRef, useContext, useEffect, useState } from 'react';
 import { FileSourceContext } from './ChatFiles.tsx';
 import { conversationTitle } from './Conversations.tsx';
 import { fill, t, lang, errorText } from './i18n.ts';
@@ -133,6 +136,7 @@ const IDENTITY = [
  */
 export function AgentSheet({ agent, avatar, online, onAsk, start = 'activity', onProfile }: { agent: string; avatar: string; online: boolean; onAsk: (prompt: string) => void; start?: Tab; onProfile?: () => void }) {
   const source = useContext(FileSourceContext);
+  const panel = useId();
   const [tab, setTab] = useState<Tab>(start);
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const jobNotes = useTranslated((jobs ?? []).map((job) => (job.description ? readable(job.description) : '')));
@@ -142,6 +146,14 @@ export function AgentSheet({ agent, avatar, online, onAsk, start = 'activity', o
   const [busy, setBusy] = useState('');
   const [told, setTold] = useState<Record<string, Told>>({});
   const [editing, setEditing] = useState<Editing | null>(null);
+  const editor = useRef<HTMLDivElement>(null);
+  const closeEditor = () => {
+    if (!editing || busy === editing.path) return;
+    if (editing.draft === null || editing.draft === editing.content || confirm(t.viewerDiscard)) setEditing(null);
+  };
+  useFocusTrap(editor, !!editing);
+  useBack(!!editing, closeEditor);
+  useLayer(!!editing, closeEditor);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -204,20 +216,15 @@ export function AgentSheet({ agent, avatar, online, onAsk, start = 'activity', o
   return (
     <section className="pane">
       <header className="pane-head agent">
-        <button type="button" className="chat-avatar" onClick={onProfile} disabled={!onProfile}>
+        <button type="button" className="chat-avatar" aria-label={fill(t.profileTitle, { agent })} onClick={onProfile} disabled={!onProfile}>
           <Orb avatar={avatar} className={`big ${online ? 'online' : 'offline'}`} />
         </button>
         <h2>{agent}</h2>
         <p className="muted small">{online ? t.agentOnline : t.chatOffline}</p>
-        <div className="pane-tabs" role="tablist">
-          {(['activity', 'mail', 'approvals', 'identity', 'dreams'] as Tab[]).map((id) => (
-            <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => (setTab(id), setError(''))}>
-              {t.agentTabs[id]}
-            </button>
-          ))}
-        </div>
+        <PaneTabs panel={panel} kind="agent" label={agent} active={tab} onSelect={(id) => { setTab(id); setError(''); }}
+          tabs={(['activity', 'mail', 'approvals', 'identity', 'dreams'] as Tab[]).map((id) => ({ id, text: t.agentTabs[id] }))} />
       </header>
-      <div className="pane-body">
+      <div className="pane-body" role="tabpanel" id={panel} tabIndex={0} aria-labelledby={`${panel}-${tab}`}>
         {error && <p className="conv-error">{error}</p>}
         {tab === 'activity' && (
           <>
@@ -298,7 +305,7 @@ export function AgentSheet({ agent, avatar, online, onAsk, start = 'activity', o
         )}
       </div>
       {editing && (
-        <div className="viewer" role="dialog" aria-modal="true" aria-label={editing.title}>
+        <div ref={editor} className="viewer" role="dialog" aria-modal="true" aria-label={editing.title}>
           <header className="viewer-head">
             <strong>{editing.title}</strong>
             {editing.draft === null ? (
@@ -310,7 +317,7 @@ export function AgentSheet({ agent, avatar, online, onAsk, start = 'activity', o
                 {t.save}
               </button>
             )}
-            <button type="button" className="viewer-action close" onClick={() => setEditing(null)} aria-label={t.viewerClose}>
+            <button type="button" className="viewer-action close" onClick={closeEditor} disabled={busy === editing.path} aria-label={t.viewerClose}>
               ×
             </button>
           </header>

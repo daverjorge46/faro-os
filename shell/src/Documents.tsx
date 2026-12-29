@@ -1,3 +1,5 @@
+import { useBack } from './back.ts';
+import { useFocusTrap, useLayer } from './layers.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addDocument, documentUrl, enableDocumentsFingerprint, listDocuments, lockDocuments, removeDocument, unlockDocuments, updateDocument } from './api.ts';
 import type { DocCategory, DocEntry, DocFingerprint } from './api.ts';
@@ -47,6 +49,18 @@ export function Documents({ agent, onClose, onAsk }: { agent: string; onClose: (
   const [showing, setShowing] = useState<Viewable | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [editing, setEditing] = useState<DocEntry | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const close = () => {
+    if (busy) return;
+    if (editing) setEditing(null);
+    else if (draft) setDraft(null);
+    else onClose();
+  };
+  useBack(true, close);
+  useLayer(true, close);
+  useFocusTrap(box, true);
+  useFocusTrap(sheet, !!draft || !!editing);
   const camera = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const replacing = useRef<string | undefined>(undefined);
@@ -175,7 +189,7 @@ export function Documents({ agent, onClose, onAsk }: { agent: string; onClose: (
   const used = new Set((docs ?? []).map((d) => d.category));
 
   return (
-    <div className="docs" role="dialog" aria-modal="true" aria-label={t.docsTitle}>
+    <div ref={box} className="docs" role="dialog" aria-modal="true" aria-label={t.docsTitle}>
       <header className="docs-head">
         <div>
           <h2>{t.docsTitle}</h2>
@@ -183,17 +197,17 @@ export function Documents({ agent, onClose, onAsk }: { agent: string; onClose: (
             <Icon name={unlocked ? 'unlock' : 'lock'} size={16} /> {unlocked ? t.docsUnlocked : t.docsLocked}
           </p>
         </div>
-        <button type="button" className="docs-close" onClick={onClose} aria-label={t.viewerClose}>
+        <button type="button" className="docs-close" onClick={close} disabled={busy} aria-label={t.viewerClose}>
           <Icon name="close" size={26} />
         </button>
       </header>
 
-      <div className="docs-filters" role="tablist">
-        <button type="button" className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>
+      <div className="docs-filters" role="group" aria-label={t.docsTitle}>
+        <button type="button" aria-pressed={filter === 'all'} className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>
           {t.docsAll}
         </button>
         {CATEGORIES.filter((c) => used.has(c.id) || filter === c.id).map((c) => (
-          <button key={c.id} type="button" className={filter === c.id ? 'on' : ''} onClick={() => setFilter(c.id)}>
+          <button key={c.id} type="button" aria-pressed={filter === c.id} className={filter === c.id ? 'on' : ''} onClick={() => setFilter(c.id)}>
             {t.docsCategories[c.id]}
           </button>
         ))}
@@ -268,7 +282,7 @@ export function Documents({ agent, onClose, onAsk }: { agent: string; onClose: (
       <input ref={picker} type="file" accept="image/*,application/pdf" hidden onChange={(e) => picked(e.target.files)} />
 
       {draft && (
-        <div className="docs-sheet" role="dialog" aria-modal="true">
+        <div ref={sheet} className="docs-sheet" role="dialog" aria-modal="true" aria-label={draft.replaces ? t.docsReplaceTitle : t.docsNewTitle}>
           <h3>{draft.replaces ? t.docsReplaceTitle : t.docsNewTitle}</h3>
           <label className="setup-field">
             <span>{t.docsName}</span>
@@ -297,7 +311,7 @@ export function Documents({ agent, onClose, onAsk }: { agent: string; onClose: (
       )}
 
       {editing && (
-        <div className="docs-sheet" role="dialog" aria-modal="true">
+        <div ref={sheet} className="docs-sheet" role="dialog" aria-modal="true" aria-label={fill(t.docsEdit, { name: editing.title })}>
           <h3>{fill(t.docsEdit, { name: editing.title })}</h3>
           <label className="setup-field">
             <span>{t.docsName}</span>
