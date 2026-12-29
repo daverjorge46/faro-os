@@ -115,6 +115,7 @@ export interface DriveBackupOptions {
 
 export class DriveBackup {
   private readonly out: string;
+  private unreadable = false;
   private readonly keyFile: string;
   private sending = false;
   private readonly o: DriveBackupOptions;
@@ -204,7 +205,18 @@ export class DriveBackup {
   async poll(): Promise<void> {
     if (this.sending || !fs.existsSync(this.out)) return;
     const pack = this.packStatus();
-    const ready = fs.readdirSync(this.out).filter((d) => d.startsWith('ready-')).sort();
+    // A folder it cannot read (left with the wrong owner) must never stop Faro: it was an error
+    // thrown every 20 s that restarted faro-core, cutting calls. Said once in the log; the next
+    // copy packed fixes the folder's owner.
+    let ready: string[];
+    try {
+      ready = fs.readdirSync(this.out).filter((d) => d.startsWith('ready-')).sort();
+      this.unreadable = false;
+    } catch (error) {
+      if (!this.unreadable) this.o.log?.(`[faro-core] Drive copy: cannot read ${this.out} (${(error as NodeJS.ErrnoException).code ?? 'error'})`);
+      this.unreadable = true;
+      return;
+    }
     if (!ready.length) {
       if (pack && !pack.ok && pack.at > this.meta().requestedAt - 60_000 && this.meta().requestedAt) {
         this.save({ requestedAt: 0, lastAt: this.now(), lastOk: false, lastError: pack.error || 'packing failed' });

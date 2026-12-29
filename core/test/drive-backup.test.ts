@@ -174,3 +174,16 @@ test('without Google the copy says why, and nothing is lost', async () => {
   backup.tick();
   assert.equal(fs.existsSync(path.join(dataDir, 'r')), false, 'no nightly request without Google');
 });
+
+test('a copies folder it cannot read never throws (it restarted faro-core every 20 s and cut calls): said once in the log', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'faro-drive-'));
+  // Not readable as a folder (a file in its place stands in for the wrong owner: tests run as root).
+  fs.writeFileSync(path.join(dataDir, 'backup-out'), 'not a folder');
+  const lines: string[] = [];
+  let meta: string | undefined;
+  const backup = new DriveBackup({ dataDir, requestFile: path.join(dataDir, 'req'), token: () => 'token', getMeta: () => meta, setMeta: (v) => (meta = v), agentName: () => 'Luna', lang: () => 'es', fetch: fakeDrive().fetcher, log: (l) => lines.push(l) });
+  await backup.poll();
+  await backup.poll();
+  assert.equal(lines.length, 1);
+  assert.match(lines[0]!, /cannot read/);
+});

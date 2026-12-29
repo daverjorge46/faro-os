@@ -249,8 +249,15 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
     fetch: options.fetch,
     log: (line) => console.log(line),
   });
-  setInterval(() => driveBackup.tick(), 60 * 60_000).unref();
-  setInterval(() => void driveBackup.poll(), 20_000).unref();
+  // Never allowed to throw out of here: an error in a timer stops faro-core (and every call with it).
+  setInterval(() => {
+    try {
+      driveBackup.tick();
+    } catch (error) {
+      console.warn(`[faro-core] Drive copy: ${error instanceof Error ? error.message : 'error'}`);
+    }
+  }, 60 * 60_000).unref();
+  setInterval(() => void driveBackup.poll().catch((error: unknown) => console.warn(`[faro-core] Drive copy: ${error instanceof Error ? error.message : 'error'}`)), 20_000).unref();
   /** Google sign-ins finished in the phone's browser for Faro Phone, waiting for the app (two minutes). */
   const appSignIns = new Map<string, { token: string; expiresAt: number; challenge: string; until: number }>();
   const cookieName = config.dev ? 'faro_dev_session' : '__Host-faro_session';

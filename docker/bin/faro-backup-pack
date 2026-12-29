@@ -12,7 +12,8 @@ OUT="$DATA/backup-out"
 KEY="$DATA/drive-backup.key"
 NODE="${FARO_NODE:-/opt/faro/node/bin/node}"
 BIN="$(cd "$(dirname "$0")" && pwd)"
-OWNER="$(stat -c %U "$DATA")"
+# The real folder's owner (/var/lib/faro is a link to the volume: the link itself is root's).
+OWNER="$(stat -L -c %U "$DATA")"
 
 lang=es; agent=Faro
 if [[ -s "$REQUEST" ]]; then

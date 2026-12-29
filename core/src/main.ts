@@ -11,6 +11,13 @@ app.server.listen(config.port, config.host, () => {
   }
 });
 
+// A promise that fails with nobody waiting for it is a bug to log, not a reason to stop Faro: a
+// restart drops every call and connection (a background check failing every 20 s once restarted
+// faro-core all day, and the agent's calls started over and over).
+process.on('unhandledRejection', (reason) => {
+  console.error('[faro-core] unhandled:', reason instanceof Error ? reason.stack ?? reason.message : reason);
+});
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
     void app.close().then(() => process.exit(0));
