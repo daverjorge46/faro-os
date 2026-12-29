@@ -787,6 +787,11 @@ h4 {
   text-align: left;
 }
 
+/* The title takes focus when the dialog opens (so Enter approves nothing); it needs no ring. */
+.approval h2:focus {
+  outline: none;
+}
+
 .approval-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;

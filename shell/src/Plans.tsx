@@ -3,6 +3,7 @@ import { FileSourceContext } from './ChatFiles.tsx';
 import { fill, t, lang, errorText } from './i18n.ts';
 import { Markdown } from './markdown.tsx';
 import { changeList, newId, readList } from './shared-store.ts';
+import { noteChanged, settle } from './edit-guard.ts';
 import { Expenses } from './Expenses.tsx';
 import { Hundred } from './Hundred.tsx';
 import { Tasks } from './Tasks.tsx';
@@ -75,9 +76,10 @@ export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (pro
   useEffect(load, [load]);
 
   const change = <T,>(path: string, set: (items: T[]) => void, fn: (items: T[]) => T[]) => {
-    if (!source) return Promise.resolve();
+    if (!source) return Promise.resolve(false);
     setError('');
-    return changeList<T>(source.request, key(), path, fn).then(set, fail);
+    // Resolves true only when saved: editors close on success and keep what was written otherwise.
+    return settle(changeList<T>(source.request, key(), path, fn), set, fail);
   };
 
   const newGoal = (area: string) => setGoal({ id: newId(), title: '', area, details: '', note: '', done: false });
@@ -96,14 +98,12 @@ export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (pro
   const saveGoal = () => {
     if (!goal || !goalTitle(goal)) return;
     const saved: Goal = { ...goal, title: goalTitle(goal), details: (goal.details ?? '').trim(), updatedAt: Date.now() };
-    void change<Goal>(PATHS.goals, setGoals, (items) => (items.some((g) => g.id === saved.id) ? items.map((g) => (g.id === saved.id ? { ...g, ...saved } : g)) : [...items, saved])).then(() =>
-      setGoal(null),
-    );
+    void change<Goal>(PATHS.goals, setGoals, (items) => (items.some((g) => g.id === saved.id) ? items.map((g) => (g.id === saved.id ? { ...g, ...saved } : g)) : [...items, saved])).then((ok) => ok && setGoal(null));
   };
   const toggleGoal = (goal: Goal) => void change<Goal>(PATHS.goals, setGoals, (items) => items.map((g) => (g.id === goal.id ? { ...g, done: !g.done, updatedAt: Date.now() } : g)));
   const removeGoal = (gone: Goal) =>
     confirm(fill(t.plansRemoveConfirm, { name: gone.title })) &&
-    void change<Goal>(PATHS.goals, setGoals, (items) => items.filter((g) => g.id !== gone.id)).then(() => setGoal(null));
+    void change<Goal>(PATHS.goals, setGoals, (items) => items.filter((g) => g.id !== gone.id)).then((ok) => ok && setGoal(null));
   const askAboutGoal = (about: Goal) => onAsk(fill(t.plansGoalAsk, { goal: about.title }));
   const preview = (text?: string) => (text ?? '').replace(/\s+/g, ' ').trim().slice(0, 140);
 
@@ -116,10 +116,17 @@ export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (pro
   const saveNote = () => {
     if (!editing) return;
     const note = { ...editing, title: editing.title.trim() || t.plansUntitled, updatedAt: Date.now() };
-    void change<Note>(PATHS.notes, setNotes, (items) => (items.some((n) => n.id === note.id) ? items.map((n) => (n.id === note.id ? note : n)) : [note, ...items])).then(() => setEditing(null));
+    void change<Note>(PATHS.notes, setNotes, (items) => (items.some((n) => n.id === note.id) ? items.map((n) => (n.id === note.id ? note : n)) : [note, ...items])).then((ok) => ok && setEditing(null));
+  };
+  // The X never throws away writing silently: a changed note asks first (Save keeps it).
+  const closeNote = () => {
+    if (!editing) return;
+    if (noteChanged(notes?.find((n) => n.id === editing.id), editing) && !confirm(t.plansDiscardConfirm)) return;
+    setError('');
+    setEditing(null);
   };
   const removeNote = (note: Note) =>
-    confirm(fill(t.plansRemoveConfirm, { name: note.title })) && void change<Note>(PATHS.notes, setNotes, (items) => items.filter((n) => n.id !== note.id)).then(() => setEditing(null));
+    confirm(fill(t.plansRemoveConfirm, { name: note.title })) && void change<Note>(PATHS.notes, setNotes, (items) => items.filter((n) => n.id !== note.id)).then((ok) => ok && setEditing(null));
 
   const open = (goals ?? []).filter((g) => !g.done);
   const done = (goals ?? []).filter((g) => g.done);
@@ -272,6 +279,11 @@ export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (pro
             </button>
           </header>
           <div className="viewer-body goal-editor">
+            {error && (
+              <p className="conv-error" role="alert">
+                {error} {t.plansNotSaved}
+              </p>
+            )}
             <div className="goal-areas" role="radiogroup" aria-label={t.plansArea}>
               {AREAS.map((area) => (
                 <button key={area} type="button" role="radio" aria-checked={goal.area === area} className={goal.area === area ? 'on' : ''} onClick={() => setGoal({ ...goal, area })}>
@@ -321,11 +333,16 @@ export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (pro
             <button type="button" className="viewer-action" onClick={saveNote}>
               {t.save}
             </button>
-            <button type="button" className="viewer-action close" onClick={() => setEditing(null)} aria-label={t.viewerClose}>
+            <button type="button" className="viewer-action close" onClick={closeNote} aria-label={t.viewerClose}>
               ×
             </button>
           </header>
           <div className="viewer-body">
+            {error && (
+              <p className="conv-error" role="alert">
+                {error} {t.plansNotSaved}
+              </p>
+            )}
             <textarea className="agent-editor" value={editing.body ?? ''} onChange={(e) => setEditing({ ...editing, body: e.target.value })} placeholder={t.plansNoteBody} />
             {editing.body && (
               <div className="viewer-text">
