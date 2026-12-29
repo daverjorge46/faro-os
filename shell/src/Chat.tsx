@@ -754,10 +754,25 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       })
       .catch(() => {
         if (!sameSession(sessionKey.current || 'main', asked)) return;
-        // A failed read is not evidence of a missing conversation. Never silently
-        // redirect the current editor to main. Only sessions.list can confirm removal.
-        setHistoryFailed(true);
-        setLoaded(true);
+        // A failed read is not evidence of a missing conversation: only sessions.list can confirm
+        // removal. If the remembered conversation is really gone, back to the main one (as before);
+        // otherwise say it could not load, with a retry, and keep the conversation chosen.
+        const fail = () => {
+          if (!sameSession(sessionKey.current || 'main', asked)) return;
+          setHistoryFailed(true);
+          setLoaded(true);
+        };
+        if (asked === 'main' || asked.endsWith(':main')) return fail();
+        gw.request<{ sessions?: Array<{ key: string }> }>('sessions.list', { limit: 200 })
+          .then((list) => {
+            if (!sameSession(sessionKey.current || 'main', asked)) return;
+            if (Array.isArray(list.sessions) && !list.sessions.some((s) => sameSession(s.key, asked))) {
+              sessionKey.current = '';
+              store(SESSION_KEY, null);
+              loadHistory();
+            } else fail();
+          })
+          .catch(fail);
       });
   }, []);
 
