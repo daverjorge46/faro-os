@@ -1,0 +1,52 @@
+#!/bin/bash
+# The Google Drive copy (Menu → Connections → Google): faro-core leaves a request; this packs the
+# whole Faro (core, agent, skills, inbox) into one file sealed with the owner's backup key, and
+# writes the readable folder beside it, for faro-core to send to Drive. Runs as root because the
+# agent's files are the agent's own; what it hands over belongs to faro-core's user.
+# Never packs: the copies themselves, caches, dependencies, the server's own settings (/etc).
+set -uo pipefail
+
+DATA="${FARO_DATA_DIR:-/var/lib/faro}"
+REQUEST="${FARO_BACKUP_REQUEST:-/run/faro/backup-requested}"
+OUT="$DATA/backup-out"
+KEY="$DATA/drive-backup.key"
+NODE="${FARO_NODE:-/opt/faro/node/bin/node}"
+BIN="$(cd "$(dirname "$0")" && pwd)"
+OWNER="$(stat -c %U "$DATA")"
+
+lang=es; agent=Faro
+if [[ -s "$REQUEST" ]]; then
+  lang="$("$NODE" -e 'try{const r=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(r.lang==="en"?"en":"es")}catch{process.stdout.write("es")}' "$REQUEST")"
+  agent="$("$NODE" -e 'try{const r=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(String(r.agent||"Faro").replace(/[^\p{L}\p{N} ._-]/gu,"").slice(0,40)||"Faro")}catch{process.stdout.write("Faro")}' "$REQUEST")"
+fi
+rm -f "$REQUEST"
+
+mkdir -p "$OUT"; chown "$OWNER:" "$OUT"; chmod 0700 "$OUT"
+status() { printf '{"ok":%s,"at":%s,"error":"%s"}\n' "$1" "$(date +%s%3N)" "${2:-}" > "$OUT/pack-status.json"; chown "$OWNER:" "$OUT/pack-status.json"; }
+
+[[ -s "$KEY" ]] || { status false "no backup key"; exit 0; }
+stamp="$(date -u +%Y-%m-%d-%H%M)"
+work="$OUT/.work-$stamp"
+rm -rf "$OUT"/.work-*; mkdir -p "$work"
+
+# The four folders, wherever they really are (/var/lib on a server, /data in the container).
+args=()
+for d in /var/lib/faro /var/lib/faro-agent /var/lib/faro-skills /var/lib/faro-inbox; do
+  [[ -e "$d" ]] || continue
+  real="$(readlink -f "$d")"
+  args+=(-C "$(dirname "$real")" "$(basename "$real")")
+done
+
+tar --warning=no-file-changed --exclude='faro/backup-out' --exclude='*/Cache' --exclude='*/Code Cache' \
+  --exclude='*/GPUCache' --exclude='*/.cache' --exclude='*/node_modules' --exclude='faro/emoji-anim' \
+  -czf - "${args[@]}" | "$NODE" "$BIN/faro-seal.mjs" seal "$KEY" > "$work/faro-copia-$stamp.faro"
+codes=("${PIPESTATUS[@]}")
+# tar 1 = some file changed while it was read (a live system): the copy is still good.
+if (( codes[0] > 1 || codes[1] != 0 )); then status false "packing failed (tar ${codes[0]}, seal ${codes[1]})"; rm -rf "$work"; exit 0; fi
+
+"$NODE" "$BIN/faro-readable.mjs" "$(readlink -f /var/lib/faro-agent)/state" "$work/legible" "$lang" "$agent" \
+  || { status false "the readable folder failed"; rm -rf "$work"; exit 0; }
+
+chown -R "$OWNER:" "$work"; chmod -R go-rwx "$work"
+mv "$work" "$OUT/ready-$stamp"
+status true

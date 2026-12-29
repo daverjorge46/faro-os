@@ -468,6 +468,11 @@ chmod 0644 /etc/faro/engine-guard.nft
 install -m 0644 "$TEMPLATES/faro-engine-guard.service" /etc/systemd/system/
 # Settings → Restart the engine: faro-core leaves a request, a root unit restarts the engine once.
 install -m 0644 "$TEMPLATES/faro-engine-restart.path" "$TEMPLATES/faro-engine-restart.service" /etc/systemd/system/
+# The copy in the owner's Google Drive: faro-core leaves a request, a root unit packs and seals it.
+install -d -m 0755 "$PREFIX/backup"
+install -o root -g root -m 0755 "$REPO_DIR/docker/bin/faro-backup-pack" "$PREFIX/backup/"
+install -o root -g root -m 0644 "$REPO_DIR/docker/bin/faro-seal.mjs" "$REPO_DIR/docker/bin/faro-readable.mjs" "$PREFIX/backup/"
+install -m 0644 "$TEMPLATES/faro-backup.path" "$TEMPLATES/faro-backup.service" /etc/systemd/system/
 # The skills every Faro OS ships with; faro-core hands them to the agent (the brain's own win by name).
 rm -rf "$PREFIX/skills.new"
 cp -a "$REPO_DIR/skills" "$PREFIX/skills.new"
@@ -526,6 +531,7 @@ systemctl enable faro-engine faro-core faro-root faro-browser caddy >/dev/null
 systemctl enable faro-engine-guard >/dev/null && systemctl restart faro-engine-guard \
   || echo "WARNING: the engine's port is not limited to Faro (nftables); see: systemctl status faro-engine-guard"
 systemctl enable --now faro-engine-restart.path >/dev/null || echo "WARNING: the engine cannot be restarted from Settings; see: systemctl status faro-engine-restart.path"
+systemctl enable --now faro-backup.path >/dev/null || echo "WARNING: the Google Drive copy cannot be packed; see: systemctl status faro-backup.path"
 systemctl reset-failed faro-trash.service faro-trash.path 2>/dev/null || true
 systemctl enable --now faro-trash.path >/dev/null || echo "WARNING: Library deletions will not work; see: systemctl status faro-trash.path"
 systemctl enable --now faro-phone-build.path >/dev/null || echo "WARNING: Faro Phone cannot be built; see: systemctl status faro-phone-build.path"

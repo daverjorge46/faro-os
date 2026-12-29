@@ -9496,3 +9496,43 @@ a.companion-button {
     font-size: clamp(20px, 7vh, 30px);
   }
 }
+
+/* Menu → Connections → Google: the copy in Drive, and its recovery code (shown once). */
+.drive-backup {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.drive-backup h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+.drive-backup p {
+  margin: 0;
+}
+.drive-code {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--brand);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+}
+.drive-code-value {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+  word-break: break-word;
+  user-select: all;
+}
+.drive-code-saved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.drive-code-saved input {
+  width: auto;
+}

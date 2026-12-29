@@ -44,6 +44,7 @@ import { connectionsView } from './connections.ts';
 import { animatedEmoji, cleanCode } from './animated-emoji.ts';
 import { listAgentSkills, readAgentSkill } from './agent-skills.ts';
 import { applyHouseAi, applyHouseGemini, houseAiFrom, houseGeminiFrom } from './house-ai.ts';
+import { DriveBackup } from './drive-backup.ts';
 import { brokerFetch, brokerRedirect, brokerValues, brokerState, flowIdOf, googleBrokerFrom } from './google-broker.ts';
 import { GOOGLE_REFRESH_NAME, GOOGLE_TOKEN_FILE, type GoogleAccess, type GoogleService, googleConnectUrl, isGoogleAccess, googleGrant, googleNote, googleRefresh, googleRevoke } from './google-connect.ts';
 import type { CareAnswer } from './care.ts';
@@ -223,6 +224,31 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   };
   setInterval(() => void renewGoogle(), 5 * 60_000).unref();
   setTimeout(() => void renewGoogle(true), 15_000).unref();
+  /** The copy in the owner's Google Drive (drive-backup.ts): packed by a root unit, sent from here. */
+  const driveAllowed = () => {
+    const services = googleLink()?.services ?? [];
+    return services.includes('driveFile') || services.includes('drive');
+  };
+  const driveBackup = new DriveBackup({
+    dataDir: config.dataDir,
+    requestFile: config.updateFlag ? path.join(path.dirname(config.updateFlag), 'backup-requested') : null,
+    token: () => {
+      if (!secretsDir || !driveAllowed()) return null;
+      try {
+        return fs.readFileSync(path.join(secretsDir, GOOGLE_TOKEN_FILE), 'utf8').trim() || null;
+      } catch {
+        return null;
+      }
+    },
+    getMeta: () => store.getMeta('drive_backup'),
+    setMeta: (value) => store.setMeta('drive_backup', value),
+    agentName: () => agentName(),
+    lang: () => (store.getMeta('drive_backup_lang') === 'en' ? 'en' : 'es'),
+    fetch: options.fetch,
+    log: (line) => console.log(line),
+  });
+  setInterval(() => driveBackup.tick(), 60 * 60_000).unref();
+  setInterval(() => void driveBackup.poll(), 20_000).unref();
   /** Google sign-ins finished in the phone's browser for Faro Phone, waiting for the app (two minutes). */
   const appSignIns = new Map<string, { token: string; expiresAt: number; challenge: string; until: number }>();
   const cookieName = config.dev ? 'faro_dev_session' : '__Host-faro_session';
@@ -1303,6 +1329,36 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       const flowId = newFlow({ kind: 'gconnect', challenge: '', google });
       google.state = !ownGoogle() && broker ? brokerState(broker, flowId) : flowId;
       return sendJson(res, 200, { url: googleConnectUrl({ clientId: client.clientId, redirectUri: client.redirectUri, flow: google, loginHint: googleLink()?.email || users.adminEmail() || undefined, access: googleAccess() }) });
+    }
+    // ---- the copy in Google Drive ----------------------------------------------
+    if (route === 'GET /api/backup/drive') {
+      return sendJson(res, 200, { ...driveBackup.status(), connected: Boolean(googleLink()), allowed: driveAllowed() });
+    }
+    if (route === 'POST /api/backup/drive') {
+      const body = (await readJson(req)) as { on?: unknown; lang?: unknown };
+      if (body.lang === 'en' || body.lang === 'es') store.setMeta('drive_backup_lang', body.lang);
+      if (body.on === false) {
+        driveBackup.disable();
+        return sendJson(res, 200, { ...driveBackup.status(), code: null });
+      }
+      if (!driveAllowed()) throw new HttpError(409, 'Connect Google and allow the copy in Drive first');
+      const { code } = driveBackup.enable();
+      // The first copy right away, so the owner sees it in Drive today.
+      if (code && driveBackup.status().possible) driveBackup.request();
+      return sendJson(res, 200, { ...driveBackup.status(), code });
+    }
+    if (route === 'POST /api/backup/drive/run') {
+      if (!driveAllowed()) throw new HttpError(409, 'Connect Google and allow the copy in Drive first');
+      try {
+        driveBackup.request();
+      } catch (error) {
+        throw new HttpError(409, error instanceof Error ? error.message : 'The copy cannot be made');
+      }
+      return sendJson(res, 200, driveBackup.status());
+    }
+    if (route === 'POST /api/backup/drive/code') {
+      // A new key: copies from now on open with the new code; older copies keep the old one.
+      return sendJson(res, 200, { code: driveBackup.newKey() });
     }
     if (route === 'GET /api/connect/google') {
       const link = googleLink();

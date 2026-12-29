@@ -1,0 +1,10 @@
+[Unit]
+Description=Faro OS: pack the whole Faro, sealed with the owner's key, for the Google Drive copy
+
+[Service]
+Type=oneshot
+# Root: it reads the agent's own files; what it hands over belongs to faro-core's account.
+Environment=FARO_DATA_DIR=/var/lib/faro FARO_NODE=/opt/faro/node/bin/node
+ExecStart=/opt/faro/backup/faro-backup-pack
+Nice=10
+IOSchedulingClass=idle

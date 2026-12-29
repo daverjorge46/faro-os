@@ -16,6 +16,7 @@ import { parseShow } from '../src/companion-shows.ts';
 import { Companion } from '../src/Companion.tsx';
 import { ModePicker } from '../src/ModePicker.tsx';
 import { Orb } from '../src/Orb.tsx';
+import { DriveBackupCard } from '../src/drive-backup.tsx';
 import { Icon } from '../src/Icons.tsx';
 import { fill, t } from '../src/i18n.ts';
 
@@ -194,5 +195,18 @@ function Ui3Preview() {
   );
 }
 
-const view = location.hash === '#phone' ? <Phone /> : location.hash === '#chat' ? <ChatPreview /> : location.hash === '#ui3' ? <Ui3Preview /> : <Gallery />;
+/** The Drive copy card in each of its states: `#drive?state=off|allow|on|failed|code` (fetch answered here). */
+function DrivePreview() {
+  const state = new URLSearchParams(location.search).get('state') ?? 'on';
+  const base = { possible: true, hasKey: true, running: false, connected: true, allowed: true, enabled: true, lastAt: Date.now() - 5 * 3_600_000, lastOk: true, lastError: '', folderUrl: 'https://drive.google.com/drive/folders/x' };
+  const body = state === 'allow' ? { ...base, allowed: false, enabled: false } : state === 'off' ? { ...base, enabled: false, hasKey: false } : state === 'failed' ? { ...base, lastOk: false, lastError: 'Google refused (403): reconnect Google and allow copies in Drive' } : base;
+  window.fetch = (async (_url: string, init?: RequestInit) => new Response(JSON.stringify(init?.method === 'POST' ? { ...base, code: 'UT5N-MPWR-AKE3-P7CG-B9S8-AANX-A6S2-547B-CCS8-65EW-MDV8-7YEG-HWWA' } : body), { status: 200 })) as typeof fetch;
+  return (
+    <div style={{ background: 'var(--bg)', color: 'var(--text)', minHeight: '100vh', padding: 16 }}>
+      <section className="conn-google"><DriveBackupCard agent="Luna" onConnect={() => undefined} /></section>
+    </div>
+  );
+}
+
+const view = location.hash === '#phone' ? <Phone /> : location.hash === '#chat' ? <ChatPreview /> : location.hash === '#ui3' ? <Ui3Preview /> : location.hash === '#drive' ? <DrivePreview /> : <Gallery />;
 createRoot(document.getElementById('root')!).render(view);

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fill, lang, t } from './i18n.ts';
+import { DriveBackupCard } from './drive-backup.tsx';
 
 interface Connection {
   id: string;
@@ -168,6 +169,7 @@ export function ConnectionsSection({ agent, onTry }: { agent: string; onTry: (te
             {going ? t.connGoogleGoing : google?.ready === false ? t.connGoogleNotReady : t.connGoogleButton}
           </button>
         )}
+        {google?.ready !== false && <DriveBackupCard agent={agent} onConnect={connectGoogle} />}
       </section>
 
       {GROUPS.map((group) => {

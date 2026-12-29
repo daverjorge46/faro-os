@@ -17,6 +17,8 @@ export const GOOGLE_SERVICES = {
   gmailSend: 'https://www.googleapis.com/auth/gmail.send',
   calendar: 'https://www.googleapis.com/auth/calendar',
   drive: 'https://www.googleapis.com/auth/drive',
+  // Only the files Faro itself makes in Drive (the owner's copy): Google counts it as non-sensitive.
+  driveFile: 'https://www.googleapis.com/auth/drive.file',
   youtube: 'https://www.googleapis.com/auth/youtube',
 } as const;
 export type GoogleService = keyof typeof GOOGLE_SERVICES;
@@ -29,8 +31,8 @@ export type GoogleService = keyof typeof GOOGLE_SERVICES;
  */
 export type GoogleAccess = 'basic' | 'full';
 export const GOOGLE_ACCESS: Record<GoogleAccess, GoogleService[]> = {
-  basic: ['gmailSend', 'calendar', 'youtube'],
-  full: ['gmail', 'calendar', 'drive', 'youtube'],
+  basic: ['gmailSend', 'calendar', 'youtube', 'driveFile'],
+  full: ['gmail', 'calendar', 'drive', 'driveFile', 'youtube'],
 };
 export function isGoogleAccess(value: unknown): value is GoogleAccess {
   return value === 'basic' || value === 'full';
@@ -72,8 +74,9 @@ export interface GoogleGrant {
 export function servicesIn(scope: string): GoogleService[] {
   const granted = new Set(scope.split(/\s+/));
   const services = (Object.keys(GOOGLE_SERVICES) as GoogleService[]).filter((s) => granted.has(GOOGLE_SERVICES[s]));
-  // Full Gmail already sends: only one of the two is listed.
-  return services.includes('gmail') ? services.filter((s) => s !== 'gmailSend') : services;
+  // Full Gmail already sends, full Drive already covers Faro's own files: only one of each is listed.
+  const withoutSend = services.includes('gmail') ? services.filter((s) => s !== 'gmailSend') : services;
+  return withoutSend.includes('drive') ? withoutSend.filter((s) => s !== 'driveFile') : withoutSend;
 }
 
 type Fetch = typeof fetch;
@@ -126,6 +129,7 @@ export function googleNote(services: GoogleService[], secretsDir: string): strin
     gmailSend: `Gmail (send only): POST https://gmail.googleapis.com/gmail/v1/users/me/messages/send with a base64url raw message. Faro may not read the mail through Google: to read it, use the phone's Gmail app.`,
     calendar: `Calendar: https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=…&singleEvents=true&orderBy=startTime (POST the same address to add an event).`,
     drive: `Drive: https://www.googleapis.com/drive/v3/files?q=name contains '…' (download with …/files/ID?alt=media).`,
+    driveFile: `Drive (only the files Faro makes): the owner's Faro copy lives there; you cannot see the rest of their Drive.`,
     youtube: `YouTube: https://www.googleapis.com/youtube/v3/search?part=snippet&q=…&type=video (the owner's playlists: …/playlists?mine=true).`,
   };
   return [

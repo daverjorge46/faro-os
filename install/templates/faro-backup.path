@@ -1,0 +1,9 @@
+[Unit]
+Description=Faro OS: pack the copy for the owner's Google Drive (asked by faro-core)
+
+[Path]
+# faro-core creates this file; only its own account and root can write there.
+PathExists=/run/faro/backup-requested
+
+[Install]
+WantedBy=multi-user.target

@@ -2,14 +2,20 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { googleConnectUrl, googleGrant, googleNote, servicesIn } from '../src/google-connect.ts';
 
-test('basic access asks only for sending mail, Calendar and YouTube; full also reads mail and Drive', () => {
+test('basic access asks only for sending mail, Calendar, YouTube and Faro\'s own Drive files; full also reads mail and Drive', () => {
   const flow = { state: 's', nonce: 'n', verifier: 'v' };
-  const basic = new URL(googleConnectUrl({ clientId: 'cid', redirectUri: 'https://x/cb', flow })).searchParams.get('scope') ?? '';
-  for (const s of ['gmail.send', 'auth/calendar', 'auth/youtube']) assert.ok(basic.includes(s), s);
-  for (const s of ['gmail.modify', 'auth/drive']) assert.ok(!basic.includes(s), s);
-  const full = new URL(googleConnectUrl({ clientId: 'cid', redirectUri: 'https://x/cb', flow, access: 'full' })).searchParams.get('scope') ?? '';
-  for (const s of ['gmail.modify', 'auth/calendar', 'auth/drive', 'auth/youtube']) assert.ok(full.includes(s), s);
+  const scopes = (access?: 'basic' | 'full') => (new URL(googleConnectUrl({ clientId: 'cid', redirectUri: 'https://x/cb', flow, access })).searchParams.get('scope') ?? '').split(' ').map((s) => s.replace('https://www.googleapis.com/auth/', ''));
+  const basic = scopes();
+  for (const s of ['gmail.send', 'calendar', 'youtube', 'drive.file']) assert.ok(basic.includes(s), s);
+  for (const s of ['gmail.modify', 'drive']) assert.ok(!basic.includes(s), s);
+  const full = scopes('full');
+  for (const s of ['gmail.modify', 'calendar', 'drive', 'drive.file', 'youtube']) assert.ok(full.includes(s), s);
   assert.ok(!full.includes('gmail.send'));
+});
+
+test('the copy in Drive counts as allowed with drive.file, or with full Drive', () => {
+  assert.deepEqual(servicesIn('https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/calendar'), ['calendar', 'driveFile']);
+  assert.deepEqual(servicesIn('https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/drive.file'), ['drive']);
 });
 
 test('the Google connection is offline, with PKCE', () => {
