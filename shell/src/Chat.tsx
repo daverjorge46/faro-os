@@ -14,6 +14,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react';
 import type { SystemState } from './api.ts';
 import { DraftBook } from './chat-drafts.ts';
+import { LiveFace } from './companion-face.tsx';
 import { emptyChat, fromHistory, reduce, sameSession, withSendFailure, withSent } from './chat-state.ts';
 import type { ChatMessage, ChatState, ToolStep } from './chat-state.ts';
 import { ask, getHub } from './api.ts';
@@ -420,6 +421,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   useEffect(() => {
     const follow = () => {
       if (location.hash === '#documents') {
+        // Over the animated screen it opens on top of the conversation; Back comes back to it.
         setDocsOpen(true);
         history.replaceState(null, '', location.pathname + location.search);
         return;
@@ -427,12 +429,27 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       const match = /^#plans=(goals|hundred|expenses|tasks|ideas|notes)$/.exec(location.hash);
       if (!match) return;
       setPlansTab(match[1] as PlansTab);
-      setTab('plans');
+      if (companionNow.current) setPaneOver('tasks');
+      else setTab('plans');
       history.replaceState(null, '', location.pathname + location.search);
     };
     follow();
     window.addEventListener('hashchange', follow);
-    return () => window.removeEventListener('hashchange', follow);
+    // A link in an answer opens its place without a page step of its own: Back then closes that
+    // place and returns to the same conversation, nothing more.
+    const click = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="#"]') : null;
+      const href = link?.getAttribute('href') ?? '';
+      if (!/^#(?:documents|plans=\w+)$/.test(href)) return;
+      event.preventDefault();
+      history.replaceState(null, '', location.pathname + location.search + href);
+      follow();
+    };
+    document.addEventListener('click', click);
+    return () => {
+      window.removeEventListener('hashchange', follow);
+      document.removeEventListener('click', click);
+    };
   }, []);
   // The browser tab shows the shared web page; the whole desktop is one tap away.
   const [browseMode, setBrowseMode] = useState<'web' | 'desktop'>(() => (localStorage.getItem('faro.browser-mode') === 'desktop' ? 'desktop' : 'web'));
@@ -547,8 +564,14 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // When the owner last chose a screen themselves (the chat, the animated one…): after a call Faro
   // then stays where they are instead of going back to the start view.
   const chosenAt = useRef(0);
+  // The written conversation over the animated screen: the same chat (history, editor, files, states),
+  // with the agent's face small in its header; the arrow goes back to the face.
+  const [companionChat, setCompanionChat] = useState(false);
+  const companionNow = useRef(companion);
+  companionNow.current = companion;
   const setCompanion = (on: boolean) => {
     setCompanionState(on);
+    if (!on) setCompanionChat(false);
     try {
       // Remembered on this device until it is left: Faro reopening (after a task) finds it again.
       if (on) localStorage.setItem('faro.companion', '1');
@@ -752,6 +775,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // The back gesture closes what is open on top, newest first; with nothing open it goes to the
   // animated screen (the main one). It never closes the app.
   useBack(!!paneOver, () => setPaneOver(''));
+  useBack(companion && companionChat, () => setCompanionChat(false));
   useLayer(!!paneOver, () => setPaneOver(''));
   useLayer(sheetOver, () => setSheetOver(false));
   useBack(sheetOver, () => setSheetOver(false));
@@ -1640,8 +1664,9 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     // ago) waits in the chat.
     const asked = [...chat.messages].reverse().find((m) => m.role === 'user');
     const fresh = !!asked && Date.now() - asked.at < 30 * 60_000;
-    if (companion && fresh && hasSomethingToSee(chat.messages.find((m) => m.id === lastAnswerId))) setResultId(lastAnswerId);
-  }, [loaded, lastAnswerId, chat.run, companion, chat.messages]);
+    // Already in the written conversation, it is right there in the thread: nothing comes over it.
+    if (companion && !companionChat && fresh && hasSomethingToSee(chat.messages.find((m) => m.id === lastAnswerId))) setResultId(lastAnswerId);
+  }, [loaded, lastAnswerId, chat.run, companion, companionChat, chat.messages]);
   const resultMessage = resultId ? chat.messages.find((m) => m.id === resultId) : undefined;
   const slash = /^\/([\w-]*)$/.exec(draft);
   const offered = slash ? skills.filter((skill) => skill.name.includes(slash[1]!.toLowerCase())).slice(0, 30) : [];
@@ -1695,8 +1720,29 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       )}
       {/* Covered by Plans, the Library or the agent's sheet: out of the keyboard's way too. */}
       <header className="chat-head" inert={tab !== 'chat'}>
-        <button type="button" className="chat-avatar" onClick={() => setProfile(true)} aria-label={fill(t.profileTitle, { agent })} title={fill(t.profileTitle, { agent })}>
-          <Orb avatar={avatar} className={voice === 'speaking' ? 'speaking' : voice === 'listening' ? 'listening' : run ? 'working' : status} />
+        {companion && companionChat && (
+          <button type="button" className="chat-head-button head-back" onClick={() => setCompanionChat(false)} aria-label={fill(t.compBackToFace, { agent })} title={fill(t.compBackToFace, { agent })}>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </button>
+        )}
+        <button type="button" className={`chat-avatar${companion && companionChat ? ' face' : ''}`} onClick={() => setProfile(true)} aria-label={fill(t.profileTitle, { agent })} title={fill(t.profileTitle, { agent })}>
+          {companion && companionChat ? (
+            // The agent's own animated face, small: it still listens, talks and works here.
+            <LiveFace
+              face="happy"
+              move="still"
+              color="#99d9ff"
+              talking={(nativeCall ? appCall === 'speaking' && !appMuted : voice === 'speaking')}
+              listening={nativeCall ? appCall === 'listening' && !appMuted : voice === 'listening' && !muted}
+              task={run ? 'work' : ''}
+              width={40}
+              height={30}
+            />
+          ) : (
+            <Orb avatar={avatar} className={voice === 'speaking' ? 'speaking' : voice === 'listening' ? 'listening' : run ? 'working' : status} />
+          )}
         </button>
         <button type="button" className="chat-title" onClick={() => setDrawer(true)} aria-label={t.convTitle} title={t.convTitle}>
           <strong>
@@ -1709,13 +1755,14 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           {mode && <span className="chat-dot mode-on" />}
         </button>
         <PowerButton agent={agent} />
-        {/* One view button: the animated screen, or the car view when that is the start view. */}
-        {(() => {
+        {/* One view button: the animated screen, or the car view when that is the start view (over the animated screen, the arrow does it). */}
+        {!(companion && companionChat) && (() => {
           const toCar = currentPrefs().startView === 'car';
           const title = toCar ? t.carTitle : t.compOpen;
           const go = () => {
             chosenAt.current = Date.now();
             if (toCar) setCar(true);
+            else if (companion) setCompanionChat(false);
             else setCompanion(true);
           };
           return (
@@ -2053,7 +2100,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           </div>
         </div>
       </form>
-      <nav className="chat-nav" aria-label={state.systemName}>
+      <nav className="chat-nav" aria-label={state.systemName} hidden={companion && companionChat}>
         <button type="button" className={tab === 'chat' ? 'on' : ''} onClick={() => goTab('chat')} aria-current={tab === 'chat'}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 5h16v11H9l-5 4z" />
@@ -2117,7 +2164,13 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           }}
           onChat={() => {
             chosenAt.current = Date.now();
-            setCompanion(false);
+            setTab('chat');
+            setCompanionChat(true);
+          }}
+          behind={companionChat}
+          onChildHere={(child) => {
+            // A child in front: the written conversation is not for them; the face comes back.
+            if (child) setCompanionChat(false);
           }}
           onModes={() => setModesOpen(true)}
           request={engineRequest}
@@ -2127,10 +2180,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           onProfile={() => setProfile(true)}
           onTasks={() => setPaneOver('tasks')}
           onLibrary={() => setPaneOver('library')}
-          lines={chat.messages.slice(-40).map((m) => ({ id: m.id, role: m.role, text: withoutVoiceTags(m.text), media: m.media }))}
           incoming={careCall}
           onIncomingDone={() => setCareCall(null)}
-          live={withoutVoiceTags(chat.run?.text ?? '')}
         />
       )}
       {/* The agent's identity and the rest of its sheet, over the animated screen. */}
@@ -2164,6 +2215,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           {paneOver === 'tasks' ? (
             <Plans
               agent={agent}
+              initialTab={plansTab}
               onAsk={(prompt) => {
                 setPaneOver('');
                 send(prompt);
@@ -2174,8 +2226,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           )}
         </div>
       )}
-      {resultMessage && companion && <ModeResult message={resultMessage} agent={agent} onClose={() => setResultId(null)} />}
-      {(car || companion) && (asks.length > 0 || approvals.length > 0) && (
+      {resultMessage && companion && !companionChat && <ModeResult message={resultMessage} agent={agent} onClose={() => setResultId(null)} />}
+      {(car || (companion && !companionChat)) && (asks.length > 0 || approvals.length > 0) && (
         // The animated and car views cover the chat, where these cards live: they come over
         // everything there, or the agent waits for an answer nobody can see.
         <div className="requests-over" role="alertdialog" aria-modal="true" aria-label={fill(t.requestsOverTitle, { agent })}>

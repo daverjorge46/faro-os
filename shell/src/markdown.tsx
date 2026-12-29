@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
  * elements and never injects HTML, so nothing an answer contains can run.
  */
 
-const INLINE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))|(https?:\/\/[^\s<>)\]]+)|(\*[^*\s][^*\n]*\*)/g;
+const INLINE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\[[^\]\n]+\]\((?:https?:\/\/[^\s)]+|#[\w=-]+)\))|(https?:\/\/[^\s<>)\]]+)|(\*[^*\s][^*\n]*\*)/g;
 
 function inline(text: string, key: string): ReactNode[] {
   const out: ReactNode[] = [];
@@ -46,6 +46,8 @@ function inline(text: string, key: string): ReactNode[] {
   return out;
 }
 
+const isRule = (line: string) => /^\s{0,3}(?:-\s*){3,}$|^\s{0,3}(?:\*\s*){3,}$|^\s{0,3}(?:_\s*){3,}$/.test(line);
+
 export function Markdown({ text }: { text: string }) {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   const blocks: ReactNode[] = [];
@@ -68,6 +70,12 @@ export function Markdown({ text }: { text: string }) {
           <code>{code.join('\n')}</code>
         </pre>,
       );
+      continue;
+    }
+    // A line of three or more - * or _ alone (outside code): a separator, not text.
+    if (isRule(line)) {
+      blocks.push(<hr key={key()} className="md-hr" />);
+      i++;
       continue;
     }
     const heading = /^(#{1,4})\s+(.*)$/.exec(line);
@@ -105,7 +113,7 @@ export function Markdown({ text }: { text: string }) {
       continue;
     }
     const paragraph: string[] = [];
-    while (i < lines.length && lines[i]!.trim() && !/^\s*```/.test(lines[i]!) && !/^#{1,4}\s/.test(lines[i]!) && !isBullet(lines[i]!) && !isNumber(lines[i]!) && !/^\s*>\s?/.test(lines[i]!)) {
+    while (i < lines.length && lines[i]!.trim() && !isRule(lines[i]!) && !/^\s*```/.test(lines[i]!) && !/^#{1,4}\s/.test(lines[i]!) && !isBullet(lines[i]!) && !isNumber(lines[i]!) && !/^\s*>\s?/.test(lines[i]!)) {
       paragraph.push(lines[i++]!);
     }
     const k = key();

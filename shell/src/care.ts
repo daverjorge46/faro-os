@@ -92,7 +92,8 @@ export function readable(text: string): string {
   return text
     .replace(/^MEDIA:.*$/gm, '')
     .replace(/^\s*(inspect|details?|ver)\s*:\s*\S+\s*$/gim, '')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '$1')
+    .replace(/^\s*(?:-\s*){3,}$|^\s*(?:\*\s*){3,}$|^\s*(?:_\s*){3,}$/gm, '')
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/[^)]+|#[\w=-]+)\)/g, '$1')
     .replace(/https?:\/\/\S+/g, '')
     .replace(/\*\*|__|`+|^#+\s*|^>\s*|^[-*]\s+/gm, '')
     .replace(/[ \t]+\n/g, '\n')

@@ -1678,6 +1678,13 @@ a.button {
   overflow-wrap: anywhere;
 }
 
+/* A separator line in an answer ("---"). */
+.md .md-hr {
+  margin: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
 .md {
   display: grid;
   gap: 10px;
@@ -9329,6 +9336,23 @@ a.companion-button {
   -webkit-line-clamp: 2;
 }
 
+/* The written conversation over the animated screen: the screen stays alive behind it (its call,
+   who is in front), out of sight and reach; the chat's header carries the face, small. */
+.companion.behind {
+  visibility: hidden;
+  pointer-events: none;
+}
+.chat-head-button.head-back {
+  margin-right: -4px;
+}
+.chat-avatar.face {
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: radial-gradient(circle at 50% 40%, #1d3a66, #0b1426 80%);
+}
+
 /* ── The buttons as designed: one panel, three columns ──
    Top: flat icon over its name, light blue (what talks to the agent), no circles.
    Below, on the same three columns: Chat and Atajos in dark circles, Hablar large and light blue. */
@@ -9403,4 +9427,8 @@ a.companion-button {
 }
 .companion-rail.grouped.sheet-open .companion-rail-main {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.chat-nav[hidden] {
+  display: none;
 }

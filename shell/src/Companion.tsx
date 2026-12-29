@@ -22,7 +22,6 @@ import { pickKaomoji } from './kaomoji.ts';
 const KAOMOJI_FOR_FACE: Record<string, string> = { laugh: 'laugh', celebrate: 'party', inlove: 'love', love: 'love', happy: 'happy', excited: 'party', dance: 'dance', surprised: 'surprised', amazed: 'star', wink: 'wink', proud: 'proud', sad: 'sad', oops: 'shy', sleeping: 'sleepy' };
 import { fingerprint, firstTime } from './companion-once.ts';
 import { FACES, type Look as Face } from './companion-poses.ts';
-import { CompanionChat, type CompanionLine } from './companion-chat.tsx';
 import { type Backdrop, backdropSkyAt, hourTone, parseBackdrop, saveBackdrop, savedBackdrop, screenMarksIn } from './companion-backdrop.ts';
 import { BackdropScene } from './companion-background.tsx';
 import { type CareCall, CareCallScreen } from './companion-call.tsx';
@@ -83,8 +82,8 @@ export function Companion({
   onTasks,
   onLibrary,
   request,
-  lines = [],
-  live = '',
+  behind = false,
+  onChildHere,
   incoming = null,
   onIncomingDone = () => undefined,
 }: {
@@ -98,12 +97,12 @@ export function Companion({
   onMute: () => void;
   onSay: (text: string) => void;
   onExit: () => void;
-  /** The full chat (the normal view), from the chat drawn in the Companion. */
+  /** The written conversation, opened over the animated screen (the one chat, with its history and editor). */
   onChat: () => void;
-  /** The latest messages, for the chat inside the Companion. */
-  lines?: CompanionLine[];
-  /** The answer being written right now. */
-  live?: string;
+  /** The written conversation is open over it: the screen stays (its call and its person) but out of sight and reach. */
+  behind?: boolean;
+  /** Whether a child is in front (from the camera): the conversation closes for them. */
+  onChildHere?: (child: boolean) => void;
   /** Opens the behaviour modes (as the chat header's button). */
   onModes?: () => void;
   /** The agent calling the owner by itself (Care), until answered. */
@@ -535,13 +534,11 @@ export function Companion({
   const [hub, setHub] = useState(false);
   const [power, setPower] = usePower();
   // The chat inside the animated screen: the face moves up, the conversation slides in below.
-  const [chatting, setChatting] = useState(false);
   // The back gesture closes its menus and the written chat first.
   useBack(more || hub, () => {
     setMore(false);
     setHub(false);
   });
-  useBack(chatting, () => setChatting(false));
 
   // The eyes follow the person in front (the front camera, only on the phone, only when chosen).
   const [lookAtMe, setLookAtMe] = useState(() => {
@@ -688,6 +685,9 @@ export function Companion({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recognising, family]);
   const childHere = !!person?.minor;
+  const childNow = useRef(onChildHere);
+  childNow.current = onChildHere;
+  useEffect(() => childNow.current?.(childHere), [childHere]);
 
   useEffect(() => {
     if (!lookAtMe || !app?.watchFaces || recognising) return;
@@ -790,7 +790,7 @@ export function Companion({
       const dy = e.clientY - st.y;
       const quick = Date.now() - st.at < 700;
       st.at = 0;
-      if (!staged || sweep || more || hub || chatting || !quick || Math.abs(dx) < 80 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+      if (!staged || sweep || more || hub || !quick || Math.abs(dx) < 80 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
       st.swallow = Date.now();
       touch();
       navigator.vibrate?.(18);
@@ -860,7 +860,7 @@ export function Companion({
   // How many buttons sit in the top group (for its columns).
   const topCount = 1 + (app?.watchFaces ? 1 : 0) + (onModes ? 1 : 0) + 1 + (onTasks && !childHere ? 1 : 0) + (onLibrary && !childHere ? 1 : 0);
   return (
-    <div {...sweepTouch} className={`companion${sweep ? ` sweep-${sweep}` : ''}${more || hub ? ' more' : ''}${staged ? ' staged' : ''}${chatting ? ' chatting' : ''}${player ? ' with-player' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB, '--rail-h': `${railH}px` } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
+    <div {...sweepTouch} inert={behind} className={`companion${behind ? ' behind' : ''}${sweep ? ` sweep-${sweep}` : ''}${more || hub ? ' more' : ''}${staged ? ' staged' : ''}${player ? ' with-player' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB, '--rail-h': `${railH}px` } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
       {backdrop && (backdrop.scene || backdrop.glyphs?.length) && <BackdropScene backdrop={backdrop} light={drawLight} />}
       {dancing && <MusicLayer />}
       {staged && (
@@ -975,7 +975,7 @@ export function Companion({
         )}
         </div>
         <div className="companion-rail-main">
-        {!childHere && <span className="companion-labeled"><button type="button" className={`companion-round${chatting ? ' on' : ''}`} onClick={() => { touch(); setMore(false); setHub(false); setChatting(!chatting); }} aria-label={t.compLabels.chat} title={t.compChat} aria-expanded={chatting}>
+        {!childHere && <span className="companion-labeled"><button type="button" className="companion-round" onClick={() => { touch(); setMore(false); setHub(false); onChat(); }} aria-label={t.compLabels.chat} title={t.compChat}>
           <Icon name="messages" size={24} soft />
         </button><RailLabel text={t.compLabels.chat} /></span>}
         {call !== 'off' && (
@@ -1004,23 +1004,6 @@ export function Companion({
         )}
         </div>
       </nav>
-      {chatting && !childHere && (
-        <CompanionChat
-          agent={agent}
-          lines={lines}
-          working={working}
-          live={live}
-          onSend={(text) => {
-            setLastActive(Date.now());
-            onSay(text);
-          }}
-          onClose={() => setChatting(false)}
-          onFull={() => {
-            setChatting(false);
-            onChat();
-          }}
-        />
-      )}
       {incoming && (
         <CareCallScreen
           key={incoming.id}
@@ -1030,7 +1013,7 @@ export function Companion({
             setAsleep(false);
             talk(ask);
           }}
-          onWritten={() => setChatting(true)}
+          onWritten={onChat}
           onDone={onIncomingDone}
         />
       )}

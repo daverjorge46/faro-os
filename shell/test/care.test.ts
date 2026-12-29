@@ -31,4 +31,5 @@ test("today's care: still to do first (late ones included), then done; other tas
 test('large letters carry no links or markdown', () => {
   assert.equal(readable('**Hola** George.\nInspect: https://faro.example/automations?job=1&run=2'), 'Hola George.');
   assert.equal(readable('Mira [el informe](https://x.y/z) aquí'), 'Mira el informe aquí');
+  assert.equal(readable('Hecho.\n---\nTus notas en [Notas](#plans=notes).'), 'Hecho.\n\nTus notas en Notas.');
 });
