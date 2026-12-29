@@ -4,6 +4,7 @@ import { answerRoot, formatCommand } from './api.ts';
 import type { RootRequest } from './api.ts';
 import { fill, t } from './i18n.ts';
 import { trapTab } from './edit-guard.ts';
+import { useLayer } from './layers.ts';
 
 /** Blocks the screen until the owner answers: a root command is never approved by accident or in passing. */
 export function RootApproval({ requests, agentName, onAnswered }: { requests: RootRequest[]; agentName: string; onAnswered: () => void }) {
@@ -29,6 +30,8 @@ function Dialog({ request, waiting, agentName, onAnswered }: { request: RootRequ
   // The keyboard comes to the dialog, never stays in the chat behind it: the title takes focus (so
   // Enter approves nothing), the screen behind is inert, Tab wraps inside and Escape is ignored.
   const box = useRef<HTMLElement>(null);
+  // The top layer while it waits: Escape reaches nothing under it (no menu closes, nothing is approved).
+  useLayer(true, null);
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;

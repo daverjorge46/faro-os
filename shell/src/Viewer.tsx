@@ -1,3 +1,4 @@
+import { useLayer } from './layers.ts';
 import { createContext, useEffect, useRef, useState } from 'react';
 import { isText, kindOf } from './chat-files.ts';
 import { isModel, ModelView } from './ModelView.tsx';
@@ -127,11 +128,8 @@ export function Viewer({ file, onClose }: { file: Viewable; onClose: () => void 
     };
   }, [file, isPdf, readable, streamed]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // Escape closes this only when it is the layer on top (never the one under an approval).
+  useLayer(true, onClose);
 
   const shareable = !!blob && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([blob], file.name, { type: blob.type })] });
   const share = () => {

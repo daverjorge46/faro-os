@@ -1,3 +1,4 @@
+import { useLayer } from './layers.ts';
 import { setAgentModel } from './model-backup.ts';
 import { EmojiPicker } from './EmojiPicker.tsx';
 import { useEffect, useRef, useState } from 'react';
@@ -77,11 +78,8 @@ export function AgentProfile({
       .catch(() => undefined);
   }, [agentId, request]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // Escape closes this only when it is the layer on top (never the one under an approval).
+  useLayer(true, onClose);
 
   const update = async (what: string, params: Record<string, unknown>) => {
     setBusy(what);

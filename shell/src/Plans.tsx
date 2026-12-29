@@ -1,4 +1,6 @@
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useBack } from './back.ts';
+import { useLayer } from './layers.ts';
 import { FileSourceContext } from './ChatFiles.tsx';
 import { fill, t, lang, errorText } from './i18n.ts';
 import { Markdown } from './markdown.tsx';
@@ -52,15 +54,27 @@ const day = (at?: number) => (at ? new Date(at).toLocaleDateString(lang, { day: 
  */
 export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (prompt: string) => void; initialTab?: Tab }) {
   const source = useContext(FileSourceContext);
-  const [tab, setTab] = useState<Tab>(initialTab ?? 'goals');
+  // Plans opens where it was left, from the bar or the animated screen alike; a link names its own tab.
+  const [tab, setTab] = useState<Tab>(initialTab ?? lastTab);
   useEffect(() => {
     if (initialTab) setTab(initialTab);
   }, [initialTab]);
+  useEffect(() => {
+    lastTab = tab;
+  }, [tab]);
   const [goals, setGoals] = useState<Goal[] | null>(null);
   const [ideas, setIdeas] = useState<Idea[] | null>(null);
   const [notes, setNotes] = useState<Note[] | null>(null);
-  const [editing, setEditing] = useState<Note | null>(null);
+  // A note left half-written when Plans closed (another section, the animated screen) opens again
+  // here, as it was: memory only, never written to the device.
+  const [editing, setEditing] = useState<Note | null>(() => takeUnsavedNote());
   const [goal, setGoal] = useState<Goal | null>(null);
+  // The editors as they are now, for saves that answer late, and one save at a time.
+  const editingNow = useRef(editing);
+  editingNow.current = editing;
+  const goalNow = useRef(goal);
+  goalNow.current = goal;
+  const saving = useRef(false);
   const [error, setError] = useState('');
 
   const key = () => source?.sessionKey() ?? 'main';
@@ -96,9 +110,15 @@ export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (pro
     else setGoal(null);
   };
   const saveGoal = () => {
-    if (!goal || !goalTitle(goal)) return;
+    if (!goal || !goalTitle(goal) || saving.current) return;
+    saving.current = true;
+    const written = goal;
     const saved: Goal = { ...goal, title: goalTitle(goal), details: (goal.details ?? '').trim(), updatedAt: Date.now() };
-    void change<Goal>(PATHS.goals, setGoals, (items) => (items.some((g) => g.id === saved.id) ? items.map((g) => (g.id === saved.id ? { ...g, ...saved } : g)) : [...items, saved])).then((ok) => ok && setGoal(null));
+    void change<Goal>(PATHS.goals, setGoals, (items) => (items.some((g) => g.id === saved.id) ? items.map((g) => (g.id === saved.id ? { ...g, ...saved } : g)) : [...items, saved])).then((ok) => {
+      saving.current = false;
+      // Closes only if nothing was written while it saved; otherwise the newer text stays open.
+      if (ok && goalNow.current === written) setGoal(null);
+    });
   };
   const toggleGoal = (goal: Goal) => void change<Goal>(PATHS.goals, setGoals, (items) => items.map((g) => (g.id === goal.id ? { ...g, done: !g.done, updatedAt: Date.now() } : g)));
   const removeGoal = (gone: Goal) =>
@@ -114,9 +134,14 @@ export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (pro
   const dismissIdea = (idea: Idea) => void change<Idea>(PATHS.ideas, setIdeas, (items) => items.filter((i) => i.id !== idea.id));
 
   const saveNote = () => {
-    if (!editing) return;
+    if (!editing || saving.current) return;
+    saving.current = true;
+    const written = editing;
     const note = { ...editing, title: editing.title.trim() || t.plansUntitled, updatedAt: Date.now() };
-    void change<Note>(PATHS.notes, setNotes, (items) => (items.some((n) => n.id === note.id) ? items.map((n) => (n.id === note.id ? note : n)) : [note, ...items])).then((ok) => ok && setEditing(null));
+    void change<Note>(PATHS.notes, setNotes, (items) => (items.some((n) => n.id === note.id) ? items.map((n) => (n.id === note.id ? note : n)) : [note, ...items])).then((ok) => {
+      saving.current = false;
+      if (ok && editingNow.current === written) setEditing(null);
+    });
   };
   // The X never throws away writing silently: a changed note asks first (Save keeps it).
   const closeNote = () => {
@@ -125,6 +150,21 @@ export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (pro
     setError('');
     setEditing(null);
   };
+  // Back closes the editor on top first, with the same rule as its X (the goal editor keeps saving itself).
+  useBack(!!editing, closeNote);
+  useBack(!!goal, closeGoal);
+  useLayer(!!editing, closeNote);
+  useLayer(!!goal, closeGoal);
+  // Leaving Plans some other way with a changed note keeps it for when Plans opens again.
+  const notesNow = useRef(notes);
+  notesNow.current = notes;
+  useEffect(
+    () => () => {
+      const left = editingNow.current;
+      if (left && noteChanged(notesNow.current?.find((n) => n.id === left.id), left)) keepUnsavedNote(left);
+    },
+    [],
+  );
   const removeNote = (note: Note) =>
     confirm(fill(t.plansRemoveConfirm, { name: note.title })) && void change<Note>(PATHS.notes, setNotes, (items) => items.filter((n) => n.id !== note.id)).then((ok) => ok && setEditing(null));
 
@@ -366,4 +406,15 @@ export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (pro
       )}
     </section>
   );
+}
+
+let lastTab: Tab = 'goals';
+let unsavedNote: Note | null = null;
+function keepUnsavedNote(note: Note): void {
+  unsavedNote = note;
+}
+function takeUnsavedNote(): Note | null {
+  const note = unsavedNote;
+  unsavedNote = null;
+  return note;
 }

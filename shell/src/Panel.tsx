@@ -1,3 +1,4 @@
+import { useLayer } from './layers.ts';
 import { HealthSection } from './health-settings.tsx';
 import { useBackHome } from './back.ts';
 import { CareSection } from './care-settings.tsx';
@@ -381,11 +382,8 @@ export function Panel({
     if (admin) getBrain().then(setBrain).catch(report);
   }, [admin]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // Escape closes this only when it is the layer on top (never the one under an approval).
+  useLayer(true, onClose);
 
   const open = (next: PanelSection) => {
     setError('');

@@ -118,12 +118,14 @@ export function AgentMenu({
   onClose: () => void;
 }) {
   const [jobs, setJobs] = useState<Job[] | null>(null);
+  // A failed read is said as such, never shown as "no automations".
+  const [jobsFailed, setJobsFailed] = useState(false);
   useEffect(() => {
     if (!request) return;
     request<{ jobs?: Job[] }>('cron.list', {}, 8000)
       // The owner's own automations: the engine's housekeeping (memory, dreams…) is not news to them.
       .then((r) => setJobs((r.jobs ?? []).filter((j) => j.enabled !== false && !/^\[managed-by=/.test(j.description ?? '') && !/^[a-z0-9-]+:/.test(j.declarationKey ?? ''))))
-      .catch(() => setJobs([]));
+      .catch(() => setJobsFailed(true));
   }, [request]);
   const when = (ms?: number) => {
     if (!ms) return '';
@@ -170,7 +172,9 @@ export function AgentMenu({
             <h3>
               <Icon name="clock" size={16} soft /> {t.hubAutomations}
             </h3>
-            {jobs === null ? (
+            {jobsFailed ? (
+              <p className="comp-hub-line quiet">{t.hubJobsFailed}</p>
+            ) : jobs === null ? (
               <p className="comp-hub-line quiet">…</p>
             ) : upcoming.length ? (
               upcoming.map((j) => (

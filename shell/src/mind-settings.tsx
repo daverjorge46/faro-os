@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Gateway } from './gateway.ts';
+import { rolesFrom, type Roles } from './ai-roles.ts';
 import { fill, t } from './i18n.ts';
 import { FamilyAiCard } from './family-ai.tsx';
 import { QUALITIES, type Quality, setAgentQuality, setAgentModel } from './model-backup.ts';
@@ -11,12 +12,7 @@ interface Choice {
   provider: string;
 }
 
-interface Roles {
-  companion: string;
-  voice: { model: string; chosen?: string; models?: string[]; voice: string; hasKey: boolean };
-  hands: { provider: 'agent' | 'gemini' | 'anthropic'; model: string };
-  media: { image: string[]; video: string[] };
-}
+
 
 interface AuthStatus {
   providers?: Array<{ provider?: string; profiles?: Array<{ type?: string }>; nativeAuth?: { kind?: string; plan?: string } }>;
@@ -53,6 +49,17 @@ export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string
   const [choices, setChoices] = useState<Choice[]>([]);
   const [labels, setLabels] = useState<Record<string, string>>({});
   const [roles, setRoles] = useState<Roles | null>(null);
+  const [rolesFailed, setRolesFailed] = useState(false);
+  const readRoles = () => {
+    setRolesFailed(false);
+    void fetch('/faro/api/ai-roles')
+      .then(async (r) => {
+        const found = r.ok ? rolesFrom(await r.json().catch(() => null)) : null;
+        if (!found) throw new Error(String(r.status));
+        setRoles(found);
+      })
+      .catch(() => setRolesFailed(true));
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // What the main conversation (the chat, the calls) really thinks with: it can differ from the
@@ -98,10 +105,7 @@ export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string
       .request<AuthStatus>('models.authStatus', {})
       .then((status) => setLabels(accountLabels(status)))
       .catch(() => undefined);
-    void fetch('/faro/api/ai-roles')
-      .then((r) => r.json())
-      .then((r: Roles) => setRoles(r))
-      .catch(() => undefined);
+    readRoles();
     void gw
       .request<{ sessions?: Array<{ key?: string; model?: string; modelProvider?: string }> }>('sessions.list', { limit: 200 })
       .then((list) => {
@@ -236,7 +240,17 @@ export function MindSection({ agent, onVoice, onKeys, onError }: { agent: string
         <h3>
           <span aria-hidden="true">🗣️</span> {t.mindVoiceTitle}
         </h3>
-        <p className="mind-now">{roles ? (roles.voice.hasKey ? `${roles.voice.model || 'Gemini Live'} · ${account('google')}` : t.aiVoiceNoKey) : t.loading}</p>
+        <p className="mind-now">
+          {roles ? (roles.voice.hasKey ? `${roles.voice.model || 'Gemini Live'} · ${account('google')}` : t.aiVoiceNoKey) : rolesFailed ? t.aiRolesFailed : t.loading}
+          {!roles && rolesFailed && (
+            <>
+              {' '}
+              <button type="button" className="link-button" onClick={readRoles}>
+                {t.retry}
+              </button>
+            </>
+          )}
+        </p>
         <p className="muted">{fill(t.mindVoiceHint, { agent })}</p>
         {roles?.voice.voice && <p className="muted small">{fill(t.aiVoiceName, { voice: roles.voice.voice })}</p>}
         {/* Which Google realtime model answers calls: automatic (the newest native-audio one) or one chosen

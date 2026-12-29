@@ -1,4 +1,6 @@
 import type React from 'react';
+import { useRef } from 'react';
+import { useFocusTrap, useLayer } from './layers.ts';
 import { Icon } from './Icons.tsx';
 import { MODE_LOOKS, slideDownToClose } from './companion-menus.tsx';
 import { lang, t } from './i18n.ts';
@@ -6,6 +8,10 @@ import { MODES } from './modes.ts';
 
 /** The ways the agent can talk: the normal assistant, then the fun ones, then the children's. */
 export function ModePicker({ current, onPick, onClose, glass = false }: { current: string | null; onPick: (id: string | null) => void; onClose: () => void; glass?: boolean }) {
+  // A layer: Escape closes it, and the keyboard stays inside until it closes.
+  const box = useRef<HTMLDivElement>(null);
+  useLayer(true, onClose);
+  useFocusTrap(box, true);
   const tile = (id: string | null, name: string, kids = false) => {
     const look = MODE_LOOKS[id ?? 'assistant'] ?? { icon: 'sparkles', color: '#7fd3ff' };
     return (
@@ -32,7 +38,7 @@ export function ModePicker({ current, onPick, onClose, glass = false }: { curren
   if (glass)
     return (
       <div className="mode-sheet glass" role="dialog" aria-modal="true" aria-label={t.modesTitle} onClick={onClose}>
-        <div className="mode-panel" onClick={(e) => e.stopPropagation()} {...slideDownToClose(onClose)}>
+        <div ref={box} className="mode-panel" onClick={(e) => e.stopPropagation()} {...slideDownToClose(onClose)}>
           <span className="comp-grabber" aria-hidden="true" />
           <header>
             <h2>{t.modesTitle}</h2>
@@ -49,7 +55,7 @@ export function ModePicker({ current, onPick, onClose, glass = false }: { curren
     );
   return (
     <div className={`mode-sheet${glass ? ' glass' : ''}`} role="dialog" aria-modal="true" aria-label={t.modesTitle} onClick={onClose}>
-      <div className="mode-panel" onClick={(e) => e.stopPropagation()}>
+      <div ref={box} className="mode-panel" onClick={(e) => e.stopPropagation()}>
         <header>
           <h2>{t.modesTitle}</h2>
           <button type="button" className="mode-close" onClick={onClose} aria-label={t.close}>

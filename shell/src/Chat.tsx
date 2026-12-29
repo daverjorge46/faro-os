@@ -1,4 +1,5 @@
 import { useBack, useBackHome } from './back.ts';
+import { useLayer } from './layers.ts';
 import { Companion } from './Companion.tsx';
 import { backdropAskedIn, saveBackdrop } from './companion-backdrop.ts';
 import { aiLimit, providerOf } from './ai-limit.ts';
@@ -12,6 +13,7 @@ import { withoutVoiceTags } from './voice-tags.ts';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react';
 import type { SystemState } from './api.ts';
+import { DraftBook } from './chat-drafts.ts';
 import { emptyChat, fromHistory, reduce, sameSession, withSendFailure, withSent } from './chat-state.ts';
 import type { ChatMessage, ChatState, ToolStep } from './chat-state.ts';
 import { ask, getHub } from './api.ts';
@@ -466,6 +468,14 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   const [models, setModels] = useState<ModelChoice[]>([]);
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [files, setFiles] = useState<File[]>([]);
+  // Drafts of the other conversations (memory only), and the current one as refs for openConversation.
+  const drafts = useRef(new DraftBook<ReplyTarget, File>());
+  const draftNow = useRef('');
+  const replyingNow = useRef<ReplyTarget | null>(null);
+  const filesNow = useRef<File[]>([]);
+  draftNow.current = draft;
+  replyingNow.current = replying;
+  filesNow.current = files;
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState('');
   const picker = useRef<HTMLInputElement>(null);
@@ -742,6 +752,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   // The back gesture closes what is open on top, newest first; with nothing open it goes to the
   // animated screen (the main one). It never closes the app.
   useBack(!!paneOver, () => setPaneOver(''));
+  useLayer(!!paneOver, () => setPaneOver(''));
+  useLayer(sheetOver, () => setSheetOver(false));
   useBack(sheetOver, () => setSheetOver(false));
   useBack(profile, () => setProfile(false));
   useBack(!!viewing, () => setViewing(null));
@@ -862,6 +874,12 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
     (key: string) => {
       setDrawer(false);
       if (key && key === sessionKey.current) return;
+      // What was being written stays with its conversation, and the one opened gets back its own.
+      drafts.current.keep(sessionKey.current, { text: draftNow.current, quote: replyingNow.current, files: filesNow.current });
+      const back = drafts.current.take(key);
+      setDraft(back.text);
+      setReplying(back.quote);
+      setFiles(back.files);
       sessionKey.current = key;
       store(SESSION_KEY, key || null);
       // During the app's call, the call follows to the conversation opened.
@@ -1014,10 +1032,15 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
   }, [status]);
 
   // ---- sending ----------------------------------------------------------------
-  const send = useCallback((text: string) => {
+  const send = useCallback((text: string, to?: string) => {
     const message = text.trim();
     const gw = gateway.current;
     if (!message || !gw) return;
+    // Written in another conversation (an upload that finished after switching): it goes there, not here.
+    if (to !== undefined && !sameSession(sessionKey.current || 'main', to || 'main')) {
+      gw.request('chat.send', { sessionKey: to || 'main', message, deliver: false, idempotencyKey: crypto.randomUUID() }).catch((error: unknown) => setNotice(fill(t.chatSendElsewhereFailed, { reason: errorText(error) })));
+      return;
+    }
     // "Pon de fondo una ciudad de noche": the animated screen's background changes at once, drawn
     // by Faro itself, whatever the agent then answers (its own [[screen background …]] still counts).
     const backdropAsked = backdropAskedIn(message);
@@ -1139,6 +1162,9 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       return;
     }
     // Files go to the server first, where the agent can read them; the message then says where they are.
+    // It is sent to the conversation it was written in, even if another one is open by then.
+    const from = sessionKey.current || 'main';
+    const wrote = draft;
     setUploading(true);
     Promise.all(
       files.map(async (file) => {
@@ -1149,9 +1175,11 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
       }),
     )
       .then((lines) => {
-        send(withReply(quote, `${draft.trim() || t.chatSeeAttached}\n\n${ATTACHED_HEADER}\n${lines.join('\n')}`));
-        setDraft('');
-        setFiles([]);
+        send(withReply(quote, `${wrote.trim() || t.chatSeeAttached}\n\n${ATTACHED_HEADER}\n${lines.join('\n')}`), from);
+        if (sameSession(sessionKey.current || 'main', from)) {
+          setDraft('');
+          setFiles([]);
+        } else drafts.current.take(from);
       })
       .catch((error: unknown) => setNotice(fill(t.chatUploadFailed, { reason: errorText(error) })))
       .finally(() => setUploading(false));
@@ -1665,7 +1693,8 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           }}
         />
       )}
-      <header className="chat-head">
+      {/* Covered by Plans, the Library or the agent's sheet: out of the keyboard's way too. */}
+      <header className="chat-head" inert={tab !== 'chat'}>
         <button type="button" className="chat-avatar" onClick={() => setProfile(true)} aria-label={fill(t.profileTitle, { agent })} title={fill(t.profileTitle, { agent })}>
           <Orb avatar={avatar} className={voice === 'speaking' ? 'speaking' : voice === 'listening' ? 'listening' : run ? 'working' : status} />
         </button>
@@ -1757,7 +1786,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
         </a>
       </header>
 
-      <div className="chat-thread" ref={thread} onScroll={onScroll}>
+      <div className="chat-thread" ref={thread} onScroll={onScroll} inert={tab !== 'chat'}>
         <div className="chat-column">
           {loaded && shown.length === 0 && !run && (
             <div className="chat-empty">
@@ -1824,7 +1853,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           </button>
         </div>
       )}
-      <form className="chat-composer" onSubmit={submit}>
+      <form className="chat-composer" onSubmit={submit} inert={tab !== 'chat'}>
         {(notice || dictating) && (
           <p className={`chat-voice-status${notice ? ' warning' : ''}`} aria-live="polite">
             {notice || t.voiceListening}
@@ -2135,7 +2164,6 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           {paneOver === 'tasks' ? (
             <Plans
               agent={agent}
-              initialTab="tasks"
               onAsk={(prompt) => {
                 setPaneOver('');
                 send(prompt);

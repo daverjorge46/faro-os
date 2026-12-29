@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusTrap, useLayer } from './layers.ts';
 import { fill, t, lang, errorText } from './i18n.ts';
 
 type Request = <T>(method: string, params?: unknown, timeoutMs?: number) => Promise<T>;
@@ -60,6 +61,10 @@ interface Props {
 }
 
 export function Conversations({ request, activeKey, onPick, onGone, onRenamed, onClose }: Props) {
+  // A layer: Escape closes it, and the keyboard stays inside until it closes.
+  const box = useRef<HTMLDivElement>(null);
+  useLayer(true, onClose);
+  useFocusTrap(box, true);
   const [list, setList] = useState<Conversation[] | null>(null);
   const [archived, setArchived] = useState(false);
   const [open, setOpen] = useState('');
@@ -97,7 +102,7 @@ export function Conversations({ request, activeKey, onPick, onGone, onRenamed, o
   const patch = (c: Conversation, change: Record<string, unknown>, lifecycle = false) => request('sessions.patch', { key: c.key, ...change, ...(lifecycle && c.sessionId ? { expectedSessionId: c.sessionId } : {}) });
 
   return (
-    <div className="conv" role="dialog" aria-modal="true" aria-label={t.convTitle}>
+    <div ref={box} className="conv" role="dialog" aria-modal="true" aria-label={t.convTitle}>
       <button type="button" className="conv-shade" onClick={onClose} aria-label={t.viewerClose} />
       <aside className="conv-panel">
         <header className="conv-head">

@@ -28,3 +28,9 @@ void test('Tab wraps inside a dialog and never reaches the screen behind', () =>
   assert.equal(trapTab(3, -1, true), 2);
   assert.equal(trapTab(0, -1, false), -1);
 });
+
+void test('Escape is for the newest layer only', async () => {
+  const { topLayer } = await import('../src/layers.ts');
+  assert.equal(topLayer([{ at: 1, n: 'panel' }, { at: 3, n: 'approval' }, { at: 2, n: 'viewer' }])?.n, 'approval');
+  assert.equal(topLayer([]), undefined);
+});

@@ -55,8 +55,8 @@ export function HealthSection({ onGo }: { onGo: (section: string) => void }) {
   const load = async (gw: Gateway | null) => {
     setError('');
     const server = await fetch('/faro/api/health')
-      .then((r) => (r.ok ? (r.json() as Promise<{ checks: Check[] }>) : Promise.reject(new Error(String(r.status)))))
-      .then((b) => b.checks)
+      .then((r) => (r.ok ? (r.json() as Promise<{ checks?: Check[] }>) : Promise.reject(new Error(String(r.status)))))
+      .then((b) => (Array.isArray(b.checks) ? b.checks : Promise.reject(new Error(t.hlNoAnswer))))
       .catch((e: unknown) => {
         setError(e instanceof Error ? e.message : String(e));
         return [] as Check[];
@@ -99,8 +99,9 @@ export function HealthSection({ onGo }: { onGo: (section: string) => void }) {
   return (
     <div className="health">
       <p className="muted">{t.hlIntro}</p>
-      {checks && <p className={bad ? 'conv-error' : 'muted'}>{bad ? fill(t.hlSomeBad, { count: String(bad) }) : t.hlAllGood}</p>}
-      {error && <p className="conv-error">{error}</p>}
+      {/* "Everything works" only when every check could run: a part that could not be read is not good news. */}
+      {checks && <p className={bad || error ? 'conv-error' : 'muted'}>{bad ? fill(t.hlSomeBad, { count: String(bad) }) : error ? t.hlIncomplete : t.hlAllGood}</p>}
+      {error && <p className="conv-error">{fill(t.hlServerFailed, { reason: error })}</p>}
       {!checks && <p className="muted">{t.loading}</p>}
       <ul className="health-list">
         {checks?.map((c) => (
