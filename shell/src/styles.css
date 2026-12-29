@@ -9328,3 +9328,79 @@ a.companion-button {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+
+/* ── The buttons as designed: one panel, three columns ──
+   Top: flat icon over its name, light blue (what talks to the agent), no circles.
+   Below, on the same three columns: Chat and Atajos in dark circles, Hablar large and light blue. */
+.companion-rail.grouped {
+  gap: 6px;
+  padding: 12px 8px 10px;
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(17, 30, 51, 0.88);
+}
+.companion-rail.grouped .companion-rail-top {
+  gap: 4px 0;
+}
+.companion-rail.grouped .companion-rail-top .companion-round {
+  width: 100%;
+  max-width: 96px;
+  height: 34px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: #99d9ff;
+}
+.companion-rail.grouped .companion-rail-top .companion-round.on {
+  background: rgba(153, 217, 255, 0.14);
+}
+.companion-rail.grouped .companion-rail-top .companion-labeled {
+  gap: 2px;
+}
+.companion-rail.grouped .companion-rail-top .companion-label {
+  color: #bdcde3;
+  font-weight: 500;
+}
+.companion-rail.grouped .companion-rail-main {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-items: center;
+  align-items: end;
+  gap: 0;
+  padding-top: 4px;
+  border-top: 0;
+}
+/* In a call, Mute joins the row: four columns. */
+.companion-rail.grouped .companion-rail-main:has(> :nth-child(4)) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.companion-rail.grouped .companion-rail-main .companion-round {
+  width: 46px;
+  height: 46px;
+  border: 0;
+  background: #1b2a42;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: #fff;
+}
+.companion-rail.grouped .companion-rail-main .companion-round.talk {
+  width: 58px;
+  height: 58px;
+  background: #99d9ff;
+  color: #0b1426;
+  box-shadow: 0 0 22px rgba(153, 217, 255, 0.35);
+}
+.companion-rail.grouped .companion-rail-main .companion-round.hangup {
+  width: 58px;
+  height: 58px;
+}
+.companion-rail.grouped .companion-rail-main .companion-label {
+  color: #fff;
+  font-weight: 700;
+}
+.companion-rail.grouped.sheet-open .companion-rail-main {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
