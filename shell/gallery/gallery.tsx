@@ -147,5 +147,45 @@ function ChatPreview() {
   );
 }
 
-const view = location.hash === '#phone' ? <Phone /> : location.hash === '#chat' ? <ChatPreview /> : <Gallery />;
+/** Plans tabs, the menu and the Documents filters with the app's own classes: `#ui3` (?theme, ?old=1 for the previous markup). */
+function Ui3Preview() {
+  const q = new URLSearchParams(location.search);
+  if (q.get('theme')) document.documentElement.setAttribute('data-theme', q.get('theme')!);
+  const oldMarkup = q.get('old') === '1';
+  const tabs = Object.values(t.plansTabs);
+  const row = (title: string, hint: string) => (
+    <button key={title} className="nav-item" type="button">
+      <span className="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" strokeWidth="2" /></svg></span>
+      <span className="nav-text"><strong>{title}</strong><span className="muted small">{hint}</span></span>
+      <svg className="chevron" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
+    </button>
+  );
+  const groups: [string, [string, string][]][] = [
+    ['', oldMarkup ? [[t.manual, 'Norton']] : [[t.manual, 'Norton'], [t.settings, t.menuSettingsHint]]],
+    ['Norton', [[t.connTitle, 'Gmail, Calendar…'], [t.mindTitle, 'IA'], [t.voiceSettings, 'Voz']]],
+    [t.navGroupSystem, oldMarkup ? [[t.hlTitle, t.hlHint], [t.settings, t.menuSettingsHint], [t.updates, '70d4823']] : [[t.hlTitle, t.hlHint], [t.updates, '70d4823']]],
+  ];
+  return (
+    <div style={{ background: 'var(--bg)', color: 'var(--text)', minHeight: '100vh', padding: 16, display: 'grid', gap: 18, alignContent: 'start' }}>
+      <div className={oldMarkup ? 'pane-tabs' : 'pane-tabs plans-tabs'} role="tablist">
+        {tabs.map((label, i) => <button key={label} type="button" role="tab" className={i === 0 ? 'on' : ''}>{label}</button>)}
+      </div>
+      <nav className="nav">
+        {groups.map(([head, items]) => (
+          <div key={head} style={{ display: 'contents' }}>
+            {head && <h3 className="nav-group">{head}</h3>}
+            {oldMarkup ? items.map(([a, b]) => row(a, b)) : <div className="nav-card">{items.map(([a, b]) => row(a, b))}</div>}
+          </div>
+        ))}
+      </nav>
+      <div className="docs-filters" role="tablist">
+        <button type="button" className="on">Todos</button>
+        <button type="button">Salud</button>
+        <button type="button">Viajes</button>
+      </div>
+    </div>
+  );
+}
+
+const view = location.hash === '#phone' ? <Phone /> : location.hash === '#chat' ? <ChatPreview /> : location.hash === '#ui3' ? <Ui3Preview /> : <Gallery />;
 createRoot(document.getElementById('root')!).render(view);

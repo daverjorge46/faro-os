@@ -961,6 +961,36 @@ a.button {
   color: var(--muted);
 }
 
+/* The menu: each group is one card of rows with thin lines between, more compact than a card per row. */
+.nav-card {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg-raised);
+}
+.nav-card:empty {
+  display: none;
+}
+.nav-card .nav-item {
+  gap: 12px;
+  padding: 11px 14px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+.nav-card .nav-item:first-child {
+  border-top: 0;
+}
+.nav-card .nav-item:hover {
+  background: color-mix(in srgb, var(--lamp) 7%, transparent);
+}
+.nav-card .nav-icon {
+  width: 38px;
+  height: 38px;
+}
+
 .push-down {
   margin-top: auto;
 }
@@ -2399,6 +2429,24 @@ button.chat-title {
   background: var(--bg);
   color: var(--text);
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.18);
+}
+
+/* Plans: its six tabs all visible, no sideways scrolling: three per row on a phone, one row when wide. */
+.pane-tabs.plans-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow: visible;
+}
+.pane-tabs.plans-tabs button {
+  min-height: 44px;
+  padding: 8px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (min-width: 640px) {
+  .pane-tabs.plans-tabs {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
 }
 
 .pane-body {
@@ -5783,9 +5831,10 @@ button.chat-title {
 }
 .docs-filters button.on,
 .docs-cats button.on {
-  border-color: var(--lamp);
-  background: var(--lamp);
-  color: #10131b;
+  /* Brand on brand text: readable in light and dark (amber with dark text failed contrast in light). */
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
 }
 .docs-unlock {
   display: grid;
@@ -5889,8 +5938,8 @@ button.chat-title {
   min-height: 60px;
   border: 0;
   border-radius: 20px;
-  background: var(--lamp);
-  color: #10131b;
+  background: var(--brand);
+  color: var(--on-brand);
   font: inherit;
   font-size: 1.1rem;
   font-weight: 800;

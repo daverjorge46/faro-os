@@ -136,9 +136,21 @@ export function Plans({ agent, onAsk, initialTab }: { agent: string; onAsk: (pro
       <header className="pane-head">
         <h2>{t.plansTitle}</h2>
         <p className="muted small">{fill(t.plansIntro, { agent })}</p>
-        <div className="pane-tabs" role="tablist">
+        {/* All six at a glance (three per row on a phone); arrow keys move between them. */}
+        <div
+          className="pane-tabs plans-tabs"
+          role="tablist"
+          onKeyDown={(e) => {
+            const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+            if (!step) return;
+            e.preventDefault();
+            const next = TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length]!;
+            setTab(next);
+            e.currentTarget.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus();
+          }}
+        >
           {TABS.map((id) => (
-            <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
+            <button key={id} type="button" role="tab" data-tab={id} tabIndex={tab === id ? 0 : -1} aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
               {t.plansTabs[id]}
               {id === 'ideas' && ideas && ideas.length > 0 ? ` · ${ideas.length}` : ''}
             </button>
