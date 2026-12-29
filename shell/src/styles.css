@@ -6869,6 +6869,17 @@ button.chat-title {
   margin-top: 6px;
   width: 100%;
 }
+/* No model yet: a small amber note on its own line, with Change under it (it used to wrap
+   round the button as a big box split over two lines). */
+.vault-model .notice-amber {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 6px 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  line-height: 1.35;
+}
 .vault-brain {
   justify-self: start;
   text-decoration: none;

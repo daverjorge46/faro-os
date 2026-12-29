@@ -1,9 +1,10 @@
 /**
  * Recognising the family on the animated screen: the front camera, a face finder and a face
  * "fingerprint" (a list of numbers that is similar for the same person), all inside the app.
- * The people the owner adds (with their consent) are kept on this phone only, as those numbers,
- * never as photos, and nothing is sent anywhere: only who is in front (a name, whether a child, and
- * how to be with them) reaches Faro, so the agent greets them and keeps to what suits them.
+ * The people the owner adds (with their consent) are kept as those numbers, never as photos: on
+ * this phone, and sealed on the owner's own Faro so a reinstalled app gets them back (syncFamily
+ * below). Recognising happens on the phone; only who is in front (a name, whether a child, and how
+ * to be with them) reaches the agent, so it greets them and keeps to what suits them.
  */
 
 export interface FamilyFace {
@@ -31,9 +32,106 @@ export function familyFaces(): FamilyFace[] {
 export function saveFamilyFaces(list: FamilyFace[]): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(list));
+    localStorage.setItem(CHANGED_KEY, String(Date.now()));
   } catch {
     /* storage full or blocked */
   }
+  void uploadFamily();
+}
+
+/*
+ * A copy on the owner's own Faro (sealed there), so a reinstalled app, cleared app data or a new
+ * phone gets the family back: before, it lived only in this phone's app and was lost with it.
+ * Whichever side changed last wins: a change here is sent at once (and again later if it could not
+ * be); a fresh app (nothing changed here yet) takes what Faro kept. Removing everyone is a change
+ * too, so nobody comes back.
+ */
+const CHANGED_KEY = 'faro.family.changedAt';
+const CONSENT_KEY = 'faro.family.consent';
+
+interface FamilyCopy {
+  faces: FamilyFace[];
+  consent: boolean;
+  updatedAt: number;
+}
+
+function changedAt(): number {
+  try {
+    return Number(localStorage.getItem(CHANGED_KEY)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function consentHere(): boolean {
+  try {
+    return localStorage.getItem(CONSENT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** The consent given here also counts as a change to keep on Faro. */
+export function noteFamilyConsent(): void {
+  try {
+    localStorage.setItem(CONSENT_KEY, '1');
+    localStorage.setItem(CHANGED_KEY, String(Date.now()));
+  } catch {
+    /* private mode */
+  }
+  void uploadFamily();
+}
+
+let uploading: Promise<void> | null = null;
+
+async function uploadFamily(): Promise<void> {
+  // One at a time; the last state is what is sent.
+  if (uploading) await uploading.catch(() => undefined);
+  uploading = (async () => {
+    const sent = changedAt();
+    const answer = await fetch('/faro/api/family', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ faces: familyFaces(), consent: consentHere() }),
+    });
+    if (!answer.ok) throw new Error(String(answer.status));
+    const { updatedAt } = (await answer.json()) as { updatedAt: number };
+    // Nothing changed here meanwhile: this phone is now level with Faro.
+    if (changedAt() === sent) localStorage.setItem(CHANGED_KEY, String(updatedAt));
+  })();
+  try {
+    await uploading;
+  } catch {
+    /* offline, or not the owner: tried again on the next sync */
+  } finally {
+    uploading = null;
+  }
+}
+
+/** Levels this phone with the copy on Faro (when the app opens the animated screen). True if the family here changed. */
+export async function syncFamily(): Promise<boolean> {
+  let kept: FamilyCopy;
+  try {
+    const answer = await fetch('/faro/api/family');
+    if (!answer.ok) return false;
+    kept = (await answer.json()) as FamilyCopy;
+  } catch {
+    return false;
+  }
+  const here = changedAt();
+  if (kept.updatedAt > here && Array.isArray(kept.faces)) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(kept.faces));
+      if (kept.consent) localStorage.setItem(CONSENT_KEY, '1');
+      localStorage.setItem(CHANGED_KEY, String(kept.updatedAt));
+    } catch {
+      return false;
+    }
+    window.dispatchEvent(new Event('faro:family'));
+    return true;
+  }
+  if (here > kept.updatedAt) await uploadFamily();
+  return false;
 }
 
 /**

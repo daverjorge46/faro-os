@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { type FamilyFace, familyFaces, look, saveFamilyFaces, startEye, stopEye } from './face-family.ts';
+import { type FamilyFace, familyFaces, look, noteFamilyConsent, saveFamilyFaces, startEye, stopEye } from './face-family.ts';
 import { fill, t } from './i18n.ts';
 
 /**
  * The family the animated screen recognises (Faro Phone, options → Family): each person with a
  * few looks at the camera, whether they are a child, and how to be with them. One plain consent to
- * start; everything stays on this phone.
+ * start. Kept on this phone and, sealed, on the owner's own Faro (so a reinstalled app gets it back).
  */
 export function FamilyPanel({ agent, onClose, onChange, embedded = false }: { agent: string; onClose?: () => void; onChange?: () => void; embedded?: boolean }) {
   // The camera that recognises them is the phone's: added from Faro Phone only.
@@ -40,11 +40,7 @@ export function FamilyPanel({ agent, onClose, onChange, embedded = false }: { ag
     window.dispatchEvent(new Event('faro:family'));
   };
   const accept = () => {
-    try {
-      localStorage.setItem('faro.family.consent', '1');
-    } catch {
-      /* private mode */
-    }
+    noteFamilyConsent();
     setConsent(true);
   };
   // Eight good looks at the camera (big enough, facing it), a moment apart: a small turn of the head helps.

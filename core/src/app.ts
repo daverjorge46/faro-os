@@ -37,6 +37,7 @@ import type { GoogleFlow } from './google.ts';
 import { Brain, BrainError } from './brain.ts';
 import { DocumentKeys } from './document-keys.ts';
 import { readManagedNotice } from './managed-notice.ts';
+import { FamilyStore, MAX_FAMILY_BYTES, cleanFamily } from './family-store.ts';
 import { Documents, MAX_DOCUMENT_BYTES, cleanCategory, cleanExpires, cleanTitle, mimeFor } from './documents.ts';
 import { phoneLinkLanguage, renderPhoneLinkPage } from './phone-link-page.ts';
 import { CARE_STYLES, Care } from './care.ts';
@@ -122,6 +123,7 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
   const updater = new Updater({ versionFile: config.versionFile, flagFile: config.updateFlag, fetchLatest: options.fetchLatest ?? fetchLatestFromGitHub(config.updateApi), managedBy: config.managedBy });
   const vault = new Vault(store, config.dataDir);
   const documents = new Documents(store, config.dataDir);
+  const family = new FamilyStore(config.dataDir);
   const documentKeys = new DocumentKeys(store);
   // The agent hands in document copies here; Faro seals them and empties the folder.
   const documentsDrop = config.agentInboxDir ? path.join(config.agentInboxDir, 'documents-drop') : '';
@@ -1074,6 +1076,18 @@ export function createApp(config: Config, store = new Store(config.dataDir), opt
       return sendJson(res, 200, { build: await phoneBuild(), phones: phones.list(), attempts: phones.connectionLog(), voice: phoneVoice.seen, on: phonesOn() });
     }
     // ---- The host's own AI (YoYoClaw's family AI): its state, and going back to it ----
+    // ---- The family the animated screen recognises, kept here too (sealed) so a reinstalled app gets it back ----
+    if (route === 'GET /api/family') {
+      if (!auth.admin) throw new HttpError(403, 'Only the owner keeps the family');
+      return sendJson(res, 200, family.read() ?? { faces: [], consent: false, updatedAt: 0 });
+    }
+    if (route === 'PUT /api/family') {
+      if (!auth.admin) throw new HttpError(403, 'Only the owner keeps the family');
+      const clean = cleanFamily(await readJson(req, MAX_FAMILY_BYTES));
+      if (!clean) throw new HttpError(400, 'Not a family list');
+      const saved = family.write(clean.faces, clean.consent);
+      return sendJson(res, 200, { updatedAt: saved.updatedAt, people: saved.faces.length });
+    }
     if (route === 'GET /api/house-ai') return sendJson(res, 200, houseState);
     if (route === 'POST /api/house-ai/use') {
       if (!houseState.provider) throw new HttpError(409, 'There is no family AI on this Faro');

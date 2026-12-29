@@ -139,7 +139,7 @@ function KeyCard({
 }
 
 /** The model a direct question goes to, for xAI and Gemini. */
-function ModelPicker({ id, current, onChange, onError }: { id: ApiTarget; current: string | null; onChange: (next: HubState) => void; onError: Report }) {
+export function ModelPicker({ id, current, onChange, onError }: { id: ApiTarget; current: string | null; onChange: (next: HubState) => void; onError: Report }) {
   const [models, setModels] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(false);
   const load = () => {

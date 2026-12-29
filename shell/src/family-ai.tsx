@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { fill, t } from './i18n.ts';
 
 /**
- * The family AI: YoYoClaw's own AI for people it lets use Faro free (DeepSeek to think, Gemini for
+ * The family AI: YoYoClaw's own AI for people it lets use Faro free (DeepSeek or Gemini to think, Gemini for
  * the voice of calls). Shown in the setup and in Menu → AI models whenever this Faro has it, with
  * whether it is in use, ready, still being prepared or failing, and the way back to it after the
  * owner chose an account of their own. Nothing is shown on a Faro without it.
@@ -74,14 +74,16 @@ export function FamilyAiCard({ agent, currentModel, onUsed }: { agent: string; c
       <p className="muted small">
         {state.model && fill(t.familyAiThinks, { agent, model: label })} {state.voice && t.familyAiVoice} {t.familyAiNothing}
       </p>
-      {state.status === 'pending' && <p className="muted small">{t.familyAiPreparing}</p>}
+      {state.status === 'pending' && !busy && <p className="muted small">{t.familyAiPreparing}</p>}
+      {busy && <p className="muted small">{t.familyAiApplying}</p>}
       {state.status === 'error' && <p className="conv-error">{fill(t.familyAiFailed, { error: state.error })}</p>}
       {error && <p className="conv-error">{error}</p>}
       {inUse && state.status === 'ready' ? (
         <p className="family-ai-on">✓ {t.familyAiInUse}</p>
       ) : (
         state.model && (
-          <button type="button" className="primary" onClick={use} disabled={busy || state.status === 'pending'}>
+          // Never a dead end while it is being prepared: a tap applies it now (or says why it cannot).
+          <button type="button" className="button primary" onClick={use} disabled={busy}>
             {state.status === 'error' ? t.familyAiRetry : t.familyAiUse}
           </button>
         )

@@ -20,6 +20,8 @@ import { DriveBackupCard } from '../src/drive-backup.tsx';
 import { Icon } from '../src/Icons.tsx';
 import { turnResult } from '../src/companion-result.ts';
 import { AgentShortcutButton, AgentShortcutOffer } from '../src/agent-shortcut.tsx';
+import { FamilyAiCard } from '../src/family-ai.tsx';
+import { ModelPicker } from '../src/Vault.tsx';
 import type { ChatMessage } from '../src/chat-state.ts';
 import { Viewer, ViewerContext, type Viewable } from '../src/Viewer.tsx';
 import { fill, t } from '../src/i18n.ts';
@@ -245,5 +247,27 @@ function ShortcutPreview() {
   );
 }
 
-const view = location.hash === '#shortcut' ? <ShortcutPreview /> : location.hash === '#phone' ? <Phone /> : location.hash === '#chat' ? <ChatPreview /> : location.hash === '#ui3' ? <Ui3Preview /> : location.hash === '#drive' ? <DrivePreview /> : <Gallery />;
+/** Settings pieces: `#settings?theme=dark` (the family AI still being prepared, a direct-questions model not chosen yet). */
+function SettingsPreview() {
+  const q = new URLSearchParams(location.search);
+  document.documentElement.setAttribute('data-theme', q.get('theme') ?? 'dark');
+  const real = window.fetch.bind(window);
+  window.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).includes('/api/house-ai')
+      ? Promise.resolve(new Response(JSON.stringify({ provider: 'google', model: 'google/gemini-3.8-flash', voice: true, status: 'pending', error: '' }), { status: 200 }))
+      : real(input, init)) as typeof fetch;
+  return (
+    <div style={{ background: 'var(--bg)', color: 'var(--text)', minHeight: '100vh', padding: 16, display: 'grid', gap: 16, alignContent: 'start' }}>
+      <FamilyAiCard agent="Luna" />
+      <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+        <li className="vault-card">
+          <div className="vault-card-head"><div><strong>Google Gemini</strong><p className="muted small">Uses the Gemini key above.</p></div></div>
+          <ModelPicker id={'gemini' as never} current={null} onChange={() => undefined} onError={() => undefined} />
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+const view = location.hash === '#settings' ? <SettingsPreview /> : location.hash === '#shortcut' ? <ShortcutPreview /> : location.hash === '#phone' ? <Phone /> : location.hash === '#chat' ? <ChatPreview /> : location.hash === '#ui3' ? <Ui3Preview /> : location.hash === '#drive' ? <DrivePreview /> : <Gallery />;
 createRoot(document.getElementById('root')!).render(view);

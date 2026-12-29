@@ -27,7 +27,7 @@ import { BackdropScene } from './companion-background.tsx';
 import type { TurnResult } from './companion-result.ts';
 import { CompanionResultPanel, CompanionResultReopen } from './companion-result-view.tsx';
 import { type CareCall, CareCallScreen } from './companion-call.tsx';
-import { closest, familyFaces, look as lookOnce, startEye, stopEye, whoIs } from './face-family.ts';
+import { closest, familyFaces, look as lookOnce, startEye, stopEye, syncFamily, whoIs } from './face-family.ts';
 
 interface PhoneApp {
   keepAwake?(on: boolean): void;
@@ -592,7 +592,10 @@ export function Companion({
   useEffect(() => {
     const again = () => setFamily(familyFaces());
     window.addEventListener('faro:family', again);
+    // In Faro Phone, level the family with the copy kept on Faro (a reinstalled app gets it back).
+    if (app) void syncFamily();
     return () => window.removeEventListener('faro:family', again);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // The camera button on: with family added (menu → Family faces), it also recognises them.
   const recognising = (() => {
