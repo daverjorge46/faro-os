@@ -9460,3 +9460,39 @@ a.companion-button {
 .chat-nav[hidden] {
   display: none;
 }
+
+/* ── Sideways: what is shown never goes under the buttons ──
+   The panel stands on the right (its width measured as --rail-w); the stage, the face, its words and
+   a card's ✕ keep to the room on its left. In a call the panel takes four buttons a row, so it widens
+   enough for their names to stay on one line. */
+@media (orientation: landscape) {
+  .companion-stage,
+  .companion.staged .companion-stage {
+    padding-right: calc(var(--rail-w, 0px) + 20px + env(safe-area-inset-right));
+  }
+  .companion-line,
+  .companion-caption {
+    margin-right: calc(var(--rail-w, 0px) + 20px + env(safe-area-inset-right));
+  }
+  .companion-rail.grouped:has(.companion-rail-main > :nth-child(4)):not(.sheet-open) {
+    width: min(316px, 46vw);
+  }
+  .companion-rail.grouped .companion-rail-main .companion-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+/* Names never break inside a word, in any orientation. */
+.companion-rail.grouped .companion-label {
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+@media (orientation: landscape) {
+  /* Sideways the height is short: the game's question takes one line where it can. */
+  .stage-game h2 {
+    font-size: clamp(20px, 7vh, 30px);
+  }
+}

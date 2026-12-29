@@ -5,6 +5,7 @@
  */
 import type React from 'react';
 import { createRoot } from 'react-dom/client';
+import { useEffect, useState } from 'react';
 import '@fontsource-variable/inter';
 import '../src/styles.css';
 import { FACES as ASKABLE_FACES } from '../../core/src/modes.ts';
@@ -81,14 +82,20 @@ function Gallery() {
 function Phone() {
   // As in Faro Phone: its on/off switch.
   (window as unknown as { FaroPhone?: unknown }).FaroPhone ??= { powerState: () => 'on', setPower: () => undefined };
+  // ?answer=…: an answer that arrives after the screen opened (as a new one would), to show its marks.
+  const [later, setLater] = useState('');
+  useEffect(() => {
+    const said = new URLSearchParams(location.search).get('answer');
+    if (said) window.setTimeout(() => setLater(said), 400);
+  }, []);
   const jobs = { jobs: [{ id: 'a', name: 'Resumen de correo', state: { nextRunAtMs: Date.now() + 3_600_000 } }, { id: 'b', name: 'Informe de YouTube', state: { nextRunAtMs: Date.now() + 86_400_000 } }] };
   return (
     <>
     <Companion
       agent="Norton"
-      call="off"
+      call={new URLSearchParams(location.search).get('call') === '1' ? 'speaking' : 'off'}
       muted={false}
-      answer=""
+      answer={later}
       onCall={() => undefined}
       onMute={() => undefined}
       onSay={() => undefined}

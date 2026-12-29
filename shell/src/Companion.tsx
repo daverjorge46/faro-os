@@ -521,10 +521,15 @@ export function Companion({
   // The row (or rows) of buttons: the menus open just above it, never over it.
   const rail = useRef<HTMLElement>(null);
   const [railH, setRailH] = useState(68);
+  // Its width too: sideways it stands on the right, and what is shown keeps clear of it.
+  const [railW, setRailW] = useState(0);
   useLayoutEffect(() => {
     const el = rail.current;
     if (!el) return;
-    const measure = () => setRailH(el.offsetHeight);
+    const measure = () => {
+      setRailH(el.offsetHeight);
+      setRailW(el.offsetWidth);
+    };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(el);
@@ -860,7 +865,7 @@ export function Companion({
   // How many buttons sit in the top group (for its columns).
   const topCount = 1 + (app?.watchFaces ? 1 : 0) + (onModes ? 1 : 0) + 1 + (onTasks && !childHere ? 1 : 0) + (onLibrary && !childHere ? 1 : 0);
   return (
-    <div {...sweepTouch} inert={behind} className={`companion${behind ? ' behind' : ''}${sweep ? ` sweep-${sweep}` : ''}${more || hub ? ' more' : ''}${staged ? ' staged' : ''}${player ? ' with-player' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB, '--rail-h': `${railH}px` } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
+    <div {...sweepTouch} inert={behind} className={`companion${behind ? ' behind' : ''}${sweep ? ` sweep-${sweep}` : ''}${more || hub ? ' more' : ''}${staged ? ' staged' : ''}${player ? ' with-player' : ''}`} style={{ '--glow': glow, '--sky-a': skyCentre, '--sky-b': skyB, '--rail-h': `${railH}px`, '--rail-w': `${railW}px` } as React.CSSProperties} role="dialog" aria-modal="true" aria-label={t.compTitle}>
       {backdrop && (backdrop.scene || backdrop.glyphs?.length) && <BackdropScene backdrop={backdrop} light={drawLight} />}
       {dancing && <MusicLayer />}
       {staged && (
