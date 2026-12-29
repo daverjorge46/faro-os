@@ -9682,3 +9682,31 @@ a.companion-button {
 .companion.with-result .companion-line:empty {
   display: none;
 }
+
+/* ---- the agent on the home screen (Faro Phone) ------------------------------------------ */
+.agent-shortcut-offer {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+/* The question on its own line, the buttons under it. */
+.agent-shortcut-offer span {
+  flex: 1 1 100%;
+}
+.agent-shortcut-offer button {
+  min-height: 44px;
+}
+.chat-brainless button.quiet {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+.agent-shortcut {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 4px 0 12px;
+  text-align: center;
+}
+.agent-shortcut .desk-toggle {
+  min-height: 44px;
+}

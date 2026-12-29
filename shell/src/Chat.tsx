@@ -39,6 +39,7 @@ import { enterSends, prefs as currentPrefs, setPrefs } from './prefs.ts';
 import { FileCards, FileSourceContext } from './ChatFiles.tsx';
 import { ModeResult, hasSomethingToSee } from './ModeResult.tsx';
 import { turnResult } from './companion-result.ts';
+import { AgentShortcutOffer } from './agent-shortcut.tsx';
 import type { FileSource } from './ChatFiles.tsx';
 import { Gateway } from './gateway.ts';
 import type { GatewayStatus } from './gateway.ts';
@@ -1965,6 +1966,7 @@ export function Chat({ state, onStateChange, pendingApprovals }: { state: System
           </button>
         </div>
       )}
+      {!limited && !slow && !brainless && !companion && !car && tab === 'chat' && <AgentShortcutOffer agent={agent} avatar={avatar} />}
       {slow && !brainless && (
         <div className="chat-brainless" role="status">
           <span>{fill(t.chatSlow, { agent })}</span>

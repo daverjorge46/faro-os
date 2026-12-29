@@ -19,6 +19,7 @@ import { Orb } from '../src/Orb.tsx';
 import { DriveBackupCard } from '../src/drive-backup.tsx';
 import { Icon } from '../src/Icons.tsx';
 import { turnResult } from '../src/companion-result.ts';
+import { AgentShortcutButton, AgentShortcutOffer } from '../src/agent-shortcut.tsx';
 import type { ChatMessage } from '../src/chat-state.ts';
 import { Viewer, ViewerContext, type Viewable } from '../src/Viewer.tsx';
 import { fill, t } from '../src/i18n.ts';
@@ -227,5 +228,22 @@ function DrivePreview() {
   );
 }
 
-const view = location.hash === '#phone' ? <Phone /> : location.hash === '#chat' ? <ChatPreview /> : location.hash === '#ui3' ? <Ui3Preview /> : location.hash === '#drive' ? <DrivePreview /> : <Gallery />;
+/** The agent on the home screen, as Faro Phone shows it: `#shortcut?state=ask|pinned&theme=light|dark` (the phone faked here). */
+function ShortcutPreview() {
+  const q = new URLSearchParams(location.search);
+  const theme = q.get('theme');
+  if (theme) document.documentElement.setAttribute('data-theme', theme);
+  try { localStorage.removeItem('faro.agentShortcutOffered'); } catch { /* */ }
+  (window as unknown as { FaroPhone?: unknown }).FaroPhone = { agentShortcut: () => q.get('state') ?? 'ask', pinAgent: () => 'asked' };
+  return (
+    <div style={{ background: 'var(--bg)', color: 'var(--text)', minHeight: '100vh', paddingTop: 16 }}>
+      <AgentShortcutOffer agent="Luna" avatar="" />
+      <section className="profile" style={{ position: 'static', margin: 16 }}>
+        <AgentShortcutButton agent="Luna" avatar="" />
+      </section>
+    </div>
+  );
+}
+
+const view = location.hash === '#shortcut' ? <ShortcutPreview /> : location.hash === '#phone' ? <Phone /> : location.hash === '#chat' ? <ChatPreview /> : location.hash === '#ui3' ? <Ui3Preview /> : location.hash === '#drive' ? <DrivePreview /> : <Gallery />;
 createRoot(document.getElementById('root')!).render(view);

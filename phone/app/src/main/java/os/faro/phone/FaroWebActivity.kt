@@ -796,6 +796,20 @@ class FaroWebActivity : Activity() {
             runOnUiThread { saveBytes(base64, name, mime) }
         }
 
+        /** Whether the agent is on the home screen under its own name: "pinned", "ask" or "unsupported" ("" outside Faro). */
+        @JavascriptInterface
+        fun agentShortcut(): String = if (fromFaro()) AgentShortcut.state(this@FaroWebActivity) else ""
+
+        /**
+         * Asks the home screen for the agent under its own name and picture (base64; empty for its
+         * initial): the person confirms it there. Only when they tapped the button for it in Faro.
+         */
+        @JavascriptInterface
+        fun pinAgent(name: String, picture: String): String {
+            if (!fromFaro() || name.length > 200 || picture.length > 5_000_000) return "not allowed"
+            return AgentShortcut.ask(this@FaroWebActivity, name, picture)
+        }
+
         /** Puts text on the phone's clipboard: the WebView's own clipboard API often fails silently. */
         @JavascriptInterface
         fun copyText(text: String): Boolean {

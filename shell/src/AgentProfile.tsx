@@ -1,4 +1,5 @@
 import { useFocusTrap, useLayer } from './layers.ts';
+import { AgentShortcutButton } from './agent-shortcut.tsx';
 import { setAgentModel } from './model-backup.ts';
 import { EmojiPicker } from './EmojiPicker.tsx';
 import { useEffect, useRef, useState } from 'react';
@@ -171,6 +172,7 @@ export function AgentProfile({
           </h2>
           <p className="muted small">{fill(t.profileSubtitle, { system: state.systemName })}</p>
         </div>
+        <AgentShortcutButton agent={state.agentName} avatar={avatar} />
 
         <input ref={picker} type="file" accept="image/*" hidden onChange={(event) => void upload(event.target.files?.[0])} />
         {error && <p className="conv-error">{error}</p>}
