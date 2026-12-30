@@ -130,6 +130,12 @@ class CallLink(private val context: Context, private val onEnded: () -> Unit) : 
                 Prefs.setCarMenu(context, msg.toString().take(20_000))
             }
             "reply" -> Prefs.setLastReply(context, msg.optString("text"), msg.optLong("at"))
+            // The animated screen during a call (drawings, games, cards, the face): before, only the
+            // phone-control link passed these on, so with phone control off the voice talked and the
+            // screen stayed empty.
+            "show" -> FaroWebActivity.show(msg)
+            "card" -> msg.optJSONObject("card")?.let { FaroWebActivity.card(it) }
+            "face" -> FaroWebActivity.face(msg.optString("expression"))
             "heard" -> if (msg.optString("text").isBlank()) conversationListening() else Prefs.setCallState(context, "thinking")
             "asked" -> if (!msg.optBoolean("ok")) conversationListening()
             "voice" -> {
