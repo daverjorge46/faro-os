@@ -66,6 +66,7 @@ landscape 915×412, small phone 360×640. Sent to the owner in the conversation 
 | M12 malicious reference | Same path rules as the chat (tested) |
 | M13 Android/tablet | Pending on device (TalkBack, keyboard) |
 | M14 Car Mode | Car Mode is its own screen; nothing is shown there |
+| — Phone control off | Fixed 2026-12-30: with Accessibility off, the voice-only link (CallLink) ignored `show`, `card` and `face`, so drawings, games and cards never appeared in calls; it passes them on now |
 | M15 repeated open/close | Pending measurement on device |
 | M16 regressions | Existing tests pass; pending owner's test on his phone |
 
